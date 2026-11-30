@@ -348,7 +348,8 @@ function undo() {
     if (cleared.skipped) skipped.add(name);
     current = order.indexOf(name);
     stale = true;
-    return render();
+    // A line that was finished or skipped stays that way, so the page moves past it.
+    return finished(name) ? advance() : render();
   }
   if (wasSkip) {
     skipped.delete(name);
