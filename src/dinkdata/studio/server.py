@@ -42,6 +42,7 @@ from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
+from dinkdata.court.solver import CalibrationError
 from dinkdata.data.r2 import ListingStore, RcloneError
 from dinkdata.studio import calibrate, events, rally, store, sync
 
@@ -501,7 +502,8 @@ def create_calibrate_app(
             return JSONResponse({"errors": _errors(error)}, status_code=422)
         try:
             return record, calibrate.fit(record, clicks.setup)
-        except ValueError as error:  # NoSetup and the solver's CalibrationError
+        except (calibrate.NoSetup, CalibrationError) as error:
+            # These messages are written for the page: they name the cause and the fix.
             return JSONResponse({"errors": [str(error)]}, status_code=422)
 
     @app.post("/api/fit", response_model=None)
@@ -519,10 +521,10 @@ def create_calibrate_app(
         record, result = fitted
         try:
             n = calibrate.save(record, result, cameras=cameras, store=store)
-        except (RcloneError, OSError) as error:
-            logger.warning("R2 failed for the calibration of %s: %s", camera_id, error)
+        except calibrate.SaveFailed as error:
+            logger.warning("The calibration save of %s failed: %s", camera_id, error.__cause__)
             return JSONResponse(
-                {"errors": [f"{R2_FAILED} Nothing was saved. Save again."]}, status_code=502
+                {"errors": [str(error)], "version": error.version}, status_code=error.status
             )
         return {"version": n, "path": f"{camera_id}/v{n}", "uploaded": store is not None}
 

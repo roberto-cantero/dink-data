@@ -43,6 +43,14 @@ class RcloneError(RuntimeError):
     """An rclone call failed."""
 
 
+class IncompleteVersion(RcloneError):
+    """A save claimed `version`, then failed to write one of its later files."""
+
+    def __init__(self, message: str, version: int) -> None:
+        super().__init__(message)
+        self.version = version
+
+
 class Store(Protocol):
     def exists(self, path: str) -> bool: ...
 
@@ -183,6 +191,11 @@ def put_new_version(
     one more than the highest version in the store, or than `after` when that is higher. The
     first file claims the version with an If-None-Match write. When another save claimed it
     first, the save takes the next number. The other files follow with If-None-Match writes.
+
+    The file order is what keeps a half-finished save invisible: put the file readers look
+    for, such as `camera.json`, last, so a version missing it is never read. Raises
+    `IncompleteVersion` when a later file fails after the claim, and `RcloneError` when R2
+    fails before it.
     """
     n = max([after, *versions(store, folder)]) + 1
     with tempfile.TemporaryDirectory() as work:
@@ -196,10 +209,19 @@ def put_new_version(
                 n += 1
                 continue
             for name, data in others:
-                if not _create(store, local, f"{folder}/{name}", data):
-                    raise RcloneError(
+                try:
+                    written = _create(store, local, f"{folder}/{name}", data)
+                except (RcloneError, OSError) as error:
+                    raise IncompleteVersion(
+                        f"{folder}/{name} failed after this save claimed v{n} with {claim[0]}: "
+                        f"{error}",
+                        n,
+                    ) from error
+                if not written:
+                    raise IncompleteVersion(
                         f"{folder}/{name} was already in R2 after this save claimed v{n} with "
-                        f"{claim[0]}. Nothing was replaced. Check the folder by hand."
+                        f"{claim[0]}. Nothing was replaced. Check the folder by hand.",
+                        n,
                     )
             return n
     raise RcloneError(

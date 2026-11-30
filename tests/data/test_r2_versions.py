@@ -97,9 +97,22 @@ def test_a_later_file_already_there_stops_the_save(store):
             put(store, path, {"stray": True})
 
     store.before_write = camera_already_there
-    with pytest.raises(r2.RcloneError, match="camera.json"):
+    with pytest.raises(r2.IncompleteVersion, match="camera.json") as refused:
         r2.put_new_version(store, FOLDER, version_files)
+    assert refused.value.version == 1
     assert read(store, f"{FOLDER}/v1/camera.json") == {"stray": True}
+
+
+def test_r2_failing_on_a_later_file_names_the_claimed_version(store):
+    def camera_fails(path: str) -> None:
+        if path.endswith("camera.json"):
+            raise r2.RcloneError("connection reset")
+
+    store.before_write = camera_fails
+    with pytest.raises(r2.IncompleteVersion, match="connection reset") as failed:
+        r2.put_new_version(store, FOLDER, version_files)
+    assert failed.value.version == 1
+    assert read(store, f"{FOLDER}/v1/clicks.json")["version"] == 1
 
 
 def test_files_lists_a_folder_recursively_through_rclone(monkeypatch):

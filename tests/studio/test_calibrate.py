@@ -19,6 +19,7 @@ from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.court.floor import court_lines_image, court_to_image, load_camera
 from dinkdata.court.keypoints import KEYPOINTS
 from dinkdata.court.solver import line_centre
+from dinkdata.data.r2 import RcloneError
 from dinkdata.studio import calibrate
 from dinkdata.studio.server import create_calibrate_app
 from dinkdata.video.reader import VideoReader
@@ -314,17 +315,85 @@ def test_a_refused_save_writes_nothing(client, cameras, r2):
     assert r2.puts == []
 
 
-def test_a_save_that_r2_fails_writes_nothing_locally(client, cameras, r2):
-    from dinkdata.data.r2 import RcloneError
-
+def test_a_save_that_r2_fails_before_the_claim_says_nothing_was_saved(client, cameras, r2):
     def offline(folder):
         raise RcloneError("no network")
 
     r2.files = offline
     response = client.post("/api/save", json=clicks_body())
     assert response.status_code == 502
-    assert "R2" in response.json()["errors"][0]
+    message = response.json()["errors"][0]
+    assert "R2 didn't answer" in message
+    assert "Nothing was saved" in message
     assert not cameras.exists()
+    assert r2.puts == []
+
+
+@pytest.fixture
+def read_only(cameras):
+    """The camera's local folder, made read-only, and writable again after the test."""
+    folder = cameras / CAMERA
+    folder.mkdir(parents=True)
+    folder.chmod(0o555)
+    yield folder
+    folder.chmod(0o755)
+
+
+def test_a_local_write_that_fails_after_the_claim_says_r2_has_the_version(client, r2, read_only):
+    response = client.post("/api/save", json=clicks_body())
+    assert response.status_code == 502
+    body = response.json()
+    message = body["errors"][0]
+    assert "R2 has v1" in message
+    assert f"rclone copy r2:dinkdata/cameras/{CAMERA}/v1" in message
+    assert "Nothing was saved" not in message
+    assert body["version"] == 1
+    for name in ("clicks.json", "camera.json"):
+        assert (r2.root / "cameras" / CAMERA / "v1" / name).is_file()
+    assert not (read_only / "v1").exists()
+
+
+@pytest.mark.parametrize("how", ["already there", "R2 fails"])
+def test_a_second_file_that_fails_says_the_version_is_incomplete_in_r2(client, cameras, r2, how):
+    def camera_fails(path: str) -> None:
+        if path.endswith("camera.json"):
+            if how == "R2 fails":
+                raise RcloneError("connection reset")
+            target = r2.root / path
+            target.write_text("{}")
+
+    r2.before_write = camera_fails
+    response = client.post("/api/save", json=clicks_body())
+    assert response.status_code == 502
+    body = response.json()
+    message = body["errors"][0]
+    assert "v1 is incomplete in R2" in message
+    assert "Nothing was saved" not in message
+    assert body["version"] == 1
+    assert not cameras.exists()
+    # The claim writes clicks.json first, so the half-finished v1 is never read as a calibration.
+    if how == "R2 fails":
+        with pytest.raises(FileNotFoundError):
+            load_camera(CAMERA, root=r2.root / "cameras")
+
+
+def test_a_lone_clicks_json_is_never_loaded_as_a_calibration(client, cameras, r2):
+    assert client.post("/api/save", json=clicks_body()).json()["version"] == 1
+    half = cameras / CAMERA / "v2"
+    half.mkdir()
+    (half / "clicks.json").write_text((cameras / CAMERA / "v1" / "clicks.json").read_text())
+    assert load_camera(CAMERA, root=cameras).version == 1
+    with pytest.raises(FileNotFoundError):
+        load_camera(CAMERA, 2, root=cameras)
+
+
+def test_with_r2_off_a_failed_write_doesnt_blame_r2(synthetic_clip, frames, read_only):
+    client = TestClient(make_app(synthetic_clip, frames, read_only.parent, None))
+    response = client.post("/api/save", json=clicks_body())
+    assert response.status_code == 500
+    message = response.json()["errors"][0]
+    assert "R2" not in message
+    assert "Nothing was saved" in message
 
 
 def test_with_r2_off_saves_number_after_the_local_versions(synthetic_clip, frames, cameras):

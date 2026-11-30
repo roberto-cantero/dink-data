@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 
+import click
 import pytest
 from typer.testing import CliRunner
 
@@ -124,11 +126,12 @@ def test_studio_errors_go_to_stderr(monkeypatch):
 
 
 def test_calibrate_help_runs():
-    # Rich colours help under GitHub Actions, and its codes split option names.
-    result = runner.invoke(app, ["calibrate", "--help"], env={"NO_COLOR": "1", "TERM": "dumb"})
+    result = runner.invoke(app, ["calibrate", "--help"])
     assert result.exit_code == 0
-    assert "camera_id" in result.output
-    assert "--video" in result.output
+    # Rich colours help under GitHub Actions, and its codes split option names.
+    text = click.unstyle(result.output)
+    assert "camera_id" in text
+    assert "--video" in text
 
 
 def test_calibrate_with_r2_off_needs_a_video(tmp_path):
@@ -156,3 +159,52 @@ def test_calibrate_with_r2_off_says_where_the_video_goes(tmp_path):
     )
     assert result.exit_code == 1
     assert "v_5eed00000000ca11.mp4" in result.output
+
+
+def test_calibrate_local_never_saves_into_the_folder_load_camera_reads():
+    for cameras in ("data/cameras", "./data/cameras/", str(Path("data/cameras").resolve())):
+        result = runner.invoke(
+            app,
+            [
+                "calibrate",
+                "c_5eed00000000ca01",
+                "--video",
+                "v_5eed00000000ca11",
+                "--labeller",
+                "robby",
+                "--cameras",
+                cameras,
+                "--local",
+            ],
+        )
+        assert result.exit_code == 1
+        assert "data/cameras-local" in click.unstyle(result.output)
+
+
+def test_calibrate_local_saves_to_cameras_local_by_default(tmp_path):
+    result = runner.invoke(
+        app,
+        [
+            "calibrate",
+            "c_5eed00000000ca01",
+            "--video",
+            "v_5eed00000000ca11",
+            "--labeller",
+            "robby",
+            "--videos",
+            str(tmp_path),
+            "--local",
+        ],
+    )
+    assert result.exit_code == 1  # no video in tmp_path
+    assert "saves go to data/cameras-local" in result.output
+
+
+def test_calibrate_without_r2_needs_local(tmp_path):
+    result = runner.invoke(
+        app,
+        ["calibrate", "c_5eed00000000ca01", "--video", "v_5eed00000000ca11", "--labeller", "robby"],
+        env={"RCLONE_CONFIG_R2_TYPE": ""},
+    )
+    assert result.exit_code == 1
+    assert "--local" in result.output

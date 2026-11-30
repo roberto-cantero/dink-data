@@ -14,7 +14,7 @@ never replaced and a refused number moves on to the next, then the same files to
 
 import datetime as dt
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import get_args
 
@@ -71,6 +71,19 @@ class Clicks(StrictModel):
 
 class NoSetup(ValueError):
     """The page asked to fit or save before the person picked a camera setup."""
+
+
+class SaveFailed(Exception):
+    """A save failed. The message says what was saved, if anything, and what to do next.
+
+    `version` is the version R2 holds, whole or in part, or None when nothing was saved.
+    `status` is the HTTP status the page gets.
+    """
+
+    def __init__(self, message: str, *, version: int | None = None, status: int = 502) -> None:
+        super().__init__(message)
+        self.version = version
+        self.status = status
 
 
 def sample_frames(count: int, samples: int = SAMPLES) -> list[int]:
@@ -230,7 +243,13 @@ def save(
     With a store, the version is claimed in R2 first, after any version in R2 or on this
     Mac, and a refused number moves on to the next. Then the same files go to
     `cameras/{camera_id}/v{n}/` locally, so the local folder never holds a version R2 refused.
-    Raises `r2.RcloneError` when R2 fails, and then writes nothing locally.
+    Raises `SaveFailed`, whose message tells the person what was saved:
+
+    - R2 fails before the claim: nothing was saved, so save again.
+    - A later file fails after the claim: v{n} is incomplete in R2. It has `clicks.json` but
+      no `camera.json`, so nothing reads it, and the next save makes v{n + 1}.
+    - The local write fails after the claim: R2 has v{n}, so copy it down, don't save again.
+    - With R2 off, the local write fails: nothing was saved. R2 isn't mentioned.
     """
     camera_id = record.camera_id
     folder = cameras / camera_id
@@ -240,23 +259,57 @@ def save(
         camera = CameraCalibration.model_validate(
             {**result.camera.model_dump(by_alias=True), "version": n}
         )
+        # clicks.json first: it claims the version, and load_camera never reads a version
+        # without camera.json, so a save that stops halfway is never read as a calibration.
         return {
             f"v{n}/clicks.json": to_json(clicks).encode(),
             f"v{n}/camera.json": to_json(camera).encode(),
         }
 
     after = max([0, *local_versions(folder)])
-    if store is not None:
+    if store is None:
+        return _save_local(folder, after + 1, files)
+    try:
         n = r2.put_new_version(store, f"{CAMERAS}/{camera_id}", files, after=after)
+    except r2.IncompleteVersion as error:
+        raise SaveFailed(
+            f"v{error.version} is incomplete in R2: this save wrote its clicks.json but not its "
+            "camera.json, so nothing reads it as a calibration. The studio's terminal has the "
+            f"details. Save again, which makes v{error.version + 1}.",
+            version=error.version,
+        ) from error
+    except (r2.RcloneError, OSError) as error:
+        raise SaveFailed(
+            "R2 didn't answer. Nothing was saved. The studio's terminal has the details. "
+            "Save again."
+        ) from error
+    try:
         _write_local(folder, n, files(n))
-        return n
-    n = after + 1
+    except OSError as error:
+        raise SaveFailed(
+            f"R2 has v{n}, but this Mac couldn't write it to {folder / f'v{n}'} "
+            f"({error.strerror or error}). Don't save again. Fix the folder, then copy it down "
+            f"with `uv run --env-file .env rclone copy r2:dinkdata/{CAMERAS}/{camera_id}/v{n} "
+            f"{folder / f'v{n}'} --immutable`.",
+            version=n,
+        ) from error
+    return n
+
+
+def _save_local(folder: Path, n: int, files: Callable[[int], dict[str, bytes]]) -> int:
+    """Save to the local folder only, as the next version not already there."""
     while True:
         try:
             _write_local(folder, n, files(n))
         except FileExistsError:
             n += 1
             continue
+        except OSError as error:
+            raise SaveFailed(
+                f"This Mac couldn't write {folder / f'v{n}'} ({error.strerror or error}). "
+                "Nothing was saved. Check the folder and save again.",
+                status=500,
+            ) from error
         return n
 
 

@@ -276,6 +276,10 @@ def studio(
     uvicorn.run(studio_app, host="127.0.0.1", port=port)
 
 
+LOCAL_CAMERAS = Path("data/cameras-local")
+"""Where `dink calibrate --local` saves: a scratch folder that dink run never reads."""
+
+
 @app.command()
 def calibrate(
     camera_id: Annotated[str, typer.Argument(help="Camera id, such as c_ and 16 hex.")],
@@ -290,11 +294,20 @@ def calibrate(
     videos: Annotated[
         Path, typer.Option(help="Local folder of videos named <video_id>.mp4, as in R2.")
     ] = Path("data/videos"),
-    cameras: Annotated[Path, typer.Option(help="Local folder of calibrations, as in R2.")] = Path(
-        "data/cameras"
-    ),
+    cameras: Annotated[
+        Path | None,
+        typer.Option(
+            help="Local folder of calibrations. Defaults to data/cameras, the folder dink run "
+            "reads, or data/cameras-local with --local.",
+            show_default=False,
+        ),
+    ] = None,
     local: Annotated[
-        bool, typer.Option("--local", help="Keep the calibration on this machine and skip R2.")
+        bool,
+        typer.Option(
+            "--local",
+            help="Skip R2 and save to a scratch folder, never the one dink run reads.",
+        ),
     ] = False,
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
 ) -> None:
@@ -302,7 +315,9 @@ def calibrate(
 
     The page shows the median of about 25 frames of one of the camera's videos. Saving writes
     camera.json and clicks.json as the camera's next version in R2 and in --cameras. Run with
-    `uv run --env-file .env` so the catalog, the video and the saves use R2.
+    `uv run --env-file .env` so the catalog, the video and the saves use R2. A --local save
+    never reaches R2, so its version numbers can clash with R2's, and it goes to
+    data/cameras-local instead.
     """
     if labeller is None:
         typer.echo(
@@ -324,22 +339,42 @@ def calibrate(
     import tempfile
 
     from dinkdata.contracts.catalog import CATALOG
+    from dinkdata.court.floor import CAMERAS
     from dinkdata.data import r2
     from dinkdata.data.ingest import CATALOG_PATH
 
+    if local:
+        cameras = cameras or LOCAL_CAMERAS
+        if cameras.resolve() == CAMERAS.resolve():
+            typer.echo(
+                f"--local saves never reach R2, so they can't go to {CAMERAS}, which dink run "
+                f"reads. Leave out --cameras to save to {LOCAL_CAMERAS}.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+    cameras = cameras or CAMERAS
+
     store = None
-    if not local and not r2.rclone_missing() and os.environ.get("RCLONE_CONFIG_R2_TYPE"):
+    if not local:
+        if r2.rclone_missing() or not os.environ.get("RCLONE_CONFIG_R2_TYPE"):
+            typer.echo(
+                "R2 is off, so a save can't take a version number. Run with "
+                "uv run --env-file .env, or pass --local for a scratch save to "
+                f"{LOCAL_CAMERAS}.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         store = sync.RcloneLabelStore()
     try:
         if store is None:
             if video is None:
                 typer.echo(
-                    "R2 is off, so the catalog can't pick the camera's video. Pass --video "
-                    "<video_id>, or run with uv run --env-file .env.",
+                    "--local skips R2, so the catalog can't pick the camera's video. Pass "
+                    "--video <video_id>.",
                     err=True,
                 )
                 raise typer.Exit(code=1)
-            typer.echo("R2 is off, so the catalog isn't checked and saves stay in --cameras.")
+            typer.echo(f"R2 is off: the catalog isn't checked and saves go to {cameras}.")
             video_id = video
         else:
             with tempfile.TemporaryDirectory() as work:
