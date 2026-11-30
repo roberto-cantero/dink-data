@@ -28,6 +28,10 @@
 #diagram .court { fill: var(--game); }
 #diagram line { stroke: var(--text); stroke-width: 0.25; }
 #diagram line.net { stroke: var(--muted); stroke-dasharray: 0.6 0.4; }
+#diagram line:not(.net) { cursor: pointer; }
+#diagram line.placed { stroke: var(--accent); stroke-width: 0.45; }
+#diagram line.skipped { stroke: var(--line); }
+#diagram line.current { stroke: var(--amber); stroke-width: 0.8; }
 #diagram circle { fill: var(--panel); stroke: var(--text); stroke-width: 0.2; cursor: pointer; }
 #diagram circle.placed { fill: var(--accent); }
 #diagram circle.skipped { fill: var(--line); }

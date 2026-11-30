@@ -1,5 +1,6 @@
 // Calibrate page. It shows the camera's median picture or a single frame, asks for each
-// named point in turn, and keeps the clicks in full-resolution video pixels. Python fits the
+// named point and 3 to 5 points along each court line in turn, and keeps the clicks in
+// full-resolution video pixels. Python fits the
 // clicks, checks them and saves the calibration (dinkdata.studio.calibrate).
 "use strict";
 
@@ -14,18 +15,20 @@ const overlay = $("overlay");
 const loupe = $("loupe");
 
 let session = null;
-let order = []; // point names in the order the page asks for them
-let clicks = {}; // name -> [x, y] in full-resolution pixels
+let order = []; // point and line names in the order the page asks for them
+let clicks = {}; // point name -> [x, y] in full-resolution pixels
+let lines = {}; // court line name -> [[x, y], ...] clicked along it
+let done = new Set(); // lines finished with Enter or by reaching the most points
 let skipped = new Set();
-let history = []; // the names placed or skipped, for Backspace
-let current = 0; // index into order of the point to click next, or order.length when done
+let history = []; // {name, skip, before}: each click or skip, for Backspace
+let current = 0; // index into order of the step to click next, or order.length when done
 let view = { single: false, at: 0 }; // at: index into session.frames
 let singleUsed = null; // the frame last shown on its own, saved as single_frame
 let fit = null; // the last fit from the server
 let stale = false; // a click changed since the fit
 let showFit = true;
 let press = null; // {point, grab, x, y}: a press not yet released, and the point it may drag
-let drag = null; // name of the point being dragged
+let drag = null; // key of the point being dragged, see pointKeys
 let pointer = null; // last pointer position in full-resolution pixels
 
 // ---- server ----
@@ -44,7 +47,7 @@ async function start() {
   const { ok, data } = await api("/api/session");
   if (!ok) return say("Couldn't load the session.", true);
   session = data;
-  order = session.diagram.points.map((p) => p.name);
+  order = session.diagram.order;
   stage.style.aspectRatio = `${session.width} / ${session.height}`;
   overlay.width = session.width;
   overlay.height = session.height;
@@ -67,7 +70,7 @@ async function start() {
   const saved = session.versions.length
     ? `Saved versions: ${session.versions.map((v) => `v${v}`).join(", ")}.`
     : "No saved version yet.";
-  say(`${saved} Click each highlighted point.`);
+  say(`${saved} Click each highlighted point, then points along each highlighted line.`);
   render();
 }
 
@@ -75,6 +78,8 @@ function body() {
   return {
     keypoints: Object.fromEntries(Object.entries(clicks).filter(([n]) => !isNet(n))),
     net_tops: Object.fromEntries(Object.entries(clicks).filter(([n]) => isNet(n))),
+    // The contract needs 2 points on a line, so a line just started is left out.
+    line_points: Object.fromEntries(Object.entries(lines).filter(([, p]) => p.length >= 2)),
     single_frame: singleUsed,
     setup: $("setup").value || null,
   };
@@ -136,14 +141,29 @@ function screenScale() {
   return stage.getBoundingClientRect().width / session.width;
 }
 
+// Every placed point by key: a point's name, or "line:index" for a point along a line.
+function pointKeys() {
+  const keyed = Object.entries(clicks);
+  for (const [name, points] of Object.entries(lines)) {
+    points.forEach((p, i) => keyed.push([`${name}:${i}`, p]));
+  }
+  return keyed;
+}
+
+function movePoint(key, point) {
+  const [name, index] = key.split(":");
+  if (index === undefined) clicks[name] = point;
+  else lines[name][Number(index)] = point;
+}
+
 function nearest(point) {
   const limit = GRAB_PX / screenScale();
   let best = null;
   let bestDistance = limit;
-  for (const [name, [x, y]] of Object.entries(clicks)) {
+  for (const [key, [x, y]] of pointKeys()) {
     const d = Math.hypot(x - point[0], y - point[1]);
     if (d <= bestDistance) {
-      best = name;
+      best = key;
       bestDistance = d;
     }
   }
@@ -186,7 +206,7 @@ stage.addEventListener("pointermove", (event) => {
     }
   }
   if (drag && pointer) {
-    clicks[drag] = pointer;
+    movePoint(drag, pointer);
     stale = true;
     render();
   }
@@ -203,7 +223,7 @@ stage.addEventListener("pointerup", () => {
     return render();
   }
   if (current >= order.length) {
-    return say("Every point is placed or skipped. Drag one to move it, or pick one to redo.");
+    return say("Every step is placed or skipped. Drag a point to move it, or pick one to redo.");
   }
   place(order[current], done.point);
 });
@@ -267,40 +287,83 @@ function isNet(name) {
   return name.startsWith("net_top_");
 }
 
+function isLine(name) {
+  return name in session.diagram.lines;
+}
+
+function finished(name) {
+  if (skipped.has(name)) return true;
+  return isLine(name) ? done.has(name) : name in clicks;
+}
+
 function place(name, point) {
-  clicks[name] = point;
   skipped.delete(name);
-  history.push(name);
   stale = true;
+  if (!isLine(name)) {
+    history.push({ name, skip: false, before: clicks[name] });
+    clicks[name] = point;
+    return advance();
+  }
+  history.push({ name, skip: false });
+  (lines[name] ||= []).push(point);
+  if (lines[name].length >= session.diagram.line_points.max) return finishLine();
+  render();
+}
+
+// Enter: the current line has enough points, so move to the next step.
+function finishLine() {
+  const name = order[current];
+  if (current >= order.length || !isLine(name)) return;
+  const { min, max } = session.diagram.line_points;
+  const count = (lines[name] || []).length;
+  if (count < min) {
+    return say(`Click ${min} to ${max} points along ${label(name)}, or S to skip it.`, true);
+  }
+  done.add(name);
+  say(`${label(name)}: ${count} points.`);
   advance();
 }
 
 function skip() {
   if (current >= order.length) return;
   const name = order[current];
+  const before = isLine(name) ? lines[name] : clicks[name];
   delete clicks[name];
+  delete lines[name];
+  done.delete(name);
   skipped.add(name);
-  history.push(name);
+  history.push({ name, skip: true, before });
   stale = true;
   advance();
 }
 
 function undo() {
-  const name = history.pop();
-  if (name === undefined) return say("Nothing to undo.");
-  delete clicks[name];
-  skipped.delete(name);
+  const last = history.pop();
+  if (last === undefined) return say("Nothing to undo.");
+  const { name, skip: wasSkip, before } = last;
+  if (wasSkip) {
+    skipped.delete(name);
+    if (before === undefined) {
+      // nothing was placed before the skip
+    } else if (isLine(name)) lines[name] = before;
+    else clicks[name] = before;
+  } else if (isLine(name)) {
+    lines[name].pop();
+    if (!lines[name].length) delete lines[name];
+  } else if (before === undefined) delete clicks[name];
+  else clicks[name] = before;
+  done.delete(name);
   current = order.indexOf(name);
   stale = true;
   render();
 }
 
 function advance() {
-  // The next point that is neither placed nor skipped, after the current one.
+  // The next step that is neither finished nor skipped, after the current one.
   let next = order.length;
   for (let i = 1; i <= order.length; i++) {
     const name = order[(current + i) % order.length];
-    if (!(name in clicks) && !skipped.has(name)) {
+    if (!finished(name)) {
       next = order.indexOf(name);
       break;
     }
@@ -309,9 +372,24 @@ function advance() {
   render();
 }
 
+// Picking a line clicks it again from scratch. Picking a point keeps its click until the
+// next one replaces it.
 function choose(name) {
   current = order.indexOf(name);
+  if (isLine(name)) {
+    delete lines[name];
+    done.delete(name);
+    skipped.delete(name);
+    history = history.filter((step) => step.name !== name);
+    stale = true;
+    say(`Click ${lineAsk()} along ${label(name)}.`);
+  }
   render();
+}
+
+function lineAsk() {
+  const { min, max } = session.diagram.line_points;
+  return `${min} to ${max} points`;
 }
 
 // ---- drawing ----
@@ -326,10 +404,14 @@ function render() {
   drawDiagram();
   drawTable();
   const hint = $("hint");
-  if (current < order.length) {
-    hint.textContent = `Click ${label(order[current])}. S skips, Backspace undoes.`;
+  if (current >= order.length) {
+    hint.textContent = "Every step is placed or skipped. F fits.";
+  } else if (isLine(order[current])) {
+    const name = order[current];
+    const count = (lines[name] || []).length;
+    hint.textContent = `Click ${lineAsk()} along ${label(name)} (${count} so far). Enter moves on, S skips.`;
   } else {
-    hint.textContent = "Every point is placed or skipped. F fits.";
+    hint.textContent = `Click ${label(order[current])}. S skips, Backspace undoes.`;
   }
 }
 
@@ -382,6 +464,22 @@ function drawClicks(ctx, px, labels) {
     ctx.fillStyle = fit && !stale && fit.worst.includes(name) ? "#ff8a80" : "white";
     ctx.fillText(text, x + 11 * px, y - 2 * px);
   }
+  for (const [name, points] of Object.entries(lines)) {
+    // Line points are small rings, so the painted line stays visible between them.
+    ctx.strokeStyle = name === order[current] ? "#ffd400" : "#ff3b30";
+    for (const [x, y] of points) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3 * px, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    if (!labels || !points.length) continue;
+    const [x, y] = points[0];
+    const text = short(name);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+    ctx.fillRect(x + 8 * px, y - 14 * px, ctx.measureText(text).width + 6 * px, 16 * px);
+    ctx.fillStyle = "white";
+    ctx.fillText(text, x + 11 * px, y - 2 * px);
+  }
   if (fit && showFit) {
     // Where the fit puts each point, so a skipped one can be checked too.
     ctx.fillStyle = "#00e5ff";
@@ -405,11 +503,23 @@ function drawDiagram() {
     court.setAttribute(k, v),
   );
   svg.append(court);
-  for (const [[x1, y1], [x2, y2]] of Object.values(session.diagram.lines)) {
+  for (const [name, [[x1, y1], [x2, y2]]] of Object.entries(session.diagram.lines)) {
     const line = document.createElementNS(ns, "line");
     Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => line.setAttribute(k, v));
+    const state =
+      name === order[current] ? "current"
+        : done.has(name) ? "placed"
+          : skipped.has(name) ? "skipped" : "";
+    if (state) line.setAttribute("class", state);
+    const title = document.createElementNS(ns, "title");
+    title.textContent = label(name);
+    line.append(title);
+    line.addEventListener("click", () => choose(name));
     svg.append(line);
   }
+  // The current line on top, so the lines it crosses don't hide its highlight.
+  const highlighted = svg.querySelector("line.current");
+  if (highlighted) svg.append(highlighted);
   const net = document.createElementNS(ns, "line");
   Object.entries({ x1: -1, y1: 22, x2: 21, y2: 22, class: "net" }).forEach(([k, v]) =>
     net.setAttribute(k, v),
@@ -442,9 +552,11 @@ function drawTable() {
     const row = document.createElement("tr");
     if (name === order[current]) row.classList.add("current");
     if (fit && !stale && fit.worst.includes(name)) row.classList.add("worst");
-    const clicked = clicks[name]
-      ? `${clicks[name][0].toFixed(1)}, ${clicks[name][1].toFixed(1)}`
-      : skipped.has(name) ? "skipped" : "";
+    const placed = isLine(name) ? lines[name] : clicks[name];
+    const clicked = skipped.has(name) ? "skipped"
+      : !placed ? ""
+        : isLine(name) ? `${placed.length} point${placed.length === 1 ? "" : "s"}`
+          : `${placed[0].toFixed(1)}, ${placed[1].toFixed(1)}`;
     const error = fit && fit.held_back_px[name] !== undefined && !stale
       ? `${fit.held_back_px[name].toFixed(2)} px` : "";
     for (const [text, cls] of [[label(name), ""], [clicked, skipped.has(name) ? "skipped" : ""], [error, ""]]) {
@@ -486,7 +598,12 @@ function label(name) {
 }
 
 function short(name) {
-  return name.replace("net_top_", "net ").replace("kitchen_", "k ").replace("baseline_", "base ");
+  return name
+    .replace("net_top_", "net ")
+    .replace("kitchen_line", "k line")
+    .replace("kitchen_", "k ")
+    .replace("baseline_", "base ")
+    .replaceAll("_", " ");
 }
 
 function say(text, error = false) {
@@ -507,6 +624,7 @@ document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key;
   if (key === "s" || key === "S") skip();
+  else if (key === "Enter") finishLine();
   else if (key === "Backspace") {
     event.preventDefault();
     undo();
