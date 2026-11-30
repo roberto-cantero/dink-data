@@ -1,7 +1,7 @@
 // Calibrate page. It shows the camera's median picture or a single frame, asks for each
 // named point and 3 to 5 points along each court line in turn, and keeps the clicks in
-// full-resolution video pixels. Python fits the
-// clicks, checks them and saves the calibration (dinkdata.studio.calibrate).
+// full-resolution video pixels. Python fits the clicks, checks them and saves the
+// calibration (dinkdata.studio.calibrate).
 "use strict";
 
 const LOUPE_ZOOM = 4; // the loupe shows the picture 4x larger than the page does
@@ -20,7 +20,7 @@ let clicks = {}; // point name -> [x, y] in full-resolution pixels
 let lines = {}; // court line name -> [[x, y], ...] clicked along it
 let done = new Set(); // lines finished with Enter or by reaching the most points
 let skipped = new Set();
-let history = []; // {name, skip, before}: each click or skip, for Backspace
+let history = []; // {name, skip, before, cleared}: each click, skip or cleared line, for Backspace
 let current = 0; // index into order of the step to click next, or order.length when done
 let view = { single: false, at: 0 }; // at: index into session.frames
 let singleUsed = null; // the frame last shown on its own, saved as single_frame
@@ -215,7 +215,7 @@ stage.addEventListener("pointermove", (event) => {
 
 stage.addEventListener("pointerup", () => {
   if (!press) return;
-  const done = press;
+  const released = press;
   press = null;
   if (drag) {
     drag = null;
@@ -225,7 +225,7 @@ stage.addEventListener("pointerup", () => {
   if (current >= order.length) {
     return say("Every step is placed or skipped. Drag a point to move it, or pick one to redo.");
   }
-  place(order[current], done.point);
+  place(order[current], released.point);
 });
 
 stage.addEventListener("pointerleave", () => {
@@ -340,7 +340,16 @@ function skip() {
 function undo() {
   const last = history.pop();
   if (last === undefined) return say("Nothing to undo.");
-  const { name, skip: wasSkip, before } = last;
+  const { name, skip: wasSkip, before, cleared } = last;
+  if (cleared) {
+    // Picking the line cleared it, so put back its points and its state.
+    if (cleared.points) lines[name] = cleared.points;
+    if (cleared.done) done.add(name);
+    if (cleared.skipped) skipped.add(name);
+    current = order.indexOf(name);
+    stale = true;
+    return render();
+  }
   if (wasSkip) {
     skipped.delete(name);
     if (before === undefined) {
@@ -372,17 +381,22 @@ function advance() {
   render();
 }
 
-// Picking a line clicks it again from scratch. Picking a point keeps its click until the
-// next one replaces it.
+// Picking a line clicks it again from scratch, and Backspace brings its points back. Picking
+// a point keeps its click until the next one replaces it.
 function choose(name) {
   current = order.indexOf(name);
   if (isLine(name)) {
+    if (lines[name] || done.has(name) || skipped.has(name)) {
+      const cleared = { points: lines[name], done: done.has(name), skipped: skipped.has(name) };
+      history.push({ name, cleared });
+      say(`Cleared ${label(name)}. Click ${lineAsk()} along it, or Backspace to put it back.`);
+    } else {
+      say(`Click ${lineAsk()} along ${label(name)}.`);
+    }
     delete lines[name];
     done.delete(name);
     skipped.delete(name);
-    history = history.filter((step) => step.name !== name);
     stale = true;
-    say(`Click ${lineAsk()} along ${label(name)}.`);
   }
   render();
 }
@@ -409,7 +423,7 @@ function render() {
   } else if (isLine(order[current])) {
     const name = order[current];
     const count = (lines[name] || []).length;
-    hint.textContent = `Click ${lineAsk()} along ${label(name)} (${count} so far). Enter moves on, S skips.`;
+    hint.textContent = `Click ${lineAsk()} along ${label(name)} (${count} so far). Enter moves on, S skips, Backspace undoes.`;
   } else {
     hint.textContent = `Click ${label(order[current])}. S skips, Backspace undoes.`;
   }
@@ -643,8 +657,16 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-$("fit").addEventListener("click", runFit);
-$("save").addEventListener("click", save);
+// The buttons give up focus once clicked, so Enter and Space go to the page's keys and
+// never click Fit or Save again.
+$("fit").addEventListener("click", () => {
+  $("fit").blur();
+  runFit();
+});
+$("save").addEventListener("click", () => {
+  $("save").blur();
+  save();
+});
 $("setup").addEventListener("change", () => $("setup").blur());
 window.addEventListener("resize", render);
 img.addEventListener("load", render);
