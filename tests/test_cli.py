@@ -124,7 +124,8 @@ def test_studio_errors_go_to_stderr(monkeypatch):
 
 
 def test_calibrate_help_runs():
-    result = runner.invoke(app, ["calibrate", "--help"])
+    # Rich colours help under GitHub Actions, and its codes split option names.
+    result = runner.invoke(app, ["calibrate", "--help"], env={"NO_COLOR": "1", "TERM": "dumb"})
     assert result.exit_code == 0
     assert "camera_id" in result.output
     assert "--video" in result.output
