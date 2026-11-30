@@ -2,10 +2,10 @@
 
 The page shows the per-pixel median of about 25 frames spread across one of the camera's
 videos, which removes the players, or a single frame when the median blurs a line. A person
-clicks the named keypoints and net tops in full-resolution video pixels. This module turns
-those clicks into a `camera_clicks/v1` record, fits it with `dinkdata.court.solver`, and
-gives the page what it draws: the fitted court's line centres, each keypoint's held-back
-error and the 3 worst keypoints.
+clicks the named keypoints, 3 to 5 points along each court line and the net tops, in
+full-resolution video pixels. This module turns those clicks into a `camera_clicks/v1`
+record, fits it with `dinkdata.court.solver`, and gives the page what it draws: the fitted
+court's line centres, each keypoint's held-back error and the 3 worst keypoints.
 
 Saves go through `save`: R2 first with `dinkdata.data.r2.put_new_version`, so a version is
 never replaced and a refused number moves on to the next, then the same files to the local
@@ -26,6 +26,7 @@ from pydantic import Field
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.camera_clicks import (
+    COURT_LINES,
     FLOOR_KEYPOINTS,
     NET_TOPS,
     CameraClicks,
@@ -66,6 +67,10 @@ LINE_SAMPLES = 64
 """Points per fitted court line in the overlay, enough to show the lens bend."""
 NET_SAMPLES = 33
 """Points along the fitted net top in the overlay."""
+LINE_POINTS_MIN = 3
+"""The fewest points the page takes along a court line before Enter moves on."""
+LINE_POINTS_MAX = 5
+"""The page moves to the next step after this many points along a court line."""
 CAMERAS = "cameras"
 """The R2 folder of calibrations, laid out as the local `data/cameras/`."""
 
@@ -164,9 +169,14 @@ SETUPS: tuple[CameraSetup, ...] = get_args(CameraSetup)
 
 
 def diagram() -> dict[str, object]:
-    """The court diagram the page draws: each point to click, in order, and each court line,
-    in court feet. The floor keypoints come first, then the three net tops."""
+    """The court diagram the page draws and the order it asks for the clicks, in court feet.
+
+    `order` is the steps: the floor keypoints, then each court line, then the three net tops.
+    The page asks for LINE_POINTS_MIN to LINE_POINTS_MAX points along each line.
+    """
     return {
+        "order": [*FLOOR_KEYPOINTS, *COURT_LINES, *NET_TOPS],
+        "line_points": {"min": LINE_POINTS_MIN, "max": LINE_POINTS_MAX},
         "points": [
             {"name": name, "court": list(KEYPOINTS[name][:2]), "net": name in NET_TOPS}
             for name in (*FLOOR_KEYPOINTS, *NET_TOPS)

@@ -12,6 +12,7 @@ The prototype's problems are summarised in ADR 0001.
 | K2 | Video | On macOS, OpenCV and PyAV each bundle FFmpeg, and importing both prints duplicate-class warnings | Low | Open |
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
+| K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -59,6 +60,17 @@ The prototype's problems are summarised in ADR 0001.
   is up to date. Each Mac pulls R2 before it saves, so this needs both Macs and an outage.
 - Fix: none yet. Label each video on one Mac. A fix would compare sizes or hashes and save the
   losing file as the next version.
+
+## K5 · A slow fit when one start gets stuck
+
+- Where: `src/dinkdata/court/solver.py`, `_fit` and `PLAIN_MAX_EVALUATIONS`
+- What: the solver fits from two starts. On about 1 dtl_low synthetic camera in 20 with line
+  points on all 8 lines, the homography start's plain pass gets stuck and runs to its
+  500-evaluation cap before the other start's fit wins. That takes 5 to 10 s, against about
+  0.8 s for a normal fit, so the calibrate page waits after F. The fit is still right.
+- Fix: none yet. Handing a capped plain pass to the robust pass made it worse (28 to 30 s),
+  because the robust pass then runs to its own 2000 cap. An analytic Jacobian, or stopping a
+  start whose cost stays far above the other start's, are the next things to try (#95).
 
 ## Entry format
 

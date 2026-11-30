@@ -12,13 +12,13 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from dinkdata.contracts.camera_clicks import FLOOR_KEYPOINTS, NET_TOPS, CameraClicks
+from dinkdata.contracts.camera_clicks import COURT_LINES, FLOOR_KEYPOINTS, NET_TOPS, CameraClicks
 from dinkdata.contracts.catalog import CatalogRow
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.court.floor import court_lines_image, court_to_image, load_camera
-from dinkdata.court.keypoints import KEYPOINTS
-from dinkdata.court.solver import line_centre
+from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS
+from dinkdata.court.solver import line_centre, solve
 from dinkdata.data.r2 import RcloneError
 from dinkdata.studio import calibrate
 from dinkdata.studio.server import create_calibrate_app
@@ -73,6 +73,23 @@ def clicks_body(names=KEYPOINT_NAMES, setup: str | None = "dtl_high", seed=0, no
     body = {"keypoints": {n: project(n) for n in names}, "setup": setup}
     body["net_tops"] = {n: project(n) for n in ("net_top_left", "net_top_centre", "net_top_right")}
     return body
+
+
+def line_points(lines, count=4, noise_px=0.1, seed=0) -> dict:
+    """`count` clicks spread along each named line's centre, inside its part in view."""
+    camera = synthetic_camera()
+    rng = np.random.default_rng(seed)
+    points = {}
+    for name in lines:
+        a, b = (np.array(line_centre(p)) for p in COURT_LINE_ENDS[name])
+        steps = np.linspace(0.0, 1.0, 64)[:, None]
+        pixels = court_to_image(camera, a + steps * (b - a), video_size=(WIDTH, HEIGHT))
+        x, y = pixels[:, 0], pixels[:, 1]
+        seen = np.flatnonzero((x >= 1) & (x <= WIDTH - 1) & (y >= 1) & (y <= HEIGHT - 1))
+        picks = np.linspace(seen[0], seen[-1], count).round().astype(int)
+        clicked = pixels[picks] + rng.normal(0, noise_px, (count, 2))
+        points[name] = [[float(u), float(v)] for u, v in clicked]
+    return points
 
 
 @pytest.fixture
@@ -144,6 +161,13 @@ def test_the_session_names_the_camera_video_and_sampled_frames(client):
     assert points[:12] == list(FLOOR_KEYPOINTS)
     assert points[12:] == list(NET_TOPS)
     assert session["diagram"]["setups"] == ["dtl_low", "dtl_high", "diagonal"]
+
+
+def test_the_page_asks_for_keypoints_then_3_to_5_points_per_line_then_net_tops(client):
+    diagram = client.get("/api/session").json()["diagram"]
+    assert diagram["order"] == [*FLOOR_KEYPOINTS, *COURT_LINES, *NET_TOPS]
+    assert set(diagram["lines"]) == set(COURT_LINES)
+    assert diagram["line_points"] == {"min": 3, "max": 5}
 
 
 def test_the_median_picture_has_no_ball_and_a_single_frame_does(client):
@@ -299,6 +323,26 @@ def test_saves_write_valid_versions_locally_and_in_r2_and_never_overwrite(client
         f"cameras/{CAMERA}/v{n}/{name}" for n in (1, 2) for name in ("camera.json", "clicks.json")
     )
     assert client.get("/api/session").json()["versions"] == [1, 2]
+
+
+def test_a_fit_with_line_points_on_some_lines_returns_the_fitted_court(client):
+    lines = ("near_baseline", "left_sideline", "near_kitchen_line")
+    response = client.post("/api/fit", json={**clicks_body(), "line_points": line_points(lines)})
+    assert response.status_code == 200, response.text
+    assert response.json()["error_px"] < 1.0
+
+
+def test_saved_clicks_hold_the_line_points_by_name_and_refit_to_the_saved_camera(client, cameras):
+    lines = line_points(("near_baseline", "right_sideline", "near_centre_line", "far_kitchen_line"))
+    saved = client.post("/api/save", json={**clicks_body(), "line_points": lines})
+    assert saved.status_code == 200, saved.text
+
+    folder = cameras / CAMERA / "v1"
+    record = json.loads((folder / "clicks.json").read_text())
+    assert record["line_points"] == lines
+    clicks = load(CameraClicks, folder / "clicks.json")
+    camera = load_camera(CAMERA, 1, root=cameras)
+    assert solve(clicks, setup="dtl_high").camera == camera
 
 
 def test_a_save_numbers_after_versions_already_in_r2(client, cameras, r2):
