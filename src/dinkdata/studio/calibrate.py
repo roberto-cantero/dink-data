@@ -13,8 +13,10 @@ never replaced and a refused number moves on to the next, then the same files to
 """
 
 import datetime as dt
+import logging
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import get_args
 
@@ -38,7 +40,21 @@ from dinkdata.contracts.catalog import CatalogRow
 from dinkdata.contracts.common import CameraSetup, Frame, StrictModel, to_json
 from dinkdata.court.floor import court_to_image
 from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS, NET_HEIGHT_CENTRE, KeypointName
-from dinkdata.court.solver import CalibrationFit, line_centre, solve
+from dinkdata.court.solver import (
+    MIN_HELD_BACK_LINES,
+    MIN_KEYPOINTS,
+    CalibrationError,
+    CalibrationFit,
+    CameraBelowFloor,
+    CameraBeyondNet,
+    CollinearKeypoints,
+    FitDidNotConverge,
+    FoldingLens,
+    HeldBackErrorUndefined,
+    TooFewKeypoints,
+    line_centre,
+    solve,
+)
 from dinkdata.court.zones import CENTRE_X, NET_Y, WIDTH
 from dinkdata.data import r2
 
@@ -69,21 +85,57 @@ class Clicks(StrictModel):
     )
 
 
-class NoSetup(ValueError):
-    """The page asked to fit or save before the person picked a camera setup."""
+logger = logging.getLogger(__name__)
+
+TERMINAL = "The studio's terminal has the details."
+NO_SETUP = "Pick the camera setup before you fit or save."
+
+# What the page shows for each solver refusal. The solver's own message stays in the log,
+# because only text written here may reach the page. The base class comes last.
+REFUSALS: dict[type[CalibrationError], str] = {
+    TooFewKeypoints: (
+        f"The fit needs at least {MIN_KEYPOINTS} floor keypoints. Click more keypoints."
+    ),
+    CollinearKeypoints: (
+        f"The fit needs {MIN_KEYPOINTS} floor keypoints with no 3 on one line. "
+        f"Click a keypoint off that line. {TERMINAL}"
+    ),
+    HeldBackErrorUndefined: (
+        "With this few floor keypoints the held-back error is undefined. Click another "
+        f"keypoint, or points along at least {MIN_HELD_BACK_LINES} court lines. {TERMINAL}"
+    ),
+    CameraBelowFloor: (
+        "The fit puts the camera below the floor. Names are probably swapped between left "
+        f"and right or near and far. Check the keypoint names. {TERMINAL}"
+    ),
+    CameraBeyondNet: (
+        "The fit puts the camera on the far side of the net. Names are probably swapped both "
+        f"between left and right and between near and far. Check the keypoint names. {TERMINAL}"
+    ),
+    FoldingLens: (
+        "The fitted lens folds inside the clicks. A click far from the centre is probably "
+        f"misplaced or misnamed. {TERMINAL}"
+    ),
+    FitDidNotConverge: (
+        f"The fit didn't converge. Check the clicks for a misplaced or misnamed point. {TERMINAL}"
+    ),
+    CalibrationError: f"The solver refused these clicks. {TERMINAL}",
+}
 
 
-class SaveFailed(Exception):
-    """A save failed. The message says what was saved, if anything, and what to do next.
+@dataclass(frozen=True)
+class Refusal:
+    """A fit or save that failed, as the page shows it.
 
+    `message` is built only from this module's text, versions and paths, never from an
+    exception, so no cause's text reaches the page. The cause goes to the log.
     `version` is the version R2 holds, whole or in part, or None when nothing was saved.
     `status` is the HTTP status the page gets.
     """
 
-    def __init__(self, message: str, *, version: int | None = None, status: int = 502) -> None:
-        super().__init__(message)
-        self.version = version
-        self.status = status
+    message: str
+    status: int = 422
+    version: int | None = None
 
 
 def sample_frames(count: int, samples: int = SAMPLES) -> list[int]:
@@ -157,11 +209,18 @@ def to_clicks(
     )
 
 
-def fit(record: CameraClicks, setup: CameraSetup | None) -> CalibrationFit:
-    """Fit the clicks, or raise `NoSetup` or the solver's `CalibrationError`."""
+def fit(record: CameraClicks, setup: CameraSetup | None) -> CalibrationFit | Refusal:
+    """Fit the clicks, or say why not: no setup picked, or the solver refused them."""
     if setup is None:
-        raise NoSetup("Pick the camera setup before you fit or save.")
-    return solve(record, setup=setup)
+        return Refusal(NO_SETUP)
+    try:
+        return solve(record, setup=setup)
+    except CalibrationError as error:
+        logger.warning("The solver refused the clicks for %s: %s", record.camera_id, error)
+        for kind, message in REFUSALS.items():
+            if isinstance(error, kind):
+                return Refusal(message)
+        raise
 
 
 def view(result: CalibrationFit) -> dict[str, object]:
@@ -237,13 +296,13 @@ def save(
     *,
     cameras: Path,
     store: r2.ListingStore | None,
-) -> int:
+) -> int | Refusal:
     """Save `camera.json` and `clicks.json` as the camera's next version and return it.
 
     With a store, the version is claimed in R2 first, after any version in R2 or on this
     Mac, and a refused number moves on to the next. Then the same files go to
     `cameras/{camera_id}/v{n}/` locally, so the local folder never holds a version R2 refused.
-    Raises `SaveFailed`, whose message tells the person what was saved:
+    A failed save returns a `Refusal` that tells the person what was saved, and logs the cause:
 
     - R2 fails before the claim: nothing was saved, so save again.
     - A later file fails after the claim: v{n} is incomplete in R2. It has `clicks.json` but
@@ -253,8 +312,11 @@ def save(
     """
     camera_id = record.camera_id
     folder = cameras / camera_id
+    tried = 0
 
     def files(n: int) -> dict[str, bytes]:
+        nonlocal tried
+        tried = n
         clicks = CameraClicks.model_validate({**record.model_dump(by_alias=True), "version": n})
         camera = CameraCalibration.model_validate(
             {**result.camera.model_dump(by_alias=True), "version": n}
@@ -272,31 +334,35 @@ def save(
     try:
         n = r2.put_new_version(store, f"{CAMERAS}/{camera_id}", files, after=after)
     except r2.IncompleteVersion as error:
-        raise SaveFailed(
-            f"v{error.version} is incomplete in R2: this save wrote its clicks.json but not its "
-            "camera.json, so nothing reads it as a calibration. The studio's terminal has the "
-            f"details. Save again, which makes v{error.version + 1}.",
-            version=error.version,
-        ) from error
+        # `tried` is the number files() was last asked for, which is the claimed version.
+        logger.warning("v%d of %s is incomplete in R2: %s", tried, camera_id, error)
+        return Refusal(
+            f"v{tried} is incomplete in R2: this save wrote its clicks.json but not its "
+            f"camera.json, so nothing reads it as a calibration. {TERMINAL} "
+            f"Save again, which makes v{tried + 1}.",
+            status=502,
+            version=tried,
+        )
     except (r2.RcloneError, OSError) as error:
-        raise SaveFailed(
-            "R2 didn't answer. Nothing was saved. The studio's terminal has the details. "
-            "Save again."
-        ) from error
+        logger.warning("R2 failed to save %s: %s", camera_id, error)
+        return Refusal(f"R2 didn't answer. Nothing was saved. {TERMINAL} Save again.", status=502)
+    target = folder / f"v{n}"
     try:
         _write_local(folder, n, files(n))
     except OSError as error:
-        raise SaveFailed(
-            f"R2 has v{n}, but this Mac couldn't write it to {folder / f'v{n}'} "
-            f"({error.strerror or error}). Don't save again. Fix the folder, then copy it down "
-            f"with `uv run --env-file .env rclone copy r2:dinkdata/{CAMERAS}/{camera_id}/v{n} "
-            f"{folder / f'v{n}'} --immutable`.",
+        logger.warning("R2 has v%d of %s, but %s failed: %s", n, camera_id, target, error)
+        return Refusal(
+            f"R2 has v{n}, but this Mac couldn't write it to {target}. {TERMINAL} "
+            "Don't save again. Fix the folder, then copy it down with "
+            f"`uv run --env-file .env rclone copy r2:dinkdata/{CAMERAS}/{camera_id}/v{n} "
+            f"{target} --immutable`.",
+            status=502,
             version=n,
-        ) from error
+        )
     return n
 
 
-def _save_local(folder: Path, n: int, files: Callable[[int], dict[str, bytes]]) -> int:
+def _save_local(folder: Path, n: int, files: Callable[[int], dict[str, bytes]]) -> int | Refusal:
     """Save to the local folder only, as the next version not already there."""
     while True:
         try:
@@ -305,11 +371,12 @@ def _save_local(folder: Path, n: int, files: Callable[[int], dict[str, bytes]]) 
             n += 1
             continue
         except OSError as error:
-            raise SaveFailed(
-                f"This Mac couldn't write {folder / f'v{n}'} ({error.strerror or error}). "
+            logger.warning("Writing %s failed: %s", folder / f"v{n}", error)
+            return Refusal(
+                f"This Mac couldn't write {folder / f'v{n}'}. {TERMINAL} "
                 "Nothing was saved. Check the folder and save again.",
                 status=500,
-            ) from error
+            )
         return n
 
 

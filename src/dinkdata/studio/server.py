@@ -42,7 +42,6 @@ from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
-from dinkdata.court.solver import CalibrationError
 from dinkdata.data.r2 import ListingStore, RcloneError
 from dinkdata.studio import calibrate, events, rally, store, sync
 
@@ -486,6 +485,11 @@ def create_calibrate_app(
             raise HTTPException(404, f"frame {index} is outside the video's {len(source)} frames")
         return Response(source.jpeg(index), media_type="image/jpeg", headers=cached)
 
+    def _refused(refusal: calibrate.Refusal) -> JSONResponse:
+        # A refusal's message is page text built in calibrate.py, never an exception's.
+        body = {"errors": [refusal.message], "version": refusal.version}
+        return JSONResponse(body, status_code=refusal.status)
+
     def _fit(clicks: calibrate.Clicks) -> Any:
         """The clicks as a record and its fit, or a 422 response that says what is wrong."""
         try:
@@ -500,11 +504,10 @@ def create_calibrate_app(
             )
         except ValidationError as error:
             return JSONResponse({"errors": _errors(error)}, status_code=422)
-        try:
-            return record, calibrate.fit(record, clicks.setup)
-        except (calibrate.NoSetup, CalibrationError) as error:
-            # These messages are written for the page: they name the cause and the fix.
-            return JSONResponse({"errors": [str(error)]}, status_code=422)
+        result = calibrate.fit(record, clicks.setup)
+        if isinstance(result, calibrate.Refusal):
+            return _refused(result)
+        return record, result
 
     @app.post("/api/fit", response_model=None)
     def fit(clicks: calibrate.Clicks) -> JSONResponse | dict[str, Any]:
@@ -519,13 +522,9 @@ def create_calibrate_app(
         if isinstance(fitted, JSONResponse):
             return fitted
         record, result = fitted
-        try:
-            n = calibrate.save(record, result, cameras=cameras, store=store)
-        except calibrate.SaveFailed as error:
-            logger.warning("The calibration save of %s failed: %s", camera_id, error.__cause__)
-            return JSONResponse(
-                {"errors": [str(error)], "version": error.version}, status_code=error.status
-            )
+        n = calibrate.save(record, result, cameras=cameras, store=store)
+        if isinstance(n, calibrate.Refusal):
+            return _refused(n)
         return {"version": n, "path": f"{camera_id}/v{n}", "uploaded": store is not None}
 
     return app

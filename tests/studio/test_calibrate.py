@@ -220,11 +220,32 @@ def test_the_overlay_draws_line_centres_not_boundaries(client):
     assert np.min(to_boundary) > 0.3
 
 
-def test_a_fit_with_too_few_keypoints_is_refused_with_the_solvers_message(client):
+def test_a_fit_with_too_few_keypoints_is_refused_with_a_page_message(client):
     body = clicks_body(names=KEYPOINT_NAMES[:3])
     response = client.post("/api/fit", json=body)
     assert response.status_code == 422
     assert "at least 4 floor keypoints" in response.json()["errors"][0]
+
+
+REFUSED_BY = list(calibrate.REFUSALS)
+
+
+@pytest.mark.parametrize("refusal", REFUSED_BY, ids=[kind.__name__ for kind in REFUSED_BY])
+def test_a_solver_refusal_shows_a_page_message_and_logs_the_cause(
+    client, monkeypatch, caplog, refusal
+):
+    cause = "solver detail /private/var/cause.py line 7"
+
+    def refuse(*_args, **_kwargs):
+        raise refusal(cause)
+
+    monkeypatch.setattr(calibrate, "solve", refuse)
+    with caplog.at_level("WARNING"):
+        response = client.post("/api/fit", json=clicks_body())
+    assert response.status_code == 422
+    assert response.json()["errors"] == [calibrate.REFUSALS[refusal]]
+    assert cause not in response.text
+    assert cause in caplog.text
 
 
 def test_a_fit_needs_a_setup(client):
@@ -325,6 +346,7 @@ def test_a_save_that_r2_fails_before_the_claim_says_nothing_was_saved(client, ca
     message = response.json()["errors"][0]
     assert "R2 didn't answer" in message
     assert "Nothing was saved" in message
+    assert "no network" not in response.text
     assert not cameras.exists()
     assert r2.puts == []
 
@@ -339,14 +361,19 @@ def read_only(cameras):
     folder.chmod(0o755)
 
 
-def test_a_local_write_that_fails_after_the_claim_says_r2_has_the_version(client, r2, read_only):
-    response = client.post("/api/save", json=clicks_body())
+def test_a_local_write_that_fails_after_the_claim_says_r2_has_the_version(
+    client, r2, read_only, caplog
+):
+    with caplog.at_level("WARNING"):
+        response = client.post("/api/save", json=clicks_body())
     assert response.status_code == 502
     body = response.json()
     message = body["errors"][0]
     assert "R2 has v1" in message
     assert f"rclone copy r2:dinkdata/cameras/{CAMERA}/v1" in message
     assert "Nothing was saved" not in message
+    assert "Permission denied" not in response.text
+    assert "Permission denied" in caplog.text
     assert body["version"] == 1
     for name in ("clicks.json", "camera.json"):
         assert (r2.root / "cameras" / CAMERA / "v1" / name).is_file()
@@ -368,6 +395,8 @@ def test_a_second_file_that_fails_says_the_version_is_incomplete_in_r2(client, c
     body = response.json()
     message = body["errors"][0]
     assert "v1 is incomplete in R2" in message
+    assert "connection reset" not in response.text
+    assert "already there" not in response.text
     assert "Nothing was saved" not in message
     assert body["version"] == 1
     assert not cameras.exists()
@@ -394,6 +423,7 @@ def test_with_r2_off_a_failed_write_doesnt_blame_r2(synthetic_clip, frames, read
     message = response.json()["errors"][0]
     assert "R2" not in message
     assert "Nothing was saved" in message
+    assert "Permission denied" not in response.text
 
 
 def test_with_r2_off_saves_number_after_the_local_versions(synthetic_clip, frames, cameras):
