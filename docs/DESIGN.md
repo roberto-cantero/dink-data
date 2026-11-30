@@ -279,8 +279,8 @@ checks clip boundaries against the rally gold labels, as section 10 describes.
 
 "Off by at most 1" is easy to meet for stats that are often 0 to 3 per player-game, such as
 winners and errors. A model that always answered 1 could pass. So the eval command reports a
-trivial baseline next to each stat, which predicts every player's median count from the
-training games, and a stat ships only if it reaches 90% and beats that baseline.
+trivial baseline next to each count stat, which predicts the median count of the dev gold
+player-games for everyone, and a stat ships only if it reaches 90% and beats that baseline.
 
 Coverage depends on the camera. On low down-the-line cameras, near-court bounces are often
 out of frame, so serve-in and depth for serves into the near court can't reach 70% there.
@@ -946,14 +946,14 @@ synthetic version runs in CI.
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Hitter identities that match gold. Foot error in feet on foot clicks |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for rallies the serves settle (the other team or the same server serves next) and rallies they can't (the partner serves next), and for games with and without rule deviations in the gold labels |
-| Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline |
+| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
+| Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold |
 | Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 | Coverage | The share of stats shipped, overall and per camera setup |
@@ -971,7 +971,9 @@ synthetic version runs in CI.
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
-after, with 95% intervals. A change counts as better if the total improves and no camera
+after, with 95% intervals from a bootstrap over whole games. A missing run file shows as
+`not run`, and a metric without inputs yet as `not measured`. `dink eval --against <run_id>`
+gives the before and after. A change counts as better if the total improves and no camera
 setup gets worse by more than its interval. Results for a setup with only about 2 test games
 are a warning, not a verdict.
 

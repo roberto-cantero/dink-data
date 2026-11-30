@@ -9,22 +9,48 @@ How we measure accuracy and cost. Code in `src/dinkdata/eval/` follows this file
 labels. It prints a markdown table for the PR, broken down by camera setup, and appends the
 results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 
+- Each video's split comes from the catalog. `--split train` is refused, and a video or a
+  ball-label row from another split is skipped and listed.
+- Eval uses each video's latest gold version. When a video has two labellers, as the agreement
+  game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
+  alphabetical order and says so. The table lists the label versions it used.
+- A run file that is missing gives its rows the status `not run`. A file that is present but
+  invalid stops the command. A metric whose inputs don't exist yet, such as GPU time, foot
+  error or the marker check, has the status `not measured` and a reason.
+- `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
+  metric's change and the verdict per camera setup. "Against" names the earlier run, because
+  the baseline is the median-count prediction.
+- `dink eval agreement <video_id>` scores one labeller's gold as if it were a run, against the
+  other's. It writes `eval/agreement/{video_id}.csv`, and the events gate reads its F1.
+
+## Matching
+
+- Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
+- A rally matches when its start and its end are both within 0.5 seconds, compared by time.
+  Rally rows use rally-level gold, and full-event gold where a game has it. Games match by the
+  largest overlap in time, and players by id, so a partner swap counts as an error.
+- A ball position more than 10 px from the click counts as a false positive and a false
+  negative. The gate uses clicked frames. Frames CVAT filled between clicks are a separate row.
+- Gold bounces store pixels. Eval maps them to feet with the run's camera calibration and
+  judges in or out from the court zones. A video without a calibration has no bounce-position
+  rows.
+
 ## Metrics
 
 | Stage | Metric |
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Hitter identities that match gold. Foot error in feet on foot clicks |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for rallies the serves settle (the other team or the same server serves next) and rallies they can't (the partner serves next), and for games with and without rule deviations in the gold labels |
-| Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline |
+| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
+| Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
-| Coverage | The share of stats shipped, overall and per camera setup |
+| Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 
 ## Gates
@@ -46,7 +72,13 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 - Nobody trains or tunes on test data. Training uses silver labels only, and gold never trains.
 - Test sets come from whole held-out facilities, covering every camera setup.
 - Every change to a model, threshold or rule includes the eval table from before and after,
-  with 95% confidence intervals.
+  with 95% confidence intervals. Intervals come from a bootstrap that resamples whole games,
+  because rallies and events inside one game are not independent.
 - A change counts as better if the total improves and no camera setup gets worse by more than
   its interval. Results for a setup with only about 2 test games are a warning, not a verdict.
-- The baseline for a count stat predicts each player's median count from the training games.
+- The baseline for a count stat predicts one median count for every player-game. Training
+  games have no gold events and players don't carry over between recordings, so the median
+  comes from the dev gold player-games. Scoring dev itself leaves out the game being judged.
+- "Off by at most 1" compares the value of a count stat, the numerator and the denominator of a
+  percentage, and each bucket of a depth stat. The landing map is judged through bounce
+  position error instead.

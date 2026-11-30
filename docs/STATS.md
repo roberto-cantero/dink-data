@@ -117,6 +117,11 @@ When items were left out, the reason is the most common left-out reason.
 
 - For each stat, each player's count must be off by at most 1 in at least 90% of test
   player-games where it's shipped, and better than the median-count baseline.
+- For a percentage, both the numerator and the denominator must be off by at most 1. For a
+  depth stat, each bucket must be. The landing map has no count, so bounce position error
+  judges it.
+- The median-count baseline is one median per count stat over the dev gold player-games
+  (`docs/EVAL.md`).
 - Coverage is reported overall and per camera setup. The provisional overall floor is 70% of
   player-games. Each camera setup gets its own floor after M1.
 
