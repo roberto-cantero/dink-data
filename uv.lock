@@ -532,7 +532,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "av", marker = "extra == 'cv'", specifier = ">=18.1" },
+    { name = "av", marker = "extra == 'cv'", specifier = ">=18.1.1" },
     { name = "boto3", specifier = ">=1.44.0" },
     { name = "fastapi", marker = "extra == 'studio'", specifier = ">=0.150.0" },
     { name = "numpy", specifier = ">=2.0" },
