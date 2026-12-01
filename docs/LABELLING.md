@@ -166,7 +166,11 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 1. Run `dink calibrate <camera_id>`. It opens a browser page with the median of about 25
    frames from one of the camera's videos, which removes the players. A key switches to a
    single frame when the median blurs a line. `--from v<n>` starts from a saved version's
-   clicks instead.
+   clicks instead. For a practice run that never saves to R2, add `--local --video
+   <video_id>`. `--local` doesn't download anything, so `data/videos/` must already hold both
+   `<video_id>.mp4` and `<video_id>.frames.parquet`. Get a missing `frames.parquet` with
+   `uv run --env-file .env rclone copyto r2:dinkdata/videos/<video_id>.frames.parquet
+   data/videos/<video_id>.frames.parquet`.
 2. Click each keypoint the court diagram highlights, at the centre of the painted line. S
    skips one that isn't visible, Backspace undoes the last click, and you can drag a placed
    point. A 4x loupe follows the cursor. You need at least 4 keypoints.
