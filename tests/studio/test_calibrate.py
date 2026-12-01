@@ -524,3 +524,211 @@ def test_the_camera_s_first_catalog_video_is_picked_unless_another_is_asked_for(
 )
 def test_sampled_frames_spread_from_first_to_last(count, expected):
     assert calibrate.sample_frames(count) == expected
+
+
+# ---- overlay rectangles and editing a saved version (#96) ----
+
+WATERMARK = [250.0, 5.0, 315.0, 30.0]
+LOGO = [5.0, 150.0, 60.0, 175.0]
+
+
+def save_version(client, **extra) -> int:
+    response = client.post("/api/save", json={**clicks_body(), **extra})
+    assert response.status_code == 200, response.text
+    return response.json()["version"]
+
+
+def test_rectangles_are_saved_in_the_clicks_and_as_the_camera_s_overlay_masks(client, cameras):
+    assert save_version(client, overlay_rects=[WATERMARK, LOGO]) == 1
+    folder = cameras / CAMERA / "v1"
+    clicks = load(CameraClicks, folder / "clicks.json")
+    assert [list(r) for r in clicks.overlay_rects] == [WATERMARK, LOGO]
+    camera = load_camera(CAMERA, 1, root=cameras)
+    assert [[list(p) for p in mask] for mask in camera.overlay_masks] == [
+        [[250, 5], [315, 5], [315, 30], [250, 30]],
+        [[5, 150], [60, 150], [60, 175], [5, 175]],
+    ]
+
+
+def test_a_backwards_rectangle_is_refused(client, cameras):
+    response = client.post("/api/save", json={**clicks_body(), "overlay_rects": [[60, 5, 10, 30]]})
+    assert response.status_code == 422
+    assert not cameras.exists()
+
+
+def test_a_camera_with_no_versions_starts_empty(client):
+    start = client.get("/api/session").json()["start"]
+    assert start["from_version"] is None
+    assert start["rects_from"] is None
+    assert start["clicks"]["overlay_rects"] == []
+    assert start["clicks"]["keypoints"] == {}
+
+
+def test_a_new_start_copies_the_latest_version_s_rectangles_only(
+    synthetic_clip, frames, cameras, r2, client
+):
+    save_version(client, overlay_rects=[WATERMARK])
+    save_version(client, overlay_rects=[WATERMARK, LOGO], setup="dtl_low")
+    fresh = TestClient(make_app(synthetic_clip, frames, cameras, r2))
+    start = fresh.get("/api/session").json()["start"]
+    assert start["from_version"] is None
+    assert start["rects_from"] == 2
+    assert start["clicks"]["overlay_rects"] == [WATERMARK, LOGO]
+    assert start["clicks"]["keypoints"] == {}
+    assert start["clicks"]["line_points"] == {}
+    assert start["clicks"]["setup"] is None
+
+
+def test_the_latest_rectangles_come_from_r2_when_this_mac_has_none(
+    synthetic_clip, frames, tmp_path, r2, client
+):
+    save_version(client, overlay_rects=[LOGO])
+    other_mac = tmp_path / "other-mac"
+    fresh = TestClient(make_app(synthetic_clip, frames, other_mac, r2))
+    start = fresh.get("/api/session").json()["start"]
+    assert (start["rects_from"], start["clicks"]["overlay_rects"]) == (1, [LOGO])
+
+
+def test_a_version_without_camera_json_is_not_the_latest(
+    synthetic_clip, frames, cameras, r2, client
+):
+    save_version(client, overlay_rects=[LOGO])
+    half = r2.root / "cameras" / CAMERA / "v2"
+    half.mkdir()
+    (half / "clicks.json").write_text((cameras / CAMERA / "v1" / "clicks.json").read_text())
+    start = calibrate.starting_point(CAMERA, cameras=cameras, store=r2)
+    assert not isinstance(start, calibrate.Refusal)
+    assert start.rects_from == 1
+    refusal = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=2)
+    assert isinstance(refusal, calibrate.Refusal)
+    assert "no saved v2" in refusal.message
+
+
+def test_an_unreadable_latest_version_falls_back_to_the_one_before(
+    synthetic_clip, frames, cameras, r2, client, caplog
+):
+    save_version(client, overlay_rects=[LOGO])
+    save_version(client, overlay_rects=[WATERMARK])
+    (cameras / CAMERA / "v2" / "clicks.json").write_text('{"broken": true}')
+    with caplog.at_level("WARNING"):
+        start = calibrate.starting_point(CAMERA, cameras=cameras, store=r2)
+    assert not isinstance(start, calibrate.Refusal)
+    assert (start.rects_from, start.clicks.overlay_rects) == (1, [tuple(LOGO)])
+    assert "v2" in caplog.text
+
+
+def test_from_a_version_reloads_its_clicks_rectangles_and_setup_and_saves_the_next(
+    synthetic_clip, frames, cameras, r2, client
+):
+    lines = line_points(("near_baseline", "left_sideline", "near_kitchen_line"))
+    first = {
+        **clicks_body(setup="dtl_low"),
+        "line_points": lines,
+        "overlay_rects": [WATERMARK, LOGO],
+        "single_frame": 30,
+    }
+    assert client.post("/api/save", json=first).json()["version"] == 1
+    assert save_version(client, overlay_rects=[LOGO]) == 2
+    v1 = {n: (cameras / CAMERA / "v1" / n).read_bytes() for n in ("camera.json", "clicks.json")}
+
+    start = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=1)
+    assert not isinstance(start, calibrate.Refusal)
+    assert start.video_id == VIDEO_ID
+    editing = TestClient(
+        create_calibrate_app(
+            synthetic_clip, frames, CAMERA, VIDEO_ID, "robby", cameras, store=r2, start=start
+        )
+    )
+    session = editing.get("/api/session").json()
+    loaded = session["start"]
+    assert loaded["from_version"] == 1
+    assert loaded["clicks"]["keypoints"] == first["keypoints"]
+    assert loaded["clicks"]["net_tops"] == first["net_tops"]
+    assert loaded["clicks"]["line_points"] == lines
+    assert loaded["clicks"]["overlay_rects"] == [WATERMARK, LOGO]
+    assert loaded["clicks"]["single_frame"] == 30
+    assert loaded["clicks"]["setup"] == "dtl_low"
+
+    # The page sends back what it loaded, with one rectangle moved.
+    edited = {**loaded["clicks"], "overlay_rects": [WATERMARK, [5.0, 140.0, 70.0, 175.0]]}
+    saved = editing.post("/api/save", json=edited)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] == 3
+    for name, data in v1.items():
+        assert (cameras / CAMERA / "v1" / name).read_bytes() == data
+        assert (r2.root / "cameras" / CAMERA / "v1" / name).read_bytes() == data
+    v3 = load(CameraClicks, cameras / CAMERA / "v3" / "clicks.json")
+    assert v3.keypoints == load(CameraClicks, cameras / CAMERA / "v1" / "clicks.json").keypoints
+    assert [list(r) for r in v3.overlay_rects] == edited["overlay_rects"]
+    assert load_camera(CAMERA, 3, root=cameras).setup == "dtl_low"
+
+
+def test_from_a_version_only_in_r2_reads_it_from_r2(synthetic_clip, frames, tmp_path, r2, client):
+    save_version(client, overlay_rects=[LOGO])
+    start = calibrate.starting_point(
+        CAMERA, cameras=tmp_path / "other-mac", store=r2, from_version=1
+    )
+    assert not isinstance(start, calibrate.Refusal)
+    assert start.from_version == 1
+    assert start.clicks.overlay_rects == [tuple(LOGO)]
+    assert start.clicks.setup == "dtl_high"
+
+
+def test_from_a_missing_version_is_a_clear_error(client, cameras, r2):
+    none = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=3)
+    assert isinstance(none, calibrate.Refusal)
+    assert none.message == f"{CAMERA} has no saved v3. It has no saved version yet."
+    save_version(client)
+    save_version(client)
+    missing = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=3)
+    assert isinstance(missing, calibrate.Refusal)
+    assert missing.message == f"{CAMERA} has no saved v3. Its saved versions are v1, v2."
+
+
+def test_from_an_unreadable_version_shows_no_cause(client, cameras, r2, caplog):
+    save_version(client)
+    (cameras / CAMERA / "v1" / "clicks.json").write_text('{"secret": "/private/cause"}')
+    with caplog.at_level("WARNING"):
+        refusal = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=1)
+    assert isinstance(refusal, calibrate.Refusal)
+    assert "v1" in refusal.message
+    assert "secret" not in refusal.message
+    assert "secret" in caplog.text
+
+
+def test_from_a_version_r2_can_t_read_says_so(client, tmp_path, r2):
+    save_version(client)
+
+    def offline(folder):
+        raise RcloneError("no network")
+
+    r2.files = offline
+    refusal = calibrate.starting_point(CAMERA, cameras=tmp_path / "x", store=r2, from_version=1)
+    assert isinstance(refusal, calibrate.Refusal)
+    assert "R2 didn't answer" in refusal.message
+    assert "no network" not in refusal.message
+
+
+def test_from_a_version_of_another_image_size_stops_the_app(
+    synthetic_clip, frames, cameras, r2, client
+):
+    save_version(client)
+    start = calibrate.starting_point(CAMERA, cameras=cameras, store=r2, from_version=1)
+    assert not isinstance(start, calibrate.Refusal)
+    bigger = start.model_copy(update={"image_size": (640, 360)})
+    with pytest.raises(ValueError, match="640x360"):
+        create_calibrate_app(
+            synthetic_clip, frames, CAMERA, VIDEO_ID, "robby", cameras, store=r2, start=bigger
+        )
+
+
+@pytest.mark.parametrize(("text", "expected"), [("v3", 3), ("3", 3), ("v12", 12)])
+def test_a_version_is_read_with_or_without_its_v(text, expected):
+    assert calibrate.parse_version(text) == expected
+
+
+@pytest.mark.parametrize("text", ["v0", "x", "v-1", "v3.json", ""])
+def test_a_version_that_isn_t_one_is_refused(text):
+    refusal = calibrate.parse_version(text)
+    assert isinstance(refusal, calibrate.Refusal)
+    assert "v<n>" in refusal.message
