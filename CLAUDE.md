@@ -113,6 +113,10 @@ We build with Matt Pocock's skills (`mattpocock-skills` plugin): `/grill-with-do
 `/to-tickets`, `/implement` (one ticket per fresh session, test-first), `/code-review`, `/pr`
 and `/retro`. `docs/DESIGN.md` section 12.2 describes the flow.
 
+Every PR gets a fresh Claude review in CI (`.github/review-prompt.md`, ADR 0021). Its `review`
+check must pass and every finding must be resolved before you merge. Run `/code-review` before
+`/pr` so CI finds nothing new. Only files in `.github/CODEOWNERS` need the other owner.
+
 ### Issue tracker
 
 GitHub Issues on `roberto-cantero/dink-data`, via `gh`. See `docs/agents/issue-tracker.md`.

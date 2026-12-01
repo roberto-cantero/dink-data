@@ -1,24 +1,22 @@
-# Who reviews what. Later lines win over earlier ones. docs/DESIGN.md section 5 explains the split:
-# Robby leads stats, Marti leads highlights.
+# Files that need both owners. ADR 0021 explains the split: a fresh Claude review gates every PR,
+# and a person approves only the shared files below. Code owner review is required on main, so a
+# PR that touches one of these needs the other owner's approval. Each owner's own area has no
+# line here, because an author can't approve their own PR.
 
-*                              @roberto-cantero @probablynotmarti
-
-/src/dinkdata/data/            @roberto-cantero
-/src/dinkdata/video/           @roberto-cantero
-/src/dinkdata/court/           @roberto-cantero
-/src/dinkdata/ball/            @roberto-cantero
-/src/dinkdata/events/          @roberto-cantero
-/src/dinkdata/stats/           @roberto-cantero
-/src/dinkdata/report/          @roberto-cantero
-
-/src/dinkdata/players/         @probablynotmarti
-/src/dinkdata/serves/          @probablynotmarti
-/src/dinkdata/highlights/      @probablynotmarti
-
-/src/dinkdata/contracts/       @roberto-cantero @probablynotmarti
-/src/dinkdata/eval/            @roberto-cantero @probablynotmarti
-/src/dinkdata/studio/          @roberto-cantero @probablynotmarti
+# Contracts change only with a version bump and both owners (CLAUDE.md).
 /contracts/                    @roberto-cantero @probablynotmarti
-/docs/                         @roberto-cantero @probablynotmarti
+/src/dinkdata/contracts/       @roberto-cantero @probablynotmarti
+
+# Evaluation and stat definitions decide what counts as accurate.
+/src/dinkdata/eval/            @roberto-cantero @probablynotmarti
+/docs/EVAL.md                  @roberto-cantero @probablynotmarti
+/docs/STATS.md                 @roberto-cantero @probablynotmarti
+
+# Dependencies and checks.
+/pyproject.toml                @roberto-cantero @probablynotmarti
+/.pre-commit-config.yaml       @roberto-cantero @probablynotmarti
+
+# CI, the review prompt and the rules every agent and reviewer follows.
 /.github/                      @roberto-cantero @probablynotmarti
+/.claude/                      @roberto-cantero @probablynotmarti
 /CLAUDE.md                     @roberto-cantero @probablynotmarti

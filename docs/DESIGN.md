@@ -314,7 +314,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 
 | Term | Meaning |
 |---|---|
-| Repo, branch, PR | The project folder tracked by git, a separate line of work, and a request to merge a branch into `main` that the other owner reviews |
+| Repo, branch, PR | The project folder tracked by git, a separate line of work, and a request to merge a branch into `main` that CI and a Claude review check |
 | CI | Checks GitHub runs on every PR: lint, types and tests |
 | Lint, type checker | ruff catches mistakes and enforces style. pyright checks that values are used consistently |
 | Unit test, smoke test | A unit test checks one function. A smoke test runs a tiny example end to end to check nothing crashes |
@@ -1125,9 +1125,11 @@ it. Topic docs hold the detail. `STATS.md` is the authority for stat code. `GLOS
 `docs/adr/` follow the conventions in Marti's PR #26. If a PR makes a topic doc disagree with
 `DESIGN.md`, it updates both.
 
-CODEOWNERS follows the split in section 5. Robby owns `data`, `video`, `court`, `ball`,
-`events`, `stats` and `report`. Marti owns `players`, `serves` and `highlights`. Both own
-`contracts`, `eval`, `studio`, `docs`, `.github` and `CLAUDE.md`.
+Section 5 splits the code. Robby owns `data`, `video`, `court`, `ball`, `events`, `stats` and
+`report`. Marti owns `players`, `serves` and `highlights`. Both own `contracts`, `eval`,
+`studio`, `docs`, `.github` and `CLAUDE.md`. CODEOWNERS lists only the files that need both
+owners' approval: contracts, eval, `docs/STATS.md`, `docs/EVAL.md`, `pyproject.toml`, the
+pre-commit config, `.github`, `.claude` and `CLAUDE.md` (ADR 0021).
 
 The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx and boto3, enough for
 stats, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
@@ -1154,7 +1156,9 @@ steps.
 3. `/to-tickets` splits the spec into small tickets, linked by GitHub's issue dependencies.
 4. `/implement` takes one ticket per fresh session and works test-first.
 5. `/code-review` runs two reviewers, one checking the spec and one checking coding standards.
-6. `/pr` opens the pull request with our template. The other owner approves and squash-merges.
+6. `/pr` opens the pull request with our template. CI runs lint, types, tests and a fresh
+   Claude review against the ticket and `CLAUDE.md` (ADR 0021). The author fixes or answers
+   every finding and squash-merges. A PR that touches shared files also needs the other owner.
 7. `/retro` records what to change next time.
 
 Large efforts can use `/wayfinder`, which keeps one map issue with child tickets. Issues carry
@@ -1383,6 +1387,7 @@ review.
 | 40 | No output shows the score or any number derived from it. The pipeline may track the score in memory as weak evidence, gold labels keep it, and v1 covers doubles under any scoring system | PickleCam's CEO, 21 October 2026: players often mis-score, and a score that differs from theirs looks wrong. ADR 0019 |
 | 41 | The rally labeller's reference crops are uploaded with the labels to the private `labels/` folder in R2 and its backup | Labellers need them to tell partners apart, and the bucket already holds the full videos |
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
+| 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
