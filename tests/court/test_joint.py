@@ -1,0 +1,148 @@
+"""The joint fit for a lens group on synthetic cameras (ADR 0020). No real footage.
+
+Each joint fit refits the whole group once per keypoint for the held-back error, so these
+tests use the minimum clicks a camera may have: 4 far keypoints and points on 3 lines.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.camera_clicks import CameraClicks
+from dinkdata.contracts.common import CameraSetup
+from dinkdata.court.joint import LensCorrection, solve_joint
+from dinkdata.court.solver import TooFewKeypoints, solve
+from tests.court.cameras import BARREL, looking_at
+from tests.court.clicks import make_clicks
+from tests.court.test_solver import (
+    FOUR,
+    MINIMUM_LINES,
+    SOLVER_SETUPS,
+    STRONGER_BARREL,
+    centre_of,
+)
+
+SEEDS = range(10)
+NOISE_PX = 1.0
+
+GROUP = [looking_at(**SOLVER_SETUPS[s], **STRONGER_BARREL) for s in SOLVER_SETUPS]
+"""Three partial-court cameras, low and high down the line and diagonal, with one lens."""
+
+ODD_ONE = looking_at(x=-6.0, y=52.0, height=10.0, target=(10.0, 22.0), setup="diagonal", **BARREL)
+"""A diagonal camera from the other side, with a weaker lens than the group's."""
+
+
+def group_clicks(
+    truths: list[CameraCalibration], seed: int
+) -> list[tuple[CameraClicks, CameraSetup]]:
+    """The minimum clicks on each camera, each with its own camera id and noise."""
+    cameras = []
+    for n, truth in enumerate(truths):
+        clicks = make_clicks(
+            truth, noise_px=NOISE_PX, seed=100 * seed + n, keypoints=FOUR, lines=MINIMUM_LINES
+        )
+        clicks = clicks.model_copy(update={"camera_id": f"c_5eed00000000{n:04x}"})
+        cameras.append((clicks, truth.setup))
+    return cameras
+
+
+def errors(camera: CameraCalibration, truth: CameraCalibration) -> np.ndarray:
+    """The focal length's relative error, k1's error and the camera centre's error in feet."""
+    return np.array(
+        [
+            abs(camera.intrinsics.fx / truth.intrinsics.fx - 1),
+            abs(camera.distortion.k1 - truth.distortion.k1),
+            float(np.linalg.norm(centre_of(camera) - centre_of(truth))),
+        ]
+    )
+
+
+def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits():
+    """Each partial court leaves the lens loose. Fitting 3 together pins it down."""
+    single_errors, joint_errors = [], []
+    for seed in SEEDS:
+        cameras = group_clicks(GROUP, seed)
+
+        joint = solve_joint(cameras)
+
+        singles = [solve(clicks, setup=setup).camera for clicks, setup in cameras]
+        single = np.mean([errors(c, t) for c, t in zip(singles, GROUP, strict=True)], axis=0)
+        fitted = [c.fit.camera for c in joint.cameras]
+        together = np.mean([errors(c, t) for c, t in zip(fitted, GROUP, strict=True)], axis=0)
+        # k1 is what a partial court fixes worst, and the joint fit fixes it on every seed.
+        assert together[1] < single[1], f"seed {seed}"
+        single_errors.append(single)
+        joint_errors.append(together)
+
+        for (clicks, setup), camera in zip(cameras, joint.cameras, strict=True):
+            fit = camera.fit
+            assert (fit.camera.camera_id, fit.camera.setup) == (clicks.camera_id, setup)
+            assert set(fit.held_back_px) == set(clicks.keypoints)
+            assert fit.camera.reprojection_error_px == pytest.approx(
+                np.mean(list(fit.held_back_px.values()))
+            )
+            assert fit.camera.reprojection_error_px < 4 * NOISE_PX
+            # Each output is a valid camera.json v1.
+            saved = fit.camera.model_dump_json(by_alias=True)
+            assert CameraCalibration.model_validate_json(saved) == fit.camera
+            assert fit.camera.intrinsics.fx == pytest.approx(
+                joint.focal * fit.camera.image_size.height * np.exp(camera.correction.log_focal)
+            )
+
+    single_mean, joint_mean = np.mean(single_errors, axis=0), np.mean(joint_errors, axis=0)
+    # Over the seeds, the focal length, k1 and the camera centres are all closer to the truth.
+    assert (joint_mean < single_mean).all(), (single_mean, joint_mean)
+    assert joint_mean[1] < single_mean[1] / 2
+
+
+def test_a_camera_whose_lens_differs_shows_a_larger_correction():
+    """The odd camera can't hide in the group. Its correction stands out on every seed.
+
+    The two cameras that share a lens are the high down-the-line and the diagonal ones, which
+    fix it well. With the low one instead, the odd camera's lens pulls the shared lens halfway.
+    """
+    for seed in SEEDS:
+        joint = solve_joint(group_clicks([GROUP[1], GROUP[2], ODD_ONE], seed))
+
+        sizes = [camera.correction.sigmas for camera in joint.cameras]
+        assert sizes[-1] > 1.5 * max(sizes[:-1]), f"seed {seed}: {sizes}"
+
+
+def test_a_correction_measures_its_size_in_prior_sigmas():
+    assert LensCorrection(log_focal=0.0, k1=0.0, k2=0.0).sigmas == 0.0
+    assert LensCorrection(log_focal=0.06, k1=0.0, k2=0.08).sigmas == pytest.approx(5.0)
+
+
+def test_a_refusal_names_the_camera():
+    cameras = group_clicks(GROUP[:2], seed=0)
+    clicks, setup = cameras[1]
+    short = clicks.model_copy(
+        update={"keypoints": {k: v for k, v in clicks.keypoints.items() if k != FOUR[0]}}
+    )
+    with pytest.raises(TooFewKeypoints, match=f"camera {clicks.camera_id}: .*3 floor keypoints"):
+        solve_joint([cameras[0], (short, setup)])
+
+
+def test_a_joint_fit_needs_two_different_cameras():
+    cameras = group_clicks(GROUP[:2], seed=0)
+    with pytest.raises(ValueError, match="at least 2"):
+        solve_joint(cameras[:1])
+    with pytest.raises(ValueError, match="each camera once"):
+        solve_joint([cameras[0], cameras[0]])
+
+
+def test_importing_the_joint_fit_does_not_import_scipy():
+    script = (
+        "import sys\n"
+        "import dinkdata.court.joint\n"
+        "assert 'scipy' not in sys.modules, 'scipy was imported'\n"
+    )
+    root = Path(__file__).parents[2]
+    out = subprocess.run(
+        [sys.executable, "-c", script], cwd=root, capture_output=True, text=True, check=False
+    )
+    assert out.returncode == 0, out.stderr

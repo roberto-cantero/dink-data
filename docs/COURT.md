@@ -88,7 +88,10 @@ along y and never along x.
    with the image size, so no pixel threshold is hardcoded.
 3. Each camera is fitted alone first, with weak priors on the lens. A joint fit can share
    the lens across a lens group, with a small correction per camera. #50 decides the groups
-   (ADR 0020).
+   (ADR 0020). `court.joint.solve_joint` takes the group's clicks and returns one
+   `camera.json` per camera, each with its own held-back error and lens correction. A tight
+   prior holds each correction near zero, so a camera whose lens differs shows a large
+   correction or a large held-back error.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
    `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
    from the first 20 calibrations. That threshold is in pixels at full 1080p resolution, the

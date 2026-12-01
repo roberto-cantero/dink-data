@@ -161,13 +161,17 @@ def solve(clicks: CameraClicks, *, setup: CameraSetup) -> CalibrationFit:
     record.update(reprojection_error_px=error, visible_region=visible_region(camera))
     camera = CameraCalibration.model_validate(record)
 
+    return CalibrationFit(camera=camera, held_back_px=held_back, warnings=_warnings(clicks, setup))
+
+
+def _warnings(clicks: CameraClicks, setup: CameraSetup) -> list[str]:
     warnings: list[str] = []
     if setup in DOWN_THE_LINE and not clicks.net_tops:
         warnings.append(
             "This down-the-line camera has no net tops, so its focal length is poorly fixed. "
             "Click the net tops if they are in view."
         )
-    return CalibrationFit(camera=camera, held_back_px=held_back, warnings=warnings)
+    return warnings
 
 
 def visible_region(camera: CameraCalibration) -> list[tuple[float, float]]:
@@ -312,6 +316,13 @@ class _Problem:
             )
 
     def residuals(self, params: np.ndarray) -> np.ndarray:
+        return np.concatenate([self.click_residuals(params), self.lens_prior(params)])
+
+    def click_residuals(self, params: np.ndarray) -> np.ndarray:
+        """Every residual but the lens prior: the clicks, the net heights and the fold barrier.
+
+        The joint fit (`court.joint`) sums these over a lens group and adds one lens prior.
+        """
         height = self.image_size[1]
         prior_px = PRIOR_PX * height
         f, k1, k2 = _lens(params, height)
@@ -331,18 +342,19 @@ class _Problem:
         # the lens inside the clicks, where the lens is flat and maps nothing well.
         _, fold = _fold(k1, k2)
         parts.append(np.maximum(0.0, self.click_radii_px * (1 + FOLD_MARGIN) - f * fold))
-        width = self.image_size[0]
-        parts.append(
-            np.array(
-                [
-                    np.log(f / (FOCAL_PRIOR * width)) / FOCAL_PRIOR_LOG_SIGMA,
-                    k1 / K1_PRIOR_SIGMA,
-                    k2 / K2_PRIOR_SIGMA,
-                ]
-            )
-            * prior_px
-        )
         return np.concatenate(parts)
+
+    def lens_prior(self, params: np.ndarray) -> np.ndarray:
+        """The weak priors on the focal length, k1 and k2, as 3 residuals in pixels."""
+        width, height = self.image_size
+        f, k1, k2 = _lens(params, height)
+        return np.array(
+            [
+                np.log(f / (FOCAL_PRIOR * width)) / FOCAL_PRIOR_LOG_SIGMA,
+                k1 / K1_PRIOR_SIGMA,
+                k2 / K2_PRIOR_SIGMA,
+            ]
+        ) * (PRIOR_PX * height)
 
 
 def _court(name: FloorKeypoint | NetTop) -> tuple[float, float, float]:
