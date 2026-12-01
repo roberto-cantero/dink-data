@@ -32,9 +32,10 @@ jobs:
       - id: claude
         uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1.0.291
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # A Claude subscription token from `claude setup-token`. It lasts a year.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          # Dependabot PRs need the review too. Add ANTHROPIC_API_KEY to the Dependabot secrets.
+          # Dependabot PRs need the review too. Add CLAUDE_CODE_OAUTH_TOKEN to the Dependabot secrets.
           allowed_bots: "dependabot[bot]"
           prompt: |
             REPO: ${{ github.repository }}
