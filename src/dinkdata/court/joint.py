@@ -12,8 +12,8 @@ large held-back error, or both.
 
 The residuals are the single-camera solver's, so every rule there holds here. Each camera's
 click residuals, the fold barrier included, use its own lens: the shared lens plus its
-correction. The weak lens priors apply once, to the shared lens. Each camera's residuals are
-rescaled to the first camera's image height, so one robust loss scale fits them all.
+correction. The weak lens priors apply once, to the shared lens. A group's cameras share one
+image size, so the shared lens and the robust loss scale mean the same for each of them.
 
 The held-back error is leave-one-out, as in `solve`. Each of a camera's floor keypoints is
 left out of the whole joint fit, the group is refit, and the camera misses the keypoint by
@@ -121,7 +121,8 @@ def solve_joint(
     """Fit a lens group's cameras together, or raise a `CalibrationError` that names the camera.
 
     Each item is one camera's clicks and the setup the person picked. Each camera needs the
-    clicks `solve` needs, and each is refused on the same grounds. The cameras must differ.
+    clicks `solve` needs, and each is refused on the same grounds. The cameras must differ and
+    share one image size.
 
     `singles` are the cameras' own fits from `solve`, in the same order, if they are at hand.
     ADR 0020 fits each camera alone first, so they usually are. The joint fit starts from
@@ -132,10 +133,19 @@ def solve_joint(
     ids = [clicks.camera_id for clicks, _ in cameras]
     if len(set(ids)) < len(ids):
         raise ValueError(f"a joint fit needs each camera once, and these are {ids}")
+    sizes = {(clicks.image_size.width, clicks.image_size.height) for clicks, _ in cameras}
+    if len(sizes) > 1:
+        raise ValueError(
+            f"a lens group's cameras must share one image size, and these have {sizes}"
+        )
     if singles is not None and [c.camera_id for c in singles] != ids:
         raise ValueError(
             f"the single fits are for {[c.camera_id for c in singles]}, and the clicks for {ids}"
         )
+    if singles is not None and any(
+        (c.image_size.width, c.image_size.height) not in sizes for c in singles
+    ):
+        raise ValueError(f"the single fits must have the clicks' image size, {sizes}")
 
     problems = [_Problem.from_clicks(clicks) for clicks, _ in cameras]
     for camera_id, problem in zip(ids, problems, strict=True):
@@ -171,7 +181,7 @@ def solve_joint(
         record = camera.model_dump(by_alias=True)
         record.update(
             reprojection_error_px=float(np.mean(list(held_back.values()))),
-            visible_region=visible_region(camera),
+            visible_region=_named(ids[i], lambda c=camera: visible_region(c)),
         )
         fit = CalibrationFit(
             camera=CameraCalibration.model_validate(record),
@@ -248,9 +258,7 @@ class _Group:
         return _Group(problems)
 
     def camera_residuals(self, x: np.ndarray, i: int) -> np.ndarray:
-        problem = self.problems[i]
-        scale = self.height / problem.image_size[1]
-        return problem.click_residuals(self.camera_params(x, i)) * scale
+        return self.problems[i].click_residuals(self.camera_params(x, i))
 
     def prior_residuals(self, x: np.ndarray) -> np.ndarray:
         """The weak prior on the shared lens, then each camera's tight correction prior."""

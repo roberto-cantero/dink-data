@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.camera import CameraCalibration, ImageSize
 from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.common import CameraSetup
 from dinkdata.court.joint import LensCorrection, solve_joint
@@ -149,8 +149,18 @@ def test_without_single_fits_it_fits_each_camera_alone_first(seeds: list[Seed]):
 
 def test_single_fits_must_match_the_cameras(seeds: list[Seed]):
     args = seeds[0].pick(1, 2)
-    with pytest.raises(ValueError, match="single fits"):
+    with pytest.raises(ValueError, match="single fits are for"):
         solve_joint(args["cameras"], singles=args["singles"][::-1])
+    half = args["singles"][1].model_copy(update={"image_size": ImageSize(width=960, height=540)})
+    with pytest.raises(ValueError, match="clicks' image size"):
+        solve_joint(args["cameras"], singles=[args["singles"][0], half])
+
+
+def test_a_lens_group_shares_one_image_size():
+    first, (clicks, setup) = camera_clicks(1, seed=0), camera_clicks(2, seed=0)
+    smaller = clicks.model_copy(update={"image_size": ImageSize(width=1280, height=720)})
+    with pytest.raises(ValueError, match="one image size"):
+        solve_joint([first, (smaller, setup)])
 
 
 def test_a_correction_measures_its_size_in_prior_sigmas():
