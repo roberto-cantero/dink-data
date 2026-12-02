@@ -55,8 +55,9 @@ jobs:
             exit 1
           fi
 
-      # The session gets no shell and no `gh pr comment`. It can read the checkout, view this
-      # PR and its diff, and post inline comments. Files outside the checkout, where the runner
+      # The session can run only `gh pr view`, `gh pr diff` and Claude Code's built-in read-only
+      # commands, such as `ls` and `git log`. It can't run `gh pr comment` or PR code. It can read
+      # the checkout and post inline comments. Files outside the checkout, where the runner
       # keeps its environment and the Claude token, are denied. `--setting-sources user` skips
       # the repo's .claude/settings.json, whose allowed commands and hooks would run PR code.
       - id: claude
