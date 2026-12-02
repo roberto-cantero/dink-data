@@ -1,12 +1,15 @@
 """The joint fit for a lens group on synthetic cameras (ADR 0020). No real footage.
 
 Each joint fit refits the whole group once per keypoint for the held-back error, so these
-tests use the minimum clicks a camera may have: 4 far keypoints and points on 3 lines.
+tests use the minimum clicks a camera may have: 4 far keypoints and points on 3 lines. The two
+seed sweeps share their cameras' single fits, which a joint fit starts from.
 """
 
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -35,19 +38,42 @@ GROUP = [looking_at(**SOLVER_SETUPS[s], **STRONGER_BARREL) for s in SOLVER_SETUP
 ODD_ONE = looking_at(x=-6.0, y=52.0, height=10.0, target=(10.0, 22.0), setup="diagonal", **BARREL)
 """A diagonal camera from the other side, with a weaker lens than the group's."""
 
+CAMERAS = [*GROUP, ODD_ONE]
 
-def group_clicks(
-    truths: list[CameraCalibration], seed: int
-) -> list[tuple[CameraClicks, CameraSetup]]:
-    """The minimum clicks on each camera, each with its own camera id and noise."""
-    cameras = []
-    for n, truth in enumerate(truths):
-        clicks = make_clicks(
-            truth, noise_px=NOISE_PX, seed=100 * seed + n, keypoints=FOUR, lines=MINIMUM_LINES
-        )
-        clicks = clicks.model_copy(update={"camera_id": f"c_5eed00000000{n:04x}"})
-        cameras.append((clicks, truth.setup))
-    return cameras
+
+@dataclass(frozen=True)
+class Seed:
+    """Each camera's clicks for one seed, and its single fit, as ADR 0020 makes first."""
+
+    clicks: list[tuple[CameraClicks, CameraSetup]]
+    singles: list[CameraCalibration]
+
+    def pick(self, *indices: int) -> dict[str, Any]:
+        """`solve_joint`'s arguments for the cameras at these indices of CAMERAS."""
+        return {
+            "cameras": [self.clicks[n] for n in indices],
+            "singles": [self.singles[n] for n in indices],
+        }
+
+
+def camera_clicks(n: int, seed: int) -> tuple[CameraClicks, CameraSetup]:
+    """The minimum clicks on CAMERAS[n], with its own camera id and noise."""
+    truth = CAMERAS[n]
+    clicks = make_clicks(
+        truth, noise_px=NOISE_PX, seed=100 * seed + n, keypoints=FOUR, lines=MINIMUM_LINES
+    )
+    return clicks.model_copy(update={"camera_id": f"c_5eed00000000{n:04x}"}), truth.setup
+
+
+@pytest.fixture(scope="module")
+def seeds() -> list[Seed]:
+    """Every seed's single fits, made once for both sweeps, which share cameras."""
+    made = []
+    for seed in SEEDS:
+        clicks = [camera_clicks(n, seed) for n in range(len(CAMERAS))]
+        singles = [solve(c, setup=setup).camera for c, setup in clicks]
+        made.append(Seed(clicks=clicks, singles=singles))
+    return made
 
 
 def errors(camera: CameraCalibration, truth: CameraCalibration) -> np.ndarray:
@@ -61,16 +87,15 @@ def errors(camera: CameraCalibration, truth: CameraCalibration) -> np.ndarray:
     )
 
 
-def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits():
+def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits(seeds: list[Seed]):
     """Each partial court leaves the lens loose. Fitting 3 together pins it down."""
     single_errors, joint_errors = [], []
-    for seed in SEEDS:
-        cameras = group_clicks(GROUP, seed)
+    for seed, made in zip(SEEDS, seeds, strict=True):
+        args = made.pick(0, 1, 2)
 
-        joint = solve_joint(cameras)
+        joint = solve_joint(**args)
 
-        singles = [solve(clicks, setup=setup).camera for clicks, setup in cameras]
-        single = np.mean([errors(c, t) for c, t in zip(singles, GROUP, strict=True)], axis=0)
+        single = np.mean([errors(c, t) for c, t in zip(args["singles"], GROUP, strict=True)], 0)
         fitted = [c.fit.camera for c in joint.cameras]
         together = np.mean([errors(c, t) for c, t in zip(fitted, GROUP, strict=True)], axis=0)
         # k1 is what a partial court fixes worst, and the joint fit fixes it on every seed.
@@ -78,7 +103,7 @@ def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits():
         single_errors.append(single)
         joint_errors.append(together)
 
-        for (clicks, setup), camera in zip(cameras, joint.cameras, strict=True):
+        for (clicks, setup), camera in zip(args["cameras"], joint.cameras, strict=True):
             fit = camera.fit
             assert (fit.camera.camera_id, fit.camera.setup) == (clicks.camera_id, setup)
             assert set(fit.held_back_px) == set(clicks.keypoints)
@@ -99,17 +124,33 @@ def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits():
     assert joint_mean[1] < single_mean[1] / 2
 
 
-def test_a_camera_whose_lens_differs_shows_a_larger_correction():
+def test_a_camera_whose_lens_differs_shows_a_larger_correction(seeds: list[Seed]):
     """The odd camera can't hide in the group. Its correction stands out on every seed.
 
     The two cameras that share a lens are the high down-the-line and the diagonal ones, which
     fix it well. With the low one instead, the odd camera's lens pulls the shared lens halfway.
     """
-    for seed in SEEDS:
-        joint = solve_joint(group_clicks([GROUP[1], GROUP[2], ODD_ONE], seed))
+    for seed, made in zip(SEEDS, seeds, strict=True):
+        joint = solve_joint(**made.pick(1, 2, 3))
 
         sizes = [camera.correction.sigmas for camera in joint.cameras]
         assert sizes[-1] > 1.5 * max(sizes[:-1]), f"seed {seed}: {sizes}"
+
+
+def test_without_single_fits_it_fits_each_camera_alone_first(seeds: list[Seed]):
+    args = seeds[0].pick(1, 2)
+    given = solve_joint(**args)
+    alone = solve_joint(args["cameras"])
+    for a, b in zip(given.cameras, alone.cameras, strict=True):
+        assert a.fit.camera.intrinsics.fx == pytest.approx(b.fit.camera.intrinsics.fx, rel=1e-3)
+        np.testing.assert_allclose(a.fit.camera.translation, b.fit.camera.translation, atol=1e-2)
+        assert a.fit.held_back_px == pytest.approx(b.fit.held_back_px, abs=0.01)
+
+
+def test_single_fits_must_match_the_cameras(seeds: list[Seed]):
+    args = seeds[0].pick(1, 2)
+    with pytest.raises(ValueError, match="single fits"):
+        solve_joint(args["cameras"], singles=args["singles"][::-1])
 
 
 def test_a_correction_measures_its_size_in_prior_sigmas():
@@ -118,7 +159,7 @@ def test_a_correction_measures_its_size_in_prior_sigmas():
 
 
 def test_a_refusal_names_the_camera():
-    cameras = group_clicks(GROUP[:2], seed=0)
+    cameras = [camera_clicks(n, seed=0) for n in (0, 1)]
     clicks, setup = cameras[1]
     short = clicks.model_copy(
         update={"keypoints": {k: v for k, v in clicks.keypoints.items() if k != FOUR[0]}}
@@ -128,7 +169,7 @@ def test_a_refusal_names_the_camera():
 
 
 def test_a_joint_fit_needs_two_different_cameras():
-    cameras = group_clicks(GROUP[:2], seed=0)
+    cameras = [camera_clicks(n, seed=0) for n in (0, 1)]
     with pytest.raises(ValueError, match="at least 2"):
         solve_joint(cameras[:1])
     with pytest.raises(ValueError, match="each camera once"):

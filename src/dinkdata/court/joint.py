@@ -18,6 +18,12 @@ rescaled to the first camera's image height, so one robust loss scale fits them 
 The held-back error is leave-one-out, as in `solve`. Each of a camera's floor keypoints is
 left out of the whole joint fit, the group is refit, and the camera misses the keypoint by
 that much. The shared lens is refit too, so it never saw the keypoint it is measured on.
+Holding the other cameras' poses would halve the cost, but it moves a held-back error by up
+to 0.15 px on synthetic cameras, so every camera is refit.
+
+The fit builds its Jacobian by forward differences, one camera at a time, so a change to one
+camera's parameters evaluates only that camera's clicks. A camera's lens is the shared lens
+plus its correction, so the shared lens's columns for its clicks equal its correction's.
 
 Every constant here is provisional, and #50 tunes them on real cameras. scipy is imported
 inside the functions, so this module imports without the `cv` extra.
@@ -25,6 +31,7 @@ inside the functions, so this module imports without the `cv` extra.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import TypeVar
 
 import numpy as np
@@ -60,6 +67,8 @@ T = TypeVar("T")
 
 _LENS = slice(6, 9)
 """Where log(f / image height), k1 and k2 sit in a single camera's parameters."""
+_STEP = float(np.sqrt(np.finfo(float).eps))
+"""The forward difference step, relative to each parameter's size, as scipy's "2-point"."""
 
 
 @dataclass(frozen=True)
@@ -104,27 +113,42 @@ class JointFit:
     cameras: list[JointCamera]
 
 
-def solve_joint(cameras: Sequence[tuple[CameraClicks, CameraSetup]]) -> JointFit:
+def solve_joint(
+    cameras: Sequence[tuple[CameraClicks, CameraSetup]],
+    *,
+    singles: Sequence[CameraCalibration] | None = None,
+) -> JointFit:
     """Fit a lens group's cameras together, or raise a `CalibrationError` that names the camera.
 
     Each item is one camera's clicks and the setup the person picked. Each camera needs the
     clicks `solve` needs, and each is refused on the same grounds. The cameras must differ.
+
+    `singles` are the cameras' own fits from `solve`, in the same order, if they are at hand.
+    ADR 0020 fits each camera alone first, so they usually are. The joint fit starts from
+    them. Without them it fits each camera alone first, without the held-back error.
     """
     if len(cameras) < 2:
         raise ValueError("a joint fit needs at least 2 cameras. Use solver.solve for one.")
     ids = [clicks.camera_id for clicks, _ in cameras]
     if len(set(ids)) < len(ids):
         raise ValueError(f"a joint fit needs each camera once, and these are {ids}")
+    if singles is not None and [c.camera_id for c in singles] != ids:
+        raise ValueError(
+            f"the single fits are for {[c.camera_id for c in singles]}, and the clicks for {ids}"
+        )
 
     problems = [_Problem.from_clicks(clicks) for clicks, _ in cameras]
     for camera_id, problem in zip(ids, problems, strict=True):
         _named(camera_id, problem.check_enough_keypoints)
     group = _Group(problems)
 
-    starts = [
-        _named(camera_id, lambda p=problem: _best_fit(p))
-        for camera_id, problem in zip(ids, problems, strict=True)
-    ]
+    if singles is None:
+        starts = [
+            _named(camera_id, lambda p=problem: _best_fit(p))
+            for camera_id, problem in zip(ids, problems, strict=True)
+        ]
+    else:
+        starts = [_params(c, p) for c, p in zip(singles, problems, strict=True)]
     x = _fit(group, group.start(starts), what="the joint fit", from_far=True)
 
     results = []
@@ -168,6 +192,17 @@ def _named(camera_id: str, step: Callable[[], T]) -> T:
         raise type(error)(f"camera {camera_id}: {error}") from error
 
 
+def _params(camera: CameraCalibration, problem: _Problem) -> np.ndarray:
+    """A single fit as solver parameters, with the net tops at their rule-book heights."""
+    params = np.zeros(9 + len(problem.net_names))
+    params[:3] = camera.rotation
+    params[3:6] = camera.translation
+    params[6] = np.log(camera.intrinsics.fx / camera.image_size.height)
+    params[7:9] = (camera.distortion.k1, camera.distortion.k2)
+    params[9:] = -problem.net_court[:, 2]
+    return params
+
+
 # The group's parameters:
 # shared log(f / image height), k1, k2 (3), then for each camera its pose (6), its lens
 # correction (3) and its net top heights.
@@ -184,16 +219,15 @@ class _Group:
             at += 9 + len(problem.net_names)
         self.size = at
 
-    def own(self, x: np.ndarray, i: int) -> np.ndarray:
-        at = self.offsets[i]
-        return x[at : at + 9 + len(self.problems[i].net_names)]
+    def own_slice(self, i: int) -> slice:
+        return slice(self.offsets[i], self.offsets[i] + 9 + len(self.problems[i].net_names))
 
     def correction(self, x: np.ndarray, i: int) -> np.ndarray:
-        return self.own(x, i)[6:9]
+        return x[self.own_slice(i)][6:9]
 
     def camera_params(self, x: np.ndarray, i: int) -> np.ndarray:
         """Camera `i`'s parameters in the single-camera layout, with its own lens."""
-        params = self.own(x, i).copy()
+        params = x[self.own_slice(i)].copy()
         params[_LENS] = x[:3] + params[_LENS]
         return params
 
@@ -205,7 +239,7 @@ class _Group:
         for i, single in enumerate(singles):
             own = single.copy()
             own[_LENS] = 0.0
-            x[self.offsets[i] : self.offsets[i] + len(own)] = own
+            x[self.own_slice(i)] = own
         return x
 
     def without_keypoint(self, i: int, n: int) -> "_Group":
@@ -213,40 +247,58 @@ class _Group:
         problems[i] = problems[i].without_keypoint(n)
         return _Group(problems)
 
-    def residuals(self, x: np.ndarray) -> np.ndarray:
-        prior = PRIOR_PX * self.height
-        sigmas = np.array([CORRECTION_LOG_FOCAL_SIGMA, CORRECTION_K1_SIGMA, CORRECTION_K2_SIGMA])
-        parts = []
-        for i, problem in enumerate(self.problems):
-            scale = self.height / problem.image_size[1]
-            parts.append(problem.click_residuals(self.camera_params(x, i)) * scale)
+    def camera_residuals(self, x: np.ndarray, i: int) -> np.ndarray:
+        problem = self.problems[i]
+        scale = self.height / problem.image_size[1]
+        return problem.click_residuals(self.camera_params(x, i)) * scale
+
+    def prior_residuals(self, x: np.ndarray) -> np.ndarray:
+        """The weak prior on the shared lens, then each camera's tight correction prior."""
         shared = np.zeros(9)
         shared[_LENS] = x[:3]
-        parts.append(self.problems[0].lens_prior(shared))
+        prior = PRIOR_PX * self.height
+        sigmas = np.array([CORRECTION_LOG_FOCAL_SIGMA, CORRECTION_K1_SIGMA, CORRECTION_K2_SIGMA])
+        parts = [self.problems[0].lens_prior(shared)]
         parts.extend(self.correction(x, i) / sigmas * prior for i in range(len(self.problems)))
         return np.concatenate(parts)
 
-    def sparsity(self, x: np.ndarray) -> np.ndarray:
-        """Which parameters each residual depends on: its camera's and the shared lens.
+    def residuals(self, x: np.ndarray) -> np.ndarray:
+        cameras = [self.camera_residuals(x, i) for i in range(len(self.problems))]
+        return np.concatenate([*cameras, self.prior_residuals(x)])
 
-        `x` is any parameters of the group's size, used only to count each camera's residuals.
+    def jacobian(self, x: np.ndarray) -> np.ndarray:
+        """The residuals' forward difference Jacobian.
+
+        Each camera's block is differenced in its own parameters only. Its shared lens columns
+        are its correction's columns, since only their sum enters its clicks. The priors don't
+        touch the clicks, so they are differenced on their own.
         """
         blocks = []
-        for i, problem in enumerate(self.problems):
-            rows = len(problem.click_residuals(self.camera_params(x, i)))
-            block = np.zeros((rows, self.size), dtype=bool)
-            block[:, :3] = True
-            at = self.offsets[i]
-            block[:, at : at + 9 + len(problem.net_names)] = True
-            blocks.append(block)
-        prior = np.zeros((3, self.size), dtype=bool)
-        prior[:, :3] = True
-        blocks.append(prior)
         for i in range(len(self.problems)):
-            block = np.zeros((3, self.size), dtype=bool)
-            block[:, self.offsets[i] + 6 : self.offsets[i] + 9] = True
+            own = np.arange(self.size)[self.own_slice(i)]
+            camera = partial(self.camera_residuals, i=i)
+            base = camera(x)
+            block = np.zeros((len(base), self.size))
+            for c in own:
+                block[:, c] = _difference(camera, x, c, base)
+            block[:, :3] = block[:, own[6:9]]
             blocks.append(block)
+        base = self.prior_residuals(x)
+        block = np.zeros((len(base), self.size))
+        for c in [*range(3), *(at + k for at in self.offsets for k in range(6, 9))]:
+            block[:, c] = _difference(self.prior_residuals, x, c, base)
+        blocks.append(block)
         return np.concatenate(blocks)
+
+
+def _difference(
+    residuals: Callable[[np.ndarray], np.ndarray], x: np.ndarray, c: int, base: np.ndarray
+) -> np.ndarray:
+    """The forward difference of `residuals` in parameter `c`, as scipy's "2-point"."""
+    step = _STEP * max(1.0, abs(x[c]))
+    moved = x.copy()
+    moved[c] += step
+    return (residuals(moved) - base) / step
 
 
 def _fit(group: _Group, start: np.ndarray, *, what: str, from_far: bool = False) -> np.ndarray:
@@ -257,17 +309,17 @@ def _fit(group: _Group, start: np.ndarray, *, what: str, from_far: bool = False)
         ("linear", 1.0, PLAIN_MAX_EVALUATIONS),
         ("soft_l1", ROBUST_SCALE * group.height, MAX_EVALUATIONS),
     ]
-    sparsity = group.sparsity(start)
     x = start
     for loss, scale, cap in stages if from_far else stages[1:]:
         result = least_squares(
             group.residuals,
             x,
+            # scipy's stubs type `jac` as a method name only, but it takes a callable.
+            jac=group.jacobian,  # pyright: ignore[reportArgumentType]
             loss=loss,
             f_scale=scale,
             x_scale="jac",
             max_nfev=cap,
-            jac_sparsity=sparsity,
         )
         if result.status <= 0 or not np.isfinite(result.x).all():
             raise FitDidNotConverge(
