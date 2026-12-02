@@ -153,7 +153,6 @@ function showSuggestion() {
 }
 
 async function save() {
-  if (!$("setup").value) return say("Fit to get a suggested setup, or pick one, before you save.", true);
   say("Saving…");
   const { ok, data } = await api("/api/save", body());
   if (!ok) {

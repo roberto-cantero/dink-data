@@ -418,10 +418,9 @@ def create_calibrate_app(
     """Calibrate mode for one camera, on one of its videos and its frames.parquet.
 
     Saves go to `cameras/{camera_id}/v{n}/` and, with a `store`, to R2 first, and then set
-    the setup on the camera's catalog rows. The median
-    picture is made here, before the server starts, so the page never waits for it. The page
-    starts from `start`, which `dink calibrate --from` reads, or else from the latest version's
-    overlay rectangles.
+    the setup on the camera's catalog rows. The median picture is made here, before the
+    server starts, so the page never waits for it. The page starts from `start`, which
+    `dink calibrate --from` reads, or else from the latest version's overlay rectangles.
     """
     from dinkdata.studio.frames import FrameSource, jpeg  # needs the cv extra
 

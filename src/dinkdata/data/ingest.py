@@ -166,20 +166,20 @@ def _read_id_map(local: Path | None) -> pa.Table:
     return table
 
 
-def _add_row(
+def _update_table(
     store: Store,
     path: str,
     local: Path,
     read: Callable[[Path | None], pa.Table],
-    add: Callable[[pa.Table], pa.Table | None],
+    change: Callable[[pa.Table], pa.Table | None],
     write: Callable[[pa.Table, Path], None],
 ) -> bool:
     """Update a shared table in R2 with a conditional write, and retry if someone else wrote
-    it first. `add` gets the latest table and returns it with the change, such as a new row, or
+    it first. `change` gets the latest table and returns it with the change, such as a new row, or
     None when there is nothing to change. Returns whether it wrote."""
     for _ in range(ATTEMPTS):
         etag = store.get_versioned(path, local)
-        table = add(read(local if etag is not None else None))
+        table = change(read(local if etag is not None else None))
         if table is None:
             return False
         write(table, local)
@@ -209,7 +209,7 @@ def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         local = Path(tmp) / "catalog.parquet"
-        wrote = _add_row(store, CATALOG_PATH, local, _read_catalog, put_setup, CATALOG.write)
+        wrote = _update_table(store, CATALOG_PATH, local, _read_catalog, put_setup, CATALOG.write)
     return changed if wrote else 0
 
 
@@ -280,7 +280,7 @@ def ingest(
                 return None
             return pa.concat_tables([id_map, _id_map_row(game, made)])
 
-        if _add_row(
+        if _update_table(
             store, ID_MAP_PATH, work / "id_map.parquet", _read_id_map, add_id_map_row,
             lambda table, path: pq.write_table(table, path),
         ):  # fmt: skip
@@ -314,7 +314,7 @@ def ingest(
             )
             return pa.concat_tables([latest, CATALOG.table([new_row])])
 
-        if _add_row(
+        if _update_table(
             store, CATALOG_PATH, work / "catalog.parquet", _read_catalog, add_catalog_row,
             CATALOG.write,
         ):  # fmt: skip

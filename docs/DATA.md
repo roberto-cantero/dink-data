@@ -144,6 +144,9 @@ court number, all at a hidden prompt. It then:
 - uploads the video and its frames, then adds a row to `catalog/id_map.parquet` and to
   `catalog/catalog.parquet`, with `fetched` true and `uploaded_at` and `setup` null
 
+`setup` stays null until the camera is calibrated. A `dink calibrate` save sets it on every row
+of that camera, with the same conditional write, so a concurrent ingest's row is kept.
+
 `--split` is needed only for the first game of a facility. Later games of that facility take
 its split, and a different `--split` is an error. Ingest prints "new facility" or "known
 facility", so a typo in the facility name shows up before it splits one facility in two.

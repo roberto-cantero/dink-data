@@ -179,7 +179,7 @@ def median_picture(video: Path, frames: pa.Table, indexes: Sequence[int]) -> np.
 
 
 SETUPS: tuple[CameraSetup, ...] = get_args(CameraSetup)
-PROVISIONAL: CameraSetup = "diagonal"
+FIT_SETUP_BEFORE_SUGGESTION: CameraSetup = "diagonal"
 """The setup a fit with none picked starts from, before its own pose suggests one."""
 
 
@@ -238,7 +238,7 @@ def fit(record: CameraClicks, setup: CameraSetup | None) -> CalibrationFit | Ref
     """Fit the clicks for `setup`, or for the suggested setup when it is None, or say why the
     solver refused them."""
     try:
-        result = solve(record, setup=setup or PROVISIONAL)
+        result = solve(record, setup=setup or FIT_SETUP_BEFORE_SUGGESTION)
         if setup is None:
             # The setup only names the camera and picks the warnings, so no refit is needed.
             suggested = suggest_setup(result.camera)
