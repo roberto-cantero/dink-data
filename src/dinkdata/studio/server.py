@@ -413,11 +413,14 @@ def create_calibrate_app(
     cameras: Path,
     *,
     store: ListingStore | None = None,
+    start: calibrate.Start | None = None,
 ) -> FastAPI:
     """Calibrate mode for one camera, on one of its videos and its frames.parquet.
 
     Saves go to `cameras/{camera_id}/v{n}/` and, with a `store`, to R2 first. The median
-    picture is made here, before the server starts, so the page never waits for it.
+    picture is made here, before the server starts, so the page never waits for it. The page
+    starts from `start`, which `dink calibrate --from` reads, or else from the latest version's
+    overlay rectangles.
     """
     from dinkdata.studio.frames import FrameSource, jpeg  # needs the cv extra
 
@@ -429,6 +432,11 @@ def create_calibrate_app(
         raise ValueError(f"a labeller must be a short lowercase handle, not {labeller!r}")
     if not video.is_file() or not frames.is_file():
         raise ValueError(f"calibrate mode needs {video.name} and its frames.parquet")
+    if start is None:
+        latest = calibrate.starting_point(camera_id, cameras=cameras, store=store)
+        if isinstance(latest, calibrate.Refusal):
+            raise ValueError(latest.message)
+        start = latest
 
     table = FRAMES.read(frames)
     source = FrameSource(video, table)
@@ -439,6 +447,17 @@ def create_calibrate_app(
         source.close()
         raise
     size = (source.width, source.height)
+    if start.image_size is not None and start.image_size != size:
+        if start.from_version is not None:
+            source.close()
+            w, h = start.image_size
+            raise ValueError(
+                f"v{start.from_version} was clicked on a {w}x{h} picture, but {video_id} is "
+                f"{size[0]}x{size[1]}. Pick a {w}x{h} video of the camera with --video."
+            )
+        # Rectangles from a picture of another size would land in the wrong place.
+        start = calibrate.Start()
+    page_start = start.model_dump(mode="json", include={"from_version", "rects_from", "clicks"})
     folder = cameras / camera_id
     pictures = f"/api/picture/{camera_id}/{video_id}"
 
@@ -463,6 +482,7 @@ def create_calibrate_app(
             "versions": calibrate.local_versions(folder),
             "r2": {"on": store is not None},
             "diagram": calibrate.diagram(),
+            "start": page_start,
         }
 
     # The camera and video ids are in the path because the studio always runs on the same

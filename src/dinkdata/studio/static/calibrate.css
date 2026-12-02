@@ -49,3 +49,8 @@
 #points tr.current { background: var(--select); }
 #points tr.worst td:last-child { color: var(--red); font-weight: 600; }
 #points .skipped { color: var(--muted); }
+
+#stage.rects { cursor: cell; }
+#overlays p { margin: 4px 0; color: var(--muted); }
+#rects { margin: 4px 0 8px; padding-left: 18px; font-family: ui-monospace, monospace; }
+#rects button { margin-left: 6px; }
