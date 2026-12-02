@@ -208,3 +208,31 @@ def test_calibrate_without_r2_needs_local(tmp_path):
     )
     assert result.exit_code == 1
     assert "--local" in result.output
+
+
+def test_calibrate_from_a_missing_version_is_a_clear_error(tmp_path):
+    result = runner.invoke(
+        app,
+        [
+            "calibrate",
+            "c_5eed00000000ca01",
+            "--labeller",
+            "robby",
+            "--cameras",
+            str(tmp_path / "cameras"),
+            "--local",
+            "--from",
+            "v2",
+        ],
+    )
+    assert result.exit_code == 1
+    assert "c_5eed00000000ca01 has no saved v2" in result.output
+
+
+def test_calibrate_from_needs_a_version_number(tmp_path):
+    result = runner.invoke(
+        app,
+        ["calibrate", "c_5eed00000000ca01", "--labeller", "robby", "--local", "--from", "latest"],
+    )
+    assert result.exit_code == 1
+    assert "v<n>" in result.output

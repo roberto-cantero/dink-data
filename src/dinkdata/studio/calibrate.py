@@ -10,11 +10,15 @@ court's line centres, each keypoint's held-back error and the 3 worst keypoints.
 Saves go through `save`: R2 first with `dinkdata.data.r2.put_new_version`, so a version is
 never replaced and a refused number moves on to the next, then the same files to the local
 `data/cameras/{camera_id}/v{n}/`. With R2 off, the save numbers after the local versions only.
+
+`starting_point` says what the page starts with: the latest version's overlay rectangles, or
+all of a saved version's clicks for `dink calibrate --from v<n>`. Both save a new version.
 """
 
 import datetime as dt
 import logging
 import re
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +26,7 @@ from typing import get_args
 
 import numpy as np
 import pyarrow as pa
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.camera_clicks import (
@@ -38,7 +42,7 @@ from dinkdata.contracts.camera_clicks import (
     Rect,
 )
 from dinkdata.contracts.catalog import CatalogRow
-from dinkdata.contracts.common import CameraSetup, Frame, StrictModel, to_json
+from dinkdata.contracts.common import CAMERA_ID_PATTERN, CameraSetup, Frame, StrictModel, to_json
 from dinkdata.court.floor import court_to_image
 from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS, NET_HEIGHT_CENTRE, KeypointName
 from dinkdata.court.solver import (
@@ -396,6 +400,147 @@ def _write_local(folder: Path, n: int, files: dict[str, bytes]) -> None:
     (folder / f"v{n}").mkdir()
     for name, data in files.items():
         (folder / name).write_bytes(data)
+
+
+# ---- where a calibration starts ----
+
+
+class Start(StrictModel):
+    """What the page starts with.
+
+    A new calibration starts with the rectangles of the camera's latest version, from
+    `rects_from`, and nothing else. `--from v<n>` starts with all of version n's clicks,
+    rectangles, single frame and setup, and `from_version` is n. Either way a save is a new
+    version. `video_id` and `image_size` are the saved version's, or None for an empty start.
+    """
+
+    from_version: int | None = None
+    rects_from: int | None = None
+    video_id: str | None = None
+    image_size: tuple[int, int] | None = None
+    clicks: Clicks = Field(default_factory=Clicks)
+
+
+def parse_version(text: str) -> int | Refusal:
+    """A version as `--from` takes it, `v3` or `3`."""
+    match = re.fullmatch(r"v?([1-9][0-9]*)", text)
+    if match is None:
+        return Refusal("--from takes a saved version as v<n>, such as v2.")
+    return int(match.group(1))
+
+
+def starting_point(
+    camera_id: str,
+    *,
+    cameras: Path,
+    store: r2.ListingStore | None,
+    from_version: int | None = None,
+) -> Start | Refusal:
+    """Where the page starts for `camera_id`: version `from_version`, or the latest
+    version's rectangles.
+
+    A version counts once it has both `clicks.json` and `camera.json`, on this Mac or in R2.
+    This Mac's copy is read first, since versions never change. An unreadable latest version
+    is logged and the one before it is used, so one bad file never blocks a new calibration.
+    An unreadable `from_version` is a `Refusal`.
+    """
+    if not re.fullmatch(CAMERA_ID_PATTERN, camera_id):
+        return Refusal("Camera ids look like c_ and 16 hex.")
+    folder = cameras / camera_id
+    try:
+        saved = _saved_versions(folder, store, camera_id)
+    except (r2.RcloneError, OSError) as error:
+        logger.warning("R2 failed to list the versions of %s: %s", camera_id, error)
+        return Refusal(f"R2 didn't answer, so the saved versions are unknown. {TERMINAL}")
+
+    if from_version is not None:
+        if from_version not in saved:
+            listed = (
+                f"Its saved versions are {', '.join(f'v{n}' for n in saved)}."
+                if saved
+                else "It has no saved version yet."
+            )
+            return Refusal(f"{camera_id} has no saved v{from_version}. {listed}")
+        loaded = _read_version(folder, store, camera_id, from_version)
+        if loaded is None:
+            return Refusal(f"v{from_version} of {camera_id} couldn't be read. {TERMINAL}")
+        record, camera = loaded
+        clicks = Clicks(
+            keypoints=record.keypoints,
+            net_tops=record.net_tops,
+            line_points=record.line_points,
+            overlay_rects=record.overlay_rects,
+            single_frame=record.single_frame,
+            setup=camera.setup,
+        )
+        return _start(record, clicks, from_version=from_version)
+
+    for n in reversed(saved):
+        loaded = _read_version(folder, store, camera_id, n)
+        if loaded is not None:
+            record = loaded[0]
+            return _start(record, Clicks(overlay_rects=record.overlay_rects), rects_from=n)
+    return Start()
+
+
+def _start(record: CameraClicks, clicks: Clicks, **versions: int) -> Start:
+    size = (record.image_size.width, record.image_size.height)
+    return Start(video_id=record.video_id, image_size=size, clicks=clicks, **versions)
+
+
+def _saved_versions(folder: Path, store: r2.ListingStore | None, camera_id: str) -> list[int]:
+    """Versions with both files, on this Mac or in R2, oldest first."""
+    found = {
+        n for n in local_versions(folder) if all((folder / f"v{n}" / f).is_file() for f in _FILES)
+    }
+    if store is not None:
+        names = set(store.files(f"{CAMERAS}/{camera_id}"))
+        for name in names:
+            first, _, rest = name.partition("/")
+            if (
+                rest == _FILES[0]
+                and (m := _VERSION.fullmatch(first))
+                and all(f"{first}/{f}" in names for f in _FILES)
+            ):
+                found.add(int(m.group(1)))
+    return sorted(found)
+
+
+_FILES = ("clicks.json", "camera.json")
+
+
+def _read_version(
+    folder: Path, store: r2.ListingStore | None, camera_id: str, n: int
+) -> tuple[CameraClicks, CameraCalibration] | None:
+    """Version n's clicks and camera, checked against the contracts, or None after logging why
+    not."""
+    local = folder / f"v{n}"
+    try:
+        if all((local / f).is_file() for f in _FILES):
+            texts = [(local / f).read_text() for f in _FILES]
+        elif store is not None:
+            with tempfile.TemporaryDirectory() as work:
+                texts = []
+                for f in _FILES:
+                    path = Path(work) / f
+                    store.get(f"{CAMERAS}/{camera_id}/v{n}/{f}", path)
+                    texts.append(path.read_text())
+        else:
+            raise FileNotFoundError(local)
+        record = CameraClicks.model_validate_json(texts[0])
+        camera = CameraCalibration.model_validate_json(texts[1])
+    except (ValidationError, r2.RcloneError, OSError) as error:
+        logger.warning("v%d of %s couldn't be read: %s", n, camera_id, error)
+        return None
+    if (record.camera_id, record.version, camera.camera_id, camera.version) != (
+        camera_id,
+        n,
+        camera_id,
+        n,
+    ):
+        logger.warning("v%d of %s holds another camera or version", n, camera_id)
+        return None
+    return record, camera
 
 
 # ---- picking the video ----
