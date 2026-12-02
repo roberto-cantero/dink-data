@@ -402,7 +402,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Rally grammar | The rules of what can follow what inside a rally |
 | Studio | Our web app for labelling, calibration and review |
 | Patch | A human correction stored on top of model output |
-| Coverage | The share of stats we ship |
+| Coverage | Among player-games where gold has a value for a stat, the share where we ship it |
 | Eval | Our command that scores pipeline output against the gold set |
 
 ## 5. System architecture
