@@ -192,8 +192,11 @@ def _update_table(
 def _camera_setup(catalog: pa.Table, camera_id: str) -> CameraSetup | None:
     """The setup a calibration put on the camera's rows, so a new game of a calibrated camera
     gets it too. None while the camera has no calibration."""
-    found = [r.setup for r in CATALOG.rows(catalog) if r.camera_id == camera_id and r.setup]
-    return found[-1] if found else None
+    setup: CameraSetup | None = None
+    for row in CATALOG.rows(catalog):
+        if row.camera_id == camera_id and row.setup is not None:
+            setup = row.setup
+    return setup
 
 
 def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
