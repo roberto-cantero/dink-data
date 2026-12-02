@@ -125,3 +125,5 @@ When items were left out, the reason is the most common left-out reason.
 In this order unless the beta says otherwise: dink success rate (a dink that lands in the
 opponents' kitchen and isn't an error), an all-shots heat map, unforced errors and forehand
 versus backhand. Both owners approve any other stat first.
+
+<!-- Rollout test for ADR 0021. This PR is closed without merging. -->
