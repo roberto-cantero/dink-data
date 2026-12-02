@@ -52,6 +52,11 @@ mkdir -p "$out"
         + " on \(.path):\(.line // .original_line)"
         + (if .line == null then " (line changed since)" else "" end)
         + "\n\n\(.body)"'
+  gh api --paginate "repos/$repo/pulls/$pr/reviews" |
+    jq -s -r --argjson owners "$owners" '
+      add // [] | map(select((.user.login as $a | $owners | index($a)) and .body != ""))
+      | sort_by(.submitted_at)[]
+      | "\n## Review by \(.user.login) (\(.state))\n\n\(.body)"'
   gh api --paginate "repos/$repo/issues/$pr/comments" |
     jq -s -r --argjson owners "$owners" --arg bot "$bot" '
       add // [] | map(select(.user.login == $bot or (.user.login as $a | $owners | index($a))))

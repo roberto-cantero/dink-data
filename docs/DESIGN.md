@@ -315,7 +315,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Term | Meaning |
 |---|---|
 | Repo, branch, PR | The project folder tracked by git, a separate line of work, and a request to merge a branch into `main` that CI and a Claude review check |
-| CI | Checks GitHub runs on every PR: lint, types and tests |
+| CI | Checks GitHub runs on every PR: lint, types, tests and the Claude review |
 | Lint, type checker | ruff catches mistakes and enforces style. pyright checks that values are used consistently |
 | Unit test, smoke test | A unit test checks one function. A smoke test runs a tiny example end to end to check nothing crashes |
 | Spike | A short experiment to learn whether an approach works |
