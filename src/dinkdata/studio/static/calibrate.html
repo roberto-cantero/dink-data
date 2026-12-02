@@ -36,6 +36,11 @@
     <section id="side">
       <svg id="diagram" viewBox="-3 -3 26 50" aria-label="Court diagram"></svg>
       <div id="messages"></div>
+      <details id="overlays" open>
+        <summary>Overlay rectangles <span id="rect-count"></span></summary>
+        <p>Press R, then drag a rectangle over the PickleCam watermark and over the facility logo.</p>
+        <ul id="rects"></ul>
+      </details>
       <table id="points">
         <thead><tr><th>Point</th><th>Clicked</th><th>Held back</th></tr></thead>
         <tbody></tbody>
@@ -48,6 +53,7 @@
           <dt>Enter</dt><dd>Move on from a line after 3 to 5 points spread along it</dd>
           <dt>S</dt><dd>Skip the highlighted point or line, when it isn't visible</dd>
           <dt>Backspace</dt><dd>Undo the last click</dd>
+          <dt>R</dt><dd>Switch between placing points and dragging rectangles over the watermark and logo</dd>
           <dt>M</dt><dd>Switch between the median picture and a single frame</dd>
           <dt>, and .</dt><dd>The single frame before or after, among the sampled frames</dd>
           <dt>F</dt><dd>Fit and draw the fitted court lines</dd>

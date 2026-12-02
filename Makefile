@@ -13,7 +13,7 @@ typecheck:  ## pyright (standard mode)
 	uv run pyright
 
 test:  ## unit tests, skipping GPU and real-data tests
-	uv run pytest -q -m "not gpu and not data"
+	uv run pytest -q -n auto --dist worksteal -m "not gpu and not data"
 
 hooks:  ## every pre-commit hook on every file, including the frame / 30 check
 	uv run pre-commit run --all-files

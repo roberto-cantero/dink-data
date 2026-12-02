@@ -1,12 +1,13 @@
 // Calibrate page. It shows the camera's median picture or a single frame, asks for each
-// named point and 3 to 5 points along each court line in turn, and keeps the clicks in
-// full-resolution video pixels. Python fits the clicks, checks them and saves the
+// named point and 3 to 5 points along each court line in turn, takes rectangles over the
+// watermark and the logo, and keeps the clicks in full-resolution video pixels. Python fits the clicks, checks them and saves the
 // calibration (dinkdata.studio.calibrate).
 "use strict";
 
 const LOUPE_ZOOM = 4; // the loupe shows the picture 4x larger than the page does
 const GRAB_PX = 8; // a press this close to a placed point, in screen pixels, can drag it
 const DRAG_PX = 3; // the pointer must move this far, in screen pixels, before a press drags
+const RECT_MIN_PX = 4; // a rectangle narrower or shorter than this, in screen pixels, is a slip
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
@@ -20,7 +21,10 @@ let clicks = {}; // point name -> [x, y] in full-resolution pixels
 let lines = {}; // court line name -> [[x, y], ...] clicked along it
 let done = new Set(); // lines finished with Enter or by reaching the most points
 let skipped = new Set();
-let history = []; // {name, skip, before, cleared}: each click, skip or cleared line, for Backspace
+let rects = []; // overlay rectangles, [x_min, y_min, x_max, y_max] in full-resolution pixels
+let rectMode = false; // R: a drag draws a rectangle instead of placing a point
+let drawing = null; // [x, y] where the rectangle being drawn started
+let history = []; // {name, skip, before, cleared} or {rects}: each change, for Backspace
 let current = 0; // index into order of the step to click next, or order.length when done
 let view = { single: false, at: 0 }; // at: index into session.frames
 let singleUsed = null; // the frame last shown on its own, saved as single_frame
@@ -65,13 +69,36 @@ async function start() {
     $("setup").append(option);
   }
   view.at = Math.floor(session.frames.length / 2);
+  const loaded = load(session.start);
   drawDiagram();
   showPicture();
   const saved = session.versions.length
     ? `Saved versions: ${session.versions.map((v) => `v${v}`).join(", ")}.`
     : "No saved version yet.";
-  say(`${saved} Click each highlighted point, then points along each highlighted line.`);
+  say(`${saved} ${loaded}`);
   render();
+}
+
+// Put the start's clicks, rectangles and setup on the page, and say where they came from.
+function load(start) {
+  const saved = start.clicks;
+  rects = saved.overlay_rects.map((r) => [...r]);
+  if (start.from_version === null) {
+    const copied = start.rects_from === null ? ""
+      : ` ${rects.length} rectangle${rects.length === 1 ? "" : "s"} copied from v${start.rects_from}. Check they still cover the overlays.`;
+    return `Click each highlighted point, then points along each highlighted line.${copied}`;
+  }
+  clicks = { ...saved.keypoints, ...saved.net_tops };
+  lines = Object.fromEntries(Object.entries(saved.line_points).map(([n, p]) => [n, p.map((q) => [...q])]));
+  done = new Set(Object.keys(lines));
+  // A step the saved version has no click for was skipped there, so it stays skipped here.
+  skipped = new Set(order.filter((name) => !(name in clicks) && !(name in lines)));
+  current = order.length;
+  singleUsed = saved.single_frame;
+  const at = session.frames.indexOf(saved.single_frame);
+  if (at >= 0) view.at = at;
+  if (saved.setup) $("setup").value = saved.setup;
+  return `Editing v${start.from_version}: its clicks, rectangles and setup are loaded. Saving makes a new version.`;
 }
 
 function body() {
@@ -80,6 +107,7 @@ function body() {
     net_tops: Object.fromEntries(Object.entries(clicks).filter(([n]) => isNet(n))),
     // The contract needs 2 points on a line, so a line just started is left out.
     line_points: Object.fromEntries(Object.entries(lines).filter(([, p]) => p.length >= 2)),
+    overlay_rects: rects,
     single_frame: singleUsed,
     setup: $("setup").value || null,
   };
@@ -184,7 +212,8 @@ function clamp(point) {
 stage.addEventListener("pointerdown", (event) => {
   if (!session || event.button !== 0) return;
   const point = clamp(toVideo(event));
-  press = { point, grab: nearest(point), x: event.clientX, y: event.clientY };
+  if (rectMode) drawing = point;
+  press = { point, grab: rectMode ? null : nearest(point), x: event.clientX, y: event.clientY };
   try {
     stage.setPointerCapture(event.pointerId); // keep a drag going outside the stage
   } catch {
@@ -210,6 +239,7 @@ stage.addEventListener("pointermove", (event) => {
     stale = true;
     render();
   }
+  if (drawing) render();
   drawLoupe(event);
 });
 
@@ -217,6 +247,11 @@ stage.addEventListener("pointerup", () => {
   if (!press) return;
   const released = press;
   press = null;
+  if (drawing) {
+    const start = drawing;
+    drawing = null;
+    return finishRect(start, pointer || released.point);
+  }
   if (drag) {
     drag = null;
     stage.classList.remove("dragging");
@@ -264,6 +299,7 @@ function drawLoupe(event) {
   ctx.save();
   ctx.translate(-sx * k, -sy * k);
   ctx.scale(k, k);
+  drawRects(ctx, 1 / k);
   drawCourt(ctx, 1 / k);
   drawClicks(ctx, 1 / k, false);
   ctx.restore();
@@ -340,6 +376,10 @@ function skip() {
 function undo() {
   const last = history.pop();
   if (last === undefined) return say("Nothing to undo.");
+  if (last.rects) {
+    rects = last.rects;
+    return render();
+  }
   const { name, skip: wasSkip, before, cleared } = last;
   if (cleared) {
     // Picking the line cleared it, so put back its points and its state.
@@ -407,6 +447,82 @@ function lineAsk() {
   return `${min} to ${max} points`;
 }
 
+// ---- overlay rectangles ----
+
+function toggleRectMode() {
+  rectMode = !rectMode;
+  drawing = null;
+  stage.classList.toggle("rects", rectMode);
+  say(rectMode
+    ? "Drag a rectangle over the watermark and over the facility logo. R goes back to the points."
+    : "Back to the points.");
+  render();
+}
+
+function finishRect(a, b) {
+  const rect = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  const min = RECT_MIN_PX / screenScale();
+  if (rect[2] - rect[0] < min || rect[3] - rect[1] < min) {
+    render();
+    return say("Drag to draw a rectangle. A click alone draws nothing.");
+  }
+  history.push({ rects: rects.map((r) => [...r]) });
+  rects.push(rect);
+  say(`${rects.length} rectangle${rects.length === 1 ? "" : "s"}. Backspace undoes.`);
+  render();
+}
+
+function removeRect(index) {
+  history.push({ rects: rects.map((r) => [...r]) });
+  rects.splice(index, 1);
+  say("Removed the rectangle. Backspace puts it back.");
+  render();
+}
+
+function drawRects(ctx, px) {
+  ctx.save();
+  ctx.lineWidth = 1.5 * px;
+  ctx.setLineDash([5 * px, 3 * px]);
+  ctx.strokeStyle = "#ff40ff";
+  ctx.fillStyle = "rgba(255, 64, 255, 0.18)";
+  const shown = rects.map((r) => r);
+  if (drawing && pointer) {
+    shown.push([
+      Math.min(drawing[0], pointer[0]), Math.min(drawing[1], pointer[1]),
+      Math.max(drawing[0], pointer[0]), Math.max(drawing[1], pointer[1]),
+    ]);
+  }
+  for (const [x0, y0, x1, y1] of shown) {
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  ctx.restore();
+}
+
+let listed = null; // the rectangles the list shows, so it is rebuilt only when they change
+
+function drawRectList() {
+  const shown = JSON.stringify(rects);
+  if (shown === listed) return;
+  listed = shown;
+  const list = $("rects");
+  list.replaceChildren();
+  rects.forEach(([x0, y0, x1, y1], i) => {
+    const item = document.createElement("li");
+    item.textContent = `${Math.round(x0)}, ${Math.round(y0)} to ${Math.round(x1)}, ${Math.round(y1)} `;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Remove";
+    button.addEventListener("click", () => {
+      button.blur();
+      removeRect(i);
+    });
+    item.append(button);
+    list.append(item);
+  });
+  $("rect-count").textContent = rects.length ? `(${rects.length})` : "(none)";
+}
+
 // ---- drawing ----
 
 function render() {
@@ -414,12 +530,16 @@ function render() {
   const ctx = overlay.getContext("2d");
   ctx.clearRect(0, 0, overlay.width, overlay.height);
   const px = 1 / screenScale(); // one screen pixel, in video pixels
+  drawRects(ctx, px);
   drawCourt(ctx, px);
   drawClicks(ctx, px, true);
   drawDiagram();
   drawTable();
+  drawRectList();
   const hint = $("hint");
-  if (current >= order.length) {
+  if (rectMode) {
+    hint.textContent = "Rectangles: drag over the watermark and the logo. R goes back to the points, Backspace undoes.";
+  } else if (current >= order.length) {
     hint.textContent = "Every step is placed or skipped. F fits.";
   } else if (isLine(order[current])) {
     const name = order[current];
@@ -638,7 +758,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key;
-  if (key === "s" || key === "S") skip();
+  if (key === "r" || key === "R") toggleRectMode();
+  else if (key === "s" || key === "S") skip();
   else if (key === "Enter") finishLine();
   else if (key === "Backspace") {
     event.preventDefault();

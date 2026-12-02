@@ -165,8 +165,8 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 
 1. Run `dink calibrate <camera_id>`. It opens a browser page with the median of about 25
    frames from one of the camera's videos, which removes the players. A key switches to a
-   single frame when the median blurs a line. `--from v<n>` starts from a saved version's
-   clicks instead. For a practice run that never saves to R2, add `--local --video
+   single frame when the median blurs a line. `--from v<n>` reopens a saved version's clicks,
+   rectangles and setup on that version's video, and saving still makes a new version. For a practice run that never saves to R2, add `--local --video
    <video_id>`. `--local` doesn't download anything, so `data/videos/` must already hold both
    `<video_id>.mp4` and `<video_id>.frames.parquet`. Get a missing `frames.parquet` with
    `uv run --env-file .env rclone copyto r2:dinkdata/videos/<video_id>.frames.parquet
@@ -177,8 +177,9 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 3. For each named line, click 3 to 5 points spread along it, then press Enter. S skips a line.
 4. Click the three net tops, where the top of the net crosses above each sideline and the
    centre line.
-5. Drag a rectangle over the watermark and over the facility logo. They are copied from the
-   last version when there is one.
+5. Press R, then drag a rectangle over the watermark and over the facility logo. Press R again
+   to go back to the points. A new calibration starts with the latest version's rectangles, so
+   check they still cover the overlays. Remove one in the side panel, or undo with Backspace.
 6. Press F to fit. Check that the fitted court sits on the painted lines, and look at the 3
    worst keypoints. Fix or skip a point and fit again if one is off.
 7. Confirm the suggested camera setup (down-the-line low, down-the-line high or diagonal) and

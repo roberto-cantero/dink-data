@@ -309,12 +309,23 @@ def calibrate(
             help="Skip R2 and save to a scratch folder, never the one dink run reads.",
         ),
     ] = False,
+    from_version: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="Reopen a saved version, such as v2, to edit it. Saving makes the next version.",
+            show_default=False,
+        ),
+    ] = None,
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
 ) -> None:
     """Calibrate a camera from clicked court points, in the studio's Calibrate mode.
 
     The page shows the median of about 25 frames of one of the camera's videos. Saving writes
-    camera.json and clicks.json as the camera's next version in R2 and in --cameras. Run with
+    camera.json and clicks.json as the camera's next version in R2 and in --cameras. A new
+    calibration starts with the latest version's overlay rectangles. --from v<n> starts with
+    all of version n's clicks, rectangles and setup, on its video unless --video names another,
+    and still saves a new version. Run with
     `uv run --env-file .env` so the catalog, the video and the saves use R2. A --local save
     never reaches R2, so its version numbers can clash with R2's, and it goes to
     data/cameras-local instead.
@@ -365,6 +376,24 @@ def calibrate(
             )
             raise typer.Exit(code=1)
         store = sync.RcloneLabelStore()
+
+    reopen = None
+    if from_version is not None:
+        reopen = calibrate_mode.parse_version(from_version)
+        if isinstance(reopen, calibrate_mode.Refusal):
+            typer.echo(reopen.message, err=True)
+            raise typer.Exit(code=1)
+    start = calibrate_mode.starting_point(
+        camera_id, cameras=cameras, store=store, from_version=reopen
+    )
+    if isinstance(start, calibrate_mode.Refusal):
+        typer.echo(start.message, err=True)
+        raise typer.Exit(code=1)
+    if start.from_version is not None:
+        video = video or start.video_id
+        typer.echo(f"Editing v{start.from_version} of {camera_id}. Saving makes a new version.")
+    elif start.rects_from is not None:
+        typer.echo(f"Starting with the overlay rectangles of v{start.rects_from}.")
     try:
         if store is None:
             if video is None:
@@ -385,7 +414,7 @@ def calibrate(
         mp4, frames = sync.fetch_video(store, videos, video_id)
         typer.echo(f"Making the median picture of {video_id}...")
         calibrate_app = create_calibrate_app(
-            mp4, frames, camera_id, video_id, labeller, cameras, store=store
+            mp4, frames, camera_id, video_id, labeller, cameras, store=store, start=start
         )
     except (ValueError, r2.RcloneError) as error:
         typer.echo(str(error), err=True)
