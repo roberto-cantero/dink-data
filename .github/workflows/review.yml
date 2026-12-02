@@ -32,10 +32,11 @@ jobs:
       - id: claude
         uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1.0.291
         with:
-          # A Claude subscription token from `claude setup-token`. It lasts a year.
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Each owner's PRs use that owner's Claude subscription, from `claude setup-token`
+          # (valid for a year). Marti's PRs use CLAUDE_TOKEN_MARTI. Robby's and Dependabot's
+          # use CLAUDE_TOKEN_ROBBY, which must also be a Dependabot secret.
+          claude_code_oauth_token: ${{ github.event.pull_request.user.login == 'probablynotmarti' && secrets.CLAUDE_TOKEN_MARTI || secrets.CLAUDE_TOKEN_ROBBY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          # Dependabot PRs need the review too. Add CLAUDE_CODE_OAUTH_TOKEN to the Dependabot secrets.
           allowed_bots: "dependabot[bot]"
           prompt: |
             REPO: ${{ github.repository }}
