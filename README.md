@@ -54,3 +54,5 @@ Install them once with `claude plugin install mattpocock-skills@claude-plugins-o
 ## License
 
 AGPL-3.0. See [`LICENSE`](LICENSE).
+
+<!-- Rollout test for ADR 0021. This PR is closed without merging. -->
