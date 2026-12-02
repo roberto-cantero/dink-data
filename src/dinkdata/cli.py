@@ -22,7 +22,6 @@ PLACEHOLDERS = {
     "catalog": "Sync the list of PickleCam videos into the catalog.",
     "sample": "Pick the sample and gold games, holding out whole facilities.",
     "fetch": "Copy selected videos and their frame timestamps into storage.",
-    "calibrate": "Calibrate a camera from clicked court points.",
     "run": "Run the pipeline on recordings.",
     "eval": "Score a pipeline run against the gold set.",
     "report": "Build the one-page report for a game.",
@@ -275,6 +274,153 @@ def studio(
     mode = "Events" if label else "Rally"
     typer.echo(f"{mode} mode for {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(studio_app, host="127.0.0.1", port=port)
+
+
+LOCAL_CAMERAS = Path("data/cameras-local")
+"""Where `dink calibrate --local` saves: a scratch folder that dink run never reads."""
+
+
+@app.command()
+def calibrate(
+    camera_id: Annotated[str, typer.Argument(help="Camera id, such as c_ and 16 hex.")],
+    labeller: Annotated[str | None, typer.Option(help="Your short handle, such as robby.")] = None,
+    video: Annotated[
+        str | None,
+        typer.Option(
+            help="Video id to calibrate on. Defaults to the camera's first video in the catalog.",
+            show_default=False,
+        ),
+    ] = None,
+    videos: Annotated[
+        Path, typer.Option(help="Local folder of videos named <video_id>.mp4, as in R2.")
+    ] = Path("data/videos"),
+    cameras: Annotated[
+        Path | None,
+        typer.Option(
+            help="Local folder of calibrations. Defaults to data/cameras, the folder dink run "
+            "reads, or data/cameras-local with --local.",
+            show_default=False,
+        ),
+    ] = None,
+    local: Annotated[
+        bool,
+        typer.Option(
+            "--local",
+            help="Skip R2 and save to a scratch folder, never the one dink run reads.",
+        ),
+    ] = False,
+    from_version: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="Reopen a saved version, such as v2, to edit it. Saving makes the next version.",
+            show_default=False,
+        ),
+    ] = None,
+    port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
+) -> None:
+    """Calibrate a camera from clicked court points, in the studio's Calibrate mode.
+
+    The page shows the median of about 25 frames of one of the camera's videos. Saving writes
+    camera.json and clicks.json as the camera's next version in R2 and in --cameras. A new
+    calibration starts with the latest version's overlay rectangles. --from v<n> starts with
+    all of version n's clicks, rectangles and setup, on its video unless --video names another,
+    and still saves a new version. Run with
+    `uv run --env-file .env` so the catalog, the video and the saves use R2. A --local save
+    never reaches R2, so its version numbers can clash with R2's, and it goes to
+    data/cameras-local instead.
+    """
+    if labeller is None:
+        typer.echo(
+            "Say who is calibrating: dink calibrate <camera_id> --labeller <handle>.", err=True
+        )
+        raise typer.Exit(code=1)
+    try:
+        import uvicorn
+
+        from dinkdata.studio import calibrate as calibrate_mode
+        from dinkdata.studio import sync
+        from dinkdata.studio.server import create_calibrate_app
+    except ImportError:
+        typer.echo(
+            "Calibrate mode needs its extras: uv sync --extra cv --extra cpu --extra studio",
+            err=True,
+        )
+        raise typer.Exit(code=1) from None
+    import tempfile
+
+    from dinkdata.contracts.catalog import CATALOG
+    from dinkdata.court.floor import CAMERAS
+    from dinkdata.data import r2
+    from dinkdata.data.ingest import CATALOG_PATH
+
+    if local:
+        cameras = cameras or LOCAL_CAMERAS
+        if cameras.resolve() == CAMERAS.resolve():
+            typer.echo(
+                f"--local saves never reach R2, so they can't go to {CAMERAS}, which dink run "
+                f"reads. Leave out --cameras to save to {LOCAL_CAMERAS}.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+    cameras = cameras or CAMERAS
+
+    store = None
+    if not local:
+        if r2.rclone_missing() or not os.environ.get("RCLONE_CONFIG_R2_TYPE"):
+            typer.echo(
+                "R2 is off, so a save can't take a version number. Run with "
+                "uv run --env-file .env, or pass --local for a scratch save to "
+                f"{LOCAL_CAMERAS}.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        store = sync.RcloneLabelStore()
+
+    reopen = None
+    if from_version is not None:
+        reopen = calibrate_mode.parse_version(from_version)
+        if isinstance(reopen, calibrate_mode.Refusal):
+            typer.echo(reopen.message, err=True)
+            raise typer.Exit(code=1)
+    start = calibrate_mode.starting_point(
+        camera_id, cameras=cameras, store=store, from_version=reopen
+    )
+    if isinstance(start, calibrate_mode.Refusal):
+        typer.echo(start.message, err=True)
+        raise typer.Exit(code=1)
+    if start.from_version is not None:
+        video = video or start.video_id
+        typer.echo(f"Editing v{start.from_version} of {camera_id}. Saving makes a new version.")
+    elif start.rects_from is not None:
+        typer.echo(f"Starting with the overlay rectangles of v{start.rects_from}.")
+    try:
+        if store is None:
+            if video is None:
+                typer.echo(
+                    "--local skips R2, so the catalog can't pick the camera's video. Pass "
+                    "--video <video_id>.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            typer.echo(f"R2 is off: the catalog isn't checked and saves go to {cameras}.")
+            video_id = video
+        else:
+            with tempfile.TemporaryDirectory() as work:
+                local_catalog = Path(work) / "catalog.parquet"
+                store.get(CATALOG_PATH, local_catalog)
+                rows = CATALOG.rows(CATALOG.read(local_catalog))
+            video_id = calibrate_mode.pick_video(rows, camera_id, video)
+        mp4, frames = sync.fetch_video(store, videos, video_id)
+        typer.echo(f"Making the median picture of {video_id}...")
+        calibrate_app = create_calibrate_app(
+            mp4, frames, camera_id, video_id, labeller, cameras, store=store, start=start
+        )
+    except (ValueError, r2.RcloneError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Calibrate mode for {camera_id} on {video_id}: http://127.0.0.1:{port}")
+    uvicorn.run(calibrate_app, host="127.0.0.1", port=port)
 
 
 @app.command()

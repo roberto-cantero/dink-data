@@ -1,5 +1,6 @@
 """The calibration solver on synthetic cameras (docs/COURT.md, ADR 0020). No real footage."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -194,6 +195,85 @@ def test_four_keypoints_with_one_line_are_refused_as_undefined():
     clicks = make_clicks(synthetic("dtl_high"), keypoints=FOUR, lines=("far_baseline",))
     with pytest.raises(HeldBackErrorUndefined):
         solve(clicks, setup="dtl_high")
+
+
+# Line points
+
+STRONGER_BARREL = {"k1": -0.4, "k2": 0.1}
+"""A strong wide-angle lens that stays monotonic across the image."""
+
+FAR_HALF = (
+    "far_left_corner",
+    "far_right_corner",
+    "far_baseline_centre",
+    "far_kitchen_left",
+    "far_kitchen_right",
+    "far_kitchen_centre",
+    "near_kitchen_left",
+    "near_kitchen_right",
+)
+"""The keypoints of a partial court: the far half and the near kitchen line's ends."""
+
+
+def worst_floor_error_px(fitted: CameraCalibration, truth: CameraCalibration) -> float:
+    """The largest pixel gap between the fitted and true camera over the court in view.
+
+    A floor point the fitted camera maps nowhere, past its lens fold, counts as infinitely far.
+    """
+    xs, ys = np.meshgrid(np.linspace(0, 20, 21), np.linspace(0, 44, 45))
+    floor = np.column_stack([xs.ravel(), ys.ravel()])
+    want = court_to_image(truth, floor, video_size=VIDEO)
+    seen = np.isfinite(want).all(axis=1)
+    seen &= (want[:, 0] >= 0) & (want[:, 0] <= WIDTH) & (want[:, 1] >= 0) & (want[:, 1] <= HEIGHT)
+    got = court_to_image(fitted, floor[seen], video_size=VIDEO)
+    gaps = np.linalg.norm(got - want[seen], axis=1)
+    return float(np.max(np.where(np.isfinite(gaps), gaps, np.inf)))
+
+
+@pytest.mark.parametrize("setup", ["dtl_low", "dtl_high", "diagonal"])
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_line_points_recover_a_strongly_distorted_camera_better_than_keypoints_alone(
+    setup: str, seed: int
+):
+    """Line points fix the lens bend across the court, where a partial court's keypoints
+    leave it loose. Keypoints alone miss parts of the court by 8 to 280 px here, or fold
+    the lens inside it."""
+    truth = looking_at(**SOLVER_SETUPS[setup], **STRONGER_BARREL)
+
+    def worst(lines: tuple[str, ...] | None) -> float:
+        limits: dict[str, Any] = {} if lines is None else {"lines": lines}
+        clicks = make_clicks(truth, noise_px=1.0, seed=seed, keypoints=FAR_HALF, **limits)
+        return worst_floor_error_px(solve(clicks, setup=truth.setup).camera, truth)
+
+    with_lines, keypoints_alone = worst(None), worst(())
+
+    assert with_lines < 10.0
+    assert with_lines < keypoints_alone / 2
+
+
+def test_line_points_on_some_lines_and_none_on_others_fit():
+    truth = looking_at(**SOLVER_SETUPS["dtl_low"], **STRONGER_BARREL)
+    lines = ("far_baseline", "left_sideline", "far_kitchen_line")
+    clicks = make_clicks(truth, noise_px=1.0, seed=4, keypoints=FAR_HALF, lines=lines)
+    assert set(clicks.line_points) == set(lines)
+
+    fit = solve(clicks, setup="dtl_low")
+
+    assert fit.camera.distortion.k1 == pytest.approx(STRONGER_BARREL["k1"], abs=0.05)
+    assert np.linalg.norm(centre_of(fit.camera) - centre_of(truth)) < 0.5
+    assert angle_between_deg(fit.camera, truth) < 0.5
+    assert set(fit.held_back_px) == set(FAR_HALF)
+
+
+def test_a_fit_from_saved_line_points_gives_the_same_camera():
+    clicks = make_clicks(synthetic("diagonal"), noise_px=1.0, seed=5, keypoints=FAR_HALF)
+    saved = clicks.model_dump_json(by_alias=True)
+    assert set(json.loads(saved)["line_points"]) == set(clicks.line_points)
+
+    again = CameraClicks.model_validate_json(saved)
+
+    assert again.line_points == clicks.line_points
+    assert solve(again, setup="diagonal") == solve(clicks, setup="diagonal")
 
 
 # Refusals

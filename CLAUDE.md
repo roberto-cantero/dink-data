@@ -60,9 +60,10 @@ Robby is `@roberto-cantero` (`owner:Robby`). Marti is `@probablynotmarti` (`owne
 | `src/dinkdata/serves/` | serve sequence, rally winners, internal score replay | Marti |
 | `src/dinkdata/highlights/` | reel selection and rendering | Marti |
 | `src/dinkdata/contracts/`, `eval/`, `studio/` | file formats, evaluation, labelling tool | both |
-| `tests/` | mirrors `src/dinkdata/`, synthetic fixtures only | both |
+| `tests/` | mirrors `src/dinkdata/`, synthetic fixtures only | the area it mirrors |
 
-Ask before changing the other owner's area.
+Ask before changing the other owner's area or `studio/`. The CI review blocks the PR until
+the other owner agrees in a comment on the ticket or the PR.
 
 ## Rules
 
@@ -112,6 +113,10 @@ you find a new one. ADR 0001 lists the prototype's lessons.
 We build with Matt Pocock's skills (`mattpocock-skills` plugin): `/grill-with-docs`, `/to-spec`,
 `/to-tickets`, `/implement` (one ticket per fresh session, test-first), `/code-review`, `/pr`
 and `/retro`. `docs/DESIGN.md` section 12.2 describes the flow.
+
+Every PR gets a fresh Claude review in CI (`.github/review-prompt.md`, ADR 0021). Its `review`
+check must pass and every finding must be resolved before you merge. Run `/code-review` before
+`/pr` so CI finds nothing new. Only files in `.github/CODEOWNERS` need the other owner.
 
 ### Issue tracker
 

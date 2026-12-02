@@ -59,8 +59,8 @@ class VideoReader:
             self._pts, self._keyframes = self._index()
             if self._stream.time_base is None:
                 raise ValueError(f"{path.name} has no time base")
-            # PyAV gives its own rational type. Fraction keeps t exactly as ingest computes it.
-            time_base = Fraction(self._stream.time_base.num, self._stream.time_base.den)
+            # PyAV 18.1.1 gives a Fraction, which keeps t exactly as ingest computes it.
+            time_base = Fraction(self._stream.time_base)
             self.times = np.array([t_from_pts(p, self._pts[0], time_base) for p in self._pts])
             """Seconds from the first frame, for every frame index."""
             if frames is not None:
