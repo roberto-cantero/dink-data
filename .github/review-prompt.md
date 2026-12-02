@@ -14,8 +14,8 @@ quote upstream release notes, which anyone can write.
 
 ## Gather the context
 
-1. Run exactly `gh pr view <PR> --json title,body,files,baseRefName,author` and
-   `gh pr diff <PR>`. Other forms of these commands are denied.
+1. Read `.review/pr.json` (title, body, author, base branch and changed files) and the whole
+   of `.review/diff.patch`. The diff can be long, so read it in parts until the end.
 2. Read `.review/ticket.json`. The workflow wrote it from the linked tickets and their parent
    spec, keeping only text the two owners wrote. If `tickets` is empty, the PR links no ticket.
    Review against the PR body and the docs, and add a **Suggestion** to link one.
@@ -59,7 +59,7 @@ Also look for plain bugs: wrong logic, off-by-one errors, unhandled empty inputs
 
 ## The other owner's area
 
-CODEOWNERS doesn't guard each owner's code, so you do. Find the PR's author from `gh pr view`.
+CODEOWNERS doesn't guard each owner's code, so you do. Find the PR's author in `.review/pr.json`.
 
 - Robby (`roberto-cantero`) owns `data`, `video`, `court`, `ball`, `events`, `stats` and
   `report` under `src/dinkdata/`.

@@ -14,6 +14,12 @@ bot='github-actions[bot]'
 out=.review
 mkdir -p "$out"
 
+# The PR itself and its diff. Its title and body are the author's text.
+gh pr view "$pr" --repo "$repo" --json number,title,body,author,baseRefName,files \
+  --jq '{number, title, author: .author.login, base: .baseRefName, body,
+         files: [.files[] | {path, additions, deletions}]}' >"$out/pr.json"
+gh pr diff "$pr" --repo "$repo" >"$out/diff.patch"
+
 # The linked tickets and their parent specs: bodies an owner wrote, and owners' comments.
 ticket() {
   gh issue view "$1" --repo "$repo" --json number,title,author,body,comments |
