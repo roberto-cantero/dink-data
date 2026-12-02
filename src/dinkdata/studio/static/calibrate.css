@@ -23,6 +23,8 @@
 
 #r2 { font-family: ui-monospace, monospace; color: var(--muted); }
 #r2.off { color: var(--amber); }
+#suggested { font-family: ui-monospace, monospace; color: var(--muted); }
+#suggested.override { color: var(--amber); }
 
 #diagram { width: 180px; display: block; margin: 0 auto 8px; }
 #diagram .court { fill: var(--game); }

@@ -8,6 +8,7 @@ Two people can ingest at the same time (K3, issue #79). Each catalog file is upd
 conditional write: ingest reads the file and its ETag, adds its row to what it read, and writes
 only if no one changed the file since. Otherwise it reads again and retries. The split check
 runs again on every retry, so two first ingests from a new facility can't give it two splits.
+`set_setup` uses the same write to put a calibrated camera's setup on its catalog rows.
 
 The session id, facility and court come from a hidden prompt as a `Game`. They go only into
 `catalog/id_map.parquet`, which stays in R2, and never into output, logs or errors.
@@ -24,7 +25,7 @@ import pyarrow.parquet as pq
 
 from dinkdata.contracts import ids
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
-from dinkdata.contracts.common import Split
+from dinkdata.contracts.common import CameraSetup, Split
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.tables import column
 from dinkdata.data import r2
@@ -173,9 +174,9 @@ def _add_row(
     add: Callable[[pa.Table], pa.Table | None],
     write: Callable[[pa.Table, Path], None],
 ) -> bool:
-    """Update a shared table in R2 with a conditional write, and retry if another ingest wrote
-    it first. `add` gets the latest table and returns it with the new row, or None when the row
-    is already there. Returns whether it wrote."""
+    """Update a shared table in R2 with a conditional write, and retry if someone else wrote
+    it first. `add` gets the latest table and returns it with the change, such as a new row, or
+    None when there is nothing to change. Returns whether it wrote."""
     for _ in range(ATTEMPTS):
         etag = store.get_versioned(path, local)
         table = add(read(local if etag is not None else None))
@@ -184,7 +185,32 @@ def _add_row(
         write(table, local)
         if store.put_if(local, path, etag):
             return True
-    raise ValueError(f"{path} kept changing during {ATTEMPTS} tries. Run ingest again.")
+    raise ValueError(f"{path} kept changing during {ATTEMPTS} tries. Run the command again.")
+
+
+def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
+    """Set `setup` on every catalog row of `camera_id`, with the conditional write, and return
+    how many rows changed. Other cameras' rows and rows added by a concurrent ingest are kept.
+    Writes nothing when no row changes."""
+    changed = 0
+
+    def put_setup(latest: pa.Table) -> pa.Table | None:
+        nonlocal changed
+        rows = CATALOG.rows(latest)
+        mine = [r.camera_id == camera_id and r.setup != setup for r in rows]
+        changed = sum(mine)
+        if not changed:
+            return None
+        updated = [
+            r.model_copy(update={"setup": setup}) if m else r
+            for r, m in zip(rows, mine, strict=True)
+        ]
+        return CATALOG.table(updated)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "catalog.parquet"
+        wrote = _add_row(store, CATALOG_PATH, local, _read_catalog, put_setup, CATALOG.write)
+    return changed if wrote else 0
 
 
 def ingest(

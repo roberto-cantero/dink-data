@@ -1,7 +1,8 @@
 // Calibrate page. It shows the camera's median picture or a single frame, asks for each
 // named point and 3 to 5 points along each court line in turn, takes rectangles over the
 // watermark and the logo, and keeps the clicks in full-resolution video pixels. Python fits the clicks, checks them and saves the
-// calibration (dinkdata.studio.calibrate).
+// calibration (dinkdata.studio.calibrate). A fit suggests the camera setup. The page picks it
+// until the person picks one, and saving sets the picked setup on the camera's catalog rows.
 "use strict";
 
 const LOUPE_ZOOM = 4; // the loupe shows the picture 4x larger than the page does
@@ -31,6 +32,7 @@ let singleUsed = null; // the frame last shown on its own, saved as single_frame
 let fit = null; // the last fit from the server
 let stale = false; // a click changed since the fit
 let showFit = true;
+let setupPicked = false; // the person picked the setup, so a fit no longer replaces it
 let press = null; // {point, grab, x, y}: a press not yet released, and the point it may drag
 let drag = null; // key of the point being dragged, see pointKeys
 let pointer = null; // last pointer position in full-resolution pixels
@@ -97,7 +99,10 @@ function load(start) {
   singleUsed = saved.single_frame;
   const at = session.frames.indexOf(saved.single_frame);
   if (at >= 0) view.at = at;
-  if (saved.setup) $("setup").value = saved.setup;
+  if (saved.setup) {
+    $("setup").value = saved.setup;
+    setupPicked = true;
+  }
   return `Editing v${start.from_version}: its clicks, rectangles and setup are loaded. Saving makes a new version.`;
 }
 
@@ -125,13 +130,30 @@ async function runFit() {
   fit = data;
   stale = false;
   showFit = true;
+  if (!setupPicked) $("setup").value = data.suggested;
+  showSuggestion();
   showMessages([], data.warnings, false);
   say(`Held-back error ${data.error_px.toFixed(2)} px. Check the fitted lines and the worst points.`);
   render();
 }
 
+// The fit's suggestion beside the setup menu, marked when the person picked another setup.
+function showSuggestion() {
+  const el = $("suggested");
+  if (!fit) {
+    el.textContent = "";
+    return;
+  }
+  const why = `${fit.height_ft.toFixed(1)} ft up, turned ${fit.yaw_deg.toFixed(0)}° off the centre line`;
+  const override = $("setup").value !== fit.suggested;
+  el.textContent = override
+    ? `The fit suggests ${fit.suggested} (${why}). Saving keeps your pick.`
+    : `Suggested from the fit: ${why}.`;
+  el.classList.toggle("override", override);
+}
+
 async function save() {
-  if (!$("setup").value) return say("Pick the camera setup before you save.", true);
+  if (!$("setup").value) return say("Fit to get a suggested setup, or pick one, before you save.", true);
   say("Saving…");
   const { ok, data } = await api("/api/save", body());
   if (!ok) {
@@ -140,7 +162,11 @@ async function save() {
   }
   session.versions.push(data.version);
   const where = data.uploaded ? "R2 and this Mac" : "this Mac only";
-  say(`Saved v${data.version} to ${where}.`);
+  const rows = data.catalog_rows;
+  const catalog = rows === null ? "The catalog isn't touched with R2 off."
+    : rows === 0 ? "The catalog already had this setup."
+    : `Set ${$("setup").value} on ${rows} catalog row${rows === 1 ? "" : "s"}.`;
+  say(`Saved v${data.version} to ${where}. ${catalog}`);
 }
 
 // ---- picture ----
@@ -789,7 +815,11 @@ $("save").addEventListener("click", () => {
   $("save").blur();
   save();
 });
-$("setup").addEventListener("change", () => $("setup").blur());
+$("setup").addEventListener("change", () => {
+  $("setup").blur();
+  setupPicked = $("setup").value !== "";
+  showSuggestion();
+});
 window.addEventListener("resize", render);
 img.addEventListener("load", render);
 

@@ -5,16 +5,21 @@ videos, which removes the players, or a single frame when the median blurs a lin
 clicks the named keypoints, 3 to 5 points along each court line and the net tops, in
 full-resolution video pixels. This module turns those clicks into a `camera_clicks/v1`
 record, fits it with `dinkdata.court.solver`, and gives the page what it draws: the fitted
-court's line centres, each keypoint's held-back error and the 3 worst keypoints.
+court's line centres, each keypoint's held-back error and the 3 worst keypoints. A fit also
+suggests the camera setup from the fitted pose (`dinkdata.court.setups`). With no setup
+picked, the fit uses the suggestion. The person confirms or overrides it, and a save needs one.
 
 Saves go through `save`: R2 first with `dinkdata.data.r2.put_new_version`, so a version is
 never replaced and a refused number moves on to the next, then the same files to the local
-`data/cameras/{camera_id}/v{n}/`. With R2 off, the save numbers after the local versions only.
+`data/cameras/{camera_id}/v{n}/`. Last, the setup goes on every catalog row of the camera,
+with the conditional write that ingest uses. With R2 off, the save numbers after the local
+versions only and the catalog isn't touched.
 
 `starting_point` says what the page starts with: the latest version's overlay rectangles, or
 all of a saved version's clicks for `dink calibrate --from v<n>`. Both save a new version.
 """
 
+import dataclasses
 import datetime as dt
 import logging
 import re
@@ -45,6 +50,7 @@ from dinkdata.contracts.catalog import CatalogRow
 from dinkdata.contracts.common import CAMERA_ID_PATTERN, CameraSetup, Frame, StrictModel, to_json
 from dinkdata.court.floor import court_to_image
 from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS, NET_HEIGHT_CENTRE, KeypointName
+from dinkdata.court.setups import height_ft, suggest_setup, yaw_deg
 from dinkdata.court.solver import (
     MIN_HELD_BACK_LINES,
     MIN_KEYPOINTS,
@@ -58,10 +64,11 @@ from dinkdata.court.solver import (
     HeldBackErrorUndefined,
     TooFewKeypoints,
     line_centre,
+    setup_warnings,
     solve,
 )
 from dinkdata.court.zones import CENTRE_X, NET_Y, WIDTH
-from dinkdata.data import r2
+from dinkdata.data import ingest, r2
 
 SAMPLES = 25
 """Frames in the median picture, spread evenly across the video."""
@@ -90,14 +97,16 @@ class Clicks(StrictModel):
     overlay_rects: list[Rect] = Field(default_factory=list)
     single_frame: Frame | None = None
     setup: CameraSetup | None = Field(
-        default=None, description="The camera setup the person picked. Fit and save need it."
+        default=None,
+        description="The camera setup the person picked. A fit without one uses the "
+        "suggestion. A save needs one.",
     )
 
 
 logger = logging.getLogger(__name__)
 
 TERMINAL = "The studio's terminal has the details."
-NO_SETUP = "Pick the camera setup before you fit or save."
+NO_SETUP = "Pick the camera setup, or confirm the suggested one, before you save."
 
 # What the page shows for each solver refusal. The solver's own message stays in the log,
 # because only text written here may reach the page. The base class comes last.
@@ -170,6 +179,8 @@ def median_picture(video: Path, frames: pa.Table, indexes: Sequence[int]) -> np.
 
 
 SETUPS: tuple[CameraSetup, ...] = get_args(CameraSetup)
+PROVISIONAL: CameraSetup = "diagonal"
+"""The setup a fit with none picked starts from, before its own pose suggests one."""
 
 
 def diagram() -> dict[str, object]:
@@ -224,11 +235,19 @@ def to_clicks(
 
 
 def fit(record: CameraClicks, setup: CameraSetup | None) -> CalibrationFit | Refusal:
-    """Fit the clicks, or say why not: no setup picked, or the solver refused them."""
-    if setup is None:
-        return Refusal(NO_SETUP)
+    """Fit the clicks for `setup`, or for the suggested setup when it is None, or say why the
+    solver refused them."""
     try:
-        return solve(record, setup=setup)
+        result = solve(record, setup=setup or PROVISIONAL)
+        if setup is None:
+            # The setup only names the camera and picks the warnings, so no refit is needed.
+            suggested = suggest_setup(result.camera)
+            result = dataclasses.replace(
+                result,
+                camera=result.camera.model_copy(update={"setup": suggested}),
+                warnings=setup_warnings(record, suggested),
+            )
+        return result
     except CalibrationError as error:
         logger.warning("The solver refused the clicks for %s: %s", record.camera_id, error)
         for kind, message in REFUSALS.items():
@@ -248,6 +267,10 @@ def view(result: CalibrationFit) -> dict[str, object]:
     centres = [[*line_centre(KEYPOINTS[n][:2]), KEYPOINTS[n][2]] for n in names]
     fitted = court_to_image(camera, np.array(centres), video_size=size)
     return {
+        "setup": camera.setup,
+        "suggested": suggest_setup(camera),
+        "height_ft": height_ft(camera),
+        "yaw_deg": yaw_deg(camera),
         "error_px": camera.reprojection_error_px,
         "held_back_px": held_back,
         "worst": worst,
@@ -374,6 +397,24 @@ def save(
             version=n,
         )
     return n
+
+
+def set_catalog_setup(
+    store: r2.Store, camera_id: str, setup: CameraSetup, *, saved: int
+) -> int | Refusal:
+    """Set `setup` on every catalog row of the camera after version `saved` was saved, and
+    return how many rows changed. A concurrent catalog write is retried, never lost. A
+    failure is a `Refusal` that says v{saved} is saved, and the cause goes to the log."""
+    try:
+        return ingest.set_setup(store, camera_id, setup)
+    except (r2.RcloneError, OSError, ValueError) as error:
+        logger.warning("The catalog's setup for %s wasn't updated: %s", camera_id, error)
+        return Refusal(
+            f"v{saved} is saved, but the catalog's setup for {camera_id} wasn't updated. "
+            f"{TERMINAL} Save again to retry, which makes v{saved + 1}.",
+            status=502,
+            version=saved,
+        )
 
 
 def _save_local(folder: Path, n: int, files: Callable[[int], dict[str, bytes]]) -> int | Refusal:
