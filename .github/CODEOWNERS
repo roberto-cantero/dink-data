@@ -6,9 +6,11 @@
 # Contracts change only with a version bump and both owners (CLAUDE.md).
 /contracts/                    @roberto-cantero @probablynotmarti
 /src/dinkdata/contracts/       @roberto-cantero @probablynotmarti
+/tests/contracts/              @roberto-cantero @probablynotmarti
 
 # Evaluation and stat definitions decide what counts as accurate.
 /src/dinkdata/eval/            @roberto-cantero @probablynotmarti
+/tests/eval/                   @roberto-cantero @probablynotmarti
 /docs/EVAL.md                  @roberto-cantero @probablynotmarti
 /docs/STATS.md                 @roberto-cantero @probablynotmarti
 
