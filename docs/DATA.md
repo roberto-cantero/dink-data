@@ -142,10 +142,12 @@ court number, all at a hidden prompt. It then:
 - gives the game its `video_id`, `facility_id` and `camera_id` with the same HMAC as `dink id`.
   A camera is one court at one facility, so `camera_id` hashes `<facility>/court<N>`
 - uploads the video and its frames, then adds a row to `catalog/id_map.parquet` and to
-  `catalog/catalog.parquet`, with `fetched` true and `uploaded_at` and `setup` null
+  `catalog/catalog.parquet`, with `fetched` true and `uploaded_at` null. `setup` is copied
+  from the camera's other rows, so it is null only while the camera has no calibration
 
 `setup` stays null until the camera is calibrated. A `dink calibrate` save sets it on every row
-of that camera, with the same conditional write, so a concurrent ingest's row is kept.
+of that camera, with the same conditional write, so a concurrent ingest's row is kept. A game
+ingested later takes the setup from the camera's rows.
 
 `--split` is needed only for the first game of a facility. Later games of that facility take
 its split, and a different `--split` is an error. Ingest prints "new facility" or "known

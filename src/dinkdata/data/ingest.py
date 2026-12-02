@@ -8,7 +8,8 @@ Two people can ingest at the same time (K3, issue #79). Each catalog file is upd
 conditional write: ingest reads the file and its ETag, adds its row to what it read, and writes
 only if no one changed the file since. Otherwise it reads again and retries. The split check
 runs again on every retry, so two first ingests from a new facility can't give it two splits.
-`set_setup` uses the same write to put a calibrated camera's setup on its catalog rows.
+`set_setup` uses the same write to put a calibrated camera's setup on its catalog rows, and a
+new row takes the setup of its camera's rows.
 
 The session id, facility and court come from a hidden prompt as a `Game`. They go only into
 `catalog/id_map.parquet`, which stays in R2, and never into output, logs or errors.
@@ -188,6 +189,13 @@ def _update_table(
     raise ValueError(f"{path} kept changing during {ATTEMPTS} tries. Run the command again.")
 
 
+def _camera_setup(catalog: pa.Table, camera_id: str) -> CameraSetup | None:
+    """The setup a calibration put on the camera's rows, so a new game of a calibrated camera
+    gets it too. None while the camera has no calibration."""
+    found = [r.setup for r in CATALOG.rows(catalog) if r.camera_id == camera_id and r.setup]
+    return found[-1] if found else None
+
+
 def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
     """Set `setup` on every catalog row of `camera_id`, with the conditional write, and return
     how many rows changed. Other cameras' rows and rows added by a concurrent ingest are kept.
@@ -307,7 +315,7 @@ def ingest(
                 duration_s=info.duration_s,
                 fps_nominal=ffmpeg.nominal_fps(info.pts, info.time_base),
                 size_bytes=local.stat().st_size,
-                setup=None,
+                setup=_camera_setup(latest, made.camera_id),
                 split=split,
                 fetched=True,
                 notes=None,
