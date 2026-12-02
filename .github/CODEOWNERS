@@ -15,6 +15,7 @@
 # The spec, words and decisions the review checks a PR against. A PR that changes them could
 # change what its own review agrees with.
 /docs/DESIGN.md                @roberto-cantero @probablynotmarti
+/docs/COURT.md                 @roberto-cantero @probablynotmarti
 /docs/KNOWN-ISSUES.md          @roberto-cantero @probablynotmarti
 /docs/adr/                     @roberto-cantero @probablynotmarti
 /GLOSSARY.md                   @roberto-cantero @probablynotmarti
