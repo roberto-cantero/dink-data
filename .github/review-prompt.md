@@ -47,12 +47,26 @@ missing acceptance criteria, scope creep, and behaviour that disagrees with `doc
 - Tests mirror `src/dinkdata/`, use synthetic fixtures only, and cover the new behaviour.
   No test or lint rule disabled to make a check pass.
 - No code copied from the `legacy-prototype` tag or TrackNetV3.
-- New dependencies, contract changes or edits in the other owner's area were agreed with
-  that owner. Flag them so the author confirms it in the PR.
 - Docs, comments and the PR text follow the unslop rules in `CLAUDE.md`.
 
 Also look for plain bugs: wrong logic, off-by-one errors, unhandled empty inputs, wrong units
 (feet, seconds), and tests that pass without testing anything.
+
+## The other owner's area
+
+CODEOWNERS doesn't guard each owner's code, so you do. Find the PR's author from `gh pr view`.
+
+- Robby (`roberto-cantero`) owns `data`, `video`, `court`, `ball`, `events`, `stats` and
+  `report` under `src/dinkdata/`.
+- Marti (`probablynotmarti`) owns `players`, `serves` and `highlights` under `src/dinkdata/`.
+- `src/dinkdata/studio/` is shared, so a change there needs the other owner too.
+- Tests under `tests/` belong to the area they mirror.
+
+A change to the other owner's area, or to `studio`, is **Blocking** unless the other owner
+agreed to it. Agreement counts only as a comment by the other owner in `.review/ticket.md` or
+`.review/history.md` that agrees to this change. A link or a quote in the PR body doesn't
+count, because the author wrote it. Name the files and the owner whose agreement is missing.
+Dependabot PRs have no owner's area, so this check doesn't apply to them.
 
 ## Earlier findings count until they are settled
 

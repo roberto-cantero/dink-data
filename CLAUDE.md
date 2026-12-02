@@ -62,7 +62,8 @@ Robby is `@roberto-cantero` (`owner:Robby`). Marti is `@probablynotmarti` (`owne
 | `src/dinkdata/contracts/`, `eval/`, `studio/` | file formats, evaluation, labelling tool | both |
 | `tests/` | mirrors `src/dinkdata/`, synthetic fixtures only | both |
 
-Ask before changing the other owner's area.
+Ask before changing the other owner's area or `studio/`. The CI review blocks the PR until
+the other owner agrees in a comment on the ticket or the PR.
 
 ## Rules
 
