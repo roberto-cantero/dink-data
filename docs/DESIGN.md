@@ -1128,7 +1128,8 @@ it. Topic docs hold the detail. `STATS.md` is the authority for stat code. `GLOS
 Section 5 splits the code. Robby owns `data`, `video`, `court`, `ball`, `events`, `stats` and
 `report`. Marti owns `players`, `serves` and `highlights`. Both own `contracts`, `eval`,
 `studio`, `docs`, `.github` and `CLAUDE.md`. CODEOWNERS lists only the files that need both
-owners' approval: contracts, eval, `docs/STATS.md`, `docs/EVAL.md`, `pyproject.toml`, the
+owners' approval: contracts, eval, `docs/STATS.md`, `docs/EVAL.md`, `docs/DESIGN.md`,
+`docs/KNOWN-ISSUES.md`, `docs/adr`, `GLOSSARY.md`, `pyproject.toml`, `uv.lock`, the
 pre-commit config, `.github`, `.claude` and `CLAUDE.md` (ADR 0021).
 
 The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx and boto3, enough for
