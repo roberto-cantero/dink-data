@@ -47,6 +47,7 @@ dev = [
     "pre-commit>=4",
     "jsonschema>=4.23",
     "httpx>=0.28.1",
+    "pytest-xdist>=3.6",
 ]
 
 [build-system]
