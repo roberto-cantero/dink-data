@@ -89,7 +89,8 @@ Five ideas carry the design.
 
 The accuracy target is each player's count for each stat off by at most one in at least 90%
 of player-games. We measure accuracy
-over the stats we ship and always report coverage, the share of stats shipped. A stat with
+over the stats we ship and always report coverage: among player-games where gold has a value
+for a stat, the share where we shipped it. A stat with
 low confidence is left out, not shown wrong. During the beta, a person reviews every game.
 
 After the prototype, cost per video matters, because PickleCam receives about 4,500 videos a
@@ -954,10 +955,10 @@ synthetic version runs in CI.
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
 | Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
-| Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold |
+| Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
-| Coverage | The share of stats shipped, overall and per camera setup |
+| Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
 | Gate | Requirement | Milestone |
 |---|---|---|

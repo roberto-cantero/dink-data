@@ -18,8 +18,8 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
   invalid stops the command. A metric whose inputs don't exist yet, such as GPU time, foot
   error or the marker check, has the status `not measured` and a reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
-  metric's change and the verdict per camera setup. "Against" names the earlier run, because
-  the baseline is the median-count prediction.
+  metric's change and the verdict per camera setup. The flag is `--against`, not `--baseline`,
+  because baseline already means the median-count prediction.
 - `dink eval agreement <video_id>` scores one labeller's gold as if it were a run, against the
   other's. It writes `eval/agreement/{video_id}.csv`, and the events gate reads its F1.
 
