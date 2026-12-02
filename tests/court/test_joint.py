@@ -17,7 +17,13 @@ import pytest
 from dinkdata.contracts.camera import CameraCalibration, ImageSize
 from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.common import CameraSetup
-from dinkdata.court.joint import LensCorrection, solve_joint
+from dinkdata.court.joint import (
+    CONSISTENT_SIGMAS,
+    JointCamera,
+    JointFit,
+    LensCorrection,
+    solve_joint,
+)
 from dinkdata.court.solver import TooFewKeypoints, solve
 from tests.court.cameras import BARREL, looking_at
 from tests.court.clicks import make_clicks
@@ -101,6 +107,7 @@ def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits(seeds: li
 
         joint = solve_joint(**args)
 
+        assert joint.consistent, f"seed {seed}"
         single = np.mean([errors(c, t) for c, t in zip(args["singles"], GROUP, strict=True)], 0)
         fitted = [c.fit.camera for c in joint.cameras]
         together = np.mean([errors(c, t) for c, t in zip(fitted, GROUP, strict=True)], axis=0)
@@ -130,17 +137,36 @@ def test_a_shared_lens_is_recovered_better_jointly_than_by_single_fits(seeds: li
     assert joint_mean[1] < single_mean[1] / 2
 
 
-def test_a_camera_whose_lens_differs_shows_a_larger_correction(seeds: list[Seed]):
-    """The odd camera can't hide in the group. Its correction stands out on every seed.
+@pytest.mark.parametrize(
+    "pair", [(0, 1), (0, 2), (1, 2)], ids=["low+high", "low+diag", "high+diag"]
+)
+def test_a_camera_whose_lens_differs_makes_the_group_inconsistent(
+    seeds: list[Seed], pair: tuple[int, int]
+):
+    """Any two cameras that share a lens, with the odd one, on every seed.
 
-    The two cameras that share a lens are the high down-the-line and the diagonal ones, which
-    fix it well. With the low one instead, the odd camera's lens pulls the shared lens halfway.
+    The odd camera's correction passes one sigma, but it isn't always the largest. With the
+    low down-the-line camera in the group, the odd lens pulls the shared lens far enough that
+    a matching camera's correction is as large. So the verdict is the group's.
     """
     for seed, made in zip(SEEDS, seeds, strict=True):
-        joint = solve_joint(**made.pick(1, 2, 3))
+        joint = solve_joint(**made.pick(*pair, len(CAMERAS) - 1))
 
         sizes = [camera.correction.sigmas for camera in joint.cameras]
-        assert sizes[-1] > 1.5 * max(sizes[:-1]), f"seed {seed}: {sizes}"
+        assert not joint.consistent, f"seed {seed}: {sizes}"
+        assert sizes[-1] > CONSISTENT_SIGMAS, f"seed {seed}: {sizes}"
+
+
+def test_a_group_is_consistent_while_every_correction_is_under_the_limit():
+    def group(*sizes: float) -> JointFit:
+        cameras = [
+            JointCamera(fit=None, correction=LensCorrection(log_focal=0.0, k1=0.02 * s, k2=0.0))  # pyright: ignore[reportArgumentType]
+            for s in sizes
+        ]
+        return JointFit(focal=1.0, k1=0.0, k2=0.0, cameras=cameras)
+
+    assert group(0.2, 0.9).consistent
+    assert not group(0.2, 1.1).consistent
 
 
 def test_without_single_fits_it_fits_each_camera_alone_first(seed_zero: Seed):

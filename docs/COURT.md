@@ -90,8 +90,11 @@ along y and never along x.
    the lens across a lens group, with a small correction per camera. #50 decides the groups
    (ADR 0020). `court.joint.solve_joint` takes the group's clicks and returns one
    `camera.json` per camera, each with its own held-back error and lens correction. A tight
-   prior holds each correction near zero, so a camera whose lens differs shows a large
-   correction or a large held-back error.
+   prior holds each correction near zero. When one camera's lens differs, some correction in
+   the group grows past one sigma, and `JointFit.consistent` is false. The largest correction
+   doesn't reliably name that camera: the odd lens can pull the shared lens until a matching
+   camera shows as large a correction, with a held-back error no worse than alone. #50 finds
+   the odd camera by refitting the group without each camera in turn.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
    `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
    from the first 20 calibrations. That threshold is in pixels at full 1080p resolution, the

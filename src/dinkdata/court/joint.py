@@ -62,6 +62,12 @@ CORRECTION_K1_SIGMA = 0.02
 """One sigma of a camera's k1 correction. Provisional."""
 CORRECTION_K2_SIGMA = 0.02
 """One sigma of a camera's k2 correction. Provisional."""
+CONSISTENT_SIGMAS = 1.0
+"""The largest correction, in sigmas, a group may show and still be consistent. Provisional.
+
+On synthetic groups the largest correction is 0.13 to 0.62 sigmas when every camera shares
+the lens, and 1.62 to 4.22 when one camera's lens differs. #50 sets it from real groups.
+"""
 
 T = TypeVar("T")
 
@@ -111,6 +117,18 @@ class JointFit:
     k1: float
     k2: float
     cameras: list[JointCamera]
+
+    @property
+    def consistent(self) -> bool:
+        """Whether every camera's correction is under CONSISTENT_SIGMAS.
+
+        When it is false, one camera's lens likely differs, and the group's outputs should not
+        replace the single fits. The largest correction doesn't reliably name that camera: an
+        odd lens can pull the shared lens far enough that a matching camera shows a correction
+        as large, with a held-back error no worse than alone. To find the odd camera, refit
+        the group leaving out each camera in turn (#50).
+        """
+        return all(camera.correction.sigmas < CONSISTENT_SIGMAS for camera in self.cameras)
 
 
 def solve_joint(
