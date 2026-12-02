@@ -14,7 +14,8 @@ quote upstream release notes, which anyone can write.
 
 ## Gather the context
 
-1. Run `gh pr view <PR> --json title,body,files,baseRefName,author` and `gh pr diff <PR>`.
+1. Run exactly `gh pr view <PR> --json title,body,files,baseRefName,author` and
+   `gh pr diff <PR>`. Other forms of these commands are denied.
 2. Read `.review/ticket.json`. The workflow wrote it from the linked tickets and their parent
    spec, keeping only text the two owners wrote. If `tickets` is empty, the PR links no ticket.
    Review against the PR body and the docs, and add a **Suggestion** to link one.
