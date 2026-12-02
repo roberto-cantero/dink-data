@@ -65,15 +65,21 @@ def camera_clicks(n: int, seed: int) -> tuple[CameraClicks, CameraSetup]:
     return clicks.model_copy(update={"camera_id": f"c_5eed00000000{n:04x}"}), truth.setup
 
 
+def make_seed(seed: int) -> Seed:
+    clicks = [camera_clicks(n, seed) for n in range(len(CAMERAS))]
+    return Seed(clicks=clicks, singles=[solve(c, setup=setup).camera for c, setup in clicks])
+
+
 @pytest.fixture(scope="module")
 def seeds() -> list[Seed]:
     """Every seed's single fits, made once for both sweeps, which share cameras."""
-    made = []
-    for seed in SEEDS:
-        clicks = [camera_clicks(n, seed) for n in range(len(CAMERAS))]
-        singles = [solve(c, setup=setup).camera for c, setup in clicks]
-        made.append(Seed(clicks=clicks, singles=singles))
-    return made
+    return [make_seed(seed) for seed in SEEDS]
+
+
+@pytest.fixture(scope="module")
+def seed_zero() -> Seed:
+    """The first seed alone, for tests that need one, so they don't wait for every seed."""
+    return make_seed(0)
 
 
 def errors(camera: CameraCalibration, truth: CameraCalibration) -> np.ndarray:
@@ -137,8 +143,8 @@ def test_a_camera_whose_lens_differs_shows_a_larger_correction(seeds: list[Seed]
         assert sizes[-1] > 1.5 * max(sizes[:-1]), f"seed {seed}: {sizes}"
 
 
-def test_without_single_fits_it_fits_each_camera_alone_first(seeds: list[Seed]):
-    args = seeds[0].pick(1, 2)
+def test_without_single_fits_it_fits_each_camera_alone_first(seed_zero: Seed):
+    args = seed_zero.pick(1, 2)
     given = solve_joint(**args)
     alone = solve_joint(args["cameras"])
     for a, b in zip(given.cameras, alone.cameras, strict=True):
@@ -147,8 +153,8 @@ def test_without_single_fits_it_fits_each_camera_alone_first(seeds: list[Seed]):
         assert a.fit.held_back_px == pytest.approx(b.fit.held_back_px, abs=0.01)
 
 
-def test_single_fits_must_match_the_cameras(seeds: list[Seed]):
-    args = seeds[0].pick(1, 2)
+def test_single_fits_must_match_the_cameras(seed_zero: Seed):
+    args = seed_zero.pick(1, 2)
     with pytest.raises(ValueError, match="single fits are for"):
         solve_joint(args["cameras"], singles=args["singles"][::-1])
     half = args["singles"][1].model_copy(update={"image_size": ImageSize(width=960, height=540)})
