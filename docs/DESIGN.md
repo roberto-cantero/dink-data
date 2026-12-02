@@ -280,7 +280,8 @@ checks clip boundaries against the rally gold labels, as section 10 describes.
 "Off by at most 1" is easy to meet for stats that are often 0 to 3 per player-game, such as
 winners and errors. A model that always answered 1 could pass. So the eval command reports a
 trivial baseline next to each count stat, which predicts the median count of the dev gold
-player-games for everyone, and a stat ships only if it reaches 90% and beats that baseline.
+player-games for everyone, and a stat ships only if it reaches 90% and beats that baseline:
+a higher off-by-1 share, or the same share and a lower mean error.
 
 Coverage depends on the camera. On low down-the-line cameras, near-court bounces are often
 out of frame, so serve-in and depth for serves into the near court can't reach 70% there.
@@ -975,7 +976,8 @@ after, with 95% intervals from a bootstrap over whole games. A missing run file 
 `not run`, and a metric without inputs yet as `not measured`. `dink eval --against <run_id>`
 gives the before and after. A change counts as better if the total improves and no camera
 setup gets worse by more than its interval. Results for a setup with only about 2 test games
-are a warning, not a verdict.
+are a warning, not a verdict. Gold often covers only some games of a recording, so rows that
+use rally or event gold score only what falls inside a gold game's time span.
 
 ## 11. Compute and costs
 

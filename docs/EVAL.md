@@ -25,6 +25,10 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 
 ## Matching
 
+- Gold covers the games someone labelled, which may be only part of a recording. Every row
+  that uses rally-level or full-event gold scores only what falls inside a gold game's time
+  span. Run rallies, events and clips outside every gold game are left out, and their count is
+  a separate row. A clip inside a gold game whose rally has no gold match counts as a fail.
 - Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
   Rally rows use rally-level gold, and full-event gold where a game has it. Games match by the
@@ -79,6 +83,9 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 - The baseline for a count stat predicts one median count for every player-game. Training
   games have no gold events and players don't carry over between recordings, so the median
   comes from the dev gold player-games. Scoring dev itself leaves out the game being judged.
+- A stat beats the baseline when its off-by-1 share is higher, or the shares tie and its mean
+  error is lower. For a stat that is 0 to 2 in nearly every player-game, the baseline's share is
+  close to 100%, so the mean error decides.
 - "Off by at most 1" compares the value of a count stat, the numerator and the denominator of a
   percentage, and each bucket of a depth stat. The landing map is judged through bounce
   position error instead.
