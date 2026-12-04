@@ -153,11 +153,19 @@ function showSuggestion() {
 }
 
 async function save() {
+  // Clicks changed since the fit, so the suggestion in the menu may be for the old pose.
+  if (stale && !setupPicked) {
+    await runFit();
+    if (!fit) return say("Nothing was saved: the fit for the setup suggestion was refused.", true);
+  }
   say("Saving…");
   const { ok, data } = await api("/api/save", body());
   if (!ok) {
     showMessages(data.errors || ["The save failed."], [], true);
-    return say("Nothing was saved.", true);
+    // A refusal with a version means R2 holds that version, so its number is taken.
+    if (data.version == null) return say("Nothing was saved.", true);
+    session.versions.push(data.version);
+    return say(`The save of v${data.version} didn't finish. The message says what to do.`, true);
   }
   session.versions.push(data.version);
   const where = data.uploaded ? "R2 and this Mac" : "this Mac only";
