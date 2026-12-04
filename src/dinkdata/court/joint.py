@@ -66,7 +66,7 @@ CONSISTENT_SIGMAS = 1.0
 """The largest correction, in sigmas, a group may show and still be consistent. Provisional.
 
 On synthetic groups the largest correction is 0.13 to 0.62 sigmas when every camera shares
-the lens, and 1.62 to 4.22 when one camera's lens differs. #50 sets it from real groups.
+the lens, and 1.53 to 4.22 when one camera's lens differs. #50 sets it from real groups.
 """
 
 T = TypeVar("T")
