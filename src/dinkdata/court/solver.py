@@ -161,13 +161,20 @@ def solve(clicks: CameraClicks, *, setup: CameraSetup) -> CalibrationFit:
     record.update(reprojection_error_px=error, visible_region=visible_region(camera))
     camera = CameraCalibration.model_validate(record)
 
+    return CalibrationFit(
+        camera=camera, held_back_px=held_back, warnings=setup_warnings(clicks, setup)
+    )
+
+
+def setup_warnings(clicks: CameraClicks, setup: CameraSetup) -> list[str]:
+    """What the click tool warns about these clicks for a camera of `setup`."""
     warnings: list[str] = []
     if setup in DOWN_THE_LINE and not clicks.net_tops:
         warnings.append(
             "This down-the-line camera has no net tops, so its focal length is poorly fixed. "
             "Click the net tops if they are in view."
         )
-    return CalibrationFit(camera=camera, held_back_px=held_back, warnings=warnings)
+    return warnings
 
 
 def visible_region(camera: CameraCalibration) -> list[tuple[float, float]]:

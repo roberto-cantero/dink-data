@@ -417,10 +417,10 @@ def create_calibrate_app(
 ) -> FastAPI:
     """Calibrate mode for one camera, on one of its videos and its frames.parquet.
 
-    Saves go to `cameras/{camera_id}/v{n}/` and, with a `store`, to R2 first. The median
-    picture is made here, before the server starts, so the page never waits for it. The page
-    starts from `start`, which `dink calibrate --from` reads, or else from the latest version's
-    overlay rectangles.
+    Saves go to `cameras/{camera_id}/v{n}/` and, with a `store`, to R2 first, and then set
+    the setup on the camera's catalog rows. The median picture is made here, before the
+    server starts, so the page never waits for it. The page starts from `start`, which
+    `dink calibrate --from` reads, or else from the latest version's overlay rectangles.
     """
     from dinkdata.studio.frames import FrameSource, jpeg  # needs the cv extra
 
@@ -538,6 +538,8 @@ def create_calibrate_app(
 
     @app.post("/api/save", response_model=None)
     def save(clicks: calibrate.Clicks) -> JSONResponse | dict[str, Any]:
+        if clicks.setup is None:
+            return _refused(calibrate.Refusal(calibrate.NO_SETUP))
         fitted = _fit(clicks)
         if isinstance(fitted, JSONResponse):
             return fitted
@@ -545,6 +547,16 @@ def create_calibrate_app(
         n = calibrate.save(record, result, cameras=cameras, store=store)
         if isinstance(n, calibrate.Refusal):
             return _refused(n)
-        return {"version": n, "path": f"{camera_id}/v{n}", "uploaded": store is not None}
+        rows = None
+        if store is not None:
+            rows = calibrate.set_catalog_setup(store, camera_id, clicks.setup, saved=n)
+            if isinstance(rows, calibrate.Refusal):
+                return _refused(rows)
+        return {
+            "version": n,
+            "path": f"{camera_id}/v{n}",
+            "uploaded": store is not None,
+            "catalog_rows": rows,
+        }
 
     return app

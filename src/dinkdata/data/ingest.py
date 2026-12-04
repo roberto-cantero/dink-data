@@ -8,6 +8,8 @@ Two people can ingest at the same time (K3, issue #79). Each catalog file is upd
 conditional write: ingest reads the file and its ETag, adds its row to what it read, and writes
 only if no one changed the file since. Otherwise it reads again and retries. The split check
 runs again on every retry, so two first ingests from a new facility can't give it two splits.
+`set_setup` uses the same write to put a calibrated camera's setup on its catalog rows, and a
+new row takes the setup of its camera's rows.
 
 The session id, facility and court come from a hidden prompt as a `Game`. They go only into
 `catalog/id_map.parquet`, which stays in R2, and never into output, logs or errors.
@@ -24,7 +26,7 @@ import pyarrow.parquet as pq
 
 from dinkdata.contracts import ids
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
-from dinkdata.contracts.common import Split
+from dinkdata.contracts.common import CameraSetup, Split
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.tables import column
 from dinkdata.data import r2
@@ -165,26 +167,61 @@ def _read_id_map(local: Path | None) -> pa.Table:
     return table
 
 
-def _add_row(
+def _update_table(
     store: Store,
     path: str,
     local: Path,
     read: Callable[[Path | None], pa.Table],
-    add: Callable[[pa.Table], pa.Table | None],
+    change: Callable[[pa.Table], pa.Table | None],
     write: Callable[[pa.Table, Path], None],
 ) -> bool:
-    """Update a shared table in R2 with a conditional write, and retry if another ingest wrote
-    it first. `add` gets the latest table and returns it with the new row, or None when the row
-    is already there. Returns whether it wrote."""
+    """Update a shared table in R2 with a conditional write, and retry if someone else wrote
+    it first. `change` gets the latest table and returns it with the change, such as a new row, or
+    None when there is nothing to change. Returns whether it wrote."""
     for _ in range(ATTEMPTS):
         etag = store.get_versioned(path, local)
-        table = add(read(local if etag is not None else None))
+        table = change(read(local if etag is not None else None))
         if table is None:
             return False
         write(table, local)
         if store.put_if(local, path, etag):
             return True
-    raise ValueError(f"{path} kept changing during {ATTEMPTS} tries. Run ingest again.")
+    raise ValueError(f"{path} kept changing during {ATTEMPTS} tries. Run the command again.")
+
+
+def _camera_setup(catalog: pa.Table, camera_id: str) -> CameraSetup | None:
+    """The setup a calibration put on the camera's rows, so a new game of a calibrated camera
+    gets it too. None while the camera has no calibration."""
+    setup: CameraSetup | None = None
+    for row in CATALOG.rows(catalog):
+        if row.camera_id == camera_id and row.setup is not None:
+            setup = row.setup
+    return setup
+
+
+def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
+    """Set `setup` on every catalog row of `camera_id`, with the conditional write, and return
+    how many rows changed. Other cameras' rows and rows added by a concurrent ingest are kept.
+    Writes nothing when no row changes."""
+    changed = 0
+
+    def put_setup(latest: pa.Table) -> pa.Table | None:
+        nonlocal changed
+        rows = CATALOG.rows(latest)
+        mine = [r.camera_id == camera_id and r.setup != setup for r in rows]
+        changed = sum(mine)
+        if not changed:
+            return None
+        updated = [
+            r.model_copy(update={"setup": setup}) if m else r
+            for r, m in zip(rows, mine, strict=True)
+        ]
+        return CATALOG.table(updated)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "catalog.parquet"
+        wrote = _update_table(store, CATALOG_PATH, local, _read_catalog, put_setup, CATALOG.write)
+    return changed if wrote else 0
 
 
 def ingest(
@@ -254,7 +291,7 @@ def ingest(
                 return None
             return pa.concat_tables([id_map, _id_map_row(game, made)])
 
-        if _add_row(
+        if _update_table(
             store, ID_MAP_PATH, work / "id_map.parquet", _read_id_map, add_id_map_row,
             lambda table, path: pq.write_table(table, path),
         ):  # fmt: skip
@@ -281,14 +318,14 @@ def ingest(
                 duration_s=info.duration_s,
                 fps_nominal=ffmpeg.nominal_fps(info.pts, info.time_base),
                 size_bytes=local.stat().st_size,
-                setup=None,
+                setup=_camera_setup(latest, made.camera_id),
                 split=split,
                 fetched=True,
                 notes=None,
             )
             return pa.concat_tables([latest, CATALOG.table([new_row])])
 
-        if _add_row(
+        if _update_table(
             store, CATALOG_PATH, work / "catalog.parquet", _read_catalog, add_catalog_row,
             CATALOG.write,
         ):  # fmt: skip
