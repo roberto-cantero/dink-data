@@ -108,8 +108,11 @@ along y and never along x.
    and at 10 ft beyond the lines on every side.
 7. The tool suggests the camera setup from the fit. A camera turned more than 20° off the
    centre line is diagonal, however high it is. Otherwise one more than 2 m (6.56 ft) above the
-   floor is down-the-line high.
-   The person confirms it, and saving sets it on the camera's catalog rows.
+   floor is down-the-line high, and any other is down-the-line low. Both numbers are
+   provisional constants in `dinkdata.court.setups`. The yaw is the angle on the floor between
+   the optical axis and the centre line. The person confirms the suggestion or picks another
+   setup, and saving sets the chosen setup on every catalog row of the camera, with the
+   conditional write that ingest uses.
 8. The result is saved as `cameras/{camera_id}/v{n}/camera.json`, with the raw clicks in
    `clicks.json` beside it. A new calibration is a new version, and old versions are never
    overwritten.

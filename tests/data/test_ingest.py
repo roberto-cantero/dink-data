@@ -263,3 +263,50 @@ def test_overlapping_first_ingests_of_a_facility_cannot_split_it(tmp_path, store
     catalog = CATALOG.read(store.root / ingest.CATALOG_PATH)
     assert catalog.column("split").to_pylist() == ["test"]
     assert catalog.column("video_id").to_pylist() == [ids.video_id(other.session_id, KEY)]
+
+
+def other_video_of_the_camera(setup: str | None) -> CatalogRow:
+    """An earlier game from the same camera, already in the catalog."""
+    return catalog_row(video_id=ids.video_id("SESSIONEARLIER", KEY), setup=setup)
+
+
+@needs_ffmpeg
+def test_a_calibrated_cameras_new_game_gets_its_setup(tmp_path, store):
+    save_catalog(store, tmp_path, [other_video_of_the_camera("dtl_high")])
+    source = make_game_clip(tmp_path / "game.mp4")
+
+    ingest.ingest(source, GAME, KEY, store, tmp_path / "videos", split="train")
+
+    rows = CATALOG.rows(CATALOG.read(store.root / ingest.CATALOG_PATH))
+    assert {r.video_id: r.setup for r in rows}[video_id()] == "dtl_high"
+
+
+@needs_ffmpeg
+def test_an_uncalibrated_cameras_new_game_has_no_setup(tmp_path, store):
+    save_catalog(store, tmp_path, [other_video_of_the_camera(None)])
+    source = make_game_clip(tmp_path / "game.mp4")
+
+    ingest.ingest(source, GAME, KEY, store, tmp_path / "videos", split="train")
+
+    rows = CATALOG.rows(CATALOG.read(store.root / ingest.CATALOG_PATH))
+    assert {r.video_id: r.setup for r in rows}[video_id()] is None
+
+
+@needs_ffmpeg
+def test_a_calibration_saved_during_an_ingest_reaches_the_new_game(tmp_path, store):
+    """The setup is written between the ingest's read and its write. The retry sees it."""
+    earlier = other_video_of_the_camera(None)
+    save_catalog(store, tmp_path, [earlier])
+    source = make_game_clip(tmp_path / "game.mp4")
+    fired = ingest_between(
+        store, ingest.CATALOG_PATH, lambda: ingest.set_setup(store, earlier.camera_id, "diagonal")
+    )
+
+    ingest.ingest(source, GAME, KEY, store, tmp_path / "videos", split="train")
+
+    assert fired == [ingest.CATALOG_PATH]
+    rows = CATALOG.rows(CATALOG.read(store.root / ingest.CATALOG_PATH))
+    assert {r.video_id: r.setup for r in rows} == {
+        earlier.video_id: "diagonal",
+        video_id(): "diagonal",
+    }

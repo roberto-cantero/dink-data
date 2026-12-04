@@ -52,7 +52,7 @@ from dinkdata.court.solver import (
     _check_camera,
     _Problem,
     _project,
-    _warnings,
+    setup_warnings,
     visible_region,
 )
 
@@ -204,7 +204,7 @@ def solve_joint(
         fit = CalibrationFit(
             camera=CameraCalibration.model_validate(record),
             held_back_px=held_back,
-            warnings=_warnings(clicks, setup),
+            warnings=setup_warnings(clicks, setup),
         )
         d = group.correction(x, i)
         results.append(JointCamera(fit=fit, correction=LensCorrection(*map(float, d))))
