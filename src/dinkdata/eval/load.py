@@ -293,6 +293,9 @@ class _Reader:
                 _gold_path(rallies, ".json"),
                 f"is for {rallies.data.video_id} by {rallies.data.labeller}",
             )
+        if ball is not None and len(ball.data) == 0:
+            self.notes.append(f"Skipped {_gold_path(ball, '.parquet')}: it has no rows.")
+            ball = None
         if ball is not None:
             label_split = ball.data.column("split")[0].as_py()
             if label_split != self.split:

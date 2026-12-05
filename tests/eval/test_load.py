@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from dinkdata.contracts.ball import BALL_LABELS
 from dinkdata.eval.load import EvalInputError, load_eval_set
 from dinkdata.eval.match import TimeSpan
 from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
@@ -176,3 +177,12 @@ def test_an_invalid_row_names_its_metric(bucket):
     es = load(bucket)
     with pytest.raises(ValueError, match="calibration held_back_error_px all: "):
         es.row("calibration", "held_back_error_px", "all", value=5.0, lo=1.0, hi=2.0, n=1)
+
+
+def test_an_empty_ball_label_file_is_skipped_and_listed(bucket):
+    path = bucket.store.root / f"labels/ball/{V1}/robby/v1.parquet"
+    path.parent.mkdir(parents=True)
+    BALL_LABELS.write(BALL_LABELS.table([]), path)
+    es = load(bucket)
+    assert es.videos[0].gold_ball is None
+    assert f"Skipped labels/ball/{V1}/robby/v1.parquet: it has no rows." in es.notes
