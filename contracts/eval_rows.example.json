@@ -1,0 +1,30 @@
+[
+  {
+    "schema": "dinkdata.eval_rows/v1", "run_id": "r_2026-11-30", "split": "dev", "setup": "all",
+    "stage": "calibration", "metric": "held_back_error_px", "value": 2.5, "lo": 2.0, "hi": 3.0, "n": 2,
+    "status": "ok", "reason": null,
+    "gold_versions": "v_5eed00000000e001 gold-events marti v2; v_5eed00000000e001 gold-rallies marti v1",
+    "eval_commit": "eb268bf", "evaluated_at": "2026-11-30T10:00:00Z"
+  },
+  {
+    "schema": "dinkdata.eval_rows/v1", "run_id": "r_2026-11-30", "split": "dev", "setup": "dtl_low",
+    "stage": "calibration", "metric": "held_back_error_px", "value": 2.0, "lo": 2.0, "hi": 2.0, "n": 1,
+    "status": "ok", "reason": null,
+    "gold_versions": "v_5eed00000000e001 gold-events marti v2; v_5eed00000000e001 gold-rallies marti v1",
+    "eval_commit": "eb268bf", "evaluated_at": "2026-11-30T10:00:00Z"
+  },
+  {
+    "schema": "dinkdata.eval_rows/v1", "run_id": "r_2026-11-30", "split": "dev", "setup": "all",
+    "stage": "highlights", "metric": "clips_with_whole_rally", "value": null, "lo": null, "hi": null, "n": 0,
+    "status": "not_run", "reason": "the run has no highlights.json",
+    "gold_versions": "v_5eed00000000e001 gold-events marti v2; v_5eed00000000e001 gold-rallies marti v1",
+    "eval_commit": "eb268bf", "evaluated_at": "2026-11-30T10:00:00Z"
+  },
+  {
+    "schema": "dinkdata.eval_rows/v1", "run_id": "r_2026-11-30", "split": "dev", "setup": "all",
+    "stage": "players", "metric": "foot_error_ft", "value": null, "lo": null, "hi": null, "n": 0,
+    "status": "not_measured", "reason": "waits for a foot-click contract",
+    "gold_versions": "v_5eed00000000e001 gold-events marti v2; v_5eed00000000e001 gold-rallies marti v1",
+    "eval_commit": "eb268bf", "evaluated_at": "2026-11-30T10:00:00Z"
+  }
+]
