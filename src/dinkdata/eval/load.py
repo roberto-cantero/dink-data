@@ -336,7 +336,12 @@ class _Reader:
         suffix: str,
         reader: Callable[[Path], T],
     ) -> GoldFile[T] | None:
-        handles = sorted(listing[kind].get(video_id, {}))
+        pattern = re.compile(rf"v([1-9][0-9]*){re.escape(suffix)}")
+        versions_by_handle = {
+            handle: sorted(int(m.group(1)) for name in names if (m := pattern.fullmatch(name)))
+            for handle, names in listing[kind].get(video_id, {}).items()
+        }
+        handles = sorted(h for h, versions in versions_by_handle.items() if versions)
         if not handles:
             return None
         if self.gold_labeller is not None:
@@ -352,13 +357,7 @@ class _Reader:
                     "Pass --gold-labeller to choose."
                 )
         folder = f"labels/{kind}/{video_id}/{labeller}"
-        versions = sorted(
-            int(match.group(1))
-            for name in listing[kind][video_id][labeller]
-            if (match := re.fullmatch(rf"v([1-9][0-9]*){re.escape(suffix)}", name))
-        )
-        if not versions:
-            return None
+        versions = versions_by_handle[labeller]
         version = versions[-1]
         data = self.read(f"{folder}/v{version}{suffix}", reader)
         return GoldFile(kind, video_id, labeller, version, data)

@@ -186,3 +186,13 @@ def test_an_empty_ball_label_file_is_skipped_and_listed(bucket):
     es = load(bucket)
     assert es.videos[0].gold_ball is None
     assert f"Skipped labels/ball/{V1}/robby/v1.parquet: it has no rows." in es.notes
+
+
+def test_a_labeller_folder_without_a_version_file_does_not_count(bucket):
+    bucket.gold_rallies(V1, "marti", 2)
+    bucket.write_json(f"labels/gold-rallies/{V1}/alice/notes.json", {})
+    es = load(bucket)
+    rallies = es.videos[0].gold_rallies
+    assert rallies is not None and rallies.labeller == "marti"
+    assert not any("first of" in note for note in es.notes)
+    assert f"{V1} has no gold-rallies from alice." in load(bucket, labeller="alice").notes
