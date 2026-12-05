@@ -144,7 +144,25 @@ class EvalSet:
         status: Status = "ok",
         reason: str | None = None,
     ) -> EvalRow:
-        """An `EvalRow` for this run, split, commit and gold."""
+        """An `EvalRow` for this run, split, commit and gold. Raises ValueError naming the
+        metric when the row is invalid."""
+        try:
+            return self._row(stage, metric, setup, value, lo, hi, n, status, reason)
+        except ValidationError as error:
+            raise ValueError(f"{stage} {metric} {setup}: {error}") from None
+
+    def _row(
+        self,
+        stage: str,
+        metric: str,
+        setup: str,
+        value: float | None,
+        lo: float | None,
+        hi: float | None,
+        n: int,
+        status: Status,
+        reason: str | None,
+    ) -> EvalRow:
         return EvalRow.model_validate(
             {
                 "schema": SCHEMA_NAME,

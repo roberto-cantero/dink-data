@@ -170,3 +170,9 @@ def test_rows_carry_the_context(bucket):
     )
     skipped = es.row("players", "foot_error_ft", "all", status="not_measured", reason="later")
     assert skipped.value is None and skipped.n == 0
+
+
+def test_an_invalid_row_names_its_metric(bucket):
+    es = load(bucket)
+    with pytest.raises(ValueError, match="calibration held_back_error_px all: "):
+        es.row("calibration", "held_back_error_px", "all", value=5.0, lo=1.0, hi=2.0, n=1)

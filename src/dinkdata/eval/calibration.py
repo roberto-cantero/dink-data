@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval.bootstrap import bootstrap_ci, mean
+from dinkdata.eval.bootstrap import estimate, mean
 from dinkdata.eval.load import EvalSet
 
 STAGE = "calibration"
@@ -43,8 +43,8 @@ def calibration_rows(cameras: Sequence[CameraCalibration]) -> list[Measure]:
         if not members:
             continue
         errors = [c.reprojection_error_px for c in members]
-        lo, hi = bootstrap_ci(errors, mean)
-        out.append(Measure(setup, mean(errors), lo, hi, len(errors)))
+        value, lo, hi = estimate(errors, mean)
+        out.append(Measure(setup, value, lo, hi, len(errors)))
     return out
 
 

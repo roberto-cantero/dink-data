@@ -47,3 +47,17 @@ def bootstrap_ci(
     tail = (1 - level) / 2
     lo, hi = np.quantile(values, [tail, 1 - tail])
     return float(lo), float(hi)
+
+
+def estimate(
+    games: Sequence[T], statistic: Callable[[Sequence[T]], float]
+) -> tuple[float, float, float]:
+    """The statistic on all `games`, and its interval widened to hold it.
+
+    A percentile interval can leave out the full-sample value, as pooled precision or recall
+    can with few games. `EvalRow` needs lo <= value <= hi, so every scorer takes its value
+    and interval from here.
+    """
+    value = statistic(games)
+    lo, hi = bootstrap_ci(games, statistic)
+    return value, min(lo, value), max(hi, value)
