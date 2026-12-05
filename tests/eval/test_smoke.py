@@ -1,5 +1,161 @@
-import dinkdata.eval as eval_pkg
+"""`dink eval` end to end over a synthetic bucket in a temp folder. Runs in `make test`.
+
+Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
+the wrong split, and two rally labellers for one video. Later metric tickets add their faults
+to this bucket and their rows to the expected table.
+"""
+
+import re
+
+import pytest
+from typer.testing import CliRunner
+
+from dinkdata.cli import app
+from dinkdata.contracts.eval_rows import from_csv
+from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
+
+runner = CliRunner()
+
+TABLE = f"""\
+### Eval of run {RUN} on dev
+
+| Stage | Metric | all | dtl_low | diagonal |
+|---|---|---|---|---|
+| calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
+| players | foot_error_ft | not measured |  |  |
+| highlights | marker_on_right_player | not measured |  |  |
+| gpu_time | gpu_seconds_per_video | not measured |  |  |
+
+Not measured or not run:
+- players foot_error_ft: waits for a foot-click contract
+- highlights marker_on_right_player: the marker has no gold reference yet
+- gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
+
+Gold versions:
+- {V1} gold-events robby v2
+- {V2} gold-rallies marti v1
+
+Notes:
+- Skipped {V3}: it is in the test split, not dev.
+- Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
+- {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
+"""
+
+GOLD = f"{V1} gold-events robby v2; {V2} gold-rallies marti v1"
+CSV_ROWS = [
+    ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
+    ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
+    ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok", None),
+    (
+        "all",
+        "players",
+        "foot_error_ft",
+        None,
+        None,
+        None,
+        0,
+        "not_measured",
+        "waits for a foot-click contract",
+    ),
+    (
+        "all",
+        "highlights",
+        "marker_on_right_player",
+        None,
+        None,
+        None,
+        0,
+        "not_measured",
+        "the marker has no gold reference yet",
+    ),
+    (
+        "all",
+        "gpu_time",
+        "gpu_seconds_per_video",
+        None,
+        None,
+        None,
+        0,
+        "not_measured",
+        "waits for #54 to record GPU time in a run",
+    ),
+]
 
 
-def test_imports():
-    assert eval_pkg.__doc__
+@pytest.fixture
+def bucket(tmp_path) -> Bucket:
+    b = Bucket(tmp_path / "bucket")
+    b.video(V1, C1, "dtl_low", "dev")
+    b.video(V2, C2, "diagonal", "dev")
+    b.video(V3, C1, "dtl_low", "test")
+    b.camera(C1, 2, "dtl_low", 2.0)
+    b.camera(C2, 1, "diagonal", 3.0)
+    for video_id, camera in ((V1, (C1, 2)), (V2, (C2, 1)), (V3, (C1, 2))):
+        b.run_events(video_id, camera)
+    b.gold_events(V1, "robby", 1)
+    b.gold_events(V1, "robby", 2)
+    b.gold_rallies(V2, "robby", 1)
+    b.gold_rallies(V2, "marti", 1)
+    b.ball_labels(V1, "robby", 1, "train")
+    return b
+
+
+def run_eval(bucket: Bucket, *args: str):
+    return runner.invoke(
+        app,
+        ["eval", "--run", RUN, "--folder", str(bucket.store.root), *args],
+        catch_exceptions=False,
+    )
+
+
+def test_eval_prints_the_table_and_appends_the_csv(bucket):
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    assert result.output == TABLE + f"\nAppended 6 rows to eval/{RUN}.csv.\n"
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert [
+        (r.setup, r.stage, r.metric, r.value, r.lo, r.hi, r.n, r.status, r.reason) for r in rows
+    ] == CSV_ROWS
+    assert {(r.run_id, r.split, r.gold_versions) for r in rows} == {(RUN, "dev", GOLD)}
+    assert all(re.fullmatch(r"[0-9a-f]{7,40}|unknown", r.eval_commit) for r in rows)
+    assert len({r.evaluated_at for r in rows}) == 1
+
+
+def test_a_second_eval_appends(bucket):
+    run_eval(bucket, "--split", "dev")
+    run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert len(rows) == 12
+    assert rows[-1].gold_versions == f"{V1} gold-events robby v2; {V2} gold-rallies robby v1"
+
+
+def test_a_run_without_events_gives_not_run(bucket):
+    for video_id in (V1, V2, V3):
+        (bucket.store.root / f"runs/{RUN}/{video_id}/events.json").unlink()
+        bucket.write_json(f"runs/{RUN}/{video_id}/stats.json.tmp", {})
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    assert "| calibration | held_back_error_px | not run |" in result.output
+
+
+def test_train_is_refused(bucket):
+    result = run_eval(bucket, "--split", "train")
+    assert result.exit_code == 1
+    assert "never train" in result.output
+    assert not (bucket.store.root / "eval").exists()
+
+
+def test_an_invalid_file_stops_with_its_path(bucket):
+    bucket.write_json(f"runs/{RUN}/{V1}/events.json", {"schema": "dinkdata.events/v3"})
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 1
+    assert f"runs/{RUN}/{V1}/events.json: " in result.output
+    assert not (bucket.store.root / "eval").exists()
+
+
+def test_a_missing_folder_says_how_to_read_r2(tmp_path):
+    result = runner.invoke(
+        app, ["eval", "--run", RUN, "--split", "dev", "--folder", str(tmp_path / "nope")]
+    )
+    assert result.exit_code == 1
+    assert "--r2" in result.output

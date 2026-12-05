@@ -1,0 +1,374 @@
+"""The load layer of `dink eval`: read every input once into an in-memory `EvalSet`.
+
+All reading and validation happens here, so the scorers stay pure functions of the `EvalSet`.
+Each video's split comes from the catalog, and `train` is refused. A run file that is missing
+is None, and its stage's rows say `not_run`. A run, gold or calibration file that is present
+but invalid raises `EvalInputError` with its path, so bad data never becomes a number.
+
+Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
+first handle in alphabetical order is used and a note says so.
+"""
+
+import re
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Generic, Literal, TypeVar
+
+import pyarrow as pa
+from pydantic import ValidationError
+
+from dinkdata.contracts.ball import BALL, BALL_LABELS
+from dinkdata.contracts.camera import CameraCalibration, check_log_camera
+from dinkdata.contracts.candidates import CANDIDATES
+from dinkdata.contracts.catalog import CATALOG, CatalogRow
+from dinkdata.contracts.common import CameraSetup, load
+from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.highlights import Highlights
+from dinkdata.contracts.players import read_players
+from dinkdata.contracts.rallies import RallyLabels
+from dinkdata.contracts.stats import Stats
+from dinkdata.data import r2
+from dinkdata.eval.match import TimeSpan
+
+T = TypeVar("T")
+
+CATALOG_PATH = "catalog/catalog.parquet"
+GOLD_EVENTS = "gold-events"
+GOLD_RALLIES = "gold-rallies"
+BALL_KIND = "ball"
+GoldKind = Literal["gold-events", "gold-rallies", "ball"]
+EvalSplit = Literal["dev", "test"]
+Listing = dict[str, dict[str, set[str]]]
+"""A gold kind's files: video_id, then labeller, then the file names in that folder."""
+
+
+class EvalInputError(ValueError):
+    """A file eval needs is missing or invalid. The message starts with its bucket path."""
+
+    def __init__(self, path: str, problem: str) -> None:
+        super().__init__(f"{path}: {problem}")
+        self.path = path
+
+
+@dataclass(frozen=True)
+class GoldFile(Generic[T]):
+    """One gold file and the version eval used."""
+
+    kind: GoldKind
+    video_id: str
+    labeller: str
+    version: int
+    data: T
+
+    @property
+    def label(self) -> str:
+        return f"{self.video_id} {self.kind} {self.labeller} v{self.version}"
+
+
+@dataclass(frozen=True)
+class RunFiles:
+    """A video's files in `runs/{run_id}/{video_id}/`. None when the run has no such file."""
+
+    events: EventLog | None = None
+    stats: Stats | None = None
+    highlights: Highlights | None = None
+    ball: pa.Table | None = None
+    players: pa.Table | None = None
+    candidates: pa.Table | None = None
+
+
+@dataclass(frozen=True)
+class VideoInputs:
+    """Everything eval knows about one video."""
+
+    video_id: str
+    camera_id: str
+    setup: CameraSetup | None
+    """From the catalog. null until the camera is calibrated."""
+    run: RunFiles
+    gold_events: GoldFile[EventLog] | None
+    gold_rallies: GoldFile[RallyLabels] | None
+    gold_ball: GoldFile[pa.Table] | None
+    camera: CameraCalibration | None
+    """The calibration the run's events.json names. None without one."""
+
+    @property
+    def event_gold_spans(self) -> list[TimeSpan]:
+        """The games full-event gold covers. Event rows score only inside them."""
+        if self.gold_events is None:
+            return []
+        return [TimeSpan(g.start_t, g.end_t) for g in self.gold_events.data.games]
+
+    @property
+    def rally_gold_spans(self) -> list[TimeSpan]:
+        """The games rally-level or full-event gold covers. Rally rows score only inside them."""
+        spans = set(self.event_gold_spans)
+        if self.gold_rallies is not None:
+            spans.update(TimeSpan(g.start_t, g.end_t) for g in self.gold_rallies.data.games)
+        return sorted(spans, key=lambda s: (s.start_t, s.end_t))
+
+
+@dataclass(frozen=True)
+class EvalSet:
+    """One run's videos of one split, with their gold. Scorers read only this."""
+
+    run_id: str
+    split: EvalSplit
+    videos: list[VideoInputs]
+    notes: list[str] = field(default_factory=list)
+    """Skipped videos and label files, and labeller choices, for the report."""
+    eval_commit: str = "unknown"
+    evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    @property
+    def gold_versions(self) -> str:
+        files: list[GoldFile[Any] | None] = [
+            f for v in self.videos for f in (v.gold_events, v.gold_rallies, v.gold_ball)
+        ]
+        return "; ".join(f.label for f in files if f is not None)
+
+    def row(
+        self,
+        stage: str,
+        metric: str,
+        setup: str,
+        *,
+        value: float | None = None,
+        lo: float | None = None,
+        hi: float | None = None,
+        n: int = 0,
+        status: Status = "ok",
+        reason: str | None = None,
+    ) -> EvalRow:
+        """An `EvalRow` for this run, split, commit and gold."""
+        return EvalRow.model_validate(
+            {
+                "schema": SCHEMA_NAME,
+                "run_id": self.run_id,
+                "split": self.split,
+                "setup": setup,
+                "stage": stage,
+                "metric": metric,
+                "value": value,
+                "lo": lo,
+                "hi": hi,
+                "n": n,
+                "status": status,
+                "reason": reason,
+                "gold_versions": self.gold_versions,
+                "eval_commit": self.eval_commit,
+                "evaluated_at": self.evaluated_at,
+            }
+        )
+
+
+RUN_READERS: dict[str, Callable[[Path], Any]] = {
+    "events": lambda p: load(EventLog, p),
+    "stats": lambda p: load(Stats, p),
+    "highlights": lambda p: load(Highlights, p),
+    "ball": BALL.read,
+    "players": read_players,
+    "candidates": CANDIDATES.read,
+}
+RUN_FILE_NAMES = {
+    "events": "events.json",
+    "stats": "stats.json",
+    "highlights": "highlights.json",
+    "ball": "ball.parquet",
+    "players": "players.parquet",
+    "candidates": "candidates.parquet",
+}
+
+
+def load_eval_set(
+    store: r2.ListingStore,
+    run_id: str,
+    split: str,
+    gold_labeller: str | None,
+    *,
+    eval_commit: str = "unknown",
+    evaluated_at: datetime | None = None,
+) -> EvalSet:
+    """Read run `run_id` and the gold of every video in `split` from `store`.
+
+    The set holds the run's videos of that split and the split's videos that have gold. Run
+    videos from another split, or missing from the catalog, are skipped and listed in `notes`.
+    """
+    if split not in ("dev", "test"):
+        raise ValueError(f"eval scores dev or test, never {split}: nobody tunes on train gold")
+    eval_split: EvalSplit = "dev" if split == "dev" else "test"
+    with tempfile.TemporaryDirectory() as work:
+        reader = _Reader(store, Path(work), eval_split, gold_labeller)
+        catalog = reader.catalog()
+        run_videos = _first_parts(store.files(f"runs/{run_id}"))
+        if not run_videos:
+            raise EvalInputError(f"runs/{run_id}/", "the run has no files")
+        gold_videos = {
+            kind: _gold_listing(store, kind) for kind in (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND)
+        }
+        chosen: set[str] = set()
+        for video_id in sorted(run_videos):
+            row = catalog.get(video_id)
+            if row is None:
+                reader.notes.append(f"Skipped {video_id}: it isn't in the catalog.")
+            elif row.split != eval_split:
+                reader.notes.append(
+                    f"Skipped {video_id}: it is in the {row.split} split, not {eval_split}."
+                )
+            else:
+                chosen.add(video_id)
+        for listing in gold_videos.values():
+            chosen.update(v for v in listing if v in catalog and catalog[v].split == eval_split)
+        videos = [
+            reader.video(catalog[v], run_id if v in run_videos else None, gold_videos)
+            for v in sorted(chosen)
+        ]
+    return EvalSet(
+        run_id=run_id,
+        split=eval_split,
+        videos=videos,
+        notes=reader.notes,
+        eval_commit=eval_commit,
+        evaluated_at=evaluated_at or datetime.now(UTC),
+    )
+
+
+@dataclass
+class _Reader:
+    store: r2.ListingStore
+    work: Path
+    split: EvalSplit
+    gold_labeller: str | None
+    notes: list[str] = field(default_factory=list)
+
+    def read(self, path: str, reader: Callable[[Path], T]) -> T:
+        local = self.work / Path(path).name
+        self.store.get(path, local)
+        try:
+            return reader(local)
+        except (ValidationError, ValueError, OSError) as error:
+            raise EvalInputError(path, str(error)) from None
+
+    def catalog(self) -> dict[str, CatalogRow]:
+        if not self.store.exists(CATALOG_PATH):
+            raise EvalInputError(CATALOG_PATH, "the bucket has no catalog")
+        table = self.read(CATALOG_PATH, CATALOG.read)
+        return {row.video_id: row for row in CATALOG.rows(table)}
+
+    def video(self, row: CatalogRow, run_id: str | None, gold: dict[str, Listing]) -> VideoInputs:
+        video_id = row.video_id
+        run = self.run_files(run_id, video_id) if run_id is not None else RunFiles()
+        events = self.gold(GOLD_EVENTS, video_id, gold, ".json", lambda p: load(EventLog, p))
+        rallies = self.gold(GOLD_RALLIES, video_id, gold, ".json", lambda p: load(RallyLabels, p))
+        ball = self.gold(BALL_KIND, video_id, gold, ".parquet", BALL_LABELS.read)
+        if events is not None and events.data.video_id != video_id:
+            raise EvalInputError(_gold_path(events, ".json"), f"is for {events.data.video_id}")
+        if rallies is not None and (rallies.data.video_id, rallies.data.labeller) != (
+            video_id,
+            rallies.labeller,
+        ):
+            raise EvalInputError(
+                _gold_path(rallies, ".json"),
+                f"is for {rallies.data.video_id} by {rallies.data.labeller}",
+            )
+        if ball is not None:
+            label_split = ball.data.column("split")[0].as_py()
+            if label_split != self.split:
+                self.notes.append(
+                    f"Skipped {_gold_path(ball, '.parquet')}: its rows are in the "
+                    f"{label_split} split, not {self.split}."
+                )
+                ball = None
+        return VideoInputs(
+            video_id=video_id,
+            camera_id=row.camera_id,
+            setup=row.setup,
+            run=run,
+            gold_events=events,
+            gold_rallies=rallies,
+            gold_ball=ball,
+            camera=self.camera(run.events, f"runs/{run_id}/{video_id}/events.json"),
+        )
+
+    def run_files(self, run_id: str, video_id: str) -> RunFiles:
+        found: dict[str, Any] = {}
+        for key, name in RUN_FILE_NAMES.items():
+            path = f"runs/{run_id}/{video_id}/{name}"
+            if self.store.exists(path):
+                found[key] = self.read(path, RUN_READERS[key])
+        events: EventLog | None = found.get("events")
+        if events is not None and events.video_id != video_id:
+            raise EvalInputError(
+                f"runs/{run_id}/{video_id}/events.json", f"is for {events.video_id}"
+            )
+        return RunFiles(**found)
+
+    def gold(
+        self,
+        kind: GoldKind,
+        video_id: str,
+        listing: dict[str, Listing],
+        suffix: str,
+        reader: Callable[[Path], T],
+    ) -> GoldFile[T] | None:
+        handles = sorted(listing[kind].get(video_id, {}))
+        if not handles:
+            return None
+        if self.gold_labeller is not None:
+            if self.gold_labeller not in handles:
+                self.notes.append(f"{video_id} has no {kind} from {self.gold_labeller}.")
+                return None
+            labeller = self.gold_labeller
+        else:
+            labeller = handles[0]
+            if len(handles) > 1:
+                self.notes.append(
+                    f"{video_id} {kind}: used {labeller}, the first of {', '.join(handles)}. "
+                    "Pass --gold-labeller to choose."
+                )
+        folder = f"labels/{kind}/{video_id}/{labeller}"
+        versions = sorted(
+            int(match.group(1))
+            for name in listing[kind][video_id][labeller]
+            if (match := re.fullmatch(rf"v([1-9][0-9]*){re.escape(suffix)}", name))
+        )
+        if not versions:
+            return None
+        version = versions[-1]
+        data = self.read(f"{folder}/v{version}{suffix}", reader)
+        return GoldFile(kind, video_id, labeller, version, data)
+
+    def camera(self, events: EventLog | None, events_path: str) -> CameraCalibration | None:
+        if events is None or events.camera is None:
+            return None
+        path = f"cameras/{events.camera.id}/v{events.camera.version}/camera.json"
+        if not self.store.exists(path):
+            raise EvalInputError(path, f"named by {events_path}, but the bucket doesn't have it")
+        camera = self.read(path, lambda p: load(CameraCalibration, p))
+        problems = check_log_camera(events, camera)
+        if problems:
+            raise EvalInputError(path, "; ".join(problems))
+        return camera
+
+
+def _first_parts(names: list[str]) -> set[str]:
+    return {name.split("/")[0] for name in names if "/" in name}
+
+
+def _gold_listing(store: r2.ListingStore, kind: str) -> Listing:
+    """video_id, then labeller, then the file names directly in that labeller's folder."""
+    found: Listing = {}
+    for name in store.files(f"labels/{kind}"):
+        parts = name.split("/")
+        if len(parts) == 3:
+            video_id, labeller, file = parts
+            found.setdefault(video_id, {}).setdefault(labeller, set()).add(file)
+    return found
+
+
+def _gold_path(gold: GoldFile[Any], suffix: str) -> str:
+    return f"labels/{gold.kind}/{gold.video_id}/{gold.labeller}/v{gold.version}{suffix}"

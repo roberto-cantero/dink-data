@@ -23,7 +23,6 @@ PLACEHOLDERS = {
     "sample": "Pick the sample and gold games, holding out whole facilities.",
     "fetch": "Copy selected videos and their frame timestamps into storage.",
     "run": "Run the pipeline on recordings.",
-    "eval": "Score a pipeline run against the gold set.",
     "report": "Build the one-page report for a game.",
 }
 
@@ -421,6 +420,66 @@ def calibrate(
         raise typer.Exit(code=1) from None
     typer.echo(f"Calibrate mode for {camera_id} on {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(calibrate_app, host="127.0.0.1", port=port)
+
+
+@app.command(name="eval")
+def eval_run(
+    run: Annotated[str, typer.Option(help="The run to score, as in runs/{run_id}/.")],
+    split: Annotated[SplitChoice, typer.Option(help="dev or test. train is refused.")],
+    r2: Annotated[
+        bool, typer.Option("--r2", help="Read and write the R2 bucket instead of --folder.")
+    ] = False,
+    folder: Annotated[
+        Path, typer.Option(help="A local folder laid out like the R2 bucket.")
+    ] = Path("data/r2"),
+    gold_labeller: Annotated[
+        str | None,
+        typer.Option(help="Whose gold counts when a video has two labellers.", show_default=False),
+    ] = None,
+) -> None:
+    """Score a pipeline run against the gold set (docs/EVAL.md).
+
+    Prints the markdown table for the PR and appends the rows to eval/{run_id}.csv.
+    """
+    from dinkdata.data import r2 as remote
+    from dinkdata.data.folder import FolderStore
+    from dinkdata.eval.load import load_eval_set
+    from dinkdata.eval.report import render_table, write_csv
+    from dinkdata.eval.score import score
+
+    if r2:
+        store: remote.ListingStore = remote.RcloneStore()
+    elif folder.is_dir():
+        store = FolderStore(folder)
+    else:
+        typer.echo(f"{folder} doesn't exist. Pass --folder, or --r2 to read the bucket.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
+        rows = score(eval_set)
+        typer.echo(render_table(rows, eval_set.notes))
+        path = write_csv(store, rows)
+    except (ValueError, remote.RcloneError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Appended {len(rows)} rows to {path}.")
+
+
+def _git_commit() -> str:
+    """The checked-out commit, so a CSV row says which eval code made it."""
+    import re
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return "unknown"
+    commit = result.stdout.strip()
+    return (
+        commit if result.returncode == 0 and re.fullmatch(r"[0-9a-f]{7,40}", commit) else "unknown"
+    )
 
 
 @app.command()

@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/roberto-cantero/dink-data/contracts/eval_rows.schema.json",
+  "title": "DinkData eval results (eval/{run_id}.csv rows)",
+  "$comment": "Generated from src/dinkdata/contracts/ by `uv run dink contracts export`. Don't edit by hand. Rules JSON Schema can't express, such as ordering, ids and the gold score, are checked by the pydantic models.",
+  "$defs": {
+    "EvalRow": {
+      "additionalProperties": false,
+      "description": "One metric for one camera setup, or for every video of the split.",
+      "properties": {
+        "schema": {
+          "const": "dinkdata.eval_rows/v1",
+          "title": "Schema",
+          "type": "string"
+        },
+        "run_id": {
+          "description": "A pipeline run, as in runs/.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "split": {
+          "description": "Eval never scores train.",
+          "enum": [
+            "dev",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "setup": {
+          "anyOf": [
+            {
+              "enum": [
+                "dtl_low",
+                "dtl_high",
+                "diagonal"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "all",
+              "type": "string"
+            }
+          ],
+          "title": "Setup"
+        },
+        "stage": {
+          "description": "Such as calibration or ball.",
+          "pattern": "^[a-z][a-z_]*$",
+          "title": "Stage",
+          "type": "string"
+        },
+        "metric": {
+          "description": "Such as recall_10px.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Metric",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "lo": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lower end of the 95% interval.",
+          "title": "Lo"
+        },
+        "hi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Upper end of the 95% interval.",
+          "title": "Hi"
+        },
+        "n": {
+          "description": "Sample size, such as games, rallies or calibrations.",
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "not_run",
+            "not_measured"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a row isn't ok.",
+          "title": "Reason"
+        },
+        "gold_versions": {
+          "description": "The gold files used, as 'video kind labeller vN; ...'.",
+          "maxLength": 20000,
+          "title": "Gold Versions",
+          "type": "string"
+        },
+        "eval_commit": {
+          "pattern": "^([0-9a-f]{7,40}|unknown)$",
+          "title": "Eval Commit",
+          "type": "string"
+        },
+        "evaluated_at": {
+          "format": "date-time",
+          "title": "Evaluated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "run_id",
+        "split",
+        "setup",
+        "stage",
+        "metric",
+        "value",
+        "lo",
+        "hi",
+        "n",
+        "status",
+        "reason",
+        "gold_versions",
+        "eval_commit",
+        "evaluated_at"
+      ],
+      "title": "EvalRow",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/EvalRow"
+  },
+  "type": "array"
+}
