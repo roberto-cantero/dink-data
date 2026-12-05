@@ -27,6 +27,11 @@ def test_empty_gold_versions_stay_empty():
     assert from_csv(to_csv([row])) == [row]
 
 
+def test_a_dirty_commit_is_allowed():
+    row = rows()[0].model_copy(update={"eval_commit": "eb268bf-dirty"})
+    assert EvalRow.model_validate(row.model_dump(by_alias=True)) == row
+
+
 def test_an_empty_file_has_no_rows():
     assert from_csv("") == []
 

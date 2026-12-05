@@ -5,6 +5,8 @@ Each subcommand is built in its own ticket (docs/DESIGN.md section 14). Until th
 """
 
 import os
+import re
+import subprocess
 from enum import StrEnum
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
@@ -462,24 +464,31 @@ def eval_run(
     except (ValueError, remote.RcloneError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
-    typer.echo(f"Appended {len(rows)} rows to {path}.")
+    if r2:
+        typer.echo(f"Appended {len(rows)} rows to {path} in R2.")
+    else:
+        typer.echo(f"Appended {len(rows)} rows to {folder / path} on this machine. It isn't in R2.")
 
 
 def _git_commit() -> str:
-    """The checked-out commit, so a CSV row says which eval code made it."""
-    import re
-    import subprocess
-
+    """The checked-out commit, so a CSV row says which eval code made it. A tree with
+    uncommitted changes to tracked files gets a -dirty suffix."""
     try:
-        result = subprocess.run(
+        head = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
+        )
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError:
         return "unknown"
-    commit = result.stdout.strip()
-    return (
-        commit if result.returncode == 0 and re.fullmatch(r"[0-9a-f]{7,40}", commit) else "unknown"
-    )
+    commit = head.stdout.strip()
+    if head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        return "unknown"
+    return f"{commit}-dirty" if status.returncode == 0 and status.stdout.strip() else commit
 
 
 @app.command()

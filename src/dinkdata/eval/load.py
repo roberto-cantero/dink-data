@@ -241,6 +241,9 @@ def load_eval_set(
                 chosen.add(video_id)
         for listing in gold_videos.values():
             chosen.update(v for v in listing if v in catalog and catalog[v].split == eval_split)
+        uncatalogued = {v for listing in gold_videos.values() for v in listing} - set(catalog)
+        for video_id in sorted(uncatalogued - run_videos):
+            reader.notes.append(f"Skipped gold for {video_id}: it isn't in the catalog.")
         videos = [
             reader.video(catalog[v], run_id if v in run_videos else None, gold_videos)
             for v in sorted(chosen)

@@ -196,3 +196,10 @@ def test_a_labeller_folder_without_a_version_file_does_not_count(bucket):
     assert rallies is not None and rallies.labeller == "marti"
     assert not any("first of" in note for note in es.notes)
     assert f"{V1} has no gold-rallies from alice." in load(bucket, labeller="alice").notes
+
+
+def test_gold_for_a_video_missing_from_the_catalog_is_listed(bucket):
+    bucket.gold_rallies("v_5eed00000000e1fe", "marti", 1)
+    bucket.gold_events("v_5eed00000000e1fe", "marti", 1)
+    notes = load(bucket).notes
+    assert notes.count("Skipped gold for v_5eed00000000e1fe: it isn't in the catalog.") == 1

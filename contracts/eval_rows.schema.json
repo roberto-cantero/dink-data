@@ -121,13 +121,14 @@
           "title": "Reason"
         },
         "gold_versions": {
-          "description": "The gold files used, as 'video kind labeller vN; ...'.",
+          "description": "The gold files in the eval set, as 'video kind labeller vN; ...'.",
           "maxLength": 20000,
           "title": "Gold Versions",
           "type": "string"
         },
         "eval_commit": {
-          "pattern": "^([0-9a-f]{7,40}|unknown)$",
+          "description": "The eval code's commit, with -dirty when the tree had uncommitted changes.",
+          "pattern": "^([0-9a-f]{7,40}(-dirty)?|unknown)$",
           "title": "Eval Commit",
           "type": "string"
         },

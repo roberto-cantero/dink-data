@@ -111,13 +111,16 @@ def run_eval(bucket: Bucket, *args: str):
 def test_eval_prints_the_table_and_appends_the_csv(bucket):
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
-    assert result.output == TABLE + f"\nAppended 6 rows to eval/{RUN}.csv.\n"
+    local = bucket.store.root / "eval" / f"{RUN}.csv"
+    assert (
+        result.output == TABLE + f"\nAppended 6 rows to {local} on this machine. It isn't in R2.\n"
+    )
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     assert [
         (r.setup, r.stage, r.metric, r.value, r.lo, r.hi, r.n, r.status, r.reason) for r in rows
     ] == CSV_ROWS
     assert {(r.run_id, r.split, r.gold_versions) for r in rows} == {(RUN, "dev", GOLD)}
-    assert all(re.fullmatch(r"[0-9a-f]{7,40}|unknown", r.eval_commit) for r in rows)
+    assert all(re.fullmatch(r"[0-9a-f]{7,40}(-dirty)?|unknown", r.eval_commit) for r in rows)
     assert len({r.evaluated_at for r in rows}) == 1
 
 
@@ -159,3 +162,21 @@ def test_a_missing_folder_says_how_to_read_r2(tmp_path):
     )
     assert result.exit_code == 1
     assert "--r2" in result.output
+
+
+def test_eval_commit_marks_a_dirty_tree(monkeypatch):
+    import dinkdata.cli as cli
+
+    answers = {
+        ("git", "rev-parse", "--short", "HEAD"): "abc1234\n",
+        ("git", "status", "--porcelain", "--untracked-files=no"): " M src/x.py\n",
+    }
+
+    class Done:
+        def __init__(self, out):
+            self.stdout, self.returncode = out, 0
+
+    monkeypatch.setattr(cli.subprocess, "run", lambda args, **_: Done(answers[tuple(args)]))
+    assert cli._git_commit() == "abc1234-dirty"
+    answers[("git", "status", "--porcelain", "--untracked-files=no")] = ""
+    assert cli._git_commit() == "abc1234"

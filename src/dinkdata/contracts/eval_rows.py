@@ -37,9 +37,13 @@ class EvalRow(StrictModel):
     status: Status
     reason: str | None = Field(max_length=200, description="Why a row isn't ok.")
     gold_versions: str = Field(
-        max_length=20000, description="The gold files used, as 'video kind labeller vN; ...'."
+        max_length=20000,
+        description="The gold files in the eval set, as 'video kind labeller vN; ...'.",
     )
-    eval_commit: str = Field(pattern=r"^([0-9a-f]{7,40}|unknown)$")
+    eval_commit: str = Field(
+        pattern=r"^([0-9a-f]{7,40}(-dirty)?|unknown)$",
+        description="The eval code's commit, with -dirty when the tree had uncommitted changes.",
+    )
     evaluated_at: AwareDatetime
 
     @model_validator(mode="after")
