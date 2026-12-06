@@ -18,9 +18,9 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
   alphabetical order and says so. The table lists the label versions it used.
 - A stage with no run file on any video of the split has the status `not run`. If only some
-  videos have the file, the others count as skipped (see Matching). A file that is present but
-  invalid stops the command. A metric whose inputs don't exist yet, such as GPU time, foot
-  error or the marker check, has the status `not measured` and a reason.
+  videos have the file, the gold videos without it count as all missed (see Matching). A file
+  that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
+  GPU time, foot error or the marker check, has the status `not measured` and a reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
   metric's change and the verdict per camera setup. The flag is `--against`, not `--baseline`,
   because baseline already means the median-count prediction.
