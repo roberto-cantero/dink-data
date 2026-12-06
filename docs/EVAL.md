@@ -7,14 +7,18 @@ How we measure accuracy and cost. Code in `src/dinkdata/eval/` follows this file
 
 `dink eval --run <run_id> --split dev` or `--split test` compares a pipeline run with the gold
 labels. It prints a markdown table for the PR, broken down by camera setup, and appends the
-results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
+results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 
+- Eval reads and writes `data/r2/` by default, a local folder laid out like the bucket. Its CSV
+  then stays on that machine. With `--r2` it reads the bucket and appends to the shared history
+  in R2. `docs/DATA.md` has the commands that fill `data/r2/`.
 - Each video's split comes from the catalog. `--split train` is refused, and a video or a
   ball-label row from another split is skipped and listed.
 - Eval uses each video's latest gold version. When a video has two labellers, as the agreement
   game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
   alphabetical order and says so. The table lists the label versions it used.
-- A run file that is missing gives its rows the status `not run`. A file that is present but
+- A stage with no run file on any video of the split has the status `not run`. If only some
+  videos have the file, the others count as skipped (see Matching). A file that is present but
   invalid stops the command. A metric whose inputs don't exist yet, such as GPU time, foot
   error or the marker check, has the status `not measured` and a reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
@@ -29,6 +33,11 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
   that uses rally-level or full-event gold scores only what falls inside a gold game's time
   span. Run rallies, events and clips outside every gold game are left out, and their count is
   a separate row. A clip inside a gold game whose rally has no gold match counts as a fail.
+- A dev or test video that has gold but no run file for a stage counts as all missed for that
+  stage, and the notes list it. Its gold events, rallies and ball positions are false negatives
+  or missed rallies, and its stats count as not shipped. Rows over matched items or shipped
+  stats, such as hitter accuracy, precision and off by at most 1, leave the video out. Without
+  this rule, skipping hard videos would raise recall and coverage.
 - Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
   Rally rows use rally-level gold, and full-event gold where a game has it. Games match by the

@@ -941,8 +941,8 @@ agreement game, and the hit and bounce targets come from it.
 ## 10. Evaluation and targets
 
 `dink eval --run <run_id> --split dev` or `--split test` prints a markdown table for the PR,
-broken down by camera setup, and appends the results to `eval/{run_id}.csv` in R2. A small
-synthetic version runs in CI.
+broken down by camera setup, and appends the results to `eval/{run_id}.csv`. It works on a local
+copy of the bucket by default, and on R2 with `--r2`. A small synthetic version runs in CI.
 
 | Stage | Metric |
 |---|---|
@@ -973,12 +973,14 @@ synthetic version runs in CI.
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
-after, with 95% intervals from a bootstrap over whole games. A missing run file shows as
-`not run`, and a metric without inputs yet as `not measured`. `dink eval --against <run_id>`
-gives the before and after. A change counts as better if the total improves and no camera
-setup gets worse by more than its interval. Results for a setup with only about 2 test games
-are a warning, not a verdict. Gold often covers only some games of a recording, so rows that
-use rally or event gold score only what falls inside a gold game's time span.
+after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any
+video shows as `not run`, and a metric without inputs yet as `not measured`. A gold video the
+run skipped counts as all missed, so skipping hard videos can't raise recall or coverage.
+`dink eval --against <run_id>` gives the before and after. A change counts as better if the
+total improves and no camera setup gets worse by more than its interval. Results for a setup
+with only about 2 test games are a warning, not a verdict. Gold often covers only some games of
+a recording, so rows that use rally or event gold score only what falls inside a gold game's
+time span.
 
 ## 11. Compute and costs
 
