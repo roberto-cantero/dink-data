@@ -43,7 +43,7 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Rebuild the design PDF after editing `docs/DESIGN.md` | `make design-pdf` |
 | Run the pipeline on a recording | _planned_ `uv run dink run <video_id>` |
-| Accuracy eval | _planned_ `uv run dink eval --run <run_id> --split test` |
+| Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
 
 ## Layout and ownership
 

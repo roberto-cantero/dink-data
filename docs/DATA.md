@@ -87,6 +87,21 @@ this command downloads every calibration there:
 uv run --env-file .env rclone copy r2:dinkdata/cameras data/cameras --immutable
 ```
 
+`dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
+offline. Fill it with the catalog, the calibrations, the gold labels without the reference
+crops, and the run to score:
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog
+uv run --env-file .env rclone copy r2:dinkdata/cameras data/r2/cameras
+uv run --env-file .env rclone copy r2:dinkdata/labels data/r2/labels --exclude 'crops/**'
+uv run --env-file .env rclone copy r2:dinkdata/runs/<run_id> data/r2/runs/<run_id>
+```
+
+An eval on `data/r2/` appends its rows to `data/r2/eval/{run_id}.csv` on that machine only,
+and says so. The shared history in R2 comes from `uv run --env-file .env dink eval --r2`, which
+reads and writes the bucket directly.
+
 The `Backup` workflow (`.github/workflows/backup.yml`) runs every day at 04:17 UTC and can be
 started by hand from the Actions tab. It copies `labels/` and `cameras/` from `dinkdata` to
 `dinkdata-backup` inside R2 with `--immutable`. It never deletes, and it fails if a file it
