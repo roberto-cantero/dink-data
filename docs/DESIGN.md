@@ -528,9 +528,9 @@ The prototype needs this one-time calibration for each camera before `dink run` 
 games, including the held-out facilities' cameras, since calibrating isn't training.
 
 From M1, each video's background is compared with the projected court lines. A mismatch flags
-a camera that moved. A calibration takes about 2 minutes, so our sample of about 100 cameras
-takes a few hours. All of PickleCam could reach 1,400 cameras, about 47 hours of clicking, so
-M4 trains an automatic calibration model on our own calibrations.
+a camera that moved. A calibration takes about 5 minutes by hand (#99), so our sample of about
+100 cameras takes about 8 hours. All of PickleCam could reach 1,400 cameras, about 117 hours of
+clicking, so M4 trains an automatic calibration model on our own calibrations.
 
 ### 6.4 Background (`dinkdata.ball`, Robby)
 

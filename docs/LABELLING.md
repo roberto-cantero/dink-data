@@ -161,7 +161,7 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
    stay as they are.
 4. Upload with the `rclone copy labels` command in `docs/DATA.md`.
 
-## Calibrating a camera, about 2 minutes
+## Calibrating a camera, about 5 minutes
 
 1. Run `dink calibrate <camera_id>`. It opens a browser page with the median of about 25
    frames from one of the camera's videos, which removes the players. A key switches to a
@@ -183,7 +183,10 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 6. Press F to fit. Check that the fitted court sits on the painted lines, and look at the 3
    worst keypoints. Fix or skip a point and fit again if one is off.
 7. Confirm the suggested camera setup (down-the-line low, down-the-line high or diagonal) and
-   save. The tool writes `camera.json` and `clicks.json` as a new version and uploads both.
+   save. The fit fills in the setup menu with its suggestion and shows the camera's height and
+   turn. Pick another setup if the suggestion is wrong, and the page keeps your pick. The tool
+   writes `camera.json` and `clicks.json` as a new version, uploads both, and sets the setup on
+   the camera's catalog rows. With `--local` the catalog isn't touched.
 
 ## Full-event gold, 3 to 5 hours a game
 

@@ -88,7 +88,13 @@ along y and never along x.
    with the image size, so no pixel threshold is hardcoded.
 3. Each camera is fitted alone first, with weak priors on the lens. A joint fit can share
    the lens across a lens group, with a small correction per camera. #50 decides the groups
-   (ADR 0020).
+   (ADR 0020). `court.joint.solve_joint` takes the group's clicks and returns one
+   `camera.json` per camera, each with its own held-back error and lens correction. A tight
+   prior holds each correction near zero. When one camera's lens differs, some correction in
+   the group grows past one sigma, and `JointFit.consistent` is false. The largest correction
+   doesn't reliably name that camera: the odd lens can pull the shared lens until a matching
+   camera shows as large a correction, with a held-back error no worse than alone. #50 finds
+   the odd camera by refitting the group without each camera in turn.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
    `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
    from the first 20 calibrations. That threshold is in pixels at full 1080p resolution, the
@@ -102,8 +108,11 @@ along y and never along x.
    and at 10 ft beyond the lines on every side.
 7. The tool suggests the camera setup from the fit. A camera turned more than 20° off the
    centre line is diagonal, however high it is. Otherwise one more than 2 m (6.56 ft) above the
-   floor is down-the-line high.
-   The person confirms it, and saving sets it on the camera's catalog rows.
+   floor is down-the-line high, and any other is down-the-line low. Both numbers are
+   provisional constants in `dinkdata.court.setups`. The yaw is the angle on the floor between
+   the optical axis and the centre line. The person confirms the suggestion or picks another
+   setup, and saving sets the chosen setup on every catalog row of the camera, with the
+   conditional write that ingest uses.
 8. The result is saved as `cameras/{camera_id}/v{n}/camera.json`, with the raw clicks in
    `clicks.json` beside it. A new calibration is a new version, and old versions are never
    overwritten.

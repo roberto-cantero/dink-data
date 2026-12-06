@@ -13,12 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dinkdata.contracts.camera_clicks import COURT_LINES, FLOOR_KEYPOINTS, NET_TOPS, CameraClicks
-from dinkdata.contracts.catalog import CatalogRow
+from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.court.floor import court_lines_image, court_to_image, load_camera
 from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS
 from dinkdata.court.solver import line_centre, solve
+from dinkdata.data.ingest import CATALOG_PATH
 from dinkdata.data.r2 import RcloneError
 from dinkdata.studio import calibrate
 from dinkdata.studio.server import create_calibrate_app
@@ -272,10 +273,32 @@ def test_a_solver_refusal_shows_a_page_message_and_logs_the_cause(
     assert cause in caplog.text
 
 
-def test_a_fit_needs_a_setup(client):
-    response = client.post("/api/fit", json=clicks_body(setup=None))
+def test_a_fit_suggests_the_setup_from_the_fitted_pose(client):
+    fit = client.post("/api/fit", json=clicks_body(setup="dtl_low")).json()
+    s = SETUPS["dtl_high"]
+    assert fit["suggested"] == "dtl_high"
+    assert fit["setup"] == "dtl_low"
+    assert fit["height_ft"] == pytest.approx(s["height"], abs=0.2)
+    assert fit["yaw_deg"] == pytest.approx(0.0, abs=1.0)
+
+
+def test_a_fit_without_a_setup_uses_the_suggestion(client):
+    body = clicks_body(setup=None)
+    body["net_tops"] = {}
+    response = client.post("/api/fit", json=body)
+    assert response.status_code == 200, response.text
+    fit = response.json()
+    assert (fit["setup"], fit["suggested"]) == ("dtl_high", "dtl_high")
+    # The suggestion is down the line, so the missing net tops get their warning.
+    assert "net tops" in fit["warnings"][0]
+
+
+def test_a_save_needs_a_setup(client, cameras, r2):
+    response = client.post("/api/save", json=clicks_body(setup=None))
     assert response.status_code == 422
-    assert "setup" in response.json()["errors"][0]
+    assert response.json()["errors"] == [calibrate.NO_SETUP]
+    assert not cameras.exists()
+    assert r2.puts == []
 
 
 def test_a_click_outside_the_picture_is_refused(client):
@@ -296,7 +319,12 @@ def test_a_dtl_camera_with_no_net_tops_gets_a_warning(client):
 def test_saves_write_valid_versions_locally_and_in_r2_and_never_overwrite(client, cameras, r2):
     first = client.post("/api/save", json={**clicks_body(), "single_frame": 30})
     assert first.status_code == 200, first.text
-    assert first.json() == {"version": 1, "path": f"{CAMERA}/v1", "uploaded": True}
+    assert first.json() == {
+        "version": 1,
+        "path": f"{CAMERA}/v1",
+        "uploaded": True,
+        "catalog_rows": 0,
+    }
     v1 = {
         name: (cameras / CAMERA / "v1" / name).read_bytes()
         for name in ("camera.json", "clicks.json")
@@ -476,8 +504,8 @@ def test_with_r2_off_saves_number_after_the_local_versions(synthetic_clip, frame
     first = client.post("/api/save", json=clicks_body()).json()
     second = client.post("/api/save", json=clicks_body()).json()
     assert (first, second) == (
-        {"version": 1, "path": f"{CAMERA}/v1", "uploaded": False},
-        {"version": 2, "path": f"{CAMERA}/v2", "uploaded": False},
+        {"version": 1, "path": f"{CAMERA}/v1", "uploaded": False, "catalog_rows": None},
+        {"version": 2, "path": f"{CAMERA}/v2", "uploaded": False, "catalog_rows": None},
     )
     assert load_camera(CAMERA, root=cameras).version == 2
 
@@ -732,3 +760,98 @@ def test_a_version_that_isn_t_one_is_refused(text):
     refusal = calibrate.parse_version(text)
     assert isinstance(refusal, calibrate.Refusal)
     assert "v<n>" in refusal.message
+
+
+# ---- the setup in the catalog ----
+
+
+def save_catalog(r2, rows: list[CatalogRow]) -> None:
+    path = r2.root / CATALOG_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    CATALOG.write(CATALOG.table(rows), path)
+
+
+def catalog_setups(r2) -> dict[str, str | None]:
+    return {r.video_id: r.setup for r in CATALOG.rows(CATALOG.read(r2.root / CATALOG_PATH))}
+
+
+CATALOG_ROWS = [
+    catalog_row(VIDEO_ID, CAMERA),
+    catalog_row("v_5eed00000000ca12", OTHER_CAMERA),
+    catalog_row("v_5eed00000000ca13", CAMERA),
+]
+
+
+def test_a_save_sets_the_setup_on_the_camera_s_catalog_rows_only(client, r2):
+    save_catalog(r2, CATALOG_ROWS)
+    saved = client.post("/api/save", json=clicks_body())
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["catalog_rows"] == 2
+    assert catalog_setups(r2) == {
+        VIDEO_ID: "dtl_high",
+        "v_5eed00000000ca12": None,
+        "v_5eed00000000ca13": "dtl_high",
+    }
+
+
+def test_an_override_is_what_gets_saved(client, cameras, r2):
+    save_catalog(r2, CATALOG_ROWS)
+    fit = client.post("/api/fit", json=clicks_body(setup=None)).json()
+    assert fit["suggested"] == "dtl_high"
+
+    saved = client.post("/api/save", json=clicks_body(setup="diagonal")).json()
+
+    assert load_camera(CAMERA, saved["version"], root=cameras).setup == "diagonal"
+    assert catalog_setups(r2)[VIDEO_ID] == "diagonal"
+
+
+def test_a_concurrent_catalog_write_is_retried_not_lost(client, r2):
+    """Someone ingests a game of this camera between the save's read and its write."""
+    save_catalog(r2, CATALOG_ROWS)
+    new_game = catalog_row("v_5eed00000000ca14", CAMERA)
+    fired: list[str] = []
+
+    def another_ingest(path: str) -> None:
+        if path == CATALOG_PATH and not fired:
+            fired.append(path)
+            save_catalog(r2, [*CATALOG_ROWS, new_game])
+
+    r2.before_write = another_ingest
+    saved = client.post("/api/save", json=clicks_body()).json()
+
+    assert fired == [CATALOG_PATH]
+    assert saved["catalog_rows"] == 3
+    assert catalog_setups(r2) == {
+        VIDEO_ID: "dtl_high",
+        "v_5eed00000000ca12": None,
+        "v_5eed00000000ca13": "dtl_high",
+        "v_5eed00000000ca14": "dtl_high",
+    }
+
+
+def test_a_failed_catalog_write_says_the_version_is_saved(client, cameras, r2, monkeypatch, caplog):
+    save_catalog(r2, CATALOG_ROWS)
+    cause = "catalog detail /private/var/cause.py"
+
+    def offline(*_args, **_kwargs):
+        raise RcloneError(cause)
+
+    monkeypatch.setattr(calibrate.ingest, "set_setup", offline)
+    with caplog.at_level("WARNING"):
+        response = client.post("/api/save", json=clicks_body())
+
+    assert response.status_code == 502
+    body = response.json()
+    assert body["version"] == 1
+    assert "v1 is saved" in body["errors"][0]
+    assert "catalog" in body["errors"][0]
+    assert cause not in response.text
+    assert cause in caplog.text
+    assert load_camera(CAMERA, 1, root=cameras).setup == "dtl_high"
+    assert catalog_setups(r2)[VIDEO_ID] is None
+
+
+def test_with_r2_off_a_save_doesn_t_touch_the_catalog(synthetic_clip, frames, cameras):
+    local = TestClient(make_app(synthetic_clip, frames, cameras, None))
+    saved = local.post("/api/save", json=clicks_body()).json()
+    assert (saved["version"], saved["catalog_rows"]) == (1, None)
