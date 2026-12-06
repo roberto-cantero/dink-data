@@ -161,7 +161,7 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
    stay as they are.
 4. Upload with the `rclone copy labels` command in `docs/DATA.md`.
 
-## Calibrating a camera, about 2 minutes
+## Calibrating a camera, about 5 minutes
 
 1. Run `dink calibrate <camera_id>`. It opens a browser page with the median of about 25
    frames from one of the camera's videos, which removes the players. A key switches to a
