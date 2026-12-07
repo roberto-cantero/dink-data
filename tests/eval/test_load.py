@@ -211,6 +211,7 @@ def test_without_a_run_calibration_the_fallback_is_the_cameras_latest(bucket):
     bucket.camera(C1, 10, "dtl_low", 2.0)
     bucket.write_json(f"cameras/{C1}/v11/clicks.json", {})
     bucket.run_events(V1, None)
+    bucket.ball_labels(V1, "robby", 1, "dev")
     v1, v2 = load(bucket).videos
     assert v1.camera is None
     assert v1.fallback_camera is not None and v1.fallback_camera.version == 10
@@ -221,7 +222,7 @@ def test_without_a_run_calibration_the_fallback_is_the_cameras_latest(bucket):
 
 def test_a_gold_video_the_run_skipped_gets_the_fallback_calibration(bucket):
     (bucket.store.root / f"runs/{RUN}/{V1}/events.json").unlink()
-    bucket.gold_rallies(V1, "marti", 1)
+    bucket.gold_events(V1, "marti", 1)
     v1 = load(bucket).videos[0]
     assert v1.run.events is None
     assert v1.fallback_camera is not None and v1.fallback_camera.version == 2
@@ -230,6 +231,7 @@ def test_a_gold_video_the_run_skipped_gets_the_fallback_calibration(bucket):
 def test_a_camera_without_a_calibration_has_no_fallback(bucket):
     bucket.video(V4, C3, None, "dev")
     bucket.run_events(V4, None)
+    bucket.ball_labels(V4, "robby", 1, "dev")
     v4 = load(bucket).videos[-1]
     assert v4.video_id == V4
     assert v4.best_camera is None
@@ -237,6 +239,7 @@ def test_a_camera_without_a_calibration_has_no_fallback(bucket):
 
 def test_an_invalid_fallback_calibration_stops_with_its_path(bucket):
     bucket.run_events(V1, None)
+    bucket.ball_labels(V1, "robby", 1, "dev")
     bucket.write_json(f"cameras/{C1}/v3/camera.json", {})
     with pytest.raises(EvalInputError, match=f"cameras/{C1}/v3/camera.json"):
         load(bucket)
@@ -244,7 +247,27 @@ def test_an_invalid_fallback_calibration_stops_with_its_path(bucket):
 
 def test_a_fallback_calibration_for_another_camera_stops(bucket):
     bucket.run_events(V1, None)
+    bucket.ball_labels(V1, "robby", 1, "dev")
     wrong = example("camera") | {"camera_id": C2, "version": 3}
     bucket.write_json(f"cameras/{C1}/v3/camera.json", wrong)
     with pytest.raises(EvalInputError, match=f"cameras/{C1}/v3/camera.json: is {C2} v3"):
         load(bucket)
+
+
+def test_a_video_without_ball_or_event_gold_never_reads_the_fallback(bucket):
+    bucket.run_events(V1, None)
+    bucket.gold_rallies(V1, "marti", 1)
+    bucket.write_json(f"cameras/{C1}/v3/camera.json", {})
+    assert load(bucket).videos[0].fallback_camera is None
+
+
+def test_videos_on_one_camera_read_its_fallback_once(bucket, monkeypatch):
+    bucket.video(V4, C1, "dtl_low", "dev")
+    for video_id in (V1, V4):
+        bucket.run_events(video_id, None)
+        bucket.ball_labels(video_id, "robby", 1, "dev")
+    listed, files = [], bucket.store.files
+    monkeypatch.setattr(bucket.store, "files", lambda f: listed.append(f) or files(f))
+    es = load(bucket)
+    assert [v.fallback_camera is not None for v in es.videos] == [True, False, True]
+    assert listed.count(f"cameras/{C1}") == 1

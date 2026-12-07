@@ -8,8 +8,10 @@ but invalid raises `EvalInputError` with its path, so bad data never becomes a n
 Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
 first handle in alphabetical order is used and a note says so.
 
-A video whose run names no calibration gets the latest one of its catalog camera as
-`fallback_camera`, so a run without `events.json` can still be scored in pixels and feet.
+A video with ball or event gold whose run names no calibration gets the latest one of its
+catalog camera as `fallback_camera`. The ball rows take only the image size from it. It can be
+newer than the video, so a scorer that maps to feet with it must decide that the camera hasn't
+moved.
 """
 
 import re
@@ -99,7 +101,8 @@ class VideoInputs:
     camera: CameraCalibration | None
     """The calibration the run's events.json names. None without one."""
     fallback_camera: CameraCalibration | None = None
-    """The latest calibration of the video's catalog camera. Loaded only when `camera` is None."""
+    """The latest calibration of the video's catalog camera. Loaded only when `camera` is None
+    and the video has ball or event gold."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -275,6 +278,8 @@ class _Reader:
     split: EvalSplit
     gold_labeller: str | None
     notes: list[str] = field(default_factory=list)
+    latest_cameras: dict[str, CameraCalibration | None] = field(default_factory=dict)
+    """`latest_camera` by camera_id, because several videos can share a camera."""
 
     def read(self, path: str, reader: Callable[[Path], T]) -> T:
         local = self.work / Path(path).name
@@ -318,6 +323,7 @@ class _Reader:
                 )
                 ball = None
         camera = self.camera(run.events, f"runs/{run_id}/{video_id}/events.json")
+        needs_fallback = camera is None and (ball is not None or events is not None)
         return VideoInputs(
             video_id=video_id,
             camera_id=row.camera_id,
@@ -327,7 +333,7 @@ class _Reader:
             gold_rallies=rallies,
             gold_ball=ball,
             camera=camera,
-            fallback_camera=self.latest_camera(row.camera_id) if camera is None else None,
+            fallback_camera=self.latest_camera(row.camera_id) if needs_fallback else None,
         )
 
     def run_files(self, run_id: str, video_id: str) -> RunFiles:
@@ -390,6 +396,11 @@ class _Reader:
         return camera
 
     def latest_camera(self, camera_id: str) -> CameraCalibration | None:
+        if camera_id not in self.latest_cameras:
+            self.latest_cameras[camera_id] = self.read_latest_camera(camera_id)
+        return self.latest_cameras[camera_id]
+
+    def read_latest_camera(self, camera_id: str) -> CameraCalibration | None:
         names = self.store.files(f"cameras/{camera_id}")
         matches = (re.fullmatch(r"v([1-9][0-9]*)/camera\.json", name) for name in names)
         versions = [int(m.group(1)) for m in matches if m]
