@@ -1,0 +1,54 @@
+"""Gold videos the run skipped (docs/EVAL.md, "Matching").
+
+When a stage's run file exists on some video of the split, a video that has the stage's gold but
+not the file counts as all missed. Otherwise skipping hard videos would raise recall. `not_run`
+is only for a stage with no file on any video of the split.
+
+A scorer names its run file and its gold in a `Stage` and adds it to `STAGES`, which is what the
+report's notes list.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from dinkdata.eval.load import EvalSet, VideoInputs
+
+
+@dataclass(frozen=True)
+class Stage:
+    """A run file and the gold that scores it."""
+
+    file: str
+    gold: str
+    has_file: Callable[[VideoInputs], bool]
+    has_gold: Callable[[VideoInputs], bool]
+
+
+EVENTS_STAGE = Stage(
+    "events.json",
+    "event gold",
+    lambda v: v.run.events is not None,
+    lambda v: v.gold_events is not None,
+)
+STAGES = [EVENTS_STAGE]
+
+
+def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:
+    """False when no video of the split has the stage's file, so its rows are `not_run`."""
+    return any(stage.has_file(v) for v in eval_set.videos)
+
+
+def missed_videos(eval_set: EvalSet, stage: Stage) -> list[VideoInputs]:
+    """The videos that count as all missed: gold but no file, in a stage that has run."""
+    if not stage_has_run(eval_set, stage):
+        return []
+    return [v for v in eval_set.videos if stage.has_gold(v) and not stage.has_file(v)]
+
+
+def missed_notes(eval_set: EvalSet) -> list[str]:
+    """One note for the report per missed video and stage."""
+    return [
+        f"{v.video_id} has {stage.gold} but no {stage.file} in the run. It counts as all missed."
+        for stage in STAGES
+        for v in missed_videos(eval_set, stage)
+    ]
