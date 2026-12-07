@@ -149,7 +149,7 @@ class EvalSet:
         labels = [f.label for f in files if f is not None]
         # A kind of its own, so nothing counts a dev recording as a scored game.
         labels += [
-            f.label.replace(f" {f.kind} ", f" baseline-{f.kind} ")
+            f"{f.video_id} baseline-{f.kind} {f.labeller} v{f.version}"
             for v in self.baseline_videos
             if (f := v.gold_events) is not None
         ]
@@ -277,8 +277,9 @@ def load_eval_set(
             for video_id in sorted(gold_videos[GOLD_EVENTS]):
                 row = catalog.get(video_id)
                 if row is not None and row.split == "dev":
-                    found = run_id if video_id in run_videos else None
-                    video = reader.baseline_video(row, found, gold_videos)
+                    video = reader.baseline_video(
+                        row, run_id if video_id in run_videos else None, gold_videos
+                    )
                     if video.gold_events is not None:
                         baseline_videos.append(video)
     return EvalSet(

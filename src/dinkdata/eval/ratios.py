@@ -1,4 +1,4 @@
-"""Rows for a ratio pooled over games, overall and per camera setup.
+"""Rows for a ratio, or another statistic, pooled over games, overall and per camera setup.
 
 Recall, hitter accuracy and mean position error are all a sum over games divided by another
 sum over games. Each game gives its two parts, and the interval resamples whole games.

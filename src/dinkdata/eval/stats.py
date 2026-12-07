@@ -7,7 +7,7 @@ players by id. The interval resamples whole games, each with up to 4 player-game
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from statistics import median_low
+from statistics import median
 
 from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.eval_rows import EvalRow
@@ -41,8 +41,17 @@ class StatGame:
     gold: PlayerStats
     shipped: PlayerStats
 
-    def golds(self, name: StatName) -> PlayerStats:
-        return {key: stat for key, stat in self.gold.items() if key[1] == name}
+    def gold_for(self, name: StatName) -> list[Stat]:
+        """The stat for each player gold has a value for."""
+        return [stat for (_, stat_name), stat in self.gold.items() if stat_name == name]
+
+    def judged(self, name: StatName) -> list[tuple[Stat, Stat]]:
+        """(gold, run) for each player-game that accuracy counts: shipped, and gold has a value."""
+        return [
+            (gold, self.shipped[key])
+            for key, gold in self.gold.items()
+            if key[1] == name and key in self.shipped
+        ]
 
 
 @dataclass(frozen=True)
@@ -50,7 +59,7 @@ class BaselineGame(GameRatio):
     """A game's errors, player-game by player-game, for the stat and for the baseline."""
 
     errors: tuple[int, ...] = ()
-    baseline: tuple[int, ...] = ()
+    baseline: tuple[float, ...] = ()
 
 
 def score_stats(eval_set: EvalSet) -> list[EvalRow]:
@@ -72,7 +81,7 @@ def score_stats(eval_set: EvalSet) -> list[EvalRow]:
     return rows
 
 
-def beats_baseline(errors: Sequence[int], baseline: Sequence[int]) -> bool:
+def beats_baseline(errors: Sequence[float], baseline: Sequence[float]) -> bool:
     """Whether a stat beats the baseline on the same player-games: a higher off-by-1 share, or
     the same share and a lower mean error."""
     return (_off_by_1(errors), -sum(errors)) > (_off_by_1(baseline), -sum(baseline))
@@ -157,21 +166,12 @@ def _count(stat: Stat) -> int:
     return stat.value
 
 
-def _off_by_1(errors: Sequence[int]) -> int:
+def _off_by_1(errors: Sequence[float]) -> int:
     return sum(e <= 1 for e in errors)
 
 
-def _errors(game: StatGame, name: StatName) -> list[int]:
-    """The run's error for each player-game it shipped and gold has a value for."""
-    return [
-        _error(gold, game.shipped[key])
-        for key, gold in game.golds(name).items()
-        if key in game.shipped
-    ]
-
-
 def _empty(game: StatGame, name: StatName) -> str:
-    if not game.golds(name):
+    if not game.gold_for(name):
         return "gold has no value"
     return "the run shipped no player-game that gold has"
 
@@ -179,7 +179,8 @@ def _empty(game: StatGame, name: StatName) -> str:
 def _accuracy_rows(eval_set: EvalSet, name: StatName, games: Sequence[StatGame]) -> list[EvalRow]:
     share, mean = [], []
     for game in games:
-        errors, empty = _errors(game, name), _empty(game, name)
+        errors = [_error(gold, run) for gold, run in game.judged(name)]
+        empty = _empty(game, name)
         share.append(GameRatio(game.video.setup, _off_by_1(errors), len(errors), empty))
         mean.append(GameRatio(game.video.setup, sum(errors), len(errors), empty))
     return [
@@ -194,25 +195,22 @@ def _baseline_rows(
     """The baseline's accuracy on the player-games the stat is judged on, and whether the stat
     beats it, as 1 or 0.
 
-    The median is over dev gold without the game being judged. With an even number of counts it
-    is the lower middle one, because half an error isn't a count anyone could have.
+    The median is over dev gold without the game being judged.
     """
     share, mean, beats = [], [], []
     for game in games:
-        counts = [_count(g) for d in dev if d is not game for g in d.golds(name).values()]
-        errors, baseline, empty = _errors(game, name), [], _empty(game, name)
+        counts = [_count(g) for d in dev if d is not game for g in d.gold_for(name)]
+        judged, baseline, empty = game.judged(name), [], _empty(game, name)
         if counts:
-            predicted = median_low(counts)
-            golds = game.golds(name).items()
-            baseline = [abs(predicted - _count(g)) for key, g in golds if key in game.shipped]
-        elif errors:
+            predicted = median(counts)
+            baseline = [abs(predicted - _count(gold)) for gold, _ in judged]
+        elif judged:
             empty = "no dev gold game to take the median from"
         setup, n = game.video.setup, len(baseline)
         share.append(GameRatio(setup, _off_by_1(baseline), n, empty))
         mean.append(GameRatio(setup, sum(baseline), n, empty))
-        beats.append(
-            BaselineGame(setup, 0, n, empty, errors=tuple(errors), baseline=tuple(baseline))
-        )
+        errors = tuple(_error(gold, run) for gold, run in judged)
+        beats.append(BaselineGame(setup, 0, n, empty, errors=errors, baseline=tuple(baseline)))
     return [
         *ratio_rows(eval_set, STAGE, f"{name}_baseline_off_by_1", share),
         *ratio_rows(eval_set, STAGE, f"{name}_baseline_mean_error", mean),
@@ -228,7 +226,6 @@ def _beats(games: Sequence[BaselineGame]) -> float:
 def _coverage_rows(eval_set: EvalSet, name: StatName, games: Sequence[StatGame]) -> list[EvalRow]:
     coverage = []
     for game in games:
-        golds = game.golds(name)
-        shipped = sum(key in game.shipped for key in golds)
-        coverage.append(GameRatio(game.video.setup, shipped, len(golds), "gold has no value"))
+        shipped, known = len(game.judged(name)), len(game.gold_for(name))
+        coverage.append(GameRatio(game.video.setup, shipped, known, "gold has no value"))
     return ratio_rows(eval_set, COVERAGE, name, coverage)

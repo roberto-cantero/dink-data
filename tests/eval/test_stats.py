@@ -167,13 +167,19 @@ def test_scoring_test_takes_the_median_from_dev_gold_only():
     assert (row.status, row.reason) == ("not_measured", "no dev gold game to take the median from")
 
 
-def test_an_even_split_takes_the_lower_middle_count():
-    dev, ones = game_log(net_errors(p1=1, p2=1)), game_log(net_errors(1, 1, 1, 1))
+def test_an_even_number_of_counts_takes_the_mean_of_the_middle_two():
+    # The dev counts are 1, 1, 3 and 3, so the baseline predicts 2 and is off by 1 everywhere.
+    dev, gold = game_log(net_errors(1, 1, 3, 3)), game_log(net_errors(3, 3, 3, 3))
+    run = game_log(net_errors(1, 3, 3, 3))
     es = replace(
-        eval_set(scored(1, ones, ones)), split="test", baseline_videos=[scored(2, dev, None)]
+        eval_set(scored(1, gold, run)), split="test", baseline_videos=[scored(2, dev, None)]
     )
-    # The dev counts are 0, 0, 1 and 1. The baseline predicts 0, not half an error.
-    assert values(score_stats(es))["all", "net_errors_baseline_mean_error"] == (1, 4)
+    got = values(score_stats(es))
+    assert got["all", "net_errors_baseline_off_by_1"] == (1, 4)
+    assert got["all", "net_errors_baseline_mean_error"] == (1, 4)
+    # The run's mean error is lower, but its share is only 3 of 4.
+    assert got["all", "net_errors_mean_error"] == (1 / 2, 4)
+    assert got["all", "net_errors_beats_baseline"] == (0, 4)
 
 
 def test_the_baseline_is_judged_where_the_run_shipped():

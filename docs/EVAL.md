@@ -96,9 +96,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   winners when nobody saw the last shot land, is unknown, not 0.
 - If neither the run nor the camera has a calibration, only net errors, out errors and serve
   faults have gold values, because they need no bounce position. The notes list the video.
-- The baseline rows use the same player-games as the stat they sit next to. With an even number
-  of dev counts, the median is the lower of the two middle ones, so the baseline is always a
-  whole count.
+- The baseline rows use the same player-games as the stat they sit next to. If no other dev gold
+  game has a value for the stat, there is no median and the baseline rows are `not measured`.
 - `beats_baseline` is 1 when the stat beats the baseline and 0 when it doesn't. An interval from 0
   to 1 means the answer depends on which games were drawn.
 - Coverage has one row per stat, including the landing map.
