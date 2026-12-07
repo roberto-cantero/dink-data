@@ -964,7 +964,7 @@ synthetic version runs in CI.
 | Serve states | Server identity at or above the target set after the M0 spike, for near and far teams | M2 |
 | Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
-| Ball v1 | Recall and precision of at least 90% at 10 px on test clicks | M2 to M3 |
+| Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
