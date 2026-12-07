@@ -14,7 +14,7 @@ from typing import Literal
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.eval_rows import EvalRow, from_csv
 from dinkdata.data.r2 import Store
-from dinkdata.eval.load import EvalInputError, read_catalog, read_input
+from dinkdata.eval.load import EvalInputError, gold_labels, read_catalog, read_input
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.report import cell, csv_path, number
 
@@ -31,7 +31,7 @@ class Eval:
     """One whole eval of a run: the rows `dink eval` appended together."""
 
     rows: list[EvalRow]
-    of: int
+    eval_count: int
     """How many evals the run has on this split. This one is the latest."""
 
 
@@ -115,7 +115,7 @@ def compare(
     not_compared: list[NotCompared] = []
     for stage, name in dict.fromkeys((s, m) for s, m, _ in [*new, *old]):
         pairs: dict[str, tuple[EvalRow, EvalRow]] = {}
-        missing: list[str] = []
+        missing: dict[str, list[EvalRow]] = {}
         for setup in ("all", *SETUPS):
             a, b = new.get((stage, name, setup)), old.get((stage, name, setup))
             if a is None and b is None:
@@ -123,7 +123,7 @@ def compare(
             if a is not None and b is not None and a.status == b.status == "ok":
                 pairs[setup] = (a, b)
             else:
-                missing.append(setup)
+                missing[setup] = [r for r in (a, b) if r is not None and r.status == "ok"]
                 not_compared.append(NotCompared(stage, name, setup, a, b))
         words = _verdicts(pairs, missing, declared.get((stage, name)), setup_of)
         changes += [Change(a, b, words[setup]) for setup, (a, b) in pairs.items()]
@@ -159,7 +159,7 @@ def render_comparison(new: Eval, old: Eval, comparison: Comparison) -> str:
             f"- {x.stage} {x.metric} {x.setup}: old {_state(x.old)}, new {_state(x.new)}"
             for x in comparison.not_compared
         ]
-    new_gold, old_gold = _gold(first), _gold(old.rows[0])
+    new_gold, old_gold = gold_labels(first.gold_versions), gold_labels(old.rows[0].gold_versions)
     only_old = [g for g in old_gold if g not in new_gold]
     only_new = [g for g in new_gold if g not in old_gold]
     if only_old or only_new:
@@ -209,11 +209,14 @@ def _shared_split(
 
 def _verdicts(
     pairs: Mapping[str, tuple[EvalRow, EvalRow]],
-    missing: Sequence[str],
+    missing: Mapping[str, Sequence[EvalRow]],
     metric: Metric | None,
     setup_of: Mapping[str, str | None],
 ) -> dict[str, str]:
-    """Each setup's verdict. The one for `all` is the metric's, and covers every setup."""
+    """Each setup's verdict. The one for `all` is the metric's, and covers every setup.
+
+    `missing` holds the setups that aren't ok in both evals, with the row that is ok, if any.
+    """
     if metric is None:
         return dict.fromkeys(pairs, "no verdict: the metric declares no direction")
     if metric.better == "information":
@@ -228,12 +231,14 @@ def _verdicts(
     }
     if "all" not in pairs or "all" in few or outcomes["all"] == "worse":
         return words
-    fell = [s for s in pairs if s != "all" and outcomes[s] == "worse"]
-    judged, warned = [s for s in fell if s not in few], [s for s in fell if s in few]
-    if judged:
+    worse = [s for s in pairs if s != "all" and outcomes[s] == "worse"]
+    one_sided = {s: _games(ok[0], metric, setup_of) for s, ok in missing.items() if ok}
+    unknown = [s for s, count in one_sided.items() if count > FEW_GAMES]
+    warned = [s for s in worse if s in few] + [s for s in one_sided if s not in unknown]
+    if judged := [s for s in worse if s not in few]:
         words["all"] = f"worse in {', '.join(judged)}"
-    elif outcomes["all"] == "better" and missing:
-        words["all"] = f"no verdict: {', '.join(missing)} not compared"
+    elif outcomes["all"] == "better" and unknown:
+        words["all"] = f"no verdict: {', '.join(unknown)} not compared"
     elif outcomes["all"] == "better" and warned:
         words["all"] = f"better, with a warning in {', '.join(warned)}"
     return words
@@ -255,26 +260,23 @@ def _games(row: EvalRow, metric: Metric, setup_of: Mapping[str, str | None]) -> 
     """The games behind a row: the recordings with the metric's gold, on the row's setup.
 
     `n` can count frames or rallies, so it only lowers the number: 2 rallies are from at most
-    2 games.
+    2 games. A row doesn't say which recordings it left out, so one that skips some of its
+    gold, such as precision without a run file, can count too many games.
     """
     if not metric.gold:
         return row.n
     videos = set()
-    for label in _gold(row):
+    for label in gold_labels(row.gold_versions):
         video_id, kind = label.split(" ")[:2]
         if kind in metric.gold and row.setup in ("all", setup_of.get(video_id)):
             videos.add(video_id)
     return min(row.n, len(videos))
 
 
-def _gold(row: EvalRow) -> list[str]:
-    return [g for g in row.gold_versions.split("; ") if g]
-
-
 def _describe(used: Eval) -> str:
     row = used.rows[0]
     when = row.evaluated_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    which = "the only eval" if used.of == 1 else f"the latest of {used.of} evals"
+    which = "the only eval" if used.eval_count == 1 else f"the latest of {used.eval_count} evals"
     return (
         f"{row.run_id}, evaluated {when} with eval commit {row.eval_commit}, {which} on {row.split}"
     )

@@ -69,6 +69,11 @@ class GoldFile(Generic[T]):
         return f"{self.video_id} {self.kind} {self.labeller} v{self.version}"
 
 
+def gold_labels(gold_versions: str) -> list[str]:
+    """The `GoldFile.label`s that `EvalSet.gold_versions` joined into one string."""
+    return [label for label in gold_versions.split("; ") if label]
+
+
 @dataclass(frozen=True)
 class RunFiles:
     """A video's files in `runs/{run_id}/{video_id}/`. None when the run has no such file."""

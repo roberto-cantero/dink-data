@@ -171,3 +171,25 @@ def test_different_splits_are_refused():
     new, old = rows("r_new", OLD, split="test"), rows("r_old", OLD)
     with pytest.raises(ValueError, match="r_new was scored on test and r_old on dev"):
         compare(new, old, METRICS, SETUP_OF)
+
+
+IMPROVED = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.9, 1.0)}
+
+
+def test_a_two_game_setup_in_only_one_run_is_a_warning_not_a_block():
+    old = {"all": (0.75, 0.8, 0.85), "dtl_low": (0.7, 0.8, 0.9), "dtl_high": (0.7, 0.8, 0.9)}
+    assert verdicts(rows("r_new", IMPROVED), rows("r_old", old)) == {
+        "all": "better, with a warning in dtl_high",
+        "dtl_low": "better",
+    }
+
+
+def test_a_setup_measured_in_neither_run_does_not_block_better():
+    old = {"all": (0.75, 0.8, 0.85), "dtl_low": (0.7, 0.8, 0.9)}
+    es = EvalSet(run_id="r_new", split="dev", videos=[], evaluated_at=WHEN)
+    gap = es.row("events", "recall_hit", "diagonal", status="not_measured", reason="no camera")
+    new_rows = [*rows("r_new", IMPROVED), gap]
+    old_rows = [*rows("r_old", old), gap.model_copy(update={"run_id": "r_old"})]
+    result = compare(new_rows, old_rows, METRICS, SETUP_OF)
+    assert [c.verdict for c in result.changes] == ["better", "better"]
+    assert [x.setup for x in result.not_compared] == ["diagonal"]

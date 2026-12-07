@@ -12,6 +12,7 @@ from pathlib import Path
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.eval_rows import EvalRow, from_csv, to_csv
 from dinkdata.data.r2 import Store
+from dinkdata.eval.load import gold_labels
 
 ATTEMPTS = 5
 STATUS_WORDS = {"not_run": "not run", "not_measured": "not measured"}
@@ -42,7 +43,7 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     reasons = [f"- {r.stage} {r.metric}: {r.reason}" for r in rows if r.status != "ok"]
     if reasons:
         lines += ["", "Not measured or not run:", *reasons]
-    gold = [g for g in rows[0].gold_versions.split("; ") if g]
+    gold = gold_labels(rows[0].gold_versions)
     lines += (
         ["", "Gold versions:", *(f"- {g}" for g in gold)] if gold else ["", "Gold versions: none"]
     )
