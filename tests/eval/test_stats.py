@@ -1,0 +1,281 @@
+"""The stat rows: off by at most 1, mean error, the median-count baseline and coverage.
+
+Gold is a hand-written log saved as the studio saves it, in pixels. The run's stats.json comes
+from a second hand-written log, so every expected number can be counted from the rallies.
+"""
+
+from collections.abc import Collection
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.stats import Stats
+from dinkdata.eval.load import VideoInputs
+from dinkdata.eval.stats import beats_baseline, score_stats, unmapped_notes
+from dinkdata.stats.compute import compute_stats
+from tests.eval.event_logs import camera, eval_set, studio_gold, video
+from tests.stats.logs import bounce, game_log, hit, net, rally, unseen_bounce
+
+CAM = camera()
+RETURNER = {"p1": "p3", "p2": "p4", "p3": "p1", "p4": "p2"}
+FILLER = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), end="unreturned")
+"""A rally that gives nobody an error or a winner."""
+
+
+def net_error(player: str) -> dict:
+    """The player serves and puts the third shot in the net."""
+    other = RETURNER[player]
+    return rally(
+        hit(player, 1),
+        bounce(5, 8),
+        hit(other, 2),
+        bounce(5, 36),
+        hit(player, 3),
+        net(),
+        server=player,
+        receiver=other,
+        winner="B" if player in ("p1", "p2") else "A",
+        end="net",
+    )
+
+
+def net_errors(p1: int = 0, p2: int = 0, p3: int = 0, p4: int = 0) -> list[dict]:
+    """A game's rallies, with this many net errors per player."""
+    counts = {"p1": p1, "p2": p2, "p3": p3, "p4": p4}
+    return [FILLER, *(net_error(p) for p, n in counts.items() for _ in range(n))]
+
+
+def serve(x: float, y: float) -> dict:
+    """p1 serves from the right to (x, y), and the return isn't seen to land."""
+    return rally(hit("p1", 1), bounce(x, y), hit("p3", 2), end="unreturned")
+
+
+DEEP, MEDIUM, WIDE = serve(5, 3), serve(5, 8), serve(15, 3)
+"""Two serves in the diagonal box, 3 and 8 ft from the baseline, and one in the wrong box."""
+
+
+def scored(
+    n: int,
+    gold: EventLog,
+    run: EventLog | None,
+    unshipped: Collection[tuple[str, str]] = (),
+    setup: str = "dtl_high",
+) -> VideoInputs:
+    """A video whose run has stats.json. `unshipped` are (player, stat) the run leaves out."""
+    stats = None if run is None else without(compute_stats(run, "r_synthetic"), unshipped)
+    return video(
+        n,
+        studio_gold(gold, CAM),
+        run,
+        None if run is None else CAM,
+        setup=setup,
+        latest=CAM,
+        stats=stats,
+    )
+
+
+def without(stats: Stats, unshipped: Collection[tuple[str, str]]) -> Stats:
+    left_out = {"shipped": False, "reason": "low_conf"}
+    return stats.model_copy(
+        update={
+            "stats": [
+                s.model_copy(update=left_out) if (s.subject, s.stat) in unshipped else s
+                for s in stats.stats
+            ]
+        }
+    )
+
+
+def values(rows, stage: str = "stats") -> dict[tuple[str, str], tuple]:
+    return {(r.setup, r.metric): (r.value, r.n) for r in rows if r.stage == stage}
+
+
+# Off by at most 1, and the mean error
+
+
+def test_a_count_compares_its_value():
+    # p1 is off by 2, p2 by 1, p3 and p4 by 0.
+    gold, run = game_log(net_errors(p1=1, p2=1)), game_log(net_errors(p1=3, p2=2))
+    got = values(score_stats(eval_set(scored(1, gold, run))))
+    for setup in ("all", "dtl_high"):
+        assert got[setup, "net_errors_off_by_1"] == (3 / 4, 4)
+        assert got[setup, "net_errors_mean_error"] == (3 / 4, 4)
+
+
+@pytest.mark.parametrize(
+    ("run", "share", "error"),
+    [
+        ([DEEP] * 3, 1, 1),  # 3 of 3: both off by 1.
+        ([DEEP] * 2, 0, 2),  # 2 of 2: the same percentage, but both off by 2.
+        ([DEEP, DEEP, WIDE, WIDE], 0, 2),  # 2 of 4: the numerator is off by 2.
+        ([DEEP] * 4 + [WIDE] * 2, 0, 2),  # 4 of 6: the denominator is off by 2.
+    ],
+)
+def test_a_percentage_compares_numerator_and_denominator(run, share, error):
+    got = values(score_stats(eval_set(scored(1, game_log([DEEP] * 4), game_log(run)))))
+    assert got["all", "serve_in_pct_off_by_1"] == (share, 1)
+    assert got["all", "serve_in_pct_mean_error"] == (error, 1)
+
+
+@pytest.mark.parametrize(
+    ("run", "share", "error"),
+    [([DEEP, DEEP, MEDIUM], 1, 1), ([DEEP, MEDIUM, MEDIUM], 0, 2)],
+)
+def test_a_depth_compares_each_bucket(run, share, error):
+    got = values(score_stats(eval_set(scored(1, game_log([DEEP] * 3), game_log(run)))))
+    assert got["all", "serve_depth_off_by_1"] == (share, 1)
+    assert got["all", "serve_depth_mean_error"] == (error, 1)
+
+
+def test_the_landing_map_has_coverage_and_nothing_else():
+    log = game_log([DEEP])
+    rows = score_stats(eval_set(scored(1, log, log)))
+    assert not any("landing_map" in r.metric for r in rows if r.stage == "stats")
+    # p1 has the only bounce, so nobody else has a map to ship.
+    assert values(rows, "coverage")["all", "landing_map"] == (1, 1)
+
+
+# The baseline
+
+
+def test_scoring_dev_leaves_the_judged_game_out_of_the_median():
+    threes, zeros = game_log(net_errors(3, 3, 3, 3)), game_log(net_errors())
+    got = values(score_stats(eval_set(scored(1, threes, threes), scored(2, zeros, zeros))))
+    # Each game is judged by the other's median, so both are off by 3.
+    assert got["all", "net_errors_baseline_off_by_1"] == (0, 8)
+    assert got["all", "net_errors_baseline_mean_error"] == (3, 8)
+    assert got["all", "net_errors_off_by_1"] == (1, 8)
+    assert got["all", "net_errors_beats_baseline"] == (1, 8)
+
+
+def test_another_game_of_the_same_recording_still_counts_for_the_median():
+    log = game_log(net_errors(3, 3, 3, 3), net_errors())
+    got = values(score_stats(eval_set(scored(1, log, log))))
+    assert got["all", "net_errors_baseline_mean_error"] == (3, 8)
+
+
+def test_scoring_test_takes_the_median_from_dev_gold_only():
+    threes, zeros = game_log(net_errors(3, 3, 3, 3)), game_log(net_errors())
+    test = [scored(1, zeros, zeros), scored(2, zeros, zeros)]
+    es = replace(eval_set(*test), split="test", baseline_videos=[scored(3, threes, None)])
+    got = values(score_stats(es))
+    assert got["all", "net_errors_baseline_mean_error"] == (3, 8)
+    no_dev = score_stats(replace(es, baseline_videos=[]))
+    row = next(r for r in no_dev if r.metric == "net_errors_baseline_off_by_1")
+    assert (row.status, row.reason) == ("not_measured", "no dev gold game to take the median from")
+
+
+def test_an_even_split_takes_the_lower_middle_count():
+    dev, ones = game_log(net_errors(p1=1, p2=1)), game_log(net_errors(1, 1, 1, 1))
+    es = replace(
+        eval_set(scored(1, ones, ones)), split="test", baseline_videos=[scored(2, dev, None)]
+    )
+    # The dev counts are 0, 0, 1 and 1. The baseline predicts 0, not half an error.
+    assert values(score_stats(es))["all", "net_errors_baseline_mean_error"] == (1, 4)
+
+
+def test_the_baseline_is_judged_where_the_run_shipped():
+    gold, other = game_log(net_errors(p1=4)), game_log(net_errors())
+    es = eval_set(scored(1, gold, gold, {("p1", "net_errors")}), scored(2, other, other))
+    got = values(score_stats(es))
+    # p1's 4 is the only count the baseline gets wrong, and the run didn't ship it.
+    assert got["all", "net_errors_baseline_off_by_1"] == (1, 7)
+    assert got["all", "net_errors_baseline_mean_error"] == (0, 7)
+    # Both are perfect, so the stat doesn't beat the baseline.
+    assert got["all", "net_errors_beats_baseline"] == (0, 7)
+
+
+def test_a_higher_share_beats_the_baseline_even_with_a_larger_mean_error():
+    assert beats_baseline([0, 0, 0, 9], [0, 0, 2, 2])
+    assert not beats_baseline([0, 0, 2, 2], [0, 0, 0, 9])
+
+
+def test_a_tied_share_goes_to_the_lower_mean_error():
+    assert beats_baseline([0, 0, 1], [0, 1, 1])
+    assert not beats_baseline([0, 1, 1], [0, 0, 1])
+    assert not beats_baseline([0, 1], [1, 0])
+
+
+def test_only_count_stats_have_a_baseline():
+    log = game_log([DEEP])
+    rows = score_stats(eval_set(scored(1, log, log), scored(2, log, log)))
+    assert {r.metric.split("_baseline")[0] for r in rows if "_baseline_" in r.metric} == {
+        "net_errors",
+        "out_errors",
+        "serve_faults",
+        "winners",
+    }
+
+
+# Which player-games count
+
+
+def test_accuracy_leaves_out_what_the_run_didnt_ship_and_coverage_counts_it():
+    gold, run = game_log(net_errors(p1=4)), game_log(net_errors())
+    rows = score_stats(eval_set(scored(1, gold, run, {("p1", "net_errors")})))
+    assert values(rows)["all", "net_errors_off_by_1"] == (1, 3)
+    assert values(rows, "coverage")["all", "net_errors"] == (3 / 4, 4)
+
+
+def test_coverage_is_overall_and_per_setup_and_a_skipped_video_ships_nothing():
+    log = game_log(net_errors(p1=1))
+    es = eval_set(scored(1, log, log), scored(2, log, None, setup="diagonal"))
+    rows = score_stats(es)
+    coverage = values(rows, "coverage")
+    assert coverage["all", "net_errors"] == (1 / 2, 8)
+    assert coverage["dtl_high", "net_errors"] == (1, 4)
+    assert coverage["diagonal", "net_errors"] == (0, 4)
+    # Only p1 served, so only p1 has a gold percentage.
+    assert coverage["all", "serve_in_pct"] == (1 / 2, 2)
+    assert values(rows)["all", "net_errors_off_by_1"] == (1, 4)
+    skipped = next(r for r in rows if (r.setup, r.metric) == ("diagonal", "net_errors_mean_error"))
+    assert (skipped.status, skipped.reason) == (
+        "not_measured",
+        "diagonal: the run shipped no player-game that gold has",
+    )
+
+
+def test_run_games_outside_gold_games_dont_count_and_games_pair_by_time():
+    # Gold labels only the second game of the recording, and calls it g1.
+    both = game_log(net_errors(p1=5), net_errors(p2=1))
+    second: Any = both.games[1].model_dump(mode="json", by_alias=True) | {"id": "g1"}
+    for r in second["rallies"]:
+        r["id"] = r["id"].replace("g2", "g1")
+    data = both.model_dump(mode="json", by_alias=True) | {"games": [second]}
+    rows = score_stats(eval_set(scored(1, EventLog.model_validate(data), both)))
+    assert values(rows)["all", "net_errors_mean_error"] == (0, 4)
+    assert values(rows, "coverage")["all", "net_errors"] == (1, 4)
+
+
+def test_a_count_gold_couldnt_judge_at_all_has_no_value():
+    # p1's last shot won the rally, but nobody saw it land, so p1's winners are unknown.
+    log = game_log([rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), hit("p1", 3), unseen_bounce())])
+    rows = score_stats(eval_set(scored(1, log, log)))
+    assert values(rows, "coverage")["all", "winners"] == (1, 3)
+
+
+def test_gold_without_any_calibration_keeps_the_stats_that_need_no_position():
+    log = game_log([DEEP])
+    gold = studio_gold(log, CAM)
+    blind = video(1, gold, log, None, stats=compute_stats(log, "r_synthetic"))
+    es = eval_set(blind)
+    measured = {r.metric for r in score_stats(es) if r.stage == "coverage" and r.status == "ok"}
+    assert measured == {"net_errors", "out_errors", "serve_faults"}
+    (note,) = unmapped_notes(es)
+    assert note.startswith("v_5eed00000000e001 has event gold but no calibration.")
+    assert unmapped_notes(eval_set(scored(1, log, log))) == []
+
+
+def test_no_stats_json_is_not_run_and_no_gold_is_not_measured():
+    log = game_log([DEEP])
+    rows = score_stats(eval_set(video(1, studio_gold(log, CAM), log, CAM)))
+    assert {(r.setup, r.status, r.reason) for r in rows} == {
+        ("all", "not_run", "the run has no stats.json")
+    }
+    measured = score_stats(eval_set(scored(1, log, log), scored(2, log, log)))
+    assert [r.metric for r in rows] == [r.metric for r in measured if r.setup == "all"]
+    stats = compute_stats(log, "r_synthetic")
+    rows = score_stats(eval_set(video(1, None, log, CAM, stats=stats)))
+    assert {(r.setup, r.status) for r in rows} == {("all", "not_measured")}

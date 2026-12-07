@@ -12,8 +12,11 @@ from typer.testing import CliRunner
 
 from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import from_csv
-from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.stats.compute import compute_stats
+from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
+from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
 runner = CliRunner()
 
@@ -23,7 +26,7 @@ TABLE = f"""\
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
-{EVENT_TABLE}| players | foot_error_ft | not measured |  |  |
+{EVENT_TABLE}{STAT_TABLE}| players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
@@ -50,6 +53,7 @@ CSV_ROWS = [
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
     ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok", None),
     *EVENT_ROWS,
+    *STAT_ROWS,
     (
         "all",
         "players",
@@ -102,6 +106,7 @@ def bucket(tmp_path) -> Bucket:
     b.gold_rallies(V2, "marti", 1)
     b.ball_labels(V1, "robby", 1, "train")
     add_event_faults(b)
+    add_stat_faults(b)
     return b
 
 
@@ -139,20 +144,36 @@ def test_a_second_eval_appends(bucket):
 
 def test_a_run_without_events_gives_not_run(bucket):
     for video_id in (V1, V2, V3):
-        (bucket.store.root / f"runs/{RUN}/{video_id}/events.json").unlink()
+        for name in ("events.json", "stats.json"):
+            (bucket.store.root / f"runs/{RUN}/{video_id}/{name}").unlink(missing_ok=True)
         bucket.write_json(f"runs/{RUN}/{video_id}/stats.json.tmp", {})
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     assert "| calibration | held_back_error_px | not run |" in result.output
     assert "| events | hit_recall | not run |" in result.output
+    assert "| coverage | net_errors | not run |" in result.output
 
 
 def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
-    (bucket.store.root / f"runs/{RUN}/{V2}/events.json").unlink()
+    for name in ("events.json", "stats.json"):
+        (bucket.store.root / f"runs/{RUN}/{V2}/{name}").unlink()
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     assert "| 0.667 (0.667 to 0.667), n=6 | 0 (0 to 0), n=6 |" in result.output
     assert f"- {V2} has event gold but no events.json in the run. " in result.output
+    assert "| 1 (1 to 1), n=4 | 0 (0 to 0), n=4 |" in result.output
+    assert f"- {V2} has event gold but no stats.json in the run. " in result.output
+
+
+def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):
+    bucket.gold_events(V3, "robby", 1)
+    log = EventLog.model_validate(events(V3, (C1, 2)))
+    stats = compute_stats(log, RUN).model_dump(mode="json", by_alias=True)
+    bucket.write_json(f"runs/{RUN}/{V3}/stats.json", stats)
+    result = run_eval(bucket, "--split", "test")
+    assert result.exit_code == 0, result.output
+    assert "| stats | serve_faults_baseline_off_by_1 | 1 (1 to 1), n=4 |" in result.output
+    assert f"- {V1} baseline-gold-events robby v2" in result.output
 
 
 def test_train_is_refused(bucket):

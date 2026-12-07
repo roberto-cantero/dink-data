@@ -5,8 +5,9 @@ sum over games. Each game gives its two parts, and the interval resamples whole 
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import TypeVar
 
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.common import CameraSetup
@@ -28,10 +29,24 @@ class GameRatio:
     """The game's sample size, when it isn't `den`."""
 
 
+G = TypeVar("G", bound=GameRatio)
+
+
 def ratio_rows(
     eval_set: EvalSet, stage: str, metric: str, games: Sequence[GameRatio]
 ) -> list[EvalRow]:
-    """The pooled ratio over every game, then per setup in catalog order.
+    """`pooled_rows` for the ratio itself."""
+    return pooled_rows(eval_set, stage, metric, games, _ratio)
+
+
+def pooled_rows(
+    eval_set: EvalSet,
+    stage: str,
+    metric: str,
+    games: Sequence[G],
+    statistic: Callable[[Sequence[G]], float],
+) -> list[EvalRow]:
+    """The statistic pooled over every game, then per setup in catalog order.
 
     The row's `n` is the total sample size, such as gold events or matched hits. A game with
     nothing to measure is left out. A setup where no game has anything is `not_measured`.
@@ -42,7 +57,7 @@ def ratio_rows(
         members = [g for g in games if setup in ("all", g.setup)]
         measured = [g for g in members if g.den > 0]
         if measured:
-            value, lo, hi = estimate(measured, _ratio)
+            value, lo, hi = estimate(measured, statistic)
             n = sum(g.den if g.n is None else g.n for g in measured)
             rows.append(eval_set.row(stage, metric, setup, value=value, lo=lo, hi=hi, n=n))
         elif members:

@@ -30,7 +30,13 @@ EVENTS_STAGE = Stage(
     lambda v: v.run.events is not None,
     lambda v: v.gold_events is not None,
 )
-STAGES = [EVENTS_STAGE]
+STATS_STAGE = Stage(
+    "stats.json",
+    "event gold",
+    lambda v: v.run.stats is not None,
+    lambda v: v.gold_events is not None,
+)
+STAGES = [EVENTS_STAGE, STATS_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:

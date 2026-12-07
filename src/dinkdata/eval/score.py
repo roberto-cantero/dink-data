@@ -11,12 +11,14 @@ from dinkdata.eval.calibration import score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.pending import score_not_measured
+from dinkdata.eval.stats import score_stats
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_calibration,
     score_events,
     score_attribution,
     score_bounces,
+    score_stats,
     score_not_measured,
 ]
 

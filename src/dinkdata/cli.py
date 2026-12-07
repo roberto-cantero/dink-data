@@ -450,6 +450,7 @@ def eval_run(
     from dinkdata.eval.missed import missed_notes
     from dinkdata.eval.report import render_table, write_csv
     from dinkdata.eval.score import score
+    from dinkdata.eval.stats import unmapped_notes
 
     if r2:
         store: remote.ListingStore = remote.RcloneStore()
@@ -461,7 +462,12 @@ def eval_run(
     try:
         eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
         rows = score(eval_set)
-        notes = [*eval_set.notes, *missed_notes(eval_set), *uncalibrated_notes(eval_set)]
+        notes = [
+            *eval_set.notes,
+            *missed_notes(eval_set),
+            *uncalibrated_notes(eval_set),
+            *unmapped_notes(eval_set),
+        ]
         typer.echo(render_table(rows, notes))
         path = write_csv(store, rows)
     except (ValueError, remote.RcloneError) as error:
