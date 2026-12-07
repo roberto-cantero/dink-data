@@ -431,3 +431,94 @@ def test_a_rally_gone_from_rally_gold_with_nothing_on_it_is_dropped(basis):
     )
     back = events.merge(Basis(rally.to_labels(fewer, VIDEO_ID, "marti"), FOOTAGE), saved)
     assert back.orphans == []
+
+
+# A longer video, 3000 camera frames with one dropped, for rallies at realistic distances.
+LONG = replace(
+    FOOTAGE, times=[n * (512 / 15360) for n in range(3000) if n != 700], dropped_frames=1
+)
+BEFORE, SHORT, AFTER = (900, 1200), (1488, 1502), (1900, 2300)
+
+
+def long_basis(*spans: tuple[int, int]) -> Basis:
+    """Rally gold with one replay at each span of frames, so the score never matters."""
+    marks = rally.Marks.model_validate(
+        {
+            "games": [{"start_t": 1.0, "end_t": 99.0, "finished": False, "target": 11}],
+            "rallies": [
+                {
+                    "t": LONG.times[start],
+                    "end_t": LONG.times[end],
+                    "server": "p1",
+                    "side": "right",
+                    "replay": True,
+                }
+                for start, end in spans
+            ],
+        }
+    )
+    return Basis(rally.to_labels(marks, VIDEO_ID, "marti"), LONG)
+
+
+def saved_short_rally() -> EventLog:
+    """BEFORE, SHORT and AFTER, with SHORT's serve into the net marked where it happened:
+    frames 1442 to 1464, wholly before rally gold's late start."""
+    basis = long_basis(BEFORE, SHORT, AFTER)
+    marks = settled(basis)
+    marks.rallies[1].start_frame = 1442
+    marks.rallies[1].end_frame = 1464
+    marks.rallies[1].end_reason = "net"
+    marks.rallies[1].events = [hit("a", 1442, "p1"), net("b", 1460)]
+    return events.to_log(marks, basis, CROPS)
+
+
+def test_a_short_rally_moved_before_its_late_gold_start_comes_back():
+    basis = long_basis(BEFORE, SHORT, AFTER)
+    saved = saved_short_rally()
+    back = events.merge(basis, saved)
+    assert back.orphans == []
+    short = back.rallies[1]
+    assert (short.start_frame, short.end_frame, short.end_reason) == (1442, 1464, "net")
+    assert [(e.type, e.frame) for e in short.events] == [("hit", 1442), ("net", 1460)]
+    assert events.to_log(back, basis, CROPS) == saved
+
+
+@pytest.mark.parametrize(
+    ("spans", "at"),
+    [
+        pytest.param([(300, 500), BEFORE, SHORT, AFTER], 2, id="rally added before"),
+        pytest.param([BEFORE, (1390, 1410), SHORT, AFTER], 2, id="rally added close by"),
+        pytest.param([SHORT, AFTER], 0, id="rally removed before"),
+    ],
+)
+def test_a_short_rally_comes_back_when_rally_gold_renumbers(spans, at):
+    back = events.merge(long_basis(*spans), saved_short_rally())
+    assert "g1_r2" not in [o.id for o in back.orphans]
+    assert [i for i, r in enumerate(back.rallies) if r.events] == [at]
+    assert back.rallies[at].start_frame == 1442
+
+
+@pytest.mark.parametrize(
+    "spans",
+    [
+        pytest.param([BEFORE, AFTER], id="neighbours keep their own rallies"),
+        pytest.param([BEFORE, (1600, 1700), AFTER], id="new rally too far away"),
+        pytest.param([BEFORE, AFTER, (2400, 2500)], id="new rally after"),
+    ],
+)
+def test_a_short_rally_gone_from_rally_gold_is_still_an_orphan(spans):
+    back = events.merge(long_basis(*spans), saved_short_rally())
+    assert [o.id for o in back.orphans] == ["g1_r2"]
+    assert all(r.events == [] for r in back.rallies)
+
+
+def test_a_near_match_never_puts_rallies_out_of_order():
+    """The first rally is gone and a new one follows the second. The new one is within reach
+    of the first, but the second sits between them."""
+    old = long_basis((1000, 1010), (1015, 1025))
+    marks = settled(old)
+    marks.rallies[0].events = [hit("a", 1001, "p1")]
+    saved = events.to_log(marks, old, CROPS)
+    back = events.merge(long_basis((1015, 1025), (1035, 1045)), saved)
+    assert [o.id for o in back.orphans] == ["g1_r1"]
+    assert back.rallies[1].events == [] and back.rallies[1].confirmed == []

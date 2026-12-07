@@ -30,6 +30,10 @@ Boundary = Literal["start", "end"]
 
 _PLAYERS: tuple[PlayerId, ...] = ("p1", "p2", "p3", "p4")
 
+_MAX_GAP_S = 2.0
+"""How far a saved rally can sit from its rally gold and still match. Rally gold starts have
+been up to 50 frames late, about 1.7 s."""
+
 
 @dataclass(frozen=True)
 class Footage:
@@ -280,30 +284,35 @@ def merge(basis: Basis, saved: EventLog | None) -> Marks:
     """The latest rally gold with the labeller's latest saved file on top.
 
     Rally ids are positions in rally gold, so a rally added in rally mode renumbers the ones
-    after it. Saved rallies are matched to rally gold by how much their frames overlap. A
-    saved rally that matches nothing becomes an orphan if it holds events or an end reason.
+    after it. Saved rallies are matched to rally gold by how long they overlap, longest first.
+    Rally gold can start late, so a one-shot rally moved to its exact frames may end before its
+    rally gold starts. Rallies left over are matched across a gap of up to `_MAX_GAP_S`,
+    shortest first. A match never puts rallies out of order. A saved rally that matches nothing
+    becomes an orphan if it holds events or an end reason.
     """
     marks = basis.suggested()
     if saved is None:
         return marks
+    times = basis.footage.times
     saved_rallies = [r for g in saved.games for r in g.rallies]
     pairs = []
     for i, s in enumerate(saved_rallies):
         for j, r in enumerate(marks.rallies):
             g = basis.rally(r.id)
             assert g is not None
-            overlap = min(s.end_frame, g.end) - max(s.start_frame, g.start)
-            if overlap > 0:
+            # Seconds shared, or minus the gap between them.
+            overlap = times[min(s.end_frame, g.end)] - times[max(s.start_frame, g.start)]
+            if overlap >= -_MAX_GAP_S:
                 pairs.append((overlap, i, j))
-    used_saved, used_gold = set(), set()
+    matched: dict[int, int] = {}
     for _, i, j in sorted(pairs, reverse=True):
-        if i in used_saved or j in used_gold:
+        # The same saved or gold rally twice, or a match that crosses an earlier one.
+        if any((i - a) * (j - b) <= 0 for a, b in matched.items()):
             continue
-        used_saved.add(i)
-        used_gold.add(j)
+        matched[i] = j
         marks.rallies[j] = _from_saved(saved_rallies[i], marks.rallies[j])
     for i, s in enumerate(saved_rallies):
-        if i not in used_saved and (s.events or s.end_reason is not None):
+        if i not in matched and (s.events or s.end_reason is not None):
             marks.orphans.append(_from_saved(s, RallyMarks(id=s.id)))
     return marks
 
