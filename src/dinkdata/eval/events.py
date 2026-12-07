@@ -1,7 +1,8 @@
 """The hit, bounce and net rows, and the hitter row (docs/EVAL.md).
 
-Run events count only inside a gold game's time span. Inside it, they pair with gold one to
-one per type, within 2 frames. A gold video with no events.json in the run is all missed.
+Run events pair with gold one to one per type, within 2 frames. An unpaired run event is a
+false positive inside a gold game's time span. Outside every gold game it is left out and
+counted in its own row. A gold video with no events.json in the run is all missed.
 """
 
 from collections.abc import Sequence
@@ -91,7 +92,8 @@ def _assign(gold: list[Event], run: list[Event]) -> list[Pair]:
 
 @dataclass(frozen=True)
 class ScoredGame:
-    """One gold game: its gold events, the run's events in its time span, and their pairs."""
+    """One gold game: its gold events, their pairs, and the run events that count in it, which are
+    the paired ones and the unpaired ones in its time span."""
 
     video: VideoInputs
     gold: list[Event]
@@ -101,7 +103,8 @@ class ScoredGame:
 
 @dataclass(frozen=True)
 class ScoredVideo:
-    """A video with event gold. `outside` is the run's events outside every gold game."""
+    """A video with event gold. `outside` is its unpaired run events outside every gold
+    game."""
 
     video: VideoInputs
     games: list[ScoredGame]
@@ -122,14 +125,24 @@ def scored_videos(eval_set: EvalSet) -> list[ScoredVideo]:
 
 
 def _scored_video(video: VideoInputs, gold: EventLog) -> ScoredVideo:
-    left = [] if video.run.events is None else _events(video.run.events)
+    """Pair over the whole video, then split the unpaired run events by gold game.
+
+    Pairing comes first because a gold game can start on its first serve or end on its last
+    event. The run may put that event a frame outside the game, and it is still a match.
+    """
+    run = [] if video.run.events is None else _events(video.run.events)
+    pairs = match_events(_events(gold), run)
+    paired = {r.id for _, r in pairs}
+    unpaired = [e for e in run if e.id not in paired]
     games = []
     for game in gold.games:
         span = TimeSpan(game.start_t, game.end_t)
-        inside, left = split_by_spans(left, [span], lambda e: (e.t, e.t))
+        inside, unpaired = split_by_spans(unpaired, [span], lambda e: (e.t, e.t))
         events = [e for r in game.rallies for e in r.events]
-        games.append(ScoredGame(video, events, inside, match_events(events, inside)))
-    return ScoredVideo(video, games, left)
+        ids = {e.id for e in events}
+        own = [(g, r) for g, r in pairs if g.id in ids]
+        games.append(ScoredGame(video, events, [r for _, r in own] + inside, own))
+    return ScoredVideo(video, games, unpaired)
 
 
 def _events(log: EventLog) -> list[Event]:
@@ -182,7 +195,7 @@ def score_events(eval_set: EvalSet) -> list[EvalRow]:
 
 
 def _outside_rows(eval_set: EvalSet, videos: Sequence[ScoredVideo]) -> list[EvalRow]:
-    """How many run events fell outside every gold game, over the gold videos the run has.
+    """How many unpaired run events fell outside every gold game, over the gold videos the run has.
 
     These events belong to no gold game, so the interval resamples videos and `n` counts them.
     """

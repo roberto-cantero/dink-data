@@ -114,6 +114,36 @@ def test_run_events_outside_every_gold_game_are_left_out_and_counted():
     assert got["all", "outside_gold_games"] == (12.0, 1, "ok")
 
 
+def at_the_edge(gap: int):
+    """Gold starts its game on the first serve, and the run hits that serve `gap` frames early."""
+    log = game_log([RALLY])
+    data = log.model_dump(mode="json", by_alias=True)["games"]
+    serve = data[0]["rallies"][0]["events"][0]
+    start = {"start_frame": serve["frame"], "start_t": serve["t"]}
+    data[0] |= start
+    data[0]["rallies"][0] |= start
+    early = {"frame": serve["frame"] - gap, "t": serve["t"] - 0.04 * gap}
+    return edited(log, games=data), edited(log, {"e1": early})
+
+
+def test_a_first_serve_1_frame_before_the_gold_game_still_matches():
+    gold, run = at_the_edge(1)
+    es = eval_set(video(1, gold, run))
+    got = values(score_events(es))
+    assert got["all", "hit_recall"] == (1.0, 3, "ok")
+    assert got["all", "hit_precision"] == (1.0, 3, "ok")
+    assert got["all", "outside_gold_games"] == (0.0, 1, "ok")
+    assert values(score_attribution(es))["all", "hitter_accuracy"] == (1.0, 3, "ok")
+
+
+def test_a_first_serve_3_frames_before_the_gold_game_is_missed_and_outside():
+    gold, run = at_the_edge(3)
+    got = values(score_events(eval_set(video(1, gold, run))))
+    assert got["all", "hit_recall"] == (2 / 3, 3, "ok")
+    assert got["all", "hit_precision"] == (1.0, 2, "ok")
+    assert got["all", "outside_gold_games"] == (1.0, 1, "ok")
+
+
 def test_a_gold_video_without_events_json_is_all_missed():
     log = game_log([RALLY])
     got = values(score_events(eval_set(video(1, log, log), video(2, log, None, setup="diagonal"))))

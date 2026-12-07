@@ -3,7 +3,7 @@
 import pytest
 
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
-from tests.eval.event_logs import camera, edited, eval_set, studio_gold, video
+from tests.eval.event_logs import camera, edited, eval_set, late, studio_gold, video
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
 
 TRUTH = game_log(
@@ -61,6 +61,21 @@ def test_a_video_without_a_calibration_is_not_measured():
     }
     (note,) = uncalibrated_notes(es)
     assert note.startswith("v_5eed00000000e002 has event gold, but")
+
+
+def test_a_paired_bounce_just_after_the_gold_game_counts_as_a_run_bounce():
+    cam = camera()
+    log = game_log([rally(hit("p1", 1), bounce(5, 8))])
+    games = log.model_dump(mode="json", by_alias=True)["games"]
+    landing = games[0]["rallies"][0]["events"][1]
+    end = {"end_frame": landing["frame"], "end_t": landing["t"]}
+    games[0] |= end
+    games[0]["rallies"][0] |= end
+    gold = studio_gold(edited(log, games=games), cam)
+    run = edited(log, {"e2": late(log, "e2", 1) | {"in": True, "close_call": True}})
+    got = values(score_bounces(eval_set(video(1, gold, run, cam))))
+    assert got["all", "close_call_rate"] == (1.0, 1, "ok")
+    assert got["all", "in_out_accuracy"] == (1.0, 1, "ok")
 
 
 def test_a_missed_video_is_left_out():

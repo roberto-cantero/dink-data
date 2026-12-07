@@ -21,7 +21,7 @@ CLOSE_CALL = "close_call_rate"
 
 def score_bounces(eval_set: EvalSet) -> list[EvalRow]:
     """The mean position error in feet and the in/out accuracy over matched bounces, then the
-    share of run bounces inside gold games flagged `close_call`.
+    share of run bounces flagged `close_call`, over those paired or inside a gold game.
 
     A matched bounce with no position in the run has no distance, so it is left out of the
     position error. It counts as a wrong in/out call, so leaving hard bounces null can't raise
