@@ -396,6 +396,11 @@ def _check_frames(r: RallyMarks, basis: Basis, previous_end: int | None, view: R
         return
     if r.end_frame <= r.start_frame:
         view.problems.append("The end must come after the start. Press R again.")
+    if r.end_frame <= view.suggested_start or r.start_frame >= view.suggested_end:
+        view.warnings.append(
+            f"The rally doesn't overlap its rally gold, frames {view.suggested_start} to "
+            f"{view.suggested_end}. Check that it's the same rally."
+        )
     if previous_end is not None and r.start_frame <= previous_end:
         view.problems.append("The rally overlaps the one before it. Move its start or their end.")
 

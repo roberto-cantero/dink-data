@@ -522,3 +522,15 @@ def test_a_near_match_never_puts_rallies_out_of_order():
     back = events.merge(long_basis((1015, 1025), (1035, 1045)), saved)
     assert [o.id for o in back.orphans] == ["g1_r1"]
     assert back.rallies[1].events == [] and back.rallies[1].confirmed == []
+
+
+def test_a_rally_matched_across_a_gap_is_flagged_but_saves():
+    """SHORT's rally gold is gone and a different rally starts within reach. The marks can't
+    say whether it's the same rally, so the labeller gets a warning."""
+    basis = long_basis(BEFORE, (1510, 1600), AFTER)
+    back = events.merge(basis, saved_short_rally())
+    assert back.orphans == []
+    assert back.rallies[1].start_frame == 1442
+    views = events.review(back, basis).rallies
+    assert [any("same rally" in w for w in v.warnings) for v in views] == [False, True, False]
+    events.to_log(back, basis, CROPS)
