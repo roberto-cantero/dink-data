@@ -1,4 +1,4 @@
-"""Gold videos the run skipped (docs/EVAL.md, spec in #53).
+"""Gold videos the run skipped (docs/EVAL.md, "Matching").
 
 When a stage's run file exists on some video of the split, a video that has the stage's gold but
 not the file counts as all missed. Otherwise skipping hard videos would raise recall. `not_run`
