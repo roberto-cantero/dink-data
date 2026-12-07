@@ -30,7 +30,13 @@ BALL_STAGE = Stage(
     lambda v: v.run.ball is not None,
     lambda v: v.gold_ball is not None,
 )
-STAGES = [BALL_STAGE]
+EVENTS_STAGE = Stage(
+    "events.json",
+    "event gold",
+    lambda v: v.run.events is not None,
+    lambda v: v.gold_events is not None,
+)
+STAGES = [BALL_STAGE, EVENTS_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:

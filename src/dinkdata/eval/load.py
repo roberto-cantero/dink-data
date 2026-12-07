@@ -9,9 +9,9 @@ Gold is the latest version of each kind. With two labellers, `gold_labeller` pic
 first handle in alphabetical order is used and a note says so.
 
 A video with ball or event gold whose run names no calibration gets the latest one of its
-catalog camera as `fallback_camera`. The ball rows take only the image size from it. It can be
-newer than the video, so a scorer that maps to feet with it must decide that the camera hasn't
-moved.
+catalog camera as `fallback_camera`. The ball rows take only the image size from it.
+`gold_log` maps gold bounces to feet with it. It can be newer than the video, so those feet are
+wrong if the camera moved in between.
 """
 
 import re
