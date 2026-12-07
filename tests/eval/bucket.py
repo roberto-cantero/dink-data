@@ -7,13 +7,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dinkdata.contracts.ball import BALL_LABELS, BallLabelRow
+from dinkdata.contracts.ball import BALL, BALL_LABELS, BallLabelRow, BallRow
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from tests.contracts.examples import example
 from tests.fixtures.folder_store import FolderStore
 
 RUN = "r_synthetic"
 V1, V2, V3 = "v_5eed00000000e101", "v_5eed00000000e102", "v_5eed00000000e103"
+V4 = "v_5eed00000000e104"
 C1, C2, C3 = "c_5eed00000000c101", "c_5eed00000000c102", "c_5eed00000000c103"
 
 
@@ -60,11 +61,26 @@ class Bucket:
         data = example("rallies") | {"video_id": video_id, "labeller": labeller}
         self.write_json(f"labels/gold-rallies/{video_id}/{labeller}/v{version}.json", data)
 
-    def ball_labels(self, video_id: str, labeller: str, version: int, split: str) -> None:
-        rows = [BallLabelRow.model_validate(r | {"split": split}) for r in example("ball_labels")]
+    def ball_labels(
+        self,
+        video_id: str,
+        labeller: str,
+        version: int,
+        split: str,
+        rows: list[BallLabelRow] | None = None,
+    ) -> None:
+        """`rows`, or the committed example's rows with `split`."""
+        if rows is None:
+            examples = example("ball_labels")
+            rows = [BallLabelRow.model_validate(r | {"split": split}) for r in examples]
         path = self.store.root / f"labels/ball/{video_id}/{labeller}/v{version}.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         BALL_LABELS.write(BALL_LABELS.table(rows), path)
+
+    def run_ball(self, video_id: str, rows: list[BallRow], run: str = RUN) -> None:
+        path = self.store.root / f"runs/{run}/{video_id}/ball.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        BALL.write(BALL.table(rows), path)
 
 
 def events(video_id: str, camera: tuple[str, int] | None) -> dict:
