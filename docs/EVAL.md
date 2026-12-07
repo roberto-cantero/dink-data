@@ -31,8 +31,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 
 - Gold covers the games someone labelled, which may be only part of a recording. Every row
   that uses rally-level or full-event gold scores only what falls inside a gold game's time
-  span. Run rallies, events and clips outside every gold game are left out, and their count is
-  a separate row. A clip inside a gold game whose rally has no gold match counts as a fail.
+  span, except a run event that matches a gold event from just outside it. Other run rallies,
+  events and clips outside every gold game are left out, and their count is a separate row. A clip inside a gold game whose rally has no gold match counts as a fail.
 - A dev or test video that has gold but no run file for a stage counts as all missed for that
   stage, and the notes list it. Its gold events, rallies and ball positions are false negatives
   or missed rallies, and its stats count as not shipped. Rows over matched items or shipped

@@ -980,7 +980,8 @@ run skipped counts as all missed, so skipping hard videos can't raise recall or 
 total improves and no camera setup gets worse by more than its interval. Results for a setup
 with only about 2 test games are a warning, not a verdict. Gold often covers only some games of
 a recording, so rows that use rally or event gold score only what falls inside a gold game's
-time span.
+time span. Events are matched first, so a run event that matches a gold event counts even if it
+falls just outside the span.
 
 ## 11. Compute and costs
 
