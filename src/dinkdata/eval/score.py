@@ -6,9 +6,10 @@ Each metric ticket adds its `score_<stage>(eval_set) -> list[EvalRow]` to `SCORE
 from collections.abc import Callable
 
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval.ball import score_ball
+from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.calibration import score_calibration
 from dinkdata.eval.load import EvalSet
+from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.pending import score_not_measured
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
@@ -20,3 +21,8 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
 
 def score(eval_set: EvalSet) -> list[EvalRow]:
     return [row for scorer in SCORERS for row in scorer(eval_set)]
+
+
+def notes(eval_set: EvalSet) -> list[str]:
+    """The loader's notes, then the videos a scorer counts as missed or leaves out."""
+    return [*eval_set.notes, *missed_notes(eval_set), *unsized_notes(eval_set)]

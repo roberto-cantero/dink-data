@@ -1,6 +1,7 @@
 """The ball rows, from hand-built frames whose numbers can be worked out by hand."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 import pytest
 
@@ -8,7 +9,7 @@ from dinkdata.contracts.ball import BALL, BALL_LABELS, BallLabelRow, BallRow
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.common import CameraSetup
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval.ball import score_ball
+from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.load import EvalSet, GoldFile, RunFiles, VideoInputs
 from tests.contracts.examples import example
 from tests.eval.bucket import C1
@@ -85,8 +86,12 @@ def ball(frame: int, t: float, x: float | None) -> BallRow:
     )
 
 
+def eval_set(*videos: VideoInputs) -> EvalSet:
+    return EvalSet(run_id="r_synthetic", split="dev", videos=list(videos))
+
+
 def score(*videos: VideoInputs) -> dict[tuple[str, str], EvalRow]:
-    rows = score_ball(EvalSet(run_id="r_synthetic", split="dev", videos=list(videos)))
+    rows = score_ball(eval_set(*videos))
     assert {r.stage for r in rows} == {"ball"}
     found = {(r.metric, r.setup): r for r in rows}
     assert len(found) == len(rows)
@@ -217,8 +222,8 @@ def test_no_ball_labels_is_not_measured():
     rows = score(video(1, CLIP, with_gold=False))
     assert len(rows) == 24
     assert {(r.setup, r.status, r.reason) for r in rows.values()} == {
-        ("all", "not_measured", "gold has no clicked or hidden frames"),
-        ("all", "not_measured", "gold has no filled frames"),
+        ("all", "not_measured", "no scored video has clicked or hidden frames"),
+        ("all", "not_measured", "no scored video has filled frames"),
     }
 
 
@@ -234,15 +239,38 @@ def test_a_metric_with_nothing_to_divide_by_is_not_measured():
     assert empty["f1_10px", "all"].reason == "all: neither gold nor the run has a ball"
 
 
-def test_a_video_without_an_image_size_is_never_taken_as_1080p():
+def test_a_video_without_an_image_size_is_left_out_and_noted():
+    unsized = video(1, [(CLICKED, 0), (HIDDEN, 0)], height=None)
+    sized = video(2, CLIP, setup="diagonal")
+    rows = score(unsized, sized)
+    assert values(rows, 10) == values(score(sized), 10)
+    assert ("recall_10px", "dtl_low") not in rows
+    assert unsized_notes(eval_set(unsized, sized)) == [
+        "Left v_5eed00000000e001 out of the ball rows: its camera has no calibration, which "
+        "gives the image size."
+    ]
+
+
+def test_a_skipped_video_is_missed_even_without_an_image_size():
+    skipped = video(1, [(CLICKED, 0)], height=None, with_run=False)
+    sized = video(2, [(CLICKED, 0)])
+    assert score(skipped, sized)["recall_10px", "all"].value == 0.5
+    assert unsized_notes(eval_set(skipped, sized)) == []
+
+
+def test_no_image_size_on_any_ball_gold_video_is_not_measured():
     rows = score(
-        video(1, [(CLICKED, 0)], setup="dtl_low", height=None),
-        video(2, [(CLICKED, 0)], setup="diagonal"),
+        video(1, [(CLICKED, 0), (FILLED, 0)], height=None),
+        video(2, [(CLICKED, 0), (FILLED, 0)], height=None, with_run=False),
+        video(3, [(CLICKED, 0)], with_gold=False),
     )
-    for setup in ("all", "dtl_low"):
-        row = rows["recall_10px", setup]
-        assert (row.status, row.reason) == (
-            "not_measured",
-            f"{setup}: no calibration gives the image size of v_5eed00000000e001",
-        )
-    assert rows["recall_10px", "diagonal"].value == 1.0
+    assert len(rows) == 24
+    assert {(r.setup, r.status, r.reason) for r in rows.values()} == {
+        ("all", "not_measured", "no video with ball labels has a calibration for its image size")
+    }
+
+
+def test_the_fallback_calibration_gives_the_image_size():
+    sized = video(1, [(CLICKED, 5), (CLICKED, 6)], height=540)
+    fallback = replace(sized, camera=None, fallback_camera=sized.camera)
+    assert values(score(fallback), 10) == [(0.5, 2), (0.5, 2), (0.5, 2), (10.0, 1)]

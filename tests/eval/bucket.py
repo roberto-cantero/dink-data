@@ -14,7 +14,7 @@ from tests.fixtures.folder_store import FolderStore
 
 RUN = "r_synthetic"
 V1, V2, V3 = "v_5eed00000000e101", "v_5eed00000000e102", "v_5eed00000000e103"
-V4 = "v_5eed00000000e104"
+V4, V5 = "v_5eed00000000e104", "v_5eed00000000e105"
 C1, C2, C3 = "c_5eed00000000c101", "c_5eed00000000c102", "c_5eed00000000c103"
 
 

@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import from_csv
 from tests.eval import smoke_ball
-from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, V4, Bucket
+from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket
 
 runner = CliRunner()
 
@@ -185,3 +185,13 @@ def test_eval_commit_marks_a_dirty_tree(monkeypatch):
     assert cli._git_commit() == "abc1234-dirty"
     answers[("git", "status", "--porcelain", "--untracked-files=no")] = ""
     assert cli._git_commit() == "abc1234"
+
+
+def test_a_ball_video_without_a_calibration_is_left_out_with_a_note(bucket):
+    bucket.video(V5, C3, None, "dev")
+    bucket.ball_labels(V5, "robby", 1, "dev")
+    bucket.run_ball(V5, [smoke_ball.prediction(0, 0.0)])
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    assert smoke_ball.TABLE in result.output
+    assert f"- Left {V5} out of the ball rows: its camera has no calibration" in result.output
