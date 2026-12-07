@@ -7,7 +7,8 @@ import pytest
 from dinkdata.contracts.ball import BALL_LABELS
 from dinkdata.eval.load import EvalInputError, load_eval_set
 from dinkdata.eval.match import TimeSpan
-from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
+from tests.contracts.examples import example
+from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, Bucket
 
 
 @pytest.fixture
@@ -203,3 +204,47 @@ def test_gold_for_a_video_missing_from_the_catalog_is_listed(bucket):
     bucket.gold_events("v_5eed00000000e1fe", "marti", 1)
     notes = load(bucket).notes
     assert notes.count("Skipped gold for v_5eed00000000e1fe: it isn't in the catalog.") == 1
+
+
+def test_without_a_run_calibration_the_fallback_is_the_cameras_latest(bucket):
+    bucket.camera(C1, 9, "dtl_low", 2.0)
+    bucket.camera(C1, 10, "dtl_low", 2.0)
+    bucket.write_json(f"cameras/{C1}/v11/clicks.json", {})
+    bucket.run_events(V1, None)
+    v1, v2 = load(bucket).videos
+    assert v1.camera is None
+    assert v1.fallback_camera is not None and v1.fallback_camera.version == 10
+    assert v1.best_camera is v1.fallback_camera
+    assert v2.camera is not None and v2.fallback_camera is None
+    assert v2.best_camera is v2.camera
+
+
+def test_a_gold_video_the_run_skipped_gets_the_fallback_calibration(bucket):
+    (bucket.store.root / f"runs/{RUN}/{V1}/events.json").unlink()
+    bucket.gold_rallies(V1, "marti", 1)
+    v1 = load(bucket).videos[0]
+    assert v1.run.events is None
+    assert v1.fallback_camera is not None and v1.fallback_camera.version == 2
+
+
+def test_a_camera_without_a_calibration_has_no_fallback(bucket):
+    bucket.video(V4, C3, None, "dev")
+    bucket.run_events(V4, None)
+    v4 = load(bucket).videos[-1]
+    assert v4.video_id == V4
+    assert v4.best_camera is None
+
+
+def test_an_invalid_fallback_calibration_stops_with_its_path(bucket):
+    bucket.run_events(V1, None)
+    bucket.write_json(f"cameras/{C1}/v3/camera.json", {})
+    with pytest.raises(EvalInputError, match=f"cameras/{C1}/v3/camera.json"):
+        load(bucket)
+
+
+def test_a_fallback_calibration_for_another_camera_stops(bucket):
+    bucket.run_events(V1, None)
+    wrong = example("camera") | {"camera_id": C2, "version": 3}
+    bucket.write_json(f"cameras/{C1}/v3/camera.json", wrong)
+    with pytest.raises(EvalInputError, match=f"cameras/{C1}/v3/camera.json: is {C2} v3"):
+        load(bucket)
