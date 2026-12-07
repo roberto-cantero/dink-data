@@ -29,7 +29,7 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     setups = ["all", *(s for s in SETUPS if s in present)]
     cells: dict[tuple[str, str], dict[str, str]] = {}
     for row in rows:
-        cells.setdefault((row.stage, row.metric), {})[row.setup] = _cell(row)
+        cells.setdefault((row.stage, row.metric), {})[row.setup] = cell(row)
     lines = [
         f"### Eval of run {rows[0].run_id} on {rows[0].split}",
         "",
@@ -68,12 +68,13 @@ def write_csv(store: Store, rows: Sequence[EvalRow], attempts: int = ATTEMPTS) -
     raise ValueError(f"{path} kept changing during {attempts} tries. Run eval again.")
 
 
-def _cell(row: EvalRow) -> str:
+def cell(row: EvalRow) -> str:
+    """A row's value with its interval and sample size, or its status in words."""
     if row.status != "ok":
         return STATUS_WORDS[row.status]
     assert row.value is not None and row.lo is not None and row.hi is not None
-    return f"{_number(row.value)} ({_number(row.lo)} to {_number(row.hi)}), n={row.n}"
+    return f"{number(row.value)} ({number(row.lo)} to {number(row.hi)}), n={row.n}"
 
 
-def _number(value: float) -> str:
+def number(value: float) -> str:
     return f"{value:.0f}" if abs(value) >= 100 else f"{value:.3g}"

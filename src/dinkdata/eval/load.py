@@ -221,7 +221,7 @@ def load_eval_set(
     eval_split: EvalSplit = "dev" if split == "dev" else "test"
     with tempfile.TemporaryDirectory() as work:
         reader = _Reader(store, Path(work), eval_split, gold_labeller)
-        catalog = reader.catalog()
+        catalog = read_catalog(store, Path(work))
         run_videos = _first_parts(store.files(f"runs/{run_id}"))
         if not run_videos:
             raise EvalInputError(f"runs/{run_id}/", "the run has no files")
@@ -258,6 +258,24 @@ def load_eval_set(
     )
 
 
+def read_input(store: r2.Store, path: str, work: Path, reader: Callable[[Path], T]) -> T:
+    """Copy `path` into the folder `work` and read it. An invalid file raises EvalInputError."""
+    local = work / Path(path).name
+    store.get(path, local)
+    try:
+        return reader(local)
+    except (ValidationError, ValueError, OSError) as error:
+        raise EvalInputError(path, str(error)) from None
+
+
+def read_catalog(store: r2.Store, work: Path) -> dict[str, CatalogRow]:
+    """The catalog's rows by video_id."""
+    if not store.exists(CATALOG_PATH):
+        raise EvalInputError(CATALOG_PATH, "the bucket has no catalog")
+    table = read_input(store, CATALOG_PATH, work, CATALOG.read)
+    return {row.video_id: row for row in CATALOG.rows(table)}
+
+
 @dataclass
 class _Reader:
     store: r2.ListingStore
@@ -267,18 +285,7 @@ class _Reader:
     notes: list[str] = field(default_factory=list)
 
     def read(self, path: str, reader: Callable[[Path], T]) -> T:
-        local = self.work / Path(path).name
-        self.store.get(path, local)
-        try:
-            return reader(local)
-        except (ValidationError, ValueError, OSError) as error:
-            raise EvalInputError(path, str(error)) from None
-
-    def catalog(self) -> dict[str, CatalogRow]:
-        if not self.store.exists(CATALOG_PATH):
-            raise EvalInputError(CATALOG_PATH, "the bucket has no catalog")
-        table = self.read(CATALOG_PATH, CATALOG.read)
-        return {row.video_id: row for row in CATALOG.rows(table)}
+        return read_input(self.store, path, self.work, reader)
 
     def video(self, row: CatalogRow, run_id: str | None, gold: dict[str, Listing]) -> VideoInputs:
         video_id = row.video_id

@@ -427,7 +427,21 @@ def calibrate(
 @app.command(name="eval")
 def eval_run(
     run: Annotated[str, typer.Option(help="The run to score, as in runs/{run_id}/.")],
-    split: Annotated[SplitChoice, typer.Option(help="dev or test. train is refused.")],
+    split: Annotated[
+        SplitChoice | None,
+        typer.Option(
+            help="dev or test. train is refused. Optional with --against, when both runs were "
+            "scored on one shared split.",
+            show_default=False,
+        ),
+    ] = None,
+    against: Annotated[
+        str | None,
+        typer.Option(
+            help="Compare --run with this older run, from their saved evals. Scores nothing.",
+            show_default=False,
+        ),
+    ] = None,
     r2: Annotated[
         bool, typer.Option("--r2", help="Read and write the R2 bucket instead of --folder.")
     ] = False,
@@ -441,13 +455,22 @@ def eval_run(
 ) -> None:
     """Score a pipeline run against the gold set (docs/EVAL.md).
 
-    Prints the markdown table for the PR and appends the rows to eval/{run_id}.csv.
+    Prints the markdown table for the PR and appends the rows to eval/{run_id}.csv. With
+    --against, prints the before and after table of two scored runs and writes nothing.
     """
     from dinkdata.data import r2 as remote
     from dinkdata.data.folder import FolderStore
+    from dinkdata.eval.against import against_report
     from dinkdata.eval.load import load_eval_set
     from dinkdata.eval.report import render_table, write_csv
-    from dinkdata.eval.score import score
+    from dinkdata.eval.score import METRICS, score
+
+    if against is None and split is None:
+        typer.echo("Pass --split dev or --split test to score a run.", err=True)
+        raise typer.Exit(code=1)
+    if against is not None and gold_labeller is not None:
+        typer.echo("--against reads saved evals, so it can't take --gold-labeller.", err=True)
+        raise typer.Exit(code=1)
 
     if r2:
         store: remote.ListingStore = remote.RcloneStore()
@@ -457,6 +480,10 @@ def eval_run(
         typer.echo(f"{folder} doesn't exist. Pass --folder, or --r2 to read the bucket.", err=True)
         raise typer.Exit(code=1)
     try:
+        if against is not None:
+            typer.echo(against_report(store, run, against, split, METRICS), nl=False)
+            return
+        assert split is not None
         eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
         rows = score(eval_set)
         typer.echo(render_table(rows, eval_set.notes))

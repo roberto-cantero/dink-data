@@ -27,6 +27,26 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 | Coverage | The share of stats shipped, overall and per camera setup |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 
+## Comparing two runs
+
+`dink eval --run <new> --against <old>` prints each metric's old and new value with both
+intervals, the change and a verdict. Nothing is scored again. The numbers come from each run's
+latest eval on the split, and the output says which eval that was. Runs that share no split are
+refused. `--split` is needed only when both runs were scored on dev and on test.
+
+- A setup is worse by more than its interval when its new value is past the bad end of the old
+  run's interval. A smaller fall is "within interval".
+- The verdict on the `all` line covers the whole metric. It is "better" only if the total
+  improves and no setup is worse by more than its interval. If a setup is in only one of the
+  evals, the metric can't be called better.
+- A setup with 2 or fewer games gets a warning, and so does a total with 2 or fewer games. The
+  games are the recordings on that setup with the gold the metric uses, because a recording
+  usually holds one game. Calibration needs no gold, so it counts calibrations.
+- Each scorer declares whether its metrics are better when higher, better when lower, or only
+  information. A metric that declares nothing gets no verdict.
+- A row that isn't `ok` in both evals is listed under the table. If the evals used different
+  gold versions, the output lists the differences.
+
 ## Gates
 
 | Gate | Requirement | Milestone |
