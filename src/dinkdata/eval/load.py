@@ -7,6 +7,9 @@ but invalid raises `EvalInputError` with its path, so bad data never becomes a n
 
 Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
 first handle in alphabetical order is used and a note says so.
+
+A video whose run names no calibration gets the latest one of its catalog camera as
+`fallback_camera`, so a run without `events.json` can still be scored in pixels and feet.
 """
 
 import re
@@ -100,6 +103,13 @@ class VideoInputs:
     gold_ball: GoldFile[pa.Table] | None
     camera: CameraCalibration | None
     """The calibration the run's events.json names. None without one."""
+    fallback_camera: CameraCalibration | None = None
+    """The latest calibration of the video's catalog camera. Loaded only when `camera` is None."""
+
+    @property
+    def best_camera(self) -> CameraCalibration | None:
+        """The run's calibration, or else the camera's latest. None when it has neither."""
+        return self.camera if self.camera is not None else self.fallback_camera
 
     @property
     def event_gold_spans(self) -> list[TimeSpan]:
@@ -319,6 +329,7 @@ class _Reader:
                     f"{label_split} split, not {self.split}."
                 )
                 ball = None
+        camera = self.camera(run.events, f"runs/{run_id}/{video_id}/events.json")
         return VideoInputs(
             video_id=video_id,
             camera_id=row.camera_id,
@@ -327,7 +338,8 @@ class _Reader:
             gold_events=events,
             gold_rallies=rallies,
             gold_ball=ball,
-            camera=self.camera(run.events, f"runs/{run_id}/{video_id}/events.json"),
+            camera=camera,
+            fallback_camera=self.latest_camera(row.camera_id) if camera is None else None,
         )
 
     def run_files(self, run_id: str, video_id: str) -> RunFiles:
@@ -387,6 +399,19 @@ class _Reader:
         problems = check_log_camera(events, camera)
         if problems:
             raise EvalInputError(path, "; ".join(problems))
+        return camera
+
+    def latest_camera(self, camera_id: str) -> CameraCalibration | None:
+        names = self.store.files(f"cameras/{camera_id}")
+        matches = (re.fullmatch(r"v([1-9][0-9]*)/camera\.json", name) for name in names)
+        versions = [int(m.group(1)) for m in matches if m]
+        if not versions:
+            return None
+        version = max(versions)
+        path = f"cameras/{camera_id}/v{version}/camera.json"
+        camera = self.read(path, lambda p: load(CameraCalibration, p))
+        if (camera.camera_id, camera.version) != (camera_id, version):
+            raise EvalInputError(path, f"is {camera.camera_id} v{camera.version}")
         return camera
 
 

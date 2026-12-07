@@ -193,7 +193,10 @@ A stat that passed its confidence checks and appears in the report.
 _Avoid_: published
 
 **Coverage**:
-The share of stats shipped.
+The share of player-games, among those where gold has a value for a stat, in which the run shipped that stat.
+
+**Player-game**:
+One player in one game, the unit a per-player stat is counted and judged on.
 
 **Landing map**:
 A top-down court showing where a player's serves, returns and out-errors bounced.
@@ -230,11 +233,14 @@ Model output corrected by a person, used for training.
 **Agreement game**:
 A game both owners label separately, to measure how well two people agree.
 
+**Settled rally**:
+A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, the serve sequence alone can't say who won.
+
 **Held-out facility**:
 A facility whose recordings are used only for testing.
 
 **Baseline**:
-The trivial prediction a stat must beat, such as every player's median count.
+The trivial prediction a count stat must beat: the same median count for every player-game, taken from gold player-games outside the ones being judged. Players don't carry over between recordings, so there is no per-person median.
 
 **Patch**:
 A human correction stored on top of a pipeline run's output.

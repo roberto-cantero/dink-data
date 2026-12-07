@@ -8,7 +8,9 @@ from typer.testing import CliRunner
 from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.eval.load import EvalSet
+from dinkdata.eval.pending import NOT_MEASURED
 from dinkdata.eval.report import write_csv
+from dinkdata.eval.score import METRICS, score
 from tests.eval.bucket import C1, C2, V1, V2, Bucket
 
 runner = CliRunner()
@@ -169,3 +171,14 @@ def test_scoring_a_run_still_needs_a_split(bucket):
     result = runner.invoke(app, ["eval", "--run", NEW, "--folder", str(bucket.store.root)])
     assert result.exit_code == 1
     assert "--split" in result.output
+
+
+def test_every_scored_metric_declares_its_direction():
+    """An empty eval set still names every metric. Those waiting for inputs may declare later."""
+    empty = EvalSet(run_id=NEW, split="dev", videos=[])
+    scored = {(r.stage, r.metric) for r in score(empty)}
+    waiting = {(stage, metric) for stage, metric, _ in NOT_MEASURED}
+    declared = [(m.stage, m.name) for m in METRICS]
+    assert len(declared) == len(set(declared))
+    assert set(declared) <= scored
+    assert scored - set(declared) <= waiting

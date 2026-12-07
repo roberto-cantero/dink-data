@@ -461,7 +461,9 @@ def eval_run(
     from dinkdata.data import r2 as remote
     from dinkdata.data.folder import FolderStore
     from dinkdata.eval.against import against_report
+    from dinkdata.eval.bounces import uncalibrated_notes
     from dinkdata.eval.load import load_eval_set
+    from dinkdata.eval.missed import missed_notes
     from dinkdata.eval.report import render_table, write_csv
     from dinkdata.eval.score import METRICS, score
 
@@ -486,7 +488,8 @@ def eval_run(
         assert split is not None
         eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
         rows = score(eval_set)
-        typer.echo(render_table(rows, eval_set.notes))
+        notes = [*eval_set.notes, *missed_notes(eval_set), *uncalibrated_notes(eval_set)]
+        typer.echo(render_table(rows, notes))
         path = write_csv(store, rows)
     except (ValueError, remote.RcloneError) as error:
         typer.echo(str(error), err=True)
