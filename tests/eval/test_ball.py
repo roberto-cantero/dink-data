@@ -229,11 +229,13 @@ def test_no_ball_labels_is_not_measured():
 
 def test_a_metric_with_nothing_to_divide_by_is_not_measured():
     rows = score(video(1, [(CLICKED, None)]))
-    assert rows["precision_10px", "all"].reason == "all: the run marks no ball on these frames"
+    assert rows["precision_10px", "all"].reason == "all: the run marks no ball on the scored frames"
     assert rows["median_error_10px", "all"].reason == "all: no prediction is within 10 px"
     assert (rows["recall_10px", "all"].value, rows["f1_10px", "all"].value) == (0.0, 0.0)
     hidden = score(video(1, [(HIDDEN, 0)]))
-    assert hidden["recall_10px", "all"].reason == "all: gold has no visible ball on these frames"
+    assert (
+        hidden["recall_10px", "all"].reason == "all: gold has no visible ball on the scored frames"
+    )
     assert hidden["precision_10px", "all"].value == 0.0
     empty = score(video(1, [(HIDDEN, None)]))
     assert empty["f1_10px", "all"].reason == "all: neither gold nor the run has a ball"
@@ -274,3 +276,20 @@ def test_the_fallback_calibration_gives_the_image_size():
     sized = video(1, [(CLICKED, 5), (CLICKED, 6)], height=540)
     fallback = replace(sized, camera=None, fallback_camera=sized.camera)
     assert values(score(fallback), 10) == [(0.5, 2), (0.5, 2), (0.5, 2), (10.0, 1)]
+
+
+def test_precision_and_median_error_intervals_leave_skipped_videos_out():
+    ran = [video(n, [(CLICKED, 0 if n < 5 else 50), (CLICKED, n)]) for n in range(1, 7)]
+    skipped = [video(n, [(CLICKED, 0)], with_run=False) for n in range(7, 13)]
+    alone, together = score(*ran), score(*ran, *skipped)
+    for metric in ("precision_10px", "median_error_10px"):
+        a, b = alone[metric, "all"], together[metric, "all"]
+        assert (a.value, a.lo, a.hi, a.n) == (b.value, b.lo, b.hi, b.n)
+    assert together["recall_10px", "all"].n == 18
+
+
+def test_skipped_videos_are_missed_when_no_gold_video_has_an_image_size():
+    skipped = video(1, [(CLICKED, 0)], height=None, with_run=False)
+    unlabelled = video(2, [(CLICKED, 0)], with_gold=False)
+    rows = score(skipped, unlabelled)
+    assert (rows["recall_10px", "all"].value, rows["recall_10px", "all"].n) == (0.0, 1)

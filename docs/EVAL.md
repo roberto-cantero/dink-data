@@ -27,6 +27,21 @@ results to `eval/{run_id}.csv` in R2. A small synthetic version runs in CI.
 | Coverage | The share of stats shipped, overall and per camera setup |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 
+## Ball rows
+
+- Ball labels cover short clips, so only labelled frames count. A prediction on any other frame
+  is neither right nor wrong.
+- The gate rows use clicked balls and every hidden frame, where a visible prediction is a false
+  positive. CVAT marks only the first hidden frame of a gap as clicked, but the labeller judged
+  the whole gap. The `filled_` rows use the visible frames CVAT filled between clicks.
+- Each radius scales with the video's height. The height comes from the calibration the run
+  names, or else the latest calibration of the video's camera. A video with `ball.parquet` but
+  neither calibration is left out, and the notes list it.
+- A video with ball labels but no `ball.parquet` counts as all missed, and the notes list it.
+  With no `ball.parquet` on any video of the split, the rows say `not run`.
+- The median error at each radius is over the frames matched within it.
+- Ball labels have no game, so the intervals resample whole videos.
+
 ## Gates
 
 | Gate | Requirement | Milestone |

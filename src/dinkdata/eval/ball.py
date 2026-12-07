@@ -1,4 +1,4 @@
-"""The ball rows: the run's `ball.parquet` against `ball_labels` (docs/EVAL.md, "Matching").
+"""The ball rows: the run's `ball.parquet` against `ball_labels` (docs/EVAL.md, "Ball rows").
 
 Ball labels cover short clips, so only labelled frames count. A prediction on an unlabelled
 frame is neither right nor wrong. A visible prediction within the radius of a visible gold ball
@@ -27,7 +27,7 @@ import pyarrow as pa
 
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.common import CameraSetup
-from dinkdata.contracts.eval_rows import EvalRow
+from dinkdata.contracts.eval_rows import EvalRow, Status
 from dinkdata.contracts.tables import column
 from dinkdata.eval.bootstrap import estimate
 from dinkdata.eval.load import EvalSet, VideoInputs
@@ -72,10 +72,14 @@ class BallMetric:
 
 def score_ball(eval_set: EvalSet) -> list[EvalRow]:
     """The gate rows, then the same metrics over filled frames."""
-    has_run = stage_has_run(eval_set, BALL_STAGE)
     labelled = [v for v in eval_set.videos if v.gold_ball is not None]
-    has_size = any(v.best_camera is not None for v in labelled)
     videos = [v for v in labelled if not _unsized(v)]
+    status: Status = "not_measured"
+    blocked = None
+    if not stage_has_run(eval_set, BALL_STAGE):
+        status, blocked = "not_run", "the run has no ball.parquet on any video of the split"
+    elif len(videos) < len(labelled) and all(v.best_camera is None for v in labelled):
+        blocked = "no video with ball labels has a calibration for its image size"
     rows = []
     for prefix, kind, pick in (
         ("", "clicked or hidden", lambda visible, clicked: clicked | ~visible),
@@ -84,17 +88,11 @@ def score_ball(eval_set: EvalSet) -> list[EvalRow]:
         balls = [b for v in videos if (b := _video_balls(v, pick)).frames]
         for metric in BALL_METRICS:
             name = prefix + metric.name
-            if not has_run:
-                reason = "the run has no ball.parquet on any video of the split"
-                rows.append(eval_set.row(STAGE, name, "all", status="not_run", reason=reason))
-            elif labelled and not has_size:
-                reason = "no video with ball labels has a calibration for its image size"
-                rows.append(eval_set.row(STAGE, name, "all", status="not_measured", reason=reason))
-            elif not balls:
-                reason = f"no scored video has {kind} frames"
-                rows.append(eval_set.row(STAGE, name, "all", status="not_measured", reason=reason))
-            else:
+            if blocked is None and balls:
                 rows += _metric_rows(eval_set, name, metric, balls)
+            else:
+                reason = blocked or f"no scored video has {kind} frames"
+                rows.append(eval_set.row(STAGE, name, "all", status=status, reason=reason))
     return rows
 
 
@@ -157,14 +155,14 @@ def _metrics(radius: int) -> list[BallMetric]:
             f"precision_{radius}px",
             precision,
             lambda b: b.predicted,
-            "the run marks no ball on these frames",
+            "the run marks no ball on the scored frames",
             needs_run=True,
         ),
         BallMetric(
             f"recall_{radius}px",
             recall,
             lambda b: b.gold,
-            "gold has no visible ball on these frames",
+            "gold has no visible ball on the scored frames",
             needs_run=False,
         ),
         BallMetric(

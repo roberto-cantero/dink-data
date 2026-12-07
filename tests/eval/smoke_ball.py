@@ -75,11 +75,11 @@ TABLE = """\
 """
 
 REASONS = """\
-- ball precision_5px: dtl_low: the run marks no ball on these frames
+- ball precision_5px: dtl_low: the run marks no ball on the scored frames
 - ball median_error_5px: dtl_low: no prediction is within 5 px
-- ball precision_10px: dtl_low: the run marks no ball on these frames
+- ball precision_10px: dtl_low: the run marks no ball on the scored frames
 - ball median_error_10px: dtl_low: no prediction is within 10 px
-- ball precision_20px: dtl_low: the run marks no ball on these frames
+- ball precision_20px: dtl_low: the run marks no ball on the scored frames
 - ball median_error_20px: dtl_low: no prediction is within 20 px
 """
 
@@ -100,7 +100,7 @@ def _clicked(radius: int, share: float, recall: float, f1: float, error: float, 
     p, r, f, m = (f"{name}_{radius}px" for name in ("precision", "recall", "f1", "median_error"))
     return [
         _ok("all", p, share, share, share, 4),
-        _undefined(p, "the run marks no ball on these frames"),
+        _undefined(p, "the run marks no ball on the scored frames"),
         _ok("diagonal", p, share, share, share, 4),
         _ok("all", r, recall, 0.0, share, 5),
         _ok("dtl_low", r, 0.0, 0.0, 0.0, 1),
