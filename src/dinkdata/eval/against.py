@@ -22,7 +22,9 @@ from dinkdata.eval.report import cell, csv_path, number
 FEW_GAMES = 2
 """A setup with this many games or fewer gives a warning, not a verdict."""
 
-Outcome = Literal["better", "better, within interval", "no change", "within interval", "worse"]
+Outcome = Literal[
+    "better", "better, within interval", "no change", "worse, within interval", "worse"
+]
 Key = tuple[str, str, str]
 """A row's stage, metric and setup."""
 
@@ -244,7 +246,7 @@ def _verdicts(
         s: f"warning: {o}, on {games[s]} {unit}{'' if games[s] == 1 else 's'}" if s in few else o
         for s, o in outcomes.items()
     }
-    if "all" not in pairs or "all" in few:
+    if "all" not in pairs:
         return words
     total = outcomes["all"]
     worse = [s for s in pairs if s != "all" and outcomes[s] == "worse"]
@@ -252,10 +254,11 @@ def _verdicts(
     one_sided = {s: _games(ok[0], metric, setup_of) for s, ok in missing.items() if ok}
     unknown = [s for s, count in one_sided.items() if count > FEW_GAMES]
     warned = [s for s in worse if s in few] + [s for s in one_sided if s not in unknown]
-    if judged and total != "worse":
-        words["all"] = f"worse in {', '.join(judged)}"
-    elif unknown and total in ("better", "better, within interval"):
-        words["all"] = f"no verdict: {', '.join(unknown)} not compared"
+    if "all" not in few:
+        if judged and total != "worse":
+            words["all"] = f"worse in {', '.join(judged)}"
+        elif unknown and total in ("better", "better, within interval"):
+            words["all"] = f"no verdict: {', '.join(unknown)} not compared"
     if warned:
         words["all"] += f", with a warning in {', '.join(warned)}"
     return words
@@ -270,7 +273,7 @@ def _outcome(new: EvalRow, old: EvalRow, better: Literal["higher", "lower"]) -> 
     inside = old.lo <= after <= old.hi
     if (after > before) == (better == "higher"):
         return "better, within interval" if inside else "better"
-    return "within interval" if inside else "worse"
+    return "worse, within interval" if inside else "worse"
 
 
 def _games(row: EvalRow, metric: Metric, setup_of: Mapping[str, str | None]) -> int:

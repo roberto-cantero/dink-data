@@ -93,7 +93,7 @@ latest eval on the split, and the output says which eval that was. Runs that sha
 refused. `--split` is needed only when both runs were scored on dev and on test.
 
 - A setup is worse by more than its interval when its new value is past the bad end of the old
-  run's interval. A smaller loss is "within interval".
+  run's interval. A smaller loss is "worse, within interval".
 - A gain is "better" when the new value is past the good end of the old run's interval. A smaller
   gain is "better, within interval", because it can be noise.
 - The verdict on the `all` line covers the whole metric. It is "better" or "better, within
@@ -101,7 +101,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
   measured in only one of the evals can't be checked, so the metric gets no verdict instead.
 - A setup with 2 or fewer games gets a warning, and so does a total with 2 or fewer games. Such a
   setup never stops a metric from being better. The `all` line names it if it is worse by more
-  than its interval or is measured in only one eval, unless the total is itself a warning.
+  than its interval or is measured in only one eval.
 - The games are the recordings on that setup with the gold the metric uses, because a recording
   usually holds one game. Calibration needs no gold, so it counts calibrations. Rows don't record
   which gold recordings a metric left out. If a run skipped some, check the game count of rows

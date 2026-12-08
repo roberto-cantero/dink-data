@@ -55,7 +55,7 @@ def test_better_when_the_total_improves_and_no_setup_falls_out_of_its_interval()
     assert verdicts(rows("r_new", new), rows("r_old", OLD)) == {
         "all": "better",
         "dtl_low": "better",
-        "diagonal": "within interval",
+        "diagonal": "worse, within interval",
     }
 
 
@@ -69,7 +69,7 @@ def test_worse_in_one_setup_beats_a_better_total():
 
 
 @pytest.mark.parametrize(
-    ("total", "verdict"), [(0.80, "no change"), (0.76, "within interval"), (0.74, "worse")]
+    ("total", "verdict"), [(0.80, "no change"), (0.76, "worse, within interval"), (0.74, "worse")]
 )
 def test_a_total_that_does_not_improve_is_not_better(total, verdict):
     new = OLD | {"all": (0.7, total, 0.9)}
@@ -105,7 +105,7 @@ def test_rounding_is_no_change_even_when_the_interval_has_no_width(metric):
         (0.86, 0.8, "better"),
         (0.82, 0.8, "better, within interval"),
         (0.80, 0.8, "no change"),
-        (0.76, 0.8, "within interval"),
+        (0.76, 0.8, "worse, within interval"),
         (0.70, 0.8, "worse"),
         (0.86, 0.6, "worse in diagonal"),
     ],
@@ -122,13 +122,24 @@ def test_the_total_names_a_two_game_setup_whatever_its_own_verdict(
     assert result["all"] == f"{verdict}, with a warning in dtl_high"
 
 
+def test_a_total_on_two_games_also_names_the_setup_that_got_worse():
+    gold = "v_low0 gold-events robby v1; v_high0 gold-events robby v1"
+    old = {"all": (0.7, 0.8, 0.9), "dtl_low": (0.7, 0.8, 0.9), "dtl_high": (0.7, 0.8, 0.9)}
+    new = {"all": (0.8, 0.95, 1.0), "dtl_low": (0.9, 1.0, 1.0), "dtl_high": (0.4, 0.5, 0.6)}
+    assert verdicts(rows("r_new", new, gold=gold), rows("r_old", old, gold=gold)) == {
+        "all": "warning: better, on 2 games, with a warning in dtl_high",
+        "dtl_low": "warning: better, on 1 game",
+        "dtl_high": "warning: worse, on 1 game",
+    }
+
+
 def test_an_error_is_better_when_it_falls():
     error = ("bounces", "position_error_ft")
     old = rows("r_old", {"all": (0.8, 1.0, 1.2), "dtl_low": (0.8, 1.0, 1.2)}, error)
     new = rows("r_new", {"all": (0.5, 0.7, 0.9), "dtl_low": (1.0, 1.3, 1.5)}, error)
     assert verdicts(new, old) == {"all": "worse in dtl_low", "dtl_low": "worse"}
     new = rows("r_new", {"all": (0.5, 0.7, 0.9), "dtl_low": (1.0, 1.1, 1.5)}, error)
-    assert verdicts(new, old) == {"all": "better", "dtl_low": "within interval"}
+    assert verdicts(new, old) == {"all": "better", "dtl_low": "worse, within interval"}
 
 
 def test_a_setup_with_two_games_is_a_warning_however_many_samples_it_has():
