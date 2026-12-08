@@ -4,8 +4,11 @@ import pytest
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.eval.load import EvalInputError, EvalSet, load_eval_set
+from dinkdata.eval.match import TimeSpan
 from dinkdata.stats.compute import compute_stats
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, Bucket, events
+from tests.eval.event_logs import eval_set, video
+from tests.stats.logs import game_log, hit, rally
 
 
 @pytest.fixture
@@ -93,3 +96,50 @@ def test_stats_json_for_another_video_stops(bucket):
 def test_a_matching_stats_json_loads(bucket):
     run_stats(bucket, V1)
     assert load(bucket, "dev").videos[0].run.stats is not None
+
+
+# Unfinished gold games. The example's only game has the rallies g1_r1 and g1_r2.
+
+
+def unfinished_note(video_id: str) -> str:
+    return (
+        f"{video_id} g1 has unfinished event gold. "
+        "The event, attribution, bounce, stat, baseline and coverage rows leave it out."
+    )
+
+
+def test_finished_gold_has_no_note(bucket):
+    assert not any("unfinished" in note for note in load(bucket).notes)
+
+
+def test_scoring_dev_lists_a_video_with_no_finished_game_as_its_own_kind(bucket):
+    bucket.gold_events(V2, "robby", 2, unreviewed=["g1_r2"])
+    es = load(bucket, "dev")
+    assert es.gold_versions == f"{V1} gold-events robby v1; {V2} unfinished-gold-events robby v2"
+    assert es.notes.count(unfinished_note(V2)) == 1
+    assert unfinished_note(V1) not in es.notes
+
+
+def test_scoring_test_lists_unfinished_baseline_gold_as_its_own_kind(bucket):
+    bucket.gold_events(V2, "robby", 2, unreviewed=["g1_r2"])
+    es = load(bucket)
+    assert es.gold_versions == (
+        f"{V3} gold-events robby v1; {V1} baseline-gold-events robby v1; "
+        f"{V2} baseline-unfinished-gold-events robby v2"
+    )
+    assert es.notes.count(unfinished_note(V2)) == 1
+
+
+def test_a_video_with_one_finished_game_keeps_its_kind():
+    done = rally(hit("p1", 1))
+    one_left = video(1, game_log([done], [done]), None, unreviewed=["g2_r1"])
+    assert eval_set(one_left).gold_versions == "v_5eed00000000e001 gold-events robby v1"
+
+
+def test_the_rally_rows_fall_back_to_rally_gold_for_an_unfinished_game(bucket):
+    bucket.gold_events(V1, "robby", 2, unreviewed=["g1_r1"])
+    bucket.gold_rallies(V1, "robby", 1)
+    v1 = load(bucket, "dev").videos[0]
+    assert v1.event_gold_spans == []
+    # The spans in the rallies.json example.
+    assert v1.rally_gold_spans == [TimeSpan(121.03, 598.76), TimeSpan(1798.6, 1845.37)]

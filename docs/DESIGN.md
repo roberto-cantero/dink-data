@@ -981,7 +981,9 @@ total improves and no camera setup gets worse by more than its interval. Results
 with only about 2 test games are a warning, not a verdict. Gold often covers only some games of
 a recording, so rows that use rally or event gold score only what falls inside a gold game's
 time span. Events are matched first, so a run event that matches a gold event counts even if it
-falls just outside the span.
+falls just outside the span. A full-event game counts only when every rally is reviewed, with an
+end reason and at least one hit. Until then the event, stat, coverage and baseline numbers leave
+the game out, and the rally rows use its rally gold.
 
 ## 11. Compute and costs
 

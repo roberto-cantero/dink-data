@@ -15,14 +15,14 @@ from dinkdata.contracts.stats import Stats
 from dinkdata.eval.load import VideoInputs
 from dinkdata.eval.stats import baseline_notes, beats_baseline, score_stats, unmapped_notes
 from dinkdata.stats.compute import compute_stats
-from tests.eval.event_logs import camera, eval_set, studio_gold, video
+from tests.eval.event_logs import camera, edited, eval_set, studio_gold, video
 from tests.stats.logs import bounce, game_log, hit, net, rally, unseen_bounce
 
 CAM = camera()
 RETURNER = {"p1": "p3", "p2": "p4", "p3": "p1", "p4": "p2"}
 FILLER = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), end="unreturned")
 """A rally that gives nobody an error or a winner."""
-NO_MEDIAN = "no other dev recording has a gold value for the median"
+NO_MEDIAN = "no other dev recording has a finished game with a gold value for the median"
 NET_ERROR_BASELINE = {
     "net_errors_baseline_off_by_1",
     "net_errors_baseline_mean_error",
@@ -68,6 +68,7 @@ def scored(
     run: EventLog | None,
     unshipped: Collection[tuple[str, str]] = (),
     setup: str = "dtl_high",
+    unreviewed: Collection[str] = (),
 ) -> VideoInputs:
     """A video whose run has stats.json. `unshipped` are (player, stat) the run leaves out."""
     stats = None if run is None else without(compute_stats(run, "r_synthetic"), unshipped)
@@ -79,6 +80,7 @@ def scored(
         setup=setup,
         latest=CAM,
         stats=stats,
+        unreviewed=unreviewed,
     )
 
 
@@ -318,3 +320,75 @@ def test_no_stats_json_is_not_run_and_no_gold_is_not_measured():
     stats = compute_stats(log, "r_synthetic")
     rows = score_stats(eval_set(video(1, None, log, CAM, stats=stats)))
     assert {(r.setup, r.status) for r in rows} == {("all", "not_measured")}
+
+
+# Unfinished gold games
+
+
+def test_an_unfinished_game_leaves_the_stat_and_coverage_rows():
+    # The run is right about g2, but gold stops after its first rally.
+    run = game_log(net_errors(p1=1), net_errors(p1=5))
+    unlabelled = [e.id for r in run.games[1].rallies[1:] for e in r.events]
+    gold = edited(run, drop=unlabelled)
+    rows = score_stats(eval_set(scored(1, gold, run, unreviewed=["g2_r2"])))
+    assert values(rows)["all", "net_errors_off_by_1"] == (1, 4)
+    assert values(rows)["all", "net_errors_mean_error"] == (0, 4)
+    assert values(rows, "coverage")["all", "net_errors"] == (1, 4)
+
+
+def test_scoring_dev_leaves_unfinished_games_out_of_the_median():
+    zeros, threes = net_errors(), net_errors(3, 3, 3, 3)
+    judged, other = game_log(zeros), game_log(threes, zeros, zeros)
+    third = game_log(zeros)
+    es = eval_set(
+        scored(1, judged, judged),
+        scored(2, other, other, setup="diagonal", unreviewed=["g2_r1", "g3_r1"]),
+        scored(3, third, third, setup="diagonal", unreviewed=["g1_r1"]),
+    )
+    # Only the threes are finished. With the zeros, the median would be 0.
+    got = values(score_stats(es))
+    assert got["dtl_high", "net_errors_baseline_mean_error"] == (3, 4)
+    assert baseline_notes(es) == [
+        "The baseline medians come from 2 dev gold games in 2 recordings. "
+        "Each game's median leaves out its own recording."
+    ]
+
+
+def test_scoring_test_leaves_unfinished_dev_games_out_of_the_median():
+    zeros, threes = net_errors(), net_errors(3, 3, 3, 3)
+    judged, dev = game_log(zeros), game_log(threes, zeros, zeros)
+    es = replace(
+        eval_set(scored(1, judged, judged)),
+        split="test",
+        baseline_videos=[
+            scored(2, dev, None, unreviewed=["g2_r1", "g3_r1"]),
+            scored(3, judged, None, unreviewed=["g1_r1"]),
+        ],
+    )
+    assert values(score_stats(es))["all", "net_errors_baseline_mean_error"] == (3, 4)
+    assert baseline_notes(es) == ["The baseline medians come from 1 dev gold game in 1 recording."]
+
+
+def test_no_finished_gold_game_is_not_measured():
+    log = game_log([DEEP])
+    es = eval_set(scored(1, log, log, unreviewed=["g1_r1"]))
+    rows = score_stats(es)
+    assert {r.stage for r in rows} == {"stats", "coverage"}
+    assert {(r.setup, r.status, r.reason) for r in rows} == {
+        ("all", "not_measured", "no full-event gold game is finished")
+    }
+    assert baseline_notes(es) == []
+
+
+def test_no_finished_dev_game_gives_no_median():
+    log = game_log([DEEP])
+    dev = scored(2, log, None, unreviewed=["g1_r1"])
+    es = replace(eval_set(scored(1, log, log)), split="test", baseline_videos=[dev])
+    row = next(r for r in score_stats(es) if r.metric == "net_errors_beats_baseline")
+    assert (row.status, row.reason) == ("not_measured", NO_MEDIAN)
+
+
+def test_a_video_with_no_finished_game_gets_no_calibration_note():
+    log = game_log([DEEP])
+    blind = video(1, studio_gold(log, CAM), log, unreviewed=["g1_r1"])
+    assert unmapped_notes(replace(eval_set(blind), baseline_videos=[blind])) == []

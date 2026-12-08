@@ -2,7 +2,8 @@
 
 Run events pair with gold one to one per type, within 2 frames. An unpaired run event is a
 false positive inside a gold game's time span. Outside every gold game it is left out and
-counted in its own row. A gold video with no events.json in the run is all missed.
+counted in its own row. A gold video with no events.json in the run is all missed. A gold game
+whose labels aren't finished is left out, with the run events inside it.
 """
 
 from collections.abc import Sequence
@@ -19,6 +20,7 @@ from dinkdata.eval.match import TimeSpan, split_by_spans
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import EVENTS_STAGE, Stage, stage_has_run
 from dinkdata.eval.ratios import GameRatio, ratio_rows
+from dinkdata.eval.unfinished import unfinished_games
 
 MAX_GAP_FRAMES = 2
 TYPES = ("hit", "bounce", "net")
@@ -109,8 +111,8 @@ class ScoredGame:
 
 @dataclass(frozen=True)
 class ScoredVideo:
-    """A video with event gold. `outside` is its unpaired run events outside every gold
-    game."""
+    """A video with a finished gold game. `games` are its finished ones, and `outside` is its
+    unpaired run events outside every gold game, finished or not."""
 
     video: VideoInputs
     games: list[ScoredGame]
@@ -118,7 +120,7 @@ class ScoredVideo:
 
 
 def scored_videos(eval_set: EvalSet) -> list[ScoredVideo]:
-    """Every video with event gold, matched game by game.
+    """Every video with a finished gold game, matched game by game.
 
     Gold bounces are in feet when the video has a calibration. A video with no events.json has
     no run events, so all its gold is missed.
@@ -126,7 +128,7 @@ def scored_videos(eval_set: EvalSet) -> list[ScoredVideo]:
     return [
         _scored_video(v, mapped_gold(v) or v.gold_events.data)
         for v in eval_set.videos
-        if v.gold_events is not None
+        if v.gold_events is not None and v.event_gold_spans
     ]
 
 
@@ -134,16 +136,20 @@ def _scored_video(video: VideoInputs, gold: EventLog) -> ScoredVideo:
     """Pair over the whole video, then split the unpaired run events by gold game.
 
     Pairing comes first because a gold game can start on its first serve or end on its last
-    event. The run may put that event a frame outside the game, and it is still a match.
+    event. The run may put that event a frame outside the game, and it is still a match. An
+    unfinished game takes its pairs and the unpaired run events inside it out of the rows.
     """
     run = [] if video.run.events is None else _events(video.run.events)
     pairs = match_events(_events(gold), run)
     paired = {r.id for _, r in pairs}
     unpaired = [e for e in run if e.id not in paired]
     games = []
+    left_out = unfinished_games(gold)
     for game in gold.games:
         span = TimeSpan(game.start_t, game.end_t)
         inside, unpaired = split_by_spans(unpaired, [span], lambda e: (e.t, e.t))
+        if game.id in left_out:
+            continue
         events = [e for r in game.rallies for e in r.events]
         ids = {e.id for e in events}
         own = [(g, r) for g, r in pairs if g.id in ids]
@@ -162,12 +168,17 @@ def scored_games(eval_set: EvalSet) -> list[ScoredGame]:
 def unscored(
     eval_set: EvalSet, stage: str, metrics: Sequence[str], needs: Stage = EVENTS_STAGE
 ) -> list[EvalRow] | None:
-    """The rows when no metric on event gold can be scored: no run file, or no gold games."""
+    """The rows when no metric on event gold can be scored: no run file, or no finished
+    gold game."""
     status: Status
     if not stage_has_run(eval_set, needs):
         status, reason = "not_run", f"the run has no {needs.file}"
     elif not any(v.event_gold_spans for v in eval_set.videos):
-        status, reason = "not_measured", "no video has full-event gold"
+        labelled = any(v.gold_events is not None for v in eval_set.videos)
+        status = "not_measured"
+        reason = (
+            "no full-event gold game is finished" if labelled else "no video has full-event gold"
+        )
     else:
         return None
     return [eval_set.row(stage, m, "all", status=status, reason=reason) for m in metrics]
@@ -209,7 +220,7 @@ def _outside_rows(eval_set: EvalSet, videos: Sequence[ScoredVideo]) -> list[Eval
     """
     found = [v for v in videos if v.video.run.events is not None]
     if not found:
-        reason = "no video with event gold has an events.json"
+        reason = "no video with a finished gold game has an events.json"
         return [eval_set.row("events", OUTSIDE, "all", status="not_measured", reason=reason)]
     rows = []
     for setup in ("all", *SETUPS):

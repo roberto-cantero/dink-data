@@ -4,13 +4,16 @@ Each video's gold is one game of two rallies: 6 hits, 4 bounces and 2 net events
 misses a hit, has one hit 3 frames late and one wrong hitter, moves a bounce 2 ft and flags it
 as a close call, calls another bounce out, and finds a second game of 6 events that gold
 doesn't cover. The run of V2 only moves a bounce 1 ft.
+
+V1 also has a third game, where gold has one rally that nobody has labelled. The run finds its 6
+events, and no row counts them.
 """
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.game_log import EventLog
 from tests.contracts.examples import example
 from tests.eval.bucket import C1, C2, RUN, V1, V2, Bucket
-from tests.eval.event_logs import edited, late, studio_gold
+from tests.eval.event_logs import edited, late, reviewed, studio_gold
 from tests.stats.logs import bounce, game_log, hit, net, rally
 
 RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net())
@@ -26,10 +29,16 @@ def add_event_faults(bucket: Bucket) -> None:
         "e4": {"in": False},
         "e5": {"player": "p2"},
     }
-    run_v1 = edited(game_log([RALLY, RALLY], [RALLY]), called | v1, drop=["e1"])
+    three_games = game_log([RALLY, RALLY], [RALLY], [RALLY])
+    run_v1 = edited(three_games, called | v1, drop=["e1"])
     run_v2 = edited(truth, called | {"e2": {"court_xy": [5, 9], "in": True}})
-    gold = studio_gold(truth, CameraCalibration.model_validate(example("camera")))
-    _write(bucket, f"labels/gold-events/{V1}/robby/v2.json", V1, gold, None)
+    gold = reviewed(studio_gold(truth, CameraCalibration.model_validate(example("camera"))))
+    unlabelled = three_games.games[2]
+    unlabelled = unlabelled.model_copy(
+        update={"rallies": [unlabelled.rallies[0].model_copy(update={"events": []})]}
+    )
+    gold_v1 = gold.model_copy(update={"games": [*gold.games, unlabelled]})
+    _write(bucket, f"labels/gold-events/{V1}/robby/v2.json", V1, gold_v1, None)
     _write(bucket, f"labels/gold-events/{V2}/robby/v1.json", V2, gold, None)
     _write(bucket, f"runs/{RUN}/{V1}/events.json", V1, run_v1, {"id": C1, "version": 2})
     _write(bucket, f"runs/{RUN}/{V2}/events.json", V2, run_v2, {"id": C2, "version": 1})

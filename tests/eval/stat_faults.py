@@ -6,7 +6,8 @@ p1's winners are unknown and the other three players have 0.
 
 The stats.json of V1 gives p1 2 net errors too many, puts p1's 2 serves in the wrong depth
 bucket, counts 1 of p3's 2 returns as in and doesn't ship p2's out errors. It also has a second
-game that gold doesn't cover, full of errors. The stats.json of V2 is right.
+game that gold doesn't cover and a third whose gold isn't finished, both full of errors. The
+stats.json of V2 is right.
 """
 
 from typing import Any
@@ -23,12 +24,14 @@ FAULTS: dict[tuple[str, str, str], dict[str, Any]] = {
     ("g1", "p2", "out_errors"): {"shipped": False, "reason": "low_conf"},
     ("g2", "p1", "net_errors"): {"value": 9},
     ("g2", "p4", "serve_faults"): {"value": 9},
+    ("g3", "p1", "net_errors"): {"value": 9},
+    ("g3", "p2", "winners"): {"shipped": False, "reason": "low_conf"},
 }
 
 
 def add_stat_faults(bucket: Bucket) -> None:
     for video_id, games, faults in (
-        (V1, ([RALLY, RALLY], [RALLY]), FAULTS),
+        (V1, ([RALLY, RALLY], [RALLY], [RALLY]), FAULTS),
         (V2, ([RALLY, RALLY],), {}),
     ):
         data = compute_stats(game_log(*games), RUN).model_dump(mode="json", by_alias=True)
