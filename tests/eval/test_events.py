@@ -271,3 +271,11 @@ def test_no_finished_gold_game_is_not_measured():
     assert {(r.setup, r.status, r.reason) for r in rows} == {
         ("all", "not_measured", "no full-event gold game is finished")
     }
+
+
+def test_the_outside_row_says_when_only_unfinished_videos_have_events_json():
+    log = game_log([RALLY])
+    rows = score_events(eval_set(video(1, log, None), video(2, log, log, unreviewed=["g1_r1"])))
+    (row,) = [r for r in rows if r.metric == "outside_gold_games"]
+    reason = "no video with a finished gold game has an events.json"
+    assert (row.status, row.reason) == ("not_measured", reason)

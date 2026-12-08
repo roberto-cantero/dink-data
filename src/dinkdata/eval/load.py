@@ -158,12 +158,10 @@ class EvalSet:
     @property
     def gold_versions(self) -> str:
         files: list[tuple[str, GoldFile[Any] | None]] = []
-        for v in self.videos:
-            unfinished = "" if v.event_gold_spans else "unfinished-"
-            files += [(unfinished, v.gold_events), ("", v.gold_rallies), ("", v.gold_ball)]
-        for v in self.baseline_videos:
-            unfinished = "" if v.event_gold_spans else "unfinished-"
-            files.append((f"baseline-{unfinished}", v.gold_events))
+        scored = [("", v) for v in self.videos]
+        for use, v in scored + [("baseline-", v) for v in self.baseline_videos]:
+            events = use if v.event_gold_spans else f"{use}unfinished-"
+            files += [(events, v.gold_events), (use, v.gold_rallies), (use, v.gold_ball)]
         return "; ".join(f.label(prefix) for prefix, f in files if f is not None)
 
     def row(

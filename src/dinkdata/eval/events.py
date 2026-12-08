@@ -220,7 +220,7 @@ def _outside_rows(eval_set: EvalSet, videos: Sequence[ScoredVideo]) -> list[Eval
     """
     found = [v for v in videos if v.video.run.events is not None]
     if not found:
-        reason = "no video with event gold has an events.json"
+        reason = "no video with a finished gold game has an events.json"
         return [eval_set.row("events", OUTSIDE, "all", status="not_measured", reason=reason)]
     rows = []
     for setup in ("all", *SETUPS):

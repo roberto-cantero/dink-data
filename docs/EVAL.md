@@ -40,14 +40,15 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   stage, and the notes list it. Its gold events, rallies and ball positions are false negatives
   or missed rallies, and its stats count as not shipped. Rows over matched items or shipped
   stats, such as hitter accuracy, precision and off by at most 1, leave the video out. Without
-  this rule, skipping hard videos would raise recall and coverage.
+  this rule, skipping hard videos would raise recall and coverage. Unfinished event gold doesn't
+  count as gold here (see Unfinished gold).
 - Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
   Matching comes before the gold game limit: a run event that matches a gold event counts even
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
-  Rally rows use rally-level gold, and full-event gold where a game has it. Games match by the
-  largest overlap in time, and players by id, so a partner swap counts as an error.
+  Rally rows use rally-level gold, and finished full-event gold where a game has it. Games match
+  by the largest overlap in time, and players by id, so a partner swap counts as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
   negative. "Ball rows" below says which frames count toward the gate.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
