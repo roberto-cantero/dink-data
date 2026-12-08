@@ -34,13 +34,13 @@ EVENTS_STAGE = Stage(
     "events.json",
     "event gold",
     lambda v: v.run.events is not None,
-    lambda v: v.gold_events is not None,
+    lambda v: bool(v.event_gold_spans),
 )
 STATS_STAGE = Stage(
     "stats.json",
     "event gold",
     lambda v: v.run.stats is not None,
-    lambda v: v.gold_events is not None,
+    lambda v: bool(v.event_gold_spans),
 )
 STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE]
 

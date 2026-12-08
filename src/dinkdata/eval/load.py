@@ -41,6 +41,7 @@ from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import Stats, check_stats
 from dinkdata.data import r2
 from dinkdata.eval.match import TimeSpan
+from dinkdata.eval.unfinished import unfinished_games
 
 T = TypeVar("T")
 
@@ -72,9 +73,10 @@ class GoldFile(Generic[T]):
     version: int
     data: T
 
-    @property
-    def label(self) -> str:
-        return f"{self.video_id} {self.kind} {self.labeller} v{self.version}"
+    def label(self, prefix: str = "") -> str:
+        """The file's entry in `gold_versions`. A `prefix` makes its kind another one, which
+        `--against` doesn't count as a scored game."""
+        return f"{self.video_id} {prefix}{self.kind} {self.labeller} v{self.version}"
 
 
 def gold_labels(gold_versions: str) -> list[str]:
@@ -119,14 +121,17 @@ class VideoInputs:
 
     @property
     def event_gold_spans(self) -> list[TimeSpan]:
-        """The games full-event gold covers. Event rows score only inside them."""
+        """The games with finished full-event gold. Event rows score only inside them."""
         if self.gold_events is None:
             return []
-        return [TimeSpan(g.start_t, g.end_t) for g in self.gold_events.data.games]
+        gold = self.gold_events.data
+        left_out = unfinished_games(gold)
+        return [TimeSpan(g.start_t, g.end_t) for g in gold.games if g.id not in left_out]
 
     @property
     def rally_gold_spans(self) -> list[TimeSpan]:
-        """The games rally-level or full-event gold covers. Rally rows score only inside them."""
+        """The games rally-level or finished full-event gold covers. Rally rows score only
+        inside them."""
         spans = set(self.event_gold_spans)
         if self.gold_rallies is not None:
             spans.update(TimeSpan(g.start_t, g.end_t) for g in self.gold_rallies.data.games)
@@ -141,7 +146,8 @@ class EvalSet:
     split: EvalSplit
     videos: list[VideoInputs]
     notes: list[str] = field(default_factory=list)
-    """Skipped videos and label files, and labeller choices, for the report."""
+    """Skipped videos and label files, labeller choices and unfinished gold games, for the
+    report."""
     baseline_videos: list[VideoInputs] = field(default_factory=list)
     """The dev videos with event gold when `split` is test, for the median-count baseline only.
     Of the run they hold at most events.json. Empty when scoring dev, which has them in
@@ -151,17 +157,14 @@ class EvalSet:
 
     @property
     def gold_versions(self) -> str:
-        files: list[GoldFile[Any] | None] = [
-            f for v in self.videos for f in (v.gold_events, v.gold_rallies, v.gold_ball)
-        ]
-        labels = [f.label for f in files if f is not None]
-        # A kind of its own, so nothing counts a dev recording as a scored game.
-        labels += [
-            f"{f.video_id} baseline-{f.kind} {f.labeller} v{f.version}"
-            for v in self.baseline_videos
-            if (f := v.gold_events) is not None
-        ]
-        return "; ".join(labels)
+        files: list[tuple[str, GoldFile[Any] | None]] = []
+        for v in self.videos:
+            unfinished = "" if v.event_gold_spans else "unfinished-"
+            files += [(unfinished, v.gold_events), ("", v.gold_rallies), ("", v.gold_ball)]
+        for v in self.baseline_videos:
+            unfinished = "" if v.event_gold_spans else "unfinished-"
+            files.append((f"baseline-{unfinished}", v.gold_events))
+        return "; ".join(f.label(prefix) for prefix, f in files if f is not None)
 
     def row(
         self,
@@ -415,6 +418,12 @@ class _Reader:
         events = self.gold(GOLD_EVENTS, video_id, listing, ".json", lambda p: load(EventLog, p))
         if events is not None and events.data.video_id != video_id:
             raise EvalInputError(_gold_path(events, ".json"), f"is for {events.data.video_id}")
+        if events is not None:
+            self.notes += [
+                f"{video_id} {game_id} has unfinished event gold. The event, attribution, bounce, "
+                "stat, baseline and coverage rows leave it out."
+                for game_id in unfinished_games(events.data)
+            ]
         return events
 
     def gold(

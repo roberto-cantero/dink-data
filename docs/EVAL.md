@@ -17,7 +17,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - Eval uses each video's latest gold version. When a video has two labellers, as the agreement
   game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
   alphabetical order and says so. The table lists the label versions it used. When it scores
-  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`.
+  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`. Event gold
+  with no finished game is listed as `unfinished-gold-events` (see Unfinished gold).
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
@@ -62,6 +63,26 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   court lines. Eval works out gold's `in` this way, and the run must use the same meaning.
 - A run bounce whose `in` is null counts as a wrong call when gold has one, so leaving out hard
   bounces can't raise in/out accuracy. A bounce where gold's `in` is null is left out.
+
+## Unfinished gold
+
+The studio can save event gold before every rally is labelled. Eval would read a rally nobody has
+labelled as one with no events, so it leaves the whole game out until its labels are finished.
+
+- A gold game is finished when it has rallies, and each one is reviewed, has an end reason and has
+  at least one hit. A labeller who can't tell how a rally ended picks `unexplained`. Start, end and
+  winner can be confirmed without marking any events, so the `reviewed` flag alone isn't enough.
+- The event, attribution, bounce, stat and coverage rows and the baseline leave an unfinished game
+  out. Run events inside it are dropped. They are neither false positives nor counted as outside
+  every gold game. Matching still comes first, so a run event that matches a finished game's gold
+  event counts even if it falls just inside an unfinished game.
+- The rally rows use the game's rally gold instead. Rally gold and ball labels have no `reviewed`
+  flag, so this rule doesn't apply to them.
+- The notes list each unfinished game by its video id and game id. If no finished game is left, the
+  rows are `not measured` and say so.
+- A video with no finished game is listed as `unfinished-gold-events`, or as
+  `baseline-unfinished-gold-events` for dev gold when scoring test. `--against` doesn't count it as
+  a game.
 
 ## Metrics
 
@@ -112,9 +133,10 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - If neither the run nor the camera has a calibration, only net errors, out errors and serve
   faults have gold values, because they need no bounce position. The notes list the video.
 - The baseline rows use the same player-games as the stat they sit next to. If no other dev
-  recording has a gold value for the stat, there is no median and the baseline rows are `not measured`.
-- The notes say how many dev gold games the medians come from, because `--gold-labeller` can leave
-  only a few. A stat's own median uses only the games where gold has a value for it.
+  recording has a finished game with a gold value for the stat, there is no median and the
+  baseline rows are `not measured`.
+- The notes say how many finished dev gold games the medians come from, because `--gold-labeller`
+  can leave only a few. A stat's own median uses only the games where gold has a value for it.
 - `beats_baseline` is 1 when the stat beats the baseline and 0 when it doesn't. An interval from 0
   to 1 means the answer depends on which games were drawn.
 - Coverage has one row per stat, including the landing map.

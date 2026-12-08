@@ -4,12 +4,15 @@ No real footage, ids or labels: every id is a made-up `5eed` id.
 """
 
 import json
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
 from dinkdata.contracts.ball import BALL, BALL_LABELS, BallLabelRow, BallRow
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
+from dinkdata.contracts.game_log import EventLog
 from tests.contracts.examples import example
+from tests.eval.event_logs import reviewed
 from tests.fixtures.folder_store import FolderStore
 
 RUN = "r_synthetic"
@@ -53,8 +56,12 @@ class Bucket:
     def run_events(self, video_id: str, camera: tuple[str, int] | None, run: str = RUN) -> None:
         self.write_json(f"runs/{run}/{video_id}/events.json", events(video_id, camera))
 
-    def gold_events(self, video_id: str, labeller: str, version: int) -> None:
-        data = events(video_id, None)
+    def gold_events(
+        self, video_id: str, labeller: str, version: int, unreviewed: Collection[str] = ()
+    ) -> None:
+        """The committed example, reviewed except for the rally ids in `unreviewed`."""
+        log = reviewed(EventLog.model_validate(events(video_id, None)), but=unreviewed)
+        data = log.model_dump(mode="json", by_alias=True)
         self.write_json(f"labels/gold-events/{video_id}/{labeller}/v{version}.json", data)
 
     def gold_rallies(self, video_id: str, labeller: str, version: int) -> None:
