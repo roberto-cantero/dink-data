@@ -94,9 +94,9 @@ def test_rounding_is_no_change_even_when_the_interval_has_no_width(metric):
     old = rows("r_old", {"all": (0.3, 0.3, 0.3)}, metric)
     total = 0.1 + 0.2
     assert total != 0.3
-    assert verdicts(rows("r_new", {"all": (total, total, total)}, metric), old) == {
-        "all": "no change"
-    }
+    new = rows("r_new", {"all": (total, total, total)}, metric)
+    (change,) = compare(new, old, METRICS, SETUP_OF).changes
+    assert (change.verdict, change.change) == ("no change", 0)
 
 
 @pytest.mark.parametrize(

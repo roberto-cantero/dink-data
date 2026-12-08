@@ -48,7 +48,8 @@ class Change:
 
     @property
     def change(self) -> float:
-        return _value(self.new) - _value(self.old)
+        """0 when the values differ only by rounding, to agree with the verdict."""
+        return 0.0 if _same(self.new, self.old) else _value(self.new) - _value(self.old)
 
 
 @dataclass(frozen=True)
@@ -268,7 +269,7 @@ def _outcome(new: EvalRow, old: EvalRow, better: Literal["higher", "lower"]) -> 
     """Plain better and worse mean past the good or the bad end of the old run's interval."""
     assert old.lo is not None and old.hi is not None
     before, after = _value(old), _value(new)
-    if math.isclose(after, before, rel_tol=1e-9, abs_tol=1e-9):
+    if _same(new, old):
         return "no change"
     inside = old.lo <= after <= old.hi
     if (after > before) == (better == "higher"):
@@ -314,6 +315,11 @@ def _join(splits: Iterable[str]) -> str:
 
 def _by_key(rows: Sequence[EvalRow]) -> dict[Key, EvalRow]:
     return {(r.stage, r.metric, r.setup): r for r in rows}
+
+
+def _same(new: EvalRow, old: EvalRow) -> bool:
+    """The values differ by no more than rounding."""
+    return math.isclose(_value(new), _value(old), rel_tol=1e-9, abs_tol=1e-9)
 
 
 def _value(row: EvalRow) -> float:
