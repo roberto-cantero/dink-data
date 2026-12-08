@@ -65,8 +65,8 @@ def match_rallies(gold: Sequence[G], run: Sequence[R]) -> list[tuple[G, R]]:
     ends. A rally whose start matches but whose end doesn't stays unpaired. Pairs come in gold
     order.
     """
-    golds = sorted(gold, key=_span)
-    runs = sorted(run, key=_span)
+    golds = sorted(gold, key=times)
+    runs = sorted(run, key=times)
     # Rallies don't overlap, so some best assignment keeps both lists in time order, as two
     # crossed pairs can always be uncrossed without losing a pair or widening a gap. Dynamic
     # programming over the two sorted lists is then exact.
@@ -114,8 +114,14 @@ def split_by_spans(
     return inside, outside
 
 
-def _span(item: Timed) -> tuple[float, float]:
+def times(item: Timed) -> tuple[float, float]:
+    """An item's start and end time, as `split_by_spans` takes them."""
     return item.start_t, item.end_t
+
+
+def overlaps(a: Timed, b: Timed) -> bool:
+    """True when two spans share some time. Spans that only touch don't."""
+    return _overlap(a, b) > 0
 
 
 def _overlap(a: Timed, b: Timed) -> float:

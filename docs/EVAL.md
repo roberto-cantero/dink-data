@@ -134,8 +134,9 @@ labelled as one with no events, so it leaves the whole game out until its labels
   `missed_rallies` counts the gold rallies without one. `extra_rallies` counts the unpaired run
   rallies inside a scored gold game, and leaves out a game where the run found no rally. Both
   are counts, so compare them only between evals on the same gold.
-- `outside_gold_games` counts the unpaired run rallies outside every gold game. It is
-  information, and its interval resamples videos.
+- `outside_gold_games` counts the unpaired run rallies outside every scored gold game. A run
+  rally in the part of a rally gold game that a full-event gold game replaced but didn't cover
+  counts here too. It is information, and its interval resamples videos.
 - A video with rally or event gold but no `events.json` counts as all missed. The serve-state
   rows leave it out.
 - `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays

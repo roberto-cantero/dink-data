@@ -205,3 +205,12 @@ def test_the_notes_say_what_the_rally_rows_do_with_an_unfinished_game():
         f"{V1} g1: the rally and serve-state rows use its rally gold instead.",
         f"{V1} g2 has no rally gold either, so the rally and serve-state rows leave it out too.",
     ]
+
+
+def test_a_run_rally_in_the_part_of_a_rally_gold_game_that_event_gold_left_uncovered_is_outside():
+    events = event_log(V1, [at(10, 18)])
+    rallies = rally_labels(V1, [at(10, 18), at(20, 28)])
+    run = event_log(V1, [at(10, 18), at(24, 25)])
+    got = scored(video(1, run=run, events=events, rallies=rallies))
+    assert got["extra_rallies"] == (0, 1)
+    assert got["outside_gold_games"] == (1, 1)
