@@ -14,7 +14,8 @@ from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import from_csv
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.stats.compute import compute_stats
-from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket, events
+from tests.eval import smoke_ball
+from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
@@ -26,12 +27,12 @@ TABLE = f"""\
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
-{EVENT_TABLE}{STAT_TABLE}| players | foot_error_ft | not measured |  |  |
+{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}| players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
-- players foot_error_ft: waits for a foot-click contract
+{smoke_ball.REASONS}- players foot_error_ft: waits for a foot-click contract
 - highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
@@ -39,19 +40,23 @@ Gold versions:
 - {V1} gold-events robby v2
 - {V2} gold-events robby v1
 - {V2} gold-rallies marti v1
+- {V2} ball robby v1
+- {V4} ball robby v1
 
 Notes:
 - Skipped {V3}: it is in the test split, not dev.
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
-"""
+{smoke_ball.NOTES}"""
 
 GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"
-GOLD = f"{GOLD_EVENTS}; {V2} gold-rallies marti v1"
+BALL_GOLD = f"{V2} ball robby v1; {V4} ball robby v1"
+GOLD = f"{GOLD_EVENTS}; {V2} gold-rallies marti v1; {BALL_GOLD}"
 CSV_ROWS = [
     ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
     ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok", None),
+    *smoke_ball.CSV_ROWS,
     *EVENT_ROWS,
     *STAT_ROWS,
     (
@@ -105,6 +110,7 @@ def bucket(tmp_path) -> Bucket:
     b.gold_rallies(V2, "robby", 1)
     b.gold_rallies(V2, "marti", 1)
     b.ball_labels(V1, "robby", 1, "train")
+    smoke_ball.add_ball(b)
     add_event_faults(b)
     add_stat_faults(b)
     return b
@@ -122,10 +128,8 @@ def test_eval_prints_the_table_and_appends_the_csv(bucket):
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     local = bucket.store.root / "eval" / f"{RUN}.csv"
-    assert (
-        result.output
-        == TABLE + f"\nAppended {len(CSV_ROWS)} rows to {local} on this machine. It isn't in R2.\n"
-    )
+    appended = f"Appended {len(CSV_ROWS)} rows to {local} on this machine. It isn't in R2."
+    assert result.output == f"{TABLE}\n{appended}\n"
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     got = [(r.setup, r.stage, r.metric, r.value, r.lo, r.hi, r.n, r.status, r.reason) for r in rows]
     assert got == [pytest.approx(row) if row[3] is not None else row for row in CSV_ROWS]
@@ -139,7 +143,7 @@ def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     assert len(rows) == 2 * len(CSV_ROWS)
-    assert rows[-1].gold_versions == f"{GOLD_EVENTS}; {V2} gold-rallies robby v1"
+    assert rows[-1].gold_versions == GOLD.replace("marti", "robby")
 
 
 def test_a_run_without_events_gives_not_run(bucket):
@@ -215,3 +219,13 @@ def test_eval_commit_marks_a_dirty_tree(monkeypatch):
     assert cli._git_commit() == "abc1234-dirty"
     answers[("git", "status", "--porcelain", "--untracked-files=no")] = ""
     assert cli._git_commit() == "abc1234"
+
+
+def test_a_ball_video_without_a_calibration_is_left_out_with_a_note(bucket):
+    bucket.video(V5, C3, None, "dev")
+    bucket.ball_labels(V5, "robby", 1, "dev")
+    bucket.run_ball(V5, [smoke_ball.prediction(0, 0.0)])
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    assert smoke_ball.TABLE in result.output
+    assert f"- Left {V5} out of the ball rows: its camera has no calibration" in result.output
