@@ -1,8 +1,8 @@
 """`dink eval` end to end over a synthetic bucket in a temp folder. Runs in `make test`.
 
 Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
-the wrong split, and two rally labellers for one video. Later metric tickets add their faults
-to this bucket and their rows to the expected table.
+the wrong split, two rally labellers for one video, and an unfinished gold game. Later
+metric tickets add their faults to this bucket and their rows to the expected table.
 """
 
 import re
@@ -24,6 +24,10 @@ runner = CliRunner()
 BASELINE_NOTE = (
     "The baseline medians come from 2 dev gold games in 2 recordings. "
     "Each game's median leaves out its own recording."
+)
+UNFINISHED_NOTE = (
+    f"{V1} g3 has unfinished event gold. "
+    "The event, attribution, bounce, stat, baseline and coverage rows leave it out."
 )
 TABLE = f"""\
 ### Eval of run {RUN} on dev
@@ -49,6 +53,7 @@ Gold versions:
 
 Notes:
 - Skipped {V3}: it is in the test split, not dev.
+- {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
 {smoke_ball.NOTES}- {BASELINE_NOTE}
@@ -183,6 +188,8 @@ def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):
     assert result.exit_code == 0, result.output
     assert "| stats | serve_faults_baseline_off_by_1 | 1 (1 to 1), n=4 |" in result.output
     assert f"- {V1} baseline-gold-events robby v2" in result.output
+    assert f"- {UNFINISHED_NOTE}" in result.output
+    assert "medians come from 2 dev gold games in 2 recordings." in result.output
 
 
 def test_train_is_refused(bucket):

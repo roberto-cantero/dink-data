@@ -49,6 +49,18 @@ def events_of(log: EventLog) -> list[Any]:
     return [e for g in log.games for r in g.rallies for e in r.events]
 
 
+def reviewed(log: EventLog, but: Collection[str] = ()) -> EventLog:
+    """The log with every rally reviewed, except the rally ids in `but`. A rally with no end
+    reason gets `unexplained`, which the stats read the same way."""
+    data = log.model_dump(mode="json", by_alias=True)
+    for game in data["games"]:
+        for rally in game["rallies"]:
+            rally["reviewed"] = rally["id"] not in but
+            if rally["reviewed"] and rally["end_reason"] is None:
+                rally["end_reason"] = "unexplained"
+    return EventLog.model_validate(data)
+
+
 def studio_gold(log: EventLog, cam: CameraCalibration) -> EventLog:
     size = (cam.image_size.width, cam.image_size.height)
     changes = {}
@@ -70,7 +82,11 @@ def video(
     setup: Any = "dtl_high",
     latest: CameraCalibration | None = None,
     stats: Stats | None = None,
+    unreviewed: Collection[str] = (),
 ) -> VideoInputs:
+    """One video. Its gold is reviewed, except the rally ids in `unreviewed`."""
+    if gold is not None:
+        gold = reviewed(gold, but=unreviewed)
     video_id = f"v_5eed00000000e{n:03d}"
     return VideoInputs(
         video_id=video_id,

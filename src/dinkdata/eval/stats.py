@@ -20,6 +20,7 @@ from dinkdata.eval.match import match_games
 from dinkdata.eval.metrics import Better, Metric
 from dinkdata.eval.missed import STATS_STAGE
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
+from dinkdata.eval.unfinished import unfinished_games
 from dinkdata.stats.compute import STAT_NAMES, compute_stats
 
 STAGE = "stats"
@@ -108,17 +109,18 @@ def unmapped_notes(eval_set: EvalSet) -> list[str]:
         f"{v.video_id} has event gold but no calibration. "
         "Only its net errors, out errors and serve faults have gold stats."
         for v in [*eval_set.videos, *eval_set.baseline_videos]
-        if v.gold_events is not None and v.best_camera is None
+        if v.event_gold_spans and v.best_camera is None
     ]
 
 
 def baseline_notes(eval_set: EvalSet) -> list[str]:
-    """How many dev gold games the medians rest on, because `--gold-labeller` can leave few."""
+    """How many finished dev gold games the medians rest on, because `--gold-labeller` can
+    leave few."""
     if _unscored(eval_set) is not None:
         return []
     on_dev = eval_set.split == "dev"
     videos = eval_set.videos if on_dev else eval_set.baseline_videos
-    games = [len(v.gold_events.data.games) for v in videos if v.gold_events is not None]
+    games = [len(v.event_gold_spans) for v in videos if v.event_gold_spans]
     count = f"{sum(games)} dev gold game{'' if sum(games) == 1 else 's'}"
     recordings = f"{len(games)} recording{'' if len(games) == 1 else 's'}"
     left_out = " Each game's median leaves out its own recording." if on_dev else ""
@@ -132,7 +134,7 @@ def _unscored(eval_set: EvalSet) -> list[EvalRow] | None:
 
 
 def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
-    """Every gold game of `videos`. A game the run didn't find has nothing shipped."""
+    """Every finished gold game of `videos`. A game the run didn't find has nothing shipped."""
     games = []
     for video in videos:
         if video.gold_events is None:
@@ -142,7 +144,10 @@ def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
         gold_stats = compute_stats(log, run_id)
         run_games: list[Game] = [] if video.run.events is None else video.run.events.games
         run_ids = {gold.id: run.id for gold, run in match_games(log.games, run_games)}
+        left_out = unfinished_games(log)
         for game in log.games:
+            if game.id in left_out:
+                continue
             gold = {
                 key: stat
                 for key, stat in _of_game(gold_stats, game.id).items()
@@ -230,7 +235,7 @@ def _baseline_rows(
             predicted = median(counts)
             baseline = [abs(predicted - _count(gold)) for gold, _ in judged]
         elif judged:
-            empty = "no other dev recording has a gold value for the median"
+            empty = "no other dev recording has a finished game with a gold value for the median"
         setup, n = game.video.setup, len(baseline)
         share.append(GameRatio(setup, _off_by_1(baseline), n, empty))
         mean.append(GameRatio(setup, sum(baseline), n, empty))

@@ -100,3 +100,27 @@ def test_no_events_json_is_not_run_and_no_gold_is_not_measured():
     ]
     rows = score_bounces(eval_set(video(1, None, TRUTH, cam)))
     assert {(r.setup, r.status) for r in rows} == {("all", "not_measured")}
+
+
+def test_an_unfinished_game_is_left_out():
+    cam = camera()
+    one = rally(hit("p1", 1), bounce(5, 8))
+    log = game_log([one], [one])
+    # e4, the second game's bounce, is 2 ft off, called out and flagged.
+    wrong = {"court_xy": [5, 10], "in": False, "close_call": True}
+    run = edited(log, {"e2": {"in": True}, "e4": wrong})
+    es = eval_set(video(1, studio_gold(log, cam), run, cam, unreviewed=["g2_r1"]))
+    got = values(score_bounces(es))
+    assert got["all", "position_error_ft"] == (pytest.approx(0, abs=1e-6), 1, "ok")
+    assert got["all", "in_out_accuracy"] == (1.0, 1, "ok")
+    assert got["all", "close_call_rate"] == (0.0, 1, "ok")
+
+
+def test_no_finished_gold_game_is_not_measured_and_has_no_calibration_note():
+    cam = camera()
+    blind = edited(TRUTH, camera=None)
+    es = eval_set(video(1, studio_gold(TRUTH, cam), blind, latest=cam, unreviewed=["g1_r1"]))
+    assert {(r.setup, r.status, r.reason) for r in score_bounces(es)} == {
+        ("all", "not_measured", "no full-event gold game is finished")
+    }
+    assert uncalibrated_notes(es) == []

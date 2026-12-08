@@ -1,13 +1,18 @@
 """compare: the verdict on two evals' rows (docs/EVAL.md, "Comparing two runs")."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.eval.against import compare
+from dinkdata.eval.events import METRICS as EVENT_METRICS
+from dinkdata.eval.events import score_events
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
+from tests.eval.event_logs import edited, eval_set, video
+from tests.stats.logs import game_log, hit, rally
 
 WHEN = datetime(2026, 12, 5, 10, tzinfo=UTC)
 METRICS = [
@@ -250,3 +255,27 @@ def test_a_setup_measured_in_neither_run_does_not_block_better():
     result = compare(new_rows, old_rows, METRICS, SETUP_OF)
     assert [c.verdict for c in result.changes] == ["better", "better"]
     assert [x.setup for x in result.not_compared] == ["diagonal"]
+
+
+@pytest.mark.parametrize("baseline", [False, True])
+def test_a_recording_with_no_finished_gold_game_is_not_counted(baseline):
+    log = game_log([rally(hit("p1", 1), hit("p3", 2))])
+    worse = edited(log, drop=["e2"])
+
+    def scored(run_id: str, run, unreviewed=()) -> list[EvalRow]:
+        third = video(3, log, run, unreviewed=unreviewed)
+        es = eval_set(video(1, log, run), video(2, log, run), *([] if baseline else [third]))
+        es = replace(es, run_id=run_id, baseline_videos=[third] if baseline else [])
+        return score_events(es)
+
+    def verdict(unreviewed=()) -> str:
+        new, old = scored("r_new", log, unreviewed), scored("r_old", worse, unreviewed)
+        setups = {f"v_5eed00000000e00{n}": "dtl_high" for n in (1, 2, 3)}
+        changes = compare(new, old, EVENT_METRICS, setups).changes
+        return next(
+            c.verdict for c in changes if (c.new.metric, c.new.setup) == ("hit_recall", "all")
+        )
+
+    few = "warning: better, on 2 games"
+    assert verdict() == (few if baseline else "better")
+    assert verdict(unreviewed=["g1_r1"]) == few

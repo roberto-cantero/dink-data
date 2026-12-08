@@ -7,6 +7,7 @@ import pytest
 
 from dinkdata.contracts.events import Hit, Net
 from dinkdata.eval.events import match_events, score_attribution, score_events
+from dinkdata.eval.missed import missed_notes
 from tests.eval.event_logs import camera as make_camera
 from tests.eval.event_logs import edited, eval_set, late, studio_gold, video
 from tests.stats.logs import bounce, game_log, hit, net, rally
@@ -197,3 +198,84 @@ def test_hitter_accuracy_is_over_matched_hits_with_a_known_gold_hitter():
         ("all", "hitter_accuracy"): (5 / 7, 7, "ok"),
         ("dtl_high", "hitter_accuracy"): (5 / 7, 7, "ok"),
     }
+
+
+# Unfinished gold games
+
+
+def test_run_events_inside_an_unfinished_game_are_dropped():
+    run = game_log([RALLY], [RALLY, RALLY], [RALLY])
+    # Nobody has labelled g2_r2, so its gold has no events. Gold doesn't cover g3 at all.
+    unlabelled = [e.id for e in run.games[1].rallies[1].events]
+    games = edited(run, drop=unlabelled).model_dump(mode="json", by_alias=True)["games"]
+    es = eval_set(video(1, edited(run, games=games[:2]), run, unreviewed=["g2_r2"]))
+    got = values(score_events(es))
+    for kind, n in (("hit", 3), ("bounce", 2), ("net", 1)):
+        for metric in ("precision", "recall", "f1"):
+            assert got["all", f"{kind}_{metric}"] == (1.0, n, "ok")
+    assert got["all", "outside_gold_games"] == (6.0, 1, "ok")
+    assert values(score_attribution(es))["all", "hitter_accuracy"] == (1.0, 3, "ok")
+
+
+@pytest.mark.parametrize("finished", ["g1", "g2"])
+def test_an_event_just_over_the_edge_into_an_unfinished_game_still_matches(finished):
+    # The games touch at the finished game's last or first event, and the run puts that event
+    # 1 frame inside the unfinished game.
+    log = game_log([RALLY], [RALLY])
+    data = log.model_dump(mode="json", by_alias=True)["games"]
+    first, second = data
+    if finished == "g1":
+        edge, over = first["rallies"][0]["events"][-1], 1
+    else:
+        edge, over = second["rallies"][0]["events"][0], -1
+    at = {"frame": edge["frame"], "t": edge["t"]}
+    ends = {"end_frame": at["frame"], "end_t": at["t"]}
+    starts = {"start_frame": at["frame"], "start_t": at["t"]}
+    first |= ends
+    second |= starts
+    if finished == "g1":
+        first["rallies"][0] |= ends
+    else:
+        second["rallies"][0] |= starts
+    gold = edited(log, games=data)
+    run = edited(log, {edge["id"]: {"frame": at["frame"] + over, "t": at["t"] + 0.04 * over}})
+    left_out = {"g1": "g2_r1", "g2": "g1_r1"}[finished]
+    got = values(score_events(eval_set(video(1, gold, run, unreviewed=[left_out]))))
+    for metric in ("hit_recall", "hit_precision"):
+        assert got["all", metric] == (1.0, 3, "ok")
+    for metric in ("net_recall", "net_precision"):
+        assert got["all", metric] == (1.0, 1, "ok")
+    assert got["all", "outside_gold_games"] == (0.0, 1, "ok")
+
+
+def test_a_video_with_no_finished_game_is_left_out():
+    log = game_log([RALLY])
+    run = game_log([RALLY], [RALLY])
+    es = eval_set(
+        video(1, log, log),
+        video(2, log, run, setup="diagonal", unreviewed=["g1_r1"]),
+        video(3, log, None, setup="diagonal", unreviewed=["g1_r1"]),
+    )
+    got = values(score_events(es))
+    assert got["all", "hit_recall"] == (1.0, 3, "ok")
+    assert got["all", "outside_gold_games"] == (0.0, 1, "ok")
+    assert {setup for setup, _ in got} == {"all", "dtl_high"}
+    assert missed_notes(es) == []
+
+
+def test_no_finished_gold_game_is_not_measured():
+    log = game_log([RALLY])
+    es = eval_set(video(1, log, log, unreviewed=["g1_r1"]), video(2, None, log))
+    rows = score_events(es) + score_attribution(es)
+    assert len(rows) == 11
+    assert {(r.setup, r.status, r.reason) for r in rows} == {
+        ("all", "not_measured", "no full-event gold game is finished")
+    }
+
+
+def test_the_outside_row_says_when_only_unfinished_videos_have_events_json():
+    log = game_log([RALLY])
+    rows = score_events(eval_set(video(1, log, None), video(2, log, log, unreviewed=["g1_r1"])))
+    (row,) = [r for r in rows if r.metric == "outside_gold_games"]
+    reason = "no video with a finished gold game has an events.json"
+    assert (row.status, row.reason) == ("not_measured", reason)

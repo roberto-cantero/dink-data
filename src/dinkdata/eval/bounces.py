@@ -73,5 +73,5 @@ def uncalibrated_notes(eval_set: EvalSet) -> list[str]:
         f"{v.video_id} has event gold, but its events.json names no calibration. "
         "The bounce position, in/out and close-call rows leave it out."
         for v in eval_set.videos
-        if v.gold_events is not None and v.run.events is not None and v.camera is None
+        if v.event_gold_spans and v.run.events is not None and v.camera is None
     ]
