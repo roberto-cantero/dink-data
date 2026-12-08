@@ -22,8 +22,8 @@ from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 runner = CliRunner()
 
 BASELINE_NOTE = (
-    "The baseline medians come from 2 dev gold games in 2 recordings, "
-    "without the game being judged."
+    "The baseline medians come from 2 dev gold games in 2 recordings. "
+    "Each game's median leaves out its own recording."
 )
 TABLE = f"""\
 ### Eval of run {RUN} on dev

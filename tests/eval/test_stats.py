@@ -22,6 +22,12 @@ CAM = camera()
 RETURNER = {"p1": "p3", "p2": "p4", "p3": "p1", "p4": "p2"}
 FILLER = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), end="unreturned")
 """A rally that gives nobody an error or a winner."""
+NO_MEDIAN = "no other dev recording has a gold value for the median"
+NET_ERROR_BASELINE = {
+    "net_errors_baseline_off_by_1",
+    "net_errors_baseline_mean_error",
+    "net_errors_beats_baseline",
+}
 
 
 def net_error(player: str) -> dict:
@@ -150,10 +156,23 @@ def test_scoring_dev_leaves_the_judged_game_out_of_the_median():
     assert got["all", "net_errors_beats_baseline"] == (1, 8)
 
 
-def test_another_game_of_the_same_recording_still_counts_for_the_median():
+def test_scoring_dev_leaves_the_whole_recording_out_of_the_median():
+    two_games = game_log(net_errors(3, 3, 3, 3), net_errors(3, 3, 3, 3))
+    zeros = game_log(net_errors())
+    got = values(score_stats(eval_set(scored(1, two_games, two_games), scored(2, zeros, zeros))))
+    # The first recording's 8 threes are judged by the second's 0, and the second's 4 zeros by 3.
+    assert got["all", "net_errors_baseline_off_by_1"] == (0, 12)
+    assert got["all", "net_errors_baseline_mean_error"] == (3, 12)
+
+
+def test_the_only_dev_recording_has_no_median():
     log = game_log(net_errors(3, 3, 3, 3), net_errors())
-    got = values(score_stats(eval_set(scored(1, log, log))))
-    assert got["all", "net_errors_baseline_mean_error"] == (3, 8)
+    rows = score_stats(eval_set(scored(1, log, log)))
+    baseline = [r for r in rows if r.metric in NET_ERROR_BASELINE]
+    assert {r.metric for r in baseline} == NET_ERROR_BASELINE
+    assert {(r.status, r.value) for r in baseline} == {("not_measured", None)}
+    assert all(r.reason is not None and NO_MEDIAN in r.reason for r in baseline)
+    assert values(rows)["all", "net_errors_off_by_1"] == (1, 8)
 
 
 def test_scoring_test_takes_the_median_from_dev_gold_only():
@@ -164,15 +183,15 @@ def test_scoring_test_takes_the_median_from_dev_gold_only():
     assert got["all", "net_errors_baseline_mean_error"] == (3, 8)
     no_dev = score_stats(replace(es, baseline_videos=[]))
     row = next(r for r in no_dev if r.metric == "net_errors_baseline_off_by_1")
-    assert (row.status, row.reason) == ("not_measured", "no dev gold game to take the median from")
+    assert (row.status, row.reason) == ("not_measured", NO_MEDIAN)
 
 
 def test_a_note_counts_the_dev_games_behind_the_medians():
     one, two = game_log(net_errors()), game_log(net_errors(), net_errors())
     dev = eval_set(scored(1, one, one), scored(2, two, two))
     assert baseline_notes(dev) == [
-        "The baseline medians come from 3 dev gold games in 2 recordings, "
-        "without the game being judged."
+        "The baseline medians come from 3 dev gold games in 2 recordings. "
+        "Each game's median leaves out its own recording."
     ]
     test = replace(dev, split="test", baseline_videos=[scored(3, one, None)])
     assert baseline_notes(test) == [

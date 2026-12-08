@@ -121,8 +121,8 @@ def baseline_notes(eval_set: EvalSet) -> list[str]:
     games = [len(v.gold_events.data.games) for v in videos if v.gold_events is not None]
     count = f"{sum(games)} dev gold game{'' if sum(games) == 1 else 's'}"
     recordings = f"{len(games)} recording{'' if len(games) == 1 else 's'}"
-    judged = ", without the game being judged" if on_dev else ""
-    return [f"The baseline medians come from {count} in {recordings}{judged}."]
+    left_out = " Each game's median leaves out its own recording." if on_dev else ""
+    return [f"The baseline medians come from {count} in {recordings}.{left_out}"]
 
 
 def _unscored(eval_set: EvalSet) -> list[EvalRow] | None:
@@ -218,17 +218,19 @@ def _baseline_rows(
     """The baseline's accuracy on the player-games the stat is judged on, and whether the stat
     beats it, as 1 or 0.
 
-    The median is over dev gold without the game being judged.
+    The median is over dev gold without the judged game's recording, whose other games have the
+    same players.
     """
     share, mean, beats = [], [], []
     for game in games:
-        counts = [_count(g) for d in dev if d is not game for g in d.gold_for(name)]
+        others = [d for d in dev if d.video.video_id != game.video.video_id]
+        counts = [_count(gold) for other in others for gold in other.gold_for(name)]
         judged, baseline, empty = game.judged(name), [], _empty(game, name)
         if counts:
             predicted = median(counts)
             baseline = [abs(predicted - _count(gold)) for gold, _ in judged]
         elif judged:
-            empty = "no dev gold game to take the median from"
+            empty = "no other dev recording has a gold value for the median"
         setup, n = game.video.setup, len(baseline)
         share.append(GameRatio(setup, _off_by_1(baseline), n, empty))
         mean.append(GameRatio(setup, sum(baseline), n, empty))

@@ -111,8 +111,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   winners when nobody saw the last shot land, is unknown, not 0.
 - If neither the run nor the camera has a calibration, only net errors, out errors and serve
   faults have gold values, because they need no bounce position. The notes list the video.
-- The baseline rows use the same player-games as the stat they sit next to. If no other dev gold
-  game has a value for the stat, there is no median and the baseline rows are `not measured`.
+- The baseline rows use the same player-games as the stat they sit next to. If no other dev
+  recording has a gold value for the stat, there is no median and the baseline rows are `not measured`.
 - The notes say how many dev gold games the medians come from, because `--gold-labeller` can leave
   only a few. A stat's own median uses only the games where gold has a value for it.
 - `beats_baseline` is 1 when the stat beats the baseline and 0 when it doesn't. An interval from 0
@@ -171,7 +171,8 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
   its interval. Results for a setup with only about 2 test games are a warning, not a verdict.
 - The baseline for a count stat predicts one median count for every player-game. Training
   games have no gold events and players don't carry over between recordings, so the median
-  comes from the dev gold player-games. Scoring dev itself leaves out the game being judged.
+  comes from the dev gold player-games. Scoring dev itself leaves out every game of
+  the recording being judged, because they have the same players.
 - A stat beats the baseline when its off-by-1 share is higher, or the shares tie and its mean
   error is lower. For a stat that is 0 to 2 in nearly every player-game, the baseline's share is
   close to 100%, so the mean error decides.
