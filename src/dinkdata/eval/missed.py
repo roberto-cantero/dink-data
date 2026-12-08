@@ -24,13 +24,19 @@ class Stage:
     has_gold: Callable[[VideoInputs], bool]
 
 
+BALL_STAGE = Stage(
+    "ball.parquet",
+    "ball labels",
+    lambda v: v.run.ball is not None,
+    lambda v: v.gold_ball is not None,
+)
 EVENTS_STAGE = Stage(
     "events.json",
     "event gold",
     lambda v: v.run.events is not None,
     lambda v: v.gold_events is not None,
 )
-STAGES = [EVENTS_STAGE]
+STAGES = [BALL_STAGE, EVENTS_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:
