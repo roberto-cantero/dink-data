@@ -16,7 +16,7 @@ from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.pending import score_not_measured
-from dinkdata.eval.rallies import score_rallies, score_serve_states
+from dinkdata.eval.rallies import score_rallies, score_serve_states, unfinished_notes
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
@@ -54,5 +54,6 @@ def notes(eval_set: EvalSet) -> list[str]:
         *unsized_notes(eval_set),
         *uncalibrated_notes(eval_set),
         *unmapped_notes(eval_set),
+        *unfinished_notes(eval_set),
         *baseline_notes(eval_set),
     ]

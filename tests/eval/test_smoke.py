@@ -17,7 +17,7 @@ from dinkdata.stats.compute import compute_stats
 from tests.eval import smoke_ball
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
-from tests.eval.rally_faults import RALLY_ROWS, RALLY_TABLE, add_rally_faults
+from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
 runner = CliRunner()
@@ -58,7 +58,8 @@ Notes:
 - {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
-{smoke_ball.NOTES}- {BASELINE_NOTE}
+{smoke_ball.NOTES}- {RALLY_NOTE}
+- {BASELINE_NOTE}
 """
 
 GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"

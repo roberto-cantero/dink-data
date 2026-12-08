@@ -121,9 +121,12 @@ labelled as one with no events, so it leaves the whole game out until its labels
 
 ## Rally rows
 
-- A gold game is scored from full-event gold when the video has it for that game, because its
-  rallies have exact frames. A rally gold game that overlaps a full-event gold game gives way to
-  it. Every other rally gold game is scored from rally gold.
+- A gold game is scored from finished full-event gold when the video has it for that game,
+  because its rallies have exact frames. A rally gold game that overlaps a finished full-event
+  gold game gives way to it. Every other rally gold game is scored from rally gold.
+- An unfinished full-event gold game gives way to the rally gold of its time (see Unfinished
+  gold). Without rally gold it is left out, and run rallies inside it count nowhere, as run
+  events don't. The notes say which of the two happened.
 - Run rallies come from the run's `events.json`. Pairing comes before the gold game limit and
   covers the whole video, as it does for events. Each rally pairs at most once, and among the
   possible pairings eval keeps the most pairs, then the smallest total gap.

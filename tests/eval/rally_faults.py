@@ -3,7 +3,8 @@
 Each video's event gold is the game in event_faults.py: rallies at 1 to 9 s and 11 to 19 s,
 both served by p1 from the right. The run of V1 gives the first rally to the partner p2 and ends
 the second 0.8 s late, so it is missed and extra. Its second game, at 21 to 29 s, is outside
-gold.
+gold. Its third game is inside V1's unfinished gold game, which has no rally gold, so no row
+counts it.
 
 V2 also has rally gold from marti. Its first game repeats the event gold game with the first
 start 0.6 s late, and full-event gold replaces it. Its second game has three rallies from
@@ -45,6 +46,11 @@ def add_rally_faults(bucket: Bucket) -> None:
     )
     data = gold.model_dump(mode="json", by_alias=True)
     bucket.write_json(f"labels/gold-rallies/{V2}/marti/v1.json", data)
+
+
+RALLY_NOTE = (
+    f"{V1} g3 has no rally gold either, so the rally and serve-state rows leave it out too."
+)
 
 
 def _read(bucket: Bucket, video_id: str) -> dict:

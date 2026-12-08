@@ -3,7 +3,7 @@
 import pytest
 
 from dinkdata.eval.missed import missed_notes
-from dinkdata.eval.rallies import score_rallies, score_serve_states
+from dinkdata.eval.rallies import rally_games, score_rallies, score_serve_states, unfinished_notes
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
 
 V1, V2 = "v_5eed00000000e001", "v_5eed00000000e002"
@@ -142,3 +142,66 @@ def test_full_event_gold_alone_scores_the_rallies():
     got = scored(video(1, run=run, events=events))
     assert got["start_and_end_within_0_5s"] == (0.5, 2)
     assert got["missed_rallies"] == (1, 2)
+
+
+def unfinished(log, game):
+    """`log` with every rally of game number `game` unreviewed."""
+    games = list(log.games)
+    rallies = [r.model_copy(update={"reviewed": False}) for r in games[game - 1].rallies]
+    games[game - 1] = games[game - 1].model_copy(update={"rallies": rallies})
+    return log.model_copy(update={"games": games})
+
+
+def test_an_unfinished_event_game_gives_way_to_its_rally_gold():
+    # The same game as above, but the event gold isn't finished, so the rally gold's late start
+    # decides.
+    events = unfinished(event_log(V1, [at(10, 18)]), 1)
+    rallies = rally_labels(V1, [at(10.6, 18)])
+    run = event_log(V1, [at(10, 18)])
+    got = scored(video(1, run=run, events=events, rallies=rallies))
+    assert got["start_and_end_within_0_5s"] == (0, 1)
+    assert got["extra_rallies"] == (1, 1)
+
+
+def test_an_unfinished_event_game_without_rally_gold_is_left_out_with_its_run_rallies():
+    events = unfinished(event_log(V1, [at(10, 18)], [at(50, 58)]), 2)
+    run = event_log(V1, [at(10, 18)], [at(50, 58), at(58.2, 58.6)])
+    got = scored(video(1, run=run, events=events))
+    assert got["start_and_end_within_0_5s"] == (1, 1)
+    assert got["extra_rallies"] == (0, 1)
+    assert got["outside_gold_games"] == (0, 1)
+
+
+def test_rallies_with_the_same_id_in_event_and_rally_gold_stay_in_their_own_game():
+    events = event_log(V1, [at(10, 18)])
+    rallies = rally_labels(V1, [at(100, 108, "p3")])
+    run = event_log(V1, [at(10, 18)], [at(100, 108, "p4")])
+    games = rally_games(eval_set(video(1, run=run, events=events, rallies=rallies)))
+    assert [(g.source, [(a.id, b.id) for a, b in g.pairs]) for g in games] == [
+        ("gold-events", [("g1_r1", "g1_r1")]),
+        ("gold-rallies", [("g1_r1", "g2_r1")]),
+    ]
+    got = scored(video(1, run=run, events=events, rallies=rallies))
+    assert got["server_accuracy"] == (0.5, 2)
+
+
+def test_with_only_unfinished_event_gold_every_row_is_not_measured():
+    es = eval_set(
+        video(
+            1, run=event_log(V1, [at(10, 18)]), events=event_log(V1, [at(10, 18)], reviewed=False)
+        )
+    )
+    rows = score_rallies(es) + score_serve_states(es)
+    assert {(r.status, r.reason) for r in rows} == {
+        ("not_measured", "no video has rally gold or a finished full-event gold game")
+    }
+
+
+def test_the_notes_say_what_the_rally_rows_do_with_an_unfinished_game():
+    events = unfinished(unfinished(event_log(V1, [at(10, 18)], [at(50, 58)]), 1), 2)
+    rallies = rally_labels(V1, [at(10, 18)])
+    es = eval_set(video(1, run=event_log(V1, [at(10, 18)]), events=events, rallies=rallies))
+    assert unfinished_notes(es) == [
+        f"{V1} g1: the rally and serve-state rows use its rally gold instead.",
+        f"{V1} g2 has no rally gold either, so the rally and serve-state rows leave it out too.",
+    ]
