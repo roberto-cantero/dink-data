@@ -47,7 +47,7 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   Rally rows use rally-level gold, and full-event gold where a game has it. Games match by the
   largest overlap in time, and players by id, so a partner swap counts as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
-  negative. The gate uses clicked frames. Frames CVAT filled between clicks are a separate row.
+  negative. "Ball rows" below says which frames count toward the gate.
 - Gold bounces store pixels. Eval maps them to feet with the run's camera calibration and
   judges in or out from the court zones. A video without a calibration has no bounce-position
   rows.
@@ -69,6 +69,21 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 | Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
+
+## Ball rows
+
+- Ball labels cover short clips, so only labelled frames count. A prediction on any other frame
+  is neither right nor wrong.
+- The gate rows use clicked balls and every hidden frame, where a visible prediction is a false
+  positive. CVAT marks only the first hidden frame of a gap as clicked, but the labeller judged
+  the whole gap. The `filled_` rows use the visible frames CVAT filled between clicks.
+- Each radius scales with the video's height. The height comes from the calibration the run
+  names, or else the latest calibration of the video's camera. A video with `ball.parquet` but
+  neither calibration is left out, and the notes list it.
+- A video with ball labels but no `ball.parquet` counts as all missed, and the notes list it.
+  With no `ball.parquet` on any video of the split, the rows say `not run`.
+- The median error at each radius is over the frames matched within it.
+- Ball labels have no game, so the intervals resample whole videos.
 
 ## Comparing two runs
 
@@ -102,7 +117,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Serve states | Server identity at or above the target set after the M0 spike, for near and far teams | M2 |
 | Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
-| Ball v1 | Recall and precision of at least 90% at 10 px on test clicks | M2 to M3 |
+| Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |

@@ -7,16 +7,19 @@ module's `METRICS` to `METRICS`, which tells `--against` which way each metric i
 from collections.abc import Callable
 
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval import bounces, calibration, events, pending
-from dinkdata.eval.bounces import score_bounces
+from dinkdata.eval import ball, bounces, calibration, events, pending
+from dinkdata.eval.ball import score_ball, unsized_notes
+from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
+from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.pending import score_not_measured
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_calibration,
+    score_ball,
     score_events,
     score_attribution,
     score_bounces,
@@ -24,6 +27,7 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
 ]
 METRICS: list[Metric] = [
     *calibration.METRICS,
+    *ball.METRICS,
     *events.METRICS,
     *bounces.METRICS,
     *pending.METRICS,
@@ -32,3 +36,13 @@ METRICS: list[Metric] = [
 
 def score(eval_set: EvalSet) -> list[EvalRow]:
     return [row for scorer in SCORERS for row in scorer(eval_set)]
+
+
+def notes(eval_set: EvalSet) -> list[str]:
+    """The loader's notes, then the videos a scorer counts as missed or leaves out."""
+    return [
+        *eval_set.notes,
+        *missed_notes(eval_set),
+        *unsized_notes(eval_set),
+        *uncalibrated_notes(eval_set),
+    ]
