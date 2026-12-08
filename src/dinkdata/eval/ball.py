@@ -30,13 +30,16 @@ from dinkdata.contracts.common import CameraSetup
 from dinkdata.contracts.eval_rows import EvalRow, Status
 from dinkdata.contracts.tables import column
 from dinkdata.eval.bootstrap import estimate
-from dinkdata.eval.load import EvalSet, VideoInputs
+from dinkdata.eval.load import BALL_KIND, EvalSet, VideoInputs
+from dinkdata.eval.metrics import Better, Metric
 from dinkdata.eval.missed import BALL_STAGE, stage_has_run
 
 STAGE = "ball"
 RADII_PX = (5, 10, 20)
 """At 1080p. The Ball v1 gate reads 10."""
 REFERENCE_HEIGHT = 1080
+FILLED = "filled_"
+"""Starts the name of each metric over the frames CVAT filled between clicks."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ class BallMetric:
     """The reason to give when the value is NaN."""
     needs_run: bool
     """True for a metric over predictions or matches, which leaves out a video with no run file."""
+    better: Better = "higher"
 
 
 def score_ball(eval_set: EvalSet) -> list[EvalRow]:
@@ -83,7 +87,7 @@ def score_ball(eval_set: EvalSet) -> list[EvalRow]:
     rows = []
     for prefix, kind, pick in (
         ("", "clicked or hidden", lambda visible, clicked: clicked | ~visible),
-        ("filled_", "filled", lambda visible, clicked: visible & ~clicked),
+        (FILLED, "filled", lambda visible, clicked: visible & ~clicked),
     ):
         balls = [b for v in videos if (b := _video_balls(v, pick)).frames]
         for metric in BALL_METRICS:
@@ -178,11 +182,17 @@ def _metrics(radius: int) -> list[BallMetric]:
             lambda b: b.matched(radius),
             f"no prediction is within {radius} px",
             needs_run=True,
+            better="lower",
         ),
     ]
 
 
 BALL_METRICS = [metric for radius in RADII_PX for metric in _metrics(radius)]
+METRICS = [
+    Metric(STAGE, prefix + m.name, better=m.better, gold=(BALL_KIND,))
+    for prefix in ("", FILLED)
+    for m in BALL_METRICS
+]
 
 
 def _ratio(top: int, bottom: int) -> float:

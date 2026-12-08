@@ -14,8 +14,9 @@ from dinkdata.contracts.events import Event, Hit
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.eval.bootstrap import estimate
 from dinkdata.eval.gold_log import mapped_gold
-from dinkdata.eval.load import EvalSet, VideoInputs
+from dinkdata.eval.load import GOLD_EVENTS, EvalSet, VideoInputs
 from dinkdata.eval.match import TimeSpan, split_by_spans
+from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import EVENTS_STAGE, Stage, stage_has_run
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 
@@ -24,6 +25,11 @@ TYPES = ("hit", "bounce", "net")
 EVENT_METRICS = [f"{t}_{m}" for t in TYPES for m in ("precision", "recall", "f1")]
 OUTSIDE = "outside_gold_games"
 HITTER = "hitter_accuracy"
+METRICS = [
+    *(Metric("events", m, better="higher", gold=(GOLD_EVENTS,)) for m in EVENT_METRICS),
+    Metric("events", OUTSIDE, better="information", gold=(GOLD_EVENTS,)),
+    Metric("attribution", HITTER, better="higher", gold=(GOLD_EVENTS,)),
+]
 
 Pair = tuple[Event, Event]
 

@@ -15,20 +15,35 @@ from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.stats import COUNT_STATS, Depth, LandingMap, Stat, StatName, Stats
 from dinkdata.eval.events import unscored
 from dinkdata.eval.gold_log import mapped_gold
-from dinkdata.eval.load import EvalSet, VideoInputs
+from dinkdata.eval.load import GOLD_EVENTS, EvalSet, VideoInputs
 from dinkdata.eval.match import match_games
+from dinkdata.eval.metrics import Better, Metric
 from dinkdata.eval.missed import STATS_STAGE
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
 from dinkdata.stats.compute import STAT_NAMES, compute_stats
 
 STAGE = "stats"
 COVERAGE = "coverage"
-ACCURACY = ("off_by_1", "mean_error")
-BASELINE = ("baseline_off_by_1", "baseline_mean_error", "beats_baseline")
+ACCURACY: dict[str, Better] = {"off_by_1": "higher", "mean_error": "lower"}
+BASELINE: dict[str, Better] = {
+    "baseline_off_by_1": "information",
+    "baseline_mean_error": "information",
+    "beats_baseline": "higher",
+}
+"""The baseline's own accuracy says nothing about the run, so it gets no verdict."""
 JUDGED: list[StatName] = [s for s in STAT_NAMES if s != "landing_map"]
 """The landing map has no count. The bounce position error judges it."""
 NO_POSITION: set[StatName] = {"net_errors", "out_errors", "serve_faults"}
 """These come from a rally's end reason and last hit, so gold needs no calibration for them."""
+ACCURACY_METRICS: dict[str, Better] = {
+    f"{name}_{metric}": better
+    for name in JUDGED
+    for metric, better in (ACCURACY | (BASELINE if name in COUNT_STATS else {})).items()
+}
+METRICS = [
+    *(Metric(STAGE, m, better=b, gold=(GOLD_EVENTS,)) for m, b in ACCURACY_METRICS.items()),
+    *(Metric(COVERAGE, name, better="higher", gold=(GOLD_EVENTS,)) for name in STAT_NAMES),
+]
 
 PlayerStats = dict[tuple[PlayerId, StatName], Stat]
 
@@ -98,12 +113,7 @@ def unmapped_notes(eval_set: EvalSet) -> list[str]:
 
 
 def _unscored(eval_set: EvalSet) -> list[EvalRow] | None:
-    accuracy = [
-        f"{name}_{metric}"
-        for name in JUDGED
-        for metric in (*ACCURACY, *(BASELINE if name in COUNT_STATS else ()))
-    ]
-    stats = unscored(eval_set, STAGE, accuracy, STATS_STAGE)
+    stats = unscored(eval_set, STAGE, list(ACCURACY_METRICS), STATS_STAGE)
     coverage = unscored(eval_set, COVERAGE, STAT_NAMES, STATS_STAGE)
     return None if stats is None or coverage is None else stats + coverage
 
