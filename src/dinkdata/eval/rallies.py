@@ -16,8 +16,7 @@ from dataclasses import dataclass
 from dinkdata.contracts.common import team_of
 from dinkdata.contracts.eval_rows import EvalRow, Status
 from dinkdata.contracts.game_log import Game, Rally
-from dinkdata.contracts.games import RallyBase
-from dinkdata.contracts.rallies import LabelGame
+from dinkdata.contracts.rallies import LabelGame, LabelRally
 from dinkdata.eval.load import GOLD_EVENTS, GOLD_RALLIES, EvalSet, GoldKind, VideoInputs
 from dinkdata.eval.match import TimeSpan, match_rallies, split_by_spans
 from dinkdata.eval.metrics import Metric
@@ -42,7 +41,9 @@ METRICS = [
     *(Metric(SERVE_STATES, m, better="higher", gold=RALLY_GOLD) for m in (SERVER, SIDE, TEAM)),
 ]
 
-RallyPair = tuple[RallyBase, Rally]
+GoldRally = Rally | LabelRally
+"""A gold rally from full-event gold or from rally gold."""
+RallyPair = tuple[GoldRally, Rally]
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,7 @@ class RallyGame:
     pairs: list[RallyPair]
 
     @property
-    def gold(self) -> Sequence[RallyBase]:
+    def gold(self) -> Sequence[GoldRally]:
         return self.game.rallies
 
 
@@ -80,8 +81,9 @@ def gold_games(video: VideoInputs) -> list[tuple[GoldKind, Game | LabelGame]]:
     """
     events: list[Game] = [] if video.gold_events is None else list(video.gold_events.data.games)
     rallies = [] if video.gold_rallies is None else video.gold_rallies.data.games
-    chosen: list[tuple[GoldKind, Game | LabelGame]] = [(GOLD_EVENTS, g) for g in events]
-    chosen += [(GOLD_RALLIES, g) for g in rallies if not any(_overlaps(g, e) for e in events)]
+    chosen: list[tuple[GoldKind, Game | LabelGame]] = []
+    chosen.extend(("gold-events", g) for g in events)
+    chosen.extend(("gold-rallies", g) for g in rallies if not any(_overlaps(g, e) for e in events))
     return sorted(chosen, key=lambda c: (c[1].start_t, c[1].end_t))
 
 
