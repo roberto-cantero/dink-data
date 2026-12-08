@@ -4,6 +4,7 @@ Both runs' numbers come from their CSV rows, so nothing is scored again. docs/EV
 "Comparing two runs", has the rules that `compare` applies.
 """
 
+import math
 import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from dinkdata.eval.report import cell, csv_path, number
 FEW_GAMES = 2
 """A setup with this many games or fewer gives a warning, not a verdict."""
 
-Outcome = Literal["better", "no change", "within interval", "worse"]
+Outcome = Literal["better", "better, within interval", "no change", "within interval", "worse"]
 Key = tuple[str, str, str]
 """A row's stage, metric and setup."""
 
@@ -57,6 +58,16 @@ class NotCompared:
     setup: str
     new: EvalRow | None
     old: EvalRow | None
+
+    @property
+    def waiting(self) -> bool:
+        """Neither eval measures it yet, for the same reason."""
+        return (
+            self.new is not None
+            and self.old is not None
+            and self.new.status == self.old.status == "not_measured"
+            and self.new.reason == self.old.reason
+        )
 
 
 @dataclass(frozen=True)
@@ -158,7 +169,11 @@ def render_comparison(new: Eval, old: Eval, comparison: Comparison) -> str:
         lines += [
             f"- {x.stage} {x.metric} {x.setup}: old {_state(x.old)}, new {_state(x.new)}"
             for x in comparison.not_compared
+            if not x.waiting
         ]
+        if waiting := [x for x in comparison.not_compared if x.waiting]:
+            names = ", ".join(f"{x.stage} {x.metric} {x.setup}" for x in waiting)
+            lines.append(f"- Not measured in either eval, for the same reason: {names}")
     new_gold, old_gold = gold_labels(first.gold_versions), gold_labels(old.rows[0].gold_versions)
     only_old = [g for g in old_gold if g not in new_gold]
     only_new = [g for g in new_gold if g not in old_gold]
@@ -229,30 +244,32 @@ def _verdicts(
         s: f"warning: {o}, on {games[s]} {unit}{'' if games[s] == 1 else 's'}" if s in few else o
         for s, o in outcomes.items()
     }
-    if "all" not in pairs or "all" in few or outcomes["all"] == "worse":
+    if "all" not in pairs or "all" in few:
         return words
+    total = outcomes["all"]
     worse = [s for s in pairs if s != "all" and outcomes[s] == "worse"]
+    judged = [s for s in worse if s not in few]
     one_sided = {s: _games(ok[0], metric, setup_of) for s, ok in missing.items() if ok}
     unknown = [s for s, count in one_sided.items() if count > FEW_GAMES]
     warned = [s for s in worse if s in few] + [s for s in one_sided if s not in unknown]
-    if judged := [s for s in worse if s not in few]:
+    if judged and total != "worse":
         words["all"] = f"worse in {', '.join(judged)}"
-    elif outcomes["all"] == "better" and unknown:
+    elif unknown and total in ("better", "better, within interval"):
         words["all"] = f"no verdict: {', '.join(unknown)} not compared"
-    elif outcomes["all"] == "better" and warned:
-        words["all"] = f"better, with a warning in {', '.join(warned)}"
+    if warned:
+        words["all"] += f", with a warning in {', '.join(warned)}"
     return words
 
 
 def _outcome(new: EvalRow, old: EvalRow, better: Literal["higher", "lower"]) -> Outcome:
-    """Worse means past the bad end of the old run's interval."""
+    """Plain better and worse mean past the good or the bad end of the old run's interval."""
     assert old.lo is not None and old.hi is not None
     before, after = _value(old), _value(new)
-    if after == before:
+    if math.isclose(after, before, rel_tol=1e-9, abs_tol=1e-9):
         return "no change"
+    inside = old.lo <= after <= old.hi
     if (after > before) == (better == "higher"):
-        return "better"
-    inside = after >= old.lo if better == "higher" else after <= old.hi
+        return "better, within interval" if inside else "better"
     return "within interval" if inside else "worse"
 
 

@@ -94,20 +94,23 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 
 - A setup is worse by more than its interval when its new value is past the bad end of the old
   run's interval. A smaller loss is "within interval".
-- The verdict on the `all` line covers the whole metric. It is "better" only if the total
-  improves and no setup is worse by more than its interval. A setup measured in only one of the
-  evals can't be checked, so the metric gets no verdict instead of "better".
+- A gain is "better" when the new value is past the good end of the old run's interval. A smaller
+  gain is "better, within interval", because it can be noise.
+- The verdict on the `all` line covers the whole metric. It is "better" or "better, within
+  interval" only if the total improves and no setup is worse by more than its interval. A setup
+  measured in only one of the evals can't be checked, so the metric gets no verdict instead.
 - A setup with 2 or fewer games gets a warning, and so does a total with 2 or fewer games. Such a
-  setup never stops a metric from being better, but the `all` line names it if it got worse or
-  is measured in only one eval.
+  setup never stops a metric from being better. The `all` line names it if it is worse by more
+  than its interval or is measured in only one eval, unless the total is itself a warning.
 - The games are the recordings on that setup with the gold the metric uses, because a recording
   usually holds one game. Calibration needs no gold, so it counts calibrations. Rows don't record
   which gold recordings a metric left out. If a run skipped some, check the game count of rows
   over matched items or shipped stats by hand.
 - Each scorer declares whether its metrics are better when higher, better when lower, or only
   information. A metric that declares nothing gets no verdict.
-- A row that isn't `ok` in both evals is listed under the table. If the evals used different
-  gold versions, the output lists the differences.
+- A row that isn't `ok` in both evals is listed under the table. Rows that neither eval measures,
+  for the same reason, share one line. If the evals used different gold versions, the output
+  lists the differences.
 
 ## Gates
 

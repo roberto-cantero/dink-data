@@ -51,7 +51,7 @@ OLD = {"all": (0.75, 0.80, 0.85), "dtl_low": (0.7, 0.8, 0.9), "diagonal": (0.7, 
 
 
 def test_better_when_the_total_improves_and_no_setup_falls_out_of_its_interval():
-    new = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.9, 0.95), "diagonal": (0.6, 0.7, 0.8)}
+    new = {"all": (0.8, 0.86, 0.9), "dtl_low": (0.8, 0.92, 0.95), "diagonal": (0.6, 0.7, 0.8)}
     assert verdicts(rows("r_new", new), rows("r_old", OLD)) == {
         "all": "better",
         "dtl_low": "better",
@@ -60,7 +60,7 @@ def test_better_when_the_total_improves_and_no_setup_falls_out_of_its_interval()
 
 
 def test_worse_in_one_setup_beats_a_better_total():
-    new = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.95, 1.0), "diagonal": (0.6, 0.69, 0.8)}
+    new = {"all": (0.8, 0.86, 0.9), "dtl_low": (0.8, 0.95, 1.0), "diagonal": (0.6, 0.69, 0.8)}
     assert verdicts(rows("r_new", new), rows("r_old", OLD)) == {
         "all": "worse in diagonal",
         "dtl_low": "better",
@@ -76,18 +76,64 @@ def test_a_total_that_does_not_improve_is_not_better(total, verdict):
     assert verdicts(rows("r_new", new), rows("r_old", OLD))["all"] == verdict
 
 
+@pytest.mark.parametrize(
+    ("value", "verdict"),
+    [
+        (0.8001, "better, within interval"),
+        (0.85, "better, within interval"),
+        (0.851, "better"),
+    ],
+)
+def test_a_gain_inside_the_old_interval_says_so(value, verdict):
+    new = OLD | {"all": (0.7, value, 0.9)}
+    assert verdicts(rows("r_new", new), rows("r_old", OLD))["all"] == verdict
+
+
+@pytest.mark.parametrize("metric", [("events", "recall_hit"), ("bounces", "position_error_ft")])
+def test_rounding_is_no_change_even_when_the_interval_has_no_width(metric):
+    old = rows("r_old", {"all": (0.3, 0.3, 0.3)}, metric)
+    total = 0.1 + 0.2
+    assert total != 0.3
+    assert verdicts(rows("r_new", {"all": (total, total, total)}, metric), old) == {
+        "all": "no change"
+    }
+
+
+@pytest.mark.parametrize(
+    ("total", "diagonal", "verdict"),
+    [
+        (0.86, 0.8, "better"),
+        (0.82, 0.8, "better, within interval"),
+        (0.80, 0.8, "no change"),
+        (0.76, 0.8, "within interval"),
+        (0.70, 0.8, "worse"),
+        (0.86, 0.6, "worse in diagonal"),
+    ],
+)
+@pytest.mark.parametrize("measured", [True, False])
+def test_the_total_names_a_two_game_setup_whatever_its_own_verdict(
+    total, diagonal, verdict, measured
+):
+    old = OLD | {"dtl_high": (0.7, 0.8, 0.9)}
+    new = OLD | {"all": (total, total, total), "diagonal": (diagonal, diagonal, diagonal)}
+    if measured:
+        new["dtl_high"] = (0.4, 0.5, 0.6)
+    result = verdicts(rows("r_new", new), rows("r_old", old))
+    assert result["all"] == f"{verdict}, with a warning in dtl_high"
+
+
 def test_an_error_is_better_when_it_falls():
     error = ("bounces", "position_error_ft")
     old = rows("r_old", {"all": (0.8, 1.0, 1.2), "dtl_low": (0.8, 1.0, 1.2)}, error)
-    new = rows("r_new", {"all": (0.7, 0.9, 1.1), "dtl_low": (1.0, 1.3, 1.5)}, error)
+    new = rows("r_new", {"all": (0.5, 0.7, 0.9), "dtl_low": (1.0, 1.3, 1.5)}, error)
     assert verdicts(new, old) == {"all": "worse in dtl_low", "dtl_low": "worse"}
-    new = rows("r_new", {"all": (0.7, 0.9, 1.1), "dtl_low": (1.0, 1.1, 1.5)}, error)
+    new = rows("r_new", {"all": (0.5, 0.7, 0.9), "dtl_low": (1.0, 1.1, 1.5)}, error)
     assert verdicts(new, old) == {"all": "better", "dtl_low": "within interval"}
 
 
 def test_a_setup_with_two_games_is_a_warning_however_many_samples_it_has():
     old = {"all": (0.75, 0.8, 0.85), "dtl_low": (0.7, 0.8, 0.9), "dtl_high": (0.7, 0.8, 0.9)}
-    new = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.9, 1.0), "dtl_high": (0.4, 0.5, 0.6)}
+    new = {"all": (0.8, 0.86, 0.9), "dtl_low": (0.8, 0.95, 1.0), "dtl_high": (0.4, 0.5, 0.6)}
     assert verdicts(rows("r_new", new), rows("r_old", old)) == {
         "all": "better, with a warning in dtl_high",
         "dtl_low": "better",
@@ -100,7 +146,7 @@ def test_games_are_counted_in_the_smaller_eval_and_only_with_the_metrics_gold():
         f"v_low{i} ball robby v1" for i in range(5)
     )
     values = {"all": (0.7, 0.8, 0.9), "dtl_low": (0.7, 0.8, 0.9)}
-    new = {"all": (0.8, 0.9, 1.0), "dtl_low": (0.8, 0.9, 1.0)}
+    new = {"all": (0.8, 0.95, 1.0), "dtl_low": (0.8, 0.95, 1.0)}
     assert verdicts(rows("r_new", new), rows("r_old", values, gold=few)) == {
         "all": "warning: better, on 2 games",
         "dtl_low": "warning: better, on 2 games",
@@ -124,7 +170,7 @@ def test_a_metric_without_gold_counts_its_own_samples():
 def test_information_and_undeclared_metrics_get_no_verdict():
     values = {"all": (0.1, 0.2, 0.3)}
     info, unknown = ("bounces", "close_call_rate"), ("ball", "something_new")
-    new = rows("r_new", {"all": (0.8, 0.9, 1.0)}, info) + rows("r_new", values, unknown)
+    new = rows("r_new", {"all": (0.8, 0.95, 1.0)}, info) + rows("r_new", values, unknown)
     old = rows("r_old", values, info) + rows("r_old", values, unknown)
     assert [c.verdict for c in compare(new, old, METRICS, SETUP_OF).changes] == [
         "information only",
@@ -158,7 +204,7 @@ def test_rows_that_are_not_ok_in_both_runs_are_listed():
 
 @pytest.mark.parametrize("missing_from", ["new", "old"])
 def test_a_setup_in_only_one_run_withholds_better_but_not_worse(missing_from):
-    improved = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.9, 1.0), "diagonal": (0.8, 0.9, 1.0)}
+    improved = {"all": (0.8, 0.86, 0.9), "dtl_low": (0.8, 0.95, 1.0), "diagonal": (0.8, 0.95, 1.0)}
     new, old = dict(improved), dict(OLD)
     del (new if missing_from == "new" else old)["diagonal"]
     result = verdicts(rows("r_new", new), rows("r_old", old))
@@ -173,7 +219,7 @@ def test_different_splits_are_refused():
         compare(new, old, METRICS, SETUP_OF)
 
 
-IMPROVED = {"all": (0.8, 0.84, 0.9), "dtl_low": (0.8, 0.9, 1.0)}
+IMPROVED = {"all": (0.8, 0.86, 0.9), "dtl_low": (0.8, 0.95, 1.0)}
 
 
 def test_a_two_game_setup_in_only_one_run_is_a_warning_not_a_block():

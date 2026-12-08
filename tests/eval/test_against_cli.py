@@ -67,7 +67,7 @@ def against(bucket: Bucket, *args: str, new: str = NEW, old: str = OLD):
 
 
 def test_the_comparison_uses_the_latest_whole_eval_of_each_run(bucket):
-    add_eval(bucket, NEW, 1.5, hours=5)
+    add_eval(bucket, NEW, 1.0, hours=5)
     add_eval(bucket, NEW, 9.0, hours=2, extra="only_in_an_older_eval")
     add_eval(bucket, OLD, 2.5, hours=1, extra="recall_10px")
     before = {p: p.read_bytes() for p in bucket.store.root.rglob("*.csv")}
@@ -84,11 +84,11 @@ def test_the_comparison_uses_the_latest_whole_eval_of_each_run(bucket):
         "| Stage | Metric | Setup | Old | New | Change | Verdict |\n"
         "|---|---|---|---|---|---|---|\n"
         "| calibration | held_back_error_px | all | 2.5 (1.5 to 3.5), n=8 "
-        "| 1.5 (0.5 to 2.5), n=8 | -1 | better |\n"
+        "| 1 (0 to 2), n=8 | -1.5 | better |\n"
         "\n"
         "Not compared:\n"
-        "- players foot_error_ft all: old not measured (waits), new not measured (waits)\n"
         "- ball recall_10px all: old 0.5 (0.4 to 0.6), n=90, new has no row\n"
+        "- Not measured in either eval, for the same reason: players foot_error_ft all\n"
         "\n"
         "Both evals used the same gold versions.\n"
     )
