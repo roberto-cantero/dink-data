@@ -7,7 +7,7 @@ module's `METRICS` to `METRICS`, which tells `--against` which way each metric i
 from collections.abc import Callable
 
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval import ball, bounces, calibration, events, pending, stats
+from dinkdata.eval import ball, bounces, calibration, events, pending, rallies, stats
 from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import score_calibration
@@ -16,6 +16,7 @@ from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.pending import score_not_measured
+from dinkdata.eval.rallies import score_rallies, score_serve_states
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
@@ -25,6 +26,8 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_attribution,
     score_bounces,
     score_stats,
+    score_rallies,
+    score_serve_states,
     score_not_measured,
 ]
 METRICS: list[Metric] = [
@@ -33,6 +36,7 @@ METRICS: list[Metric] = [
     *events.METRICS,
     *bounces.METRICS,
     *stats.METRICS,
+    *rallies.METRICS,
     *pending.METRICS,
 ]
 

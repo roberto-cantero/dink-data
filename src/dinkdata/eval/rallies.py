@@ -1,0 +1,198 @@
+"""The rally rows and the serve-state rows (docs/EVAL.md, "Rally rows").
+
+Each gold game comes from full-event gold when the video has it for that game, and otherwise
+from rally gold. Run rallies come from the run's events.json. They pair with gold rallies when
+the start and the end are both within 0.5 s, over the whole video first, so a run rally that
+matches a gold rally counts even if it starts a moment before the gold game. An unpaired run
+rally is extra inside a scored gold game, and outside every gold game it is left out and counted
+in its own row. A gold video with no events.json in the run is all missed.
+
+`rally_games` is the shared view for the rows over matched rallies, such as rally winners.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from dinkdata.contracts.common import team_of
+from dinkdata.contracts.eval_rows import EvalRow, Status
+from dinkdata.contracts.game_log import Game, Rally
+from dinkdata.contracts.games import RallyBase
+from dinkdata.contracts.rallies import LabelGame
+from dinkdata.eval.load import GOLD_EVENTS, GOLD_RALLIES, EvalSet, GoldKind, VideoInputs
+from dinkdata.eval.match import TimeSpan, match_rallies, split_by_spans
+from dinkdata.eval.metrics import Metric
+from dinkdata.eval.missed import EVENTS_STAGE, stage_has_run
+from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
+
+RALLIES = "rallies"
+WITHIN = "start_and_end_within_0_5s"
+MISSED = "missed_rallies"
+EXTRA = "extra_rallies"
+OUTSIDE = "outside_gold_games"
+SERVE_STATES = "serve_states"
+SERVER = "server_accuracy"
+SIDE = "side_accuracy"
+TEAM = "team_accuracy"
+RALLY_GOLD: tuple[GoldKind, ...] = (GOLD_EVENTS, GOLD_RALLIES)
+METRICS = [
+    Metric(RALLIES, WITHIN, better="higher", gold=RALLY_GOLD),
+    Metric(RALLIES, MISSED, better="lower", gold=RALLY_GOLD),
+    Metric(RALLIES, EXTRA, better="lower", gold=RALLY_GOLD),
+    Metric(RALLIES, OUTSIDE, better="information", gold=RALLY_GOLD),
+    *(Metric(SERVE_STATES, m, better="higher", gold=RALLY_GOLD) for m in (SERVER, SIDE, TEAM)),
+]
+
+RallyPair = tuple[RallyBase, Rally]
+
+
+@dataclass(frozen=True)
+class RallyGame:
+    """One scored gold game: its gold rallies, their pairs, and the run rallies that count in it,
+    which are the paired ones and the unpaired ones in its time span."""
+
+    video: VideoInputs
+    source: GoldKind
+    """Whether the gold rallies come from full-event gold or rally gold."""
+    game: Game | LabelGame
+    run: list[Rally]
+    pairs: list[RallyPair]
+
+    @property
+    def gold(self) -> Sequence[RallyBase]:
+        return self.game.rallies
+
+
+@dataclass(frozen=True)
+class RallyVideo:
+    """A video with rally or event gold. `outside` is its unpaired run rallies outside every
+    gold game."""
+
+    video: VideoInputs
+    games: list[RallyGame]
+    outside: list[Rally]
+
+
+def gold_games(video: VideoInputs) -> list[tuple[GoldKind, Game | LabelGame]]:
+    """The video's gold games for the rally rows, in time order.
+
+    A full-event gold game replaces every rally gold game it overlaps, because its rallies have
+    exact frames.
+    """
+    events: list[Game] = [] if video.gold_events is None else list(video.gold_events.data.games)
+    rallies = [] if video.gold_rallies is None else video.gold_rallies.data.games
+    chosen: list[tuple[GoldKind, Game | LabelGame]] = [(GOLD_EVENTS, g) for g in events]
+    chosen += [(GOLD_RALLIES, g) for g in rallies if not any(_overlaps(g, e) for e in events)]
+    return sorted(chosen, key=lambda c: (c[1].start_t, c[1].end_t))
+
+
+def rally_videos(eval_set: EvalSet) -> list[RallyVideo]:
+    """Every video with rally or event gold, matched rally by rally."""
+    return [_rally_video(v) for v in eval_set.videos if v.rally_gold_spans]
+
+
+def rally_games(eval_set: EvalSet) -> list[RallyGame]:
+    return [g for v in rally_videos(eval_set) for g in v.games]
+
+
+def _rally_video(video: VideoInputs) -> RallyVideo:
+    games = gold_games(video)
+    run = [] if video.run.events is None else [r for g in video.run.events.games for r in g.rallies]
+    pairs = match_rallies([r for _, g in games for r in g.rallies], run)
+    paired = {r.id for _, r in pairs}
+    unpaired = [r for r in run if r.id not in paired]
+    scored = []
+    for source, game in games:
+        span = TimeSpan(game.start_t, game.end_t)
+        inside, unpaired = split_by_spans(unpaired, [span], _when)
+        ids = {r.id for r in game.rallies}
+        own = [(g, r) for g, r in pairs if g.id in ids]
+        scored.append(RallyGame(video, source, game, [r for _, r in own] + inside, own))
+    _, outside = split_by_spans(unpaired, video.rally_gold_spans, _when)
+    return RallyVideo(video, scored, outside)
+
+
+def _when(rally: Rally) -> tuple[float, float]:
+    return rally.start_t, rally.end_t
+
+
+def _overlaps(a: LabelGame, b: Game) -> bool:
+    return min(a.end_t, b.end_t) > max(a.start_t, b.start_t)
+
+
+def _unscored(eval_set: EvalSet, stage: str, metrics: Sequence[str]) -> list[EvalRow] | None:
+    """The rows when nothing can be scored: no events.json in the run, or no gold games."""
+    status: Status
+    if not stage_has_run(eval_set, EVENTS_STAGE):
+        status, reason = "not_run", "the run has no events.json"
+    elif not any(v.rally_gold_spans for v in eval_set.videos):
+        status, reason = "not_measured", "no video has rally gold or full-event gold"
+    else:
+        return None
+    return [eval_set.row(stage, m, "all", status=status, reason=reason) for m in metrics]
+
+
+def score_rallies(eval_set: EvalSet) -> list[EvalRow]:
+    """The share of gold rallies the run found with start and end within 0.5 s, the missed and
+    extra rally counts, then the run rallies outside every gold game.
+
+    `n` is the gold rallies for the share and the missed count, and the run rallies inside gold
+    games for the extra count. Like precision, the extra count leaves out a game where the run
+    found no rally, such as on a video the run skipped.
+    """
+    skipped = _unscored(eval_set, RALLIES, [WITHIN, MISSED, EXTRA, OUTSIDE])
+    if skipped is not None:
+        return skipped
+    videos = rally_videos(eval_set)
+    within, missed, extra = [], [], []
+    for g in (g for v in videos for g in v.games):
+        setup, found, gold = g.video.setup, len(g.pairs), len(g.gold)
+        no_gold, no_run = "the gold games have no rallies", "the run has no rallies in gold games"
+        within.append(GameRatio(setup, found, gold, no_gold))
+        missed.append(GameRatio(setup, gold - found, gold, no_gold))
+        extra.append(GameRatio(setup, len(g.run) - found, len(g.run), no_run))
+    return [
+        *ratio_rows(eval_set, RALLIES, WITHIN, within),
+        *pooled_rows(eval_set, RALLIES, MISSED, missed, _total),
+        *pooled_rows(eval_set, RALLIES, EXTRA, extra, _total),
+        *_outside_rows(eval_set, videos),
+    ]
+
+
+def _total(games: Sequence[GameRatio]) -> float:
+    return sum(g.num for g in games)
+
+
+def _outside_rows(eval_set: EvalSet, videos: Sequence[RallyVideo]) -> list[EvalRow]:
+    """How many unpaired run rallies fell outside every gold game, over the gold videos the run
+    has. These rallies belong to no gold game, so the interval resamples videos and `n` counts
+    them."""
+    found = [
+        GameRatio(v.video.setup, len(v.outside), 1, "", n=1)
+        for v in videos
+        if v.video.run.events is not None
+    ]
+    if not found:
+        reason = "no video with rally gold has an events.json"
+        return [eval_set.row(RALLIES, OUTSIDE, "all", status="not_measured", reason=reason)]
+    return pooled_rows(eval_set, RALLIES, OUTSIDE, found, _total)
+
+
+def score_serve_states(eval_set: EvalSet) -> list[EvalRow]:
+    """Server, side and team accuracy over matched rallies. Players match by id, so a run that
+    swaps two partners gets every serve of theirs wrong."""
+    skipped = _unscored(eval_set, SERVE_STATES, [SERVER, SIDE, TEAM])
+    if skipped is not None:
+        return skipped
+    server, side, team = [], [], []
+    for g in rally_games(eval_set):
+        serves = [(gold.serve, run.serve) for gold, run in g.pairs]
+        empty, setup, n = "no run rally matched a gold rally", g.video.setup, len(serves)
+        server.append(GameRatio(setup, sum(a.server == b.server for a, b in serves), n, empty))
+        side.append(GameRatio(setup, sum(a.side == b.side for a, b in serves), n, empty))
+        same_team = sum(team_of(a.server) == team_of(b.server) for a, b in serves)
+        team.append(GameRatio(setup, same_team, n, empty))
+    return [
+        *ratio_rows(eval_set, SERVE_STATES, SERVER, server),
+        *ratio_rows(eval_set, SERVE_STATES, SIDE, side),
+        *ratio_rows(eval_set, SERVE_STATES, TEAM, team),
+    ]
