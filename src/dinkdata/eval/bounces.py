@@ -10,13 +10,19 @@ import math
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.events import Bounce
 from dinkdata.eval.events import scored_games, unscored
-from dinkdata.eval.load import EvalSet
+from dinkdata.eval.load import GOLD_EVENTS, EvalSet
+from dinkdata.eval.metrics import Metric
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 
 STAGE = "bounces"
 POSITION = "position_error_ft"
 IN_OUT = "in_out_accuracy"
 CLOSE_CALL = "close_call_rate"
+METRICS = [
+    Metric(STAGE, POSITION, better="lower", gold=(GOLD_EVENTS,)),
+    Metric(STAGE, IN_OUT, better="higher", gold=(GOLD_EVENTS,)),
+    Metric(STAGE, CLOSE_CALL, better="information", gold=(GOLD_EVENTS,)),
+]
 
 
 def score_bounces(eval_set: EvalSet) -> list[EvalRow]:
