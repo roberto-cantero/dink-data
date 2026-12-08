@@ -16,7 +16,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   ball-label row from another split is skipped and listed.
 - Eval uses each video's latest gold version. When a video has two labellers, as the agreement
   game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
-  alphabetical order and says so. The table lists the label versions it used.
+  alphabetical order and says so. The table lists the label versions it used. When it scores
+  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`.
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
@@ -48,9 +49,19 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   largest overlap in time, and players by id, so a partner swap counts as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
   negative. "Ball rows" below says which frames count toward the gate.
-- Gold bounces store pixels. Eval maps them to feet with the run's camera calibration and
-  judges in or out from the court zones. A video without a calibration has no bounce-position
-  rows.
+- Gold bounces store pixels. Eval maps them to feet with the calibration the run's
+  `events.json` names. If the run names none, it uses the latest calibration of the video's
+  camera. That one can be newer than the video, so the feet are wrong if the camera moved in
+  between. Only the gold stats use those feet. The bounce rows leave such a video out, because
+  the run couldn't place a bounce either, and the notes list it.
+- A bounce's `in` says whether the shot was in, not whether the ball landed inside the lines. A
+  serve must land in the diagonal service court, a return in the servers' half and a later shot
+  in the opponents' half. When the half or the hitter isn't known, landing in the court is
+  enough. A serve, return or later shot that ended the rally in the net isn't in, and neither is
+  a return hit before the serve bounced. A bounce that isn't a shot's first is judged by the
+  court lines. Eval works out gold's `in` this way, and the run must use the same meaning.
+- A run bounce whose `in` is null counts as a wrong call when gold has one, so leaving out hard
+  bounces can't raise in/out accuracy. A bounce where gold's `in` is null is left out.
 
 ## Metrics
 
@@ -84,6 +95,29 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   With no `ball.parquet` on any video of the split, the rows say `not run`.
 - The median error at each radius is over the frames matched within it.
 - Ball labels have no game, so the intervals resample whole videos.
+
+## Stat rows
+
+Gold stats come from the pipeline's stat code, run on the gold `events.json` with its bounces in
+feet. The run's stats come from its `stats.json`, whose games get their times from
+`events.json`. A `stats.json` without an `events.json`, or for other games, stops the command.
+
+- A player-game's error is the largest difference among the numbers "off by at most 1" compares
+  (see Rules). For a percentage it is the larger of the numerator's and the denominator's
+  difference, and for a depth stat the largest bucket difference. So the mean error is always in
+  shots or errors, never in percentage points.
+- Gold has a value when the stat code gives one, whatever its confidence, with two exceptions. A
+  landing map needs at least one point. A count where every possible item was left out, such as
+  winners when nobody saw the last shot land, is unknown, not 0.
+- If neither the run nor the camera has a calibration, only net errors, out errors and serve
+  faults have gold values, because they need no bounce position. The notes list the video.
+- The baseline rows use the same player-games as the stat they sit next to. If no other dev
+  recording has a gold value for the stat, there is no median and the baseline rows are `not measured`.
+- The notes say how many dev gold games the medians come from, because `--gold-labeller` can leave
+  only a few. A stat's own median uses only the games where gold has a value for it.
+- `beats_baseline` is 1 when the stat beats the baseline and 0 when it doesn't. An interval from 0
+  to 1 means the answer depends on which games were drawn.
+- Coverage has one row per stat, including the landing map.
 
 ## Comparing two runs
 
@@ -137,7 +171,8 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
   its interval. Results for a setup with only about 2 test games are a warning, not a verdict.
 - The baseline for a count stat predicts one median count for every player-game. Training
   games have no gold events and players don't carry over between recordings, so the median
-  comes from the dev gold player-games. Scoring dev itself leaves out the game being judged.
+  comes from the dev gold player-games. Scoring dev itself leaves out every game of
+  the recording being judged, because they have the same players.
 - A stat beats the baseline when its off-by-1 share is higher, or the shares tie and its mean
   error is lower. For a stat that is 0 to 2 in nearly every player-game, the baseline's share is
   close to 100%, so the mean error decides.

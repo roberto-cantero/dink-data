@@ -11,6 +11,7 @@ import numpy as np
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.stats import Stats
 from dinkdata.court.floor import court_to_image
 from dinkdata.eval.load import EvalSet, GoldFile, RunFiles, VideoInputs
 from tests.court.cameras import BARREL, SETUPS, looking_at
@@ -68,13 +69,14 @@ def video(
     *,
     setup: Any = "dtl_high",
     latest: CameraCalibration | None = None,
+    stats: Stats | None = None,
 ) -> VideoInputs:
     video_id = f"v_5eed00000000e{n:03d}"
     return VideoInputs(
         video_id=video_id,
         camera_id="c_5eed00000000c101",
         setup=setup,
-        run=RunFiles(events=run),
+        run=RunFiles(events=run, stats=stats),
         gold_events=None if gold is None else GoldFile("gold-events", video_id, "robby", 1, gold),
         gold_rallies=None,
         gold_ball=None,

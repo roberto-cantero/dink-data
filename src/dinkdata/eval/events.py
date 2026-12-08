@@ -17,7 +17,7 @@ from dinkdata.eval.gold_log import mapped_gold
 from dinkdata.eval.load import GOLD_EVENTS, EvalSet, VideoInputs
 from dinkdata.eval.match import TimeSpan, split_by_spans
 from dinkdata.eval.metrics import Metric
-from dinkdata.eval.missed import EVENTS_STAGE, stage_has_run
+from dinkdata.eval.missed import EVENTS_STAGE, Stage, stage_has_run
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 
 MAX_GAP_FRAMES = 2
@@ -159,11 +159,13 @@ def scored_games(eval_set: EvalSet) -> list[ScoredGame]:
     return [g for v in scored_videos(eval_set) for g in v.games]
 
 
-def unscored(eval_set: EvalSet, stage: str, metrics: Sequence[str]) -> list[EvalRow] | None:
-    """The rows when no event metric can be scored: no events.json, or no gold games."""
+def unscored(
+    eval_set: EvalSet, stage: str, metrics: Sequence[str], needs: Stage = EVENTS_STAGE
+) -> list[EvalRow] | None:
+    """The rows when no metric on event gold can be scored: no run file, or no gold games."""
     status: Status
-    if not stage_has_run(eval_set, EVENTS_STAGE):
-        status, reason = "not_run", "the run has no events.json"
+    if not stage_has_run(eval_set, needs):
+        status, reason = "not_run", f"the run has no {needs.file}"
     elif not any(v.event_gold_spans for v in eval_set.videos):
         status, reason = "not_measured", "no video has full-event gold"
     else:
