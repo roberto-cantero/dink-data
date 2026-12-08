@@ -13,7 +13,7 @@ import pytest
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.stats import Stats
 from dinkdata.eval.load import VideoInputs
-from dinkdata.eval.stats import beats_baseline, score_stats, unmapped_notes
+from dinkdata.eval.stats import baseline_notes, beats_baseline, score_stats, unmapped_notes
 from dinkdata.stats.compute import compute_stats
 from tests.eval.event_logs import camera, eval_set, studio_gold, video
 from tests.stats.logs import bounce, game_log, hit, net, rally, unseen_bounce
@@ -165,6 +165,20 @@ def test_scoring_test_takes_the_median_from_dev_gold_only():
     no_dev = score_stats(replace(es, baseline_videos=[]))
     row = next(r for r in no_dev if r.metric == "net_errors_baseline_off_by_1")
     assert (row.status, row.reason) == ("not_measured", "no dev gold game to take the median from")
+
+
+def test_a_note_counts_the_dev_games_behind_the_medians():
+    one, two = game_log(net_errors()), game_log(net_errors(), net_errors())
+    dev = eval_set(scored(1, one, one), scored(2, two, two))
+    assert baseline_notes(dev) == [
+        "The baseline medians come from 3 dev gold games in 2 recordings, "
+        "without the game being judged."
+    ]
+    test = replace(dev, split="test", baseline_videos=[scored(3, one, None)])
+    assert baseline_notes(test) == [
+        "The baseline medians come from 1 dev gold game in 1 recording."
+    ]
+    assert baseline_notes(eval_set(video(1, studio_gold(one, CAM), one, CAM))) == []
 
 
 def test_an_even_number_of_counts_takes_the_mean_of_the_middle_two():

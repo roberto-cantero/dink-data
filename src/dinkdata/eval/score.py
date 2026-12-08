@@ -16,7 +16,7 @@ from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.pending import score_not_measured
-from dinkdata.eval.stats import score_stats, unmapped_notes
+from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_calibration,
@@ -42,11 +42,13 @@ def score(eval_set: EvalSet) -> list[EvalRow]:
 
 
 def notes(eval_set: EvalSet) -> list[str]:
-    """The loader's notes, then the videos a scorer counts as missed or leaves out."""
+    """The loader's notes, then the videos a scorer counts as missed or leaves out,
+    and the size of the baseline."""
     return [
         *eval_set.notes,
         *missed_notes(eval_set),
         *unsized_notes(eval_set),
         *uncalibrated_notes(eval_set),
         *unmapped_notes(eval_set),
+        *baseline_notes(eval_set),
     ]

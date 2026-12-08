@@ -112,6 +112,19 @@ def unmapped_notes(eval_set: EvalSet) -> list[str]:
     ]
 
 
+def baseline_notes(eval_set: EvalSet) -> list[str]:
+    """How many dev gold games the medians rest on, because `--gold-labeller` can leave few."""
+    if _unscored(eval_set) is not None:
+        return []
+    on_dev = eval_set.split == "dev"
+    videos = eval_set.videos if on_dev else eval_set.baseline_videos
+    games = [len(v.gold_events.data.games) for v in videos if v.gold_events is not None]
+    count = f"{sum(games)} dev gold game{'' if sum(games) == 1 else 's'}"
+    recordings = f"{len(games)} recording{'' if len(games) == 1 else 's'}"
+    judged = ", without the game being judged" if on_dev else ""
+    return [f"The baseline medians come from {count} in {recordings}{judged}."]
+
+
 def _unscored(eval_set: EvalSet) -> list[EvalRow] | None:
     stats = unscored(eval_set, STAGE, list(ACCURACY_METRICS), STATS_STAGE)
     coverage = unscored(eval_set, COVERAGE, STAT_NAMES, STATS_STAGE)

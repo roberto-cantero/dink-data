@@ -21,6 +21,10 @@ from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
 runner = CliRunner()
 
+BASELINE_NOTE = (
+    "The baseline medians come from 2 dev gold games in 2 recordings, "
+    "without the game being judged."
+)
 TABLE = f"""\
 ### Eval of run {RUN} on dev
 
@@ -47,7 +51,8 @@ Notes:
 - Skipped {V3}: it is in the test split, not dev.
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
-{smoke_ball.NOTES}"""
+{smoke_ball.NOTES}- {BASELINE_NOTE}
+"""
 
 GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"
 BALL_GOLD = f"{V2} ball robby v1; {V4} ball robby v1"
