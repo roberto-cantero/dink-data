@@ -27,7 +27,6 @@ PLACEHOLDERS = {
     "catalog": "Sync the list of PickleCam videos into the catalog.",
     "sample": "Pick the sample and gold games, holding out whole facilities.",
     "fetch": "Copy selected videos and their frame timestamps into storage.",
-    "run": "Run the pipeline on recordings.",
     "report": "Build the one-page report for a game.",
 }
 
@@ -425,6 +424,75 @@ def calibrate(
         raise typer.Exit(code=1) from None
     typer.echo(f"Calibrate mode for {camera_id} on {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(calibrate_app, host="127.0.0.1", port=port)
+
+
+@app.command(name="run")
+def run_pipeline(
+    video_id: Annotated[str, typer.Argument(help="The recording, such as v_0123456789abcdef.")],
+    run_id: Annotated[
+        str | None,
+        typer.Option(help="Names runs/{run_id}/. Defaults to today's date and the commit."),
+    ] = None,
+    stages: Annotated[
+        str | None,
+        typer.Option(help="Only these stages, comma-separated, such as rallies,highlights."),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Run stages again even when their files exist.")
+    ] = False,
+    camera: Annotated[
+        str | None, typer.Option(help="The camera id, when the catalog doesn't have the video.")
+    ] = None,
+    folder: Annotated[
+        Path, typer.Option(help="The local folder laid out like the R2 bucket. Runs go here.")
+    ] = Path("data/r2"),
+    videos: Annotated[
+        Path, typer.Option(help="Folder with {video_id}.mp4 and {video_id}.frames.parquet.")
+    ] = Path("data/videos"),
+    cameras: Annotated[Path, typer.Option(help="Local calibrations, as in R2.")] = Path(
+        "data/cameras"
+    ),
+    render: Annotated[
+        bool, typer.Option("--render/--no-render", help="Render a reel MP4 for every player.")
+    ] = True,
+    rally_end: Annotated[
+        str,
+        typer.Option(
+            help="ball: end rallies at the ball when ball.parquet exists. serve: "
+            "always at the next serve formation."
+        ),
+    ] = "ball",
+) -> None:
+    """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
+
+    It reads only local files, never R2. Stages whose files exist are skipped, so a stopped run
+    resumes. Stages not built yet are skipped with a note.
+    """
+    from dinkdata.run.pipeline import StageError, run_stages
+    from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
+
+    if rally_end not in ("ball", "serve"):
+        typer.echo("--rally-end must be ball or serve.", err=True)
+        raise typer.Exit(code=1)
+    run_id = run_id or default_run_id()
+    try:
+        ctx = open_run(
+            video_id,
+            run_id,
+            folder=folder,
+            videos=videos,
+            cameras=cameras,
+            camera_id=camera,
+            render=render,
+            use_ball=rally_end == "ball",
+            log=typer.echo,
+        )
+        only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
+        run_stages(STAGES, ctx, out=ctx.out, only=only, force=force, log=typer.echo)
+    except (RunInputError, StageError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Run {run_id} is in {ctx.out}")
 
 
 eval_app = typer.Typer()

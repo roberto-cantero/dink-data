@@ -1,0 +1,189 @@
+"""The stages of `dink run`, in order, and what each one gets (DESIGN 5). Shared by both owners.
+
+| Stage | Owner | Writes, in runs/{run_id}/{video_id}/ |
+|---|---|---|
+| players | Marti | players.parquet, crops/ |
+| ball | Robby | ball.parquet |
+| rallies | Marti | events.json with games, rallies, serves and winners, and no events |
+| events | Robby | candidates.parquet, and events.json again with events and end reasons |
+| stats | Robby | stats.json |
+| report | Robby | report.html |
+| highlights | Marti | highlights.json, reels/ |
+
+A stage not built yet has `run=None`. Robby's stages fill their slots with functions that take
+the same `RunContext`. The events stage may also move a rally's end and confidence, and from M3
+set its winner from the ball. Highlights runs last, so the reels cut the final rallies.
+
+`open_run` gathers the inputs from local folders only. The prototype's `dink run` never reads
+R2 (docs/DATA.md).
+"""
+
+import re
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pyarrow as pa
+from pydantic import TypeAdapter, ValidationError
+
+from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.catalog import CATALOG, CatalogRow
+from dinkdata.contracts.common import RunId
+from dinkdata.contracts.frames import FRAMES
+from dinkdata.court.floor import load_camera
+from dinkdata.highlights.stage import HIGHLIGHTS_FILE, run_highlights
+from dinkdata.players.stage import EVENTS_FILE, PLAYERS_FILE, run_players, run_rallies
+from dinkdata.run.pipeline import Stage
+
+Log = Callable[[str], None]
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """What every stage gets."""
+
+    run_id: str
+    video_id: str
+    out: Path
+    """runs/{run_id}/{video_id}/ in the local bucket folder."""
+    video: Path
+    frames: pa.Table
+    camera: CameraCalibration
+    fps_nominal: float
+    recorded_on: date | None
+    """From the catalog's upload time. None when unknown, as for a hand download."""
+    render: bool
+    """Whether the highlights stage renders reel MP4s."""
+    use_ball: bool
+    """Whether rallies end at the ball, or always at the next serve formation."""
+    log: Log
+
+    @property
+    def bucket_prefix(self) -> str:
+        return f"runs/{self.run_id}/{self.video_id}"
+
+
+def _players(ctx: RunContext) -> None:
+    run_players(ctx.video, ctx.frames, ctx.camera, ctx.out, log=ctx.log)
+
+
+def _rallies(ctx: RunContext) -> None:
+    run_rallies(
+        ctx.video_id,
+        ctx.frames,
+        ctx.camera,
+        ctx.fps_nominal,
+        ctx.out,
+        use_ball=ctx.use_ball,
+        log=ctx.log,
+    )
+
+
+def _highlights(ctx: RunContext) -> None:
+    run_highlights(
+        ctx.out,
+        bucket_prefix=ctx.bucket_prefix,
+        video=ctx.video if ctx.render else None,
+        card_date=ctx.recorded_on,
+        log=ctx.log,
+    )
+
+
+STAGES: list[Stage[RunContext]] = [
+    Stage("players", "Marti", (PLAYERS_FILE,), _players),
+    Stage("ball", "Robby", ("ball.parquet",), None),
+    Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
+    Stage("events", "Robby", ("candidates.parquet",), None),
+    Stage("stats", "Robby", ("stats.json",), None),
+    Stage("report", "Robby", ("report.html",), None),
+    Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights),
+]
+
+
+class RunInputError(ValueError):
+    """An input `dink run` needs is missing or doesn't fit."""
+
+
+def default_run_id(today: date | None = None) -> str:
+    """`{YYYYMMDD}-{short commit}`, or `{YYYYMMDD}-local` outside a git checkout."""
+    day = (today or datetime.now(UTC).date()).strftime("%Y%m%d")
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
+        )
+        commit = head.stdout.strip() if head.returncode == 0 else ""
+    except OSError:
+        commit = ""
+    return f"{day}-{commit if re.fullmatch(r'[0-9a-f]{7,40}', commit) else 'local'}"
+
+
+def catalog_row(folder: Path, video_id: str) -> CatalogRow | None:
+    """The video's row in the local bucket folder's catalog, or None without one."""
+    path = folder / "catalog" / "catalog.parquet"
+    if not path.exists():
+        return None
+    return next((r for r in CATALOG.rows(CATALOG.read(path)) if r.video_id == video_id), None)
+
+
+def _probe_fps(video: Path) -> float:
+    import av
+
+    with av.open(str(video)) as container:
+        rate = container.streams.video[0].average_rate
+    if not rate:
+        raise RunInputError(f"{video.name} has no frame rate, so pass a catalog with its row")
+    return float(rate)
+
+
+def open_run(
+    video_id: str,
+    run_id: str,
+    *,
+    folder: Path,
+    videos: Path,
+    cameras: Path,
+    camera_id: str | None,
+    render: bool,
+    use_ball: bool,
+    log: Log,
+) -> RunContext:
+    """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
+    camera from the catalog in `folder` or `camera_id`, and the latest calibration in
+    `cameras`."""
+    try:
+        TypeAdapter(RunId).validate_python(run_id)
+    except ValidationError:
+        raise RunInputError(
+            f"run id {run_id!r} must be letters, digits, '.', '_' or '-', up to 64"
+        ) from None
+    video = videos / f"{video_id}.mp4"
+    frames_path = videos / f"{video_id}.frames.parquet"
+    for path in (video, frames_path):
+        if not path.exists():
+            raise RunInputError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
+    row = catalog_row(folder, video_id)
+    camera_id = camera_id or (row.camera_id if row else None)
+    if camera_id is None:
+        raise RunInputError(
+            f"{video_id} isn't in {folder}/catalog/catalog.parquet, so pass --camera"
+        )
+    try:
+        camera = load_camera(camera_id, root=cameras)
+    except FileNotFoundError as error:
+        raise RunInputError(str(error)) from None
+    recorded = row.uploaded_at.date() if row and row.uploaded_at else None
+    return RunContext(
+        run_id=run_id,
+        video_id=video_id,
+        out=folder / "runs" / run_id / video_id,
+        video=video,
+        frames=FRAMES.read(frames_path),
+        camera=camera,
+        fps_nominal=row.fps_nominal if row else _probe_fps(video),
+        recorded_on=recorded,
+        render=render,
+        use_ball=use_ball,
+        log=log,
+    )

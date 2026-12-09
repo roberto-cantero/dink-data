@@ -1,0 +1,78 @@
+"""The `dink run` orchestrator: stages in order, resuming, forcing and stages not built yet."""
+
+from pathlib import Path
+
+import pytest
+
+from dinkdata.run.pipeline import Stage, StageError, run_stages
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.ran: list[str] = []
+        self.lines: list[str] = []
+
+    def stage(self, name: str, *outputs: str, writes: bool = True) -> Stage:
+        def run(out: Path) -> None:  # the tests pass the run folder as the context
+            self.ran.append(name)
+            if writes:
+                for o in outputs:
+                    (out / o).write_text(name)
+
+        return Stage(name=name, owner="Marti", outputs=outputs, run=run)
+
+
+def test_stages_run_in_order_and_a_stage_not_built_is_skipped_with_a_note(tmp_path):
+    rec = Recorder()
+    stages = [
+        rec.stage("a", "a.json"),
+        Stage("b", "Robby", ("b.json",), None),
+        rec.stage("c", "c.json"),
+    ]
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["a", "c"]
+    assert any("b: not built yet" in line for line in rec.lines)
+
+
+def test_a_stage_whose_outputs_exist_is_skipped_so_a_run_resumes(tmp_path):
+    rec = Recorder()
+    (tmp_path / "a.json").write_text("old")
+    run_stages(
+        [rec.stage("a", "a.json"), rec.stage("c", "c.json")],
+        tmp_path,
+        out=tmp_path,
+        log=rec.lines.append,
+    )
+    assert rec.ran == ["c"]
+    assert (tmp_path / "a.json").read_text() == "old"
+
+
+def test_force_reruns_stages_even_when_their_outputs_exist(tmp_path):
+    rec = Recorder()
+    (tmp_path / "a.json").write_text("old")
+    run_stages([rec.stage("a", "a.json")], tmp_path, out=tmp_path, force=True, log=rec.lines.append)
+    assert (tmp_path / "a.json").read_text() == "a"
+
+
+def test_only_the_named_stages_run(tmp_path):
+    rec = Recorder()
+    stages = [rec.stage("a", "a.json"), rec.stage("b", "b.json"), rec.stage("c", "c.json")]
+    run_stages(stages, tmp_path, out=tmp_path, only=["c", "a"], log=rec.lines.append)
+    assert rec.ran == ["a", "c"]
+
+
+def test_an_unknown_stage_name_is_refused_before_anything_runs(tmp_path):
+    rec = Recorder()
+    with pytest.raises(StageError, match="no stage named x"):
+        run_stages(
+            [rec.stage("a", "a.json")], tmp_path, out=tmp_path, only=["x"], log=rec.lines.append
+        )
+    assert rec.ran == []
+
+
+def test_a_stage_that_doesnt_write_its_outputs_stops_the_run(tmp_path):
+    rec = Recorder()
+    stages = [rec.stage("a", "a.json", writes=False), rec.stage("c", "c.json")]
+    with pytest.raises(StageError, match="a didn't write a.json"):
+        run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["a"]
