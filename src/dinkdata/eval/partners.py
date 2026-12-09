@@ -85,7 +85,9 @@ def _split_games(eval_set: EvalSet) -> tuple[list[tuple[RallyGame, Half]], list[
         players = game.video.run.players
         if players is None:
             continue
-        feet = tracks.setdefault(game.video.video_id, _Feet(players))
+        if game.video.video_id not in tracks:
+            tracks[game.video.video_id] = _Feet(players)
+        feet = tracks[game.video.video_id]
         a_half = _team_a_half(game, feet)
         if a_half is None:
             unsplit.append(game)
