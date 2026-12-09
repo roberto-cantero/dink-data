@@ -1,4 +1,4 @@
-"""The players and rallies stages end to end on a synthetic clip, with fake models."""
+"""The players, rallies and highlights stages on a synthetic clip, with fake models."""
 
 import numpy as np
 import pytest
@@ -6,11 +6,14 @@ import pytest
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.players import read_players
+from dinkdata.highlights.stage import run_highlights
 from dinkdata.players.models import Detections
 from dinkdata.players.stage import run_players, run_rallies
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import calibration
+from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 
 PX_PER_FT = 4.0
 SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
@@ -81,3 +84,33 @@ def test_players_then_rallies_write_valid_files_with_one_serve(synthetic_clip, f
     assert log.camera is not None and log.camera.id == CAMERA.camera_id
     assert [p.crop for p in log.players][0] == "crops/p1.jpg"
     assert log.segments[0].type == "game"
+
+
+@needs_ffmpeg
+def test_highlights_cut_and_render_a_reel_per_player(synthetic_clip, frames, tmp_path):
+    out = tmp_path / "run"
+    quiet = {"log": lambda _: None}
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, **quiet)  # fmt: skip
+    run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, **quiet)
+    highlights = run_highlights(
+        out, bucket_prefix="runs/r1/v_0123456789abcdef", video=synthetic_clip, card_date=None,
+        **quiet,
+    )  # fmt: skip
+    assert load(Highlights, out / "highlights.json") == highlights
+    assert sorted(r.player_id for r in highlights.reels) == ["p1", "p2", "p3", "p4"]
+    for reel in highlights.reels:
+        assert reel.mp4 is not None
+        assert reel.mp4.path == f"runs/r1/v_0123456789abcdef/reels/g1_{reel.player_id}.mp4"
+        assert (out / "reels" / f"g1_{reel.player_id}.mp4").exists()
+
+
+def test_highlights_without_a_video_write_clips_only(synthetic_clip, frames, tmp_path):
+    out = tmp_path / "run"
+    quiet = {"log": lambda _: None}
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, **quiet)  # fmt: skip
+    run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, **quiet)
+    highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, **quiet)
+    assert all(r.mp4 is None for r in highlights.reels)
+    assert not (out / "reels").exists()

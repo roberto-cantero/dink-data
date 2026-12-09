@@ -47,7 +47,8 @@ class TitleCard:
 
     photo_crop: Path | None
     game_number: int
-    date: date
+    date: date | None
+    """None when the recording's date is unknown, as for some hand downloads."""
 
 
 def _run(args: list[str], cwd: Path | None = None) -> None:
@@ -80,6 +81,13 @@ def _probe_size(video: Path) -> tuple[int, int]:
     return int(streams[0]["width"]), int(streams[0]["height"])
 
 
+def title_text(card: TitleCard) -> str:
+    """The title card's line of text: the game number, and the date when it is known."""
+    if card.date is None:
+        return f"Game {card.game_number}"
+    return f"Game {card.game_number}  -  {card.date.isoformat()}"
+
+
 def _draw_title_card(card: TitleCard, size: tuple[int, int]) -> np.ndarray:
     width, height = size
     image = np.zeros((height, width, 3), dtype=np.uint8)
@@ -92,7 +100,7 @@ def _draw_title_card(card: TitleCard, size: tuple[int, int]) -> np.ndarray:
         photo = cv2.resize(photo, (crop_w, crop_h))
         x, y = (width - crop_w) // 2, int(height * 0.08)
         image[y : y + crop_h, x : x + crop_w] = photo
-    text = f"Game {card.game_number}  -  {card.date.isoformat()}"
+    text = title_text(card)
     (text_w, text_h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
     origin = ((width - text_w) // 2, height - max(text_h, int(height * 0.08)))
     cv2.putText(image, text, origin, cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)

@@ -8,7 +8,13 @@ import numpy as np
 import pytest
 
 from dinkdata.contracts.highlights import Clip, Reel
-from dinkdata.highlights.render import MARKER_SIZE, TitleCard, marker_commands, render_reel
+from dinkdata.highlights.render import (
+    MARKER_SIZE,
+    TitleCard,
+    marker_commands,
+    render_reel,
+    title_text,
+)
 from dinkdata.video import ffmpeg
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 
@@ -77,6 +83,11 @@ def test_render_reel_with_a_marker(synthetic_clip, tmp_path):
         markers={the_clip.id: [(0.2, 160.0, 90.0)]},
     )
     assert out.exists()
+
+
+def test_the_title_card_shows_the_game_and_date_and_leaves_out_an_unknown_date():
+    assert title_text(CARD) == "Game 1  -  2026-10-20"
+    assert title_text(TitleCard(photo_crop=None, game_number=3, date=None)) == "Game 3"
 
 
 def test_marker_commands_move_the_marker_in_clip_time_centred_on_the_foot():
