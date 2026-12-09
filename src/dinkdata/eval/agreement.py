@@ -18,7 +18,9 @@ from pathlib import Path
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import EventLog, Game
 from dinkdata.contracts.rallies import RallyLabels
+from dinkdata.contracts.stats import COUNT_STATS
 from dinkdata.data import r2
+from dinkdata.eval import stats
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.gold_log import map_bounces
@@ -48,7 +50,9 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_rallies,
     score_rally_winners,
 ]
-BASELINE_WORD = "baseline"
+BASELINE_METRICS = {
+    f"{name}_{metric}" for name in stats.JUDGED if name in COUNT_STATS for metric in stats.BASELINE
+}
 """The median-count baseline judges a run, not a labeller, so agreement drops its rows."""
 
 
@@ -92,12 +96,9 @@ def load_agreement_set(
         split: EvalSplit = "dev" if row.split == "dev" else "test"
         gold = read_gold_video(store, row, split, gold_labeller, Path(work))
         other = read_gold_video(store, row, split, other_labeller, Path(work))
-    missing = [
-        handle
-        for handle, video in ((gold_labeller, gold), (other_labeller, other))
-        if video.gold_events is None
-    ]
     if gold.gold_events is None or other.gold_events is None:
+        pairs = ((gold_labeller, gold), (other_labeller, other))
+        missing = [handle for handle, video in pairs if video.gold_events is None]
         raise ValueError(
             f"{video_id} has no full-event gold from {' or '.join(missing)}. "
             "Agreement needs full-event gold from both labellers."
@@ -139,7 +140,7 @@ def load_agreement_set(
 def score_agreement(eval_set: EvalSet) -> list[EvalRow]:
     """The event, attribution, bounce, stat, rally and rally-winner rows, without the baseline's."""
     rows = [row for scorer in SCORERS for row in scorer(eval_set)]
-    return [row for row in rows if BASELINE_WORD not in row.metric]
+    return [r for r in rows if not (r.stage == stats.STAGE and r.metric in BASELINE_METRICS)]
 
 
 def agreement_notes(eval_set: EvalSet) -> list[str]:

@@ -68,6 +68,11 @@ def test_agreement_scores_one_labeller_against_the_other(bucket):
     assert "| events | hit_precision | 1 (1 to 1), n=5 |" in result.output
     assert "| attribution | hitter_accuracy | 0.8 (0.8 to 0.8), n=5 |" in result.output
     assert "| bounces | position_error_ft | 0.5 (0.5 to 0.5), n=4 |" in result.output
+    assert "| events | hit_f1 | 0.909 (0.909 to 0.909), n=6 |" in result.output
+    assert "| stats | net_errors_off_by_1 | 1 (1 to 1), n=4 |" in result.output
+    assert "| stats | winners_off_by_1 | 1 (1 to 1), n=2 |" in result.output
+    assert "| rallies | start_and_end_within_0_5s | 1 (1 to 1), n=2 |" in result.output
+    assert "| rally_winners | accuracy | 1 (1 to 1), n=2 |" in result.output
     assert "baseline" not in result.output
     assert f"- {V1} robby v1 gold-events" not in result.output
     assert f"- {V1} gold-events robby v1\n- {V1} run-gold-events marti v1\n" in result.output
@@ -82,6 +87,8 @@ def test_agreement_appends_to_its_csv_with_the_conditional_write(bucket, monkeyp
     rows = from_csv((bucket.store.root / CSV).read_text())
     assert f"Appended {len(rows)} rows to {bucket.store.root / CSV}" in first.output
     assert {(r.run_id, r.split) for r in rows} == {("agreement", "dev")}
+    f1 = [(r.setup, r.value, r.n) for r in rows if (r.stage, r.metric) == ("events", "hit_f1")]
+    assert f1 == [("all", pytest.approx(10 / 11), 6), ("dtl_low", pytest.approx(10 / 11), 6)]
     assert {r.gold_versions for r in rows} == {
         f"{V1} gold-events robby v1; {V1} run-gold-events marti v1"
     }
@@ -129,3 +136,12 @@ def test_a_video_outside_the_catalog_or_on_train_is_refused(bucket):
     result = agreement(bucket, V2)
     assert result.exit_code == 1
     assert "never train" in result.output
+
+
+def test_options_before_the_subcommand_are_refused(bucket):
+    folder = str(bucket.store.root)
+    args = ["eval", "--folder", folder, "agreement", V1, "--labellers", "robby", "marti"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "Put the options after `agreement`" in result.output
+    assert not (bucket.store.root / "eval").exists()

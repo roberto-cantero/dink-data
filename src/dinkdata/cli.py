@@ -476,6 +476,14 @@ def eval_run(
     from dinkdata.eval.score import METRICS, notes, score
 
     if ctx.invoked_subcommand is not None:
+        given = [run, split, against, gold_labeller, r2 or None, folder != Path("data/r2") or None]
+        if any(v is not None for v in given):
+            typer.echo(
+                f"Put the options after `{ctx.invoked_subcommand}`: `dink eval` doesn't take "
+                "its own options with a subcommand.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
         return
     if run is None:
         typer.echo("Pass --run <run_id> to score a run.", err=True)
