@@ -39,7 +39,7 @@ from dinkdata.contracts.highlights import Highlights, check_highlights
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import Stats, check_stats
-from dinkdata.court.calibration import CalibrationFileError, latest_camera
+from dinkdata.court.calibration import CalibrationFileError, latest_calibration
 from dinkdata.data import r2
 from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.unfinished import unfinished_games
@@ -497,7 +497,7 @@ class _Reader:
 
     def read_latest_camera(self, camera_id: str) -> CameraCalibration | None:
         try:
-            return latest_camera(self.store, camera_id)
+            return latest_calibration(self.store, camera_id)
         except CalibrationFileError as error:
             raise EvalInputError(error.path, error.problem) from None
 

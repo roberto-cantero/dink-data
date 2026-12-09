@@ -278,7 +278,9 @@ def test_the_fallback_comes_from_the_court_lookup(bucket, monkeypatch):
 
     bucket.run_events(V1, None)
     bucket.ball_labels(V1, "robby", 1, "dev")
-    asked, lookup = [], eval_load.latest_camera
-    monkeypatch.setattr(eval_load, "latest_camera", lambda s, c: asked.append(c) or lookup(s, c))
+    asked, lookup = [], eval_load.latest_calibration
+    monkeypatch.setattr(
+        eval_load, "latest_calibration", lambda s, c: asked.append(c) or lookup(s, c)
+    )
     assert load(bucket).videos[0].fallback_camera is not None
     assert asked == [C1]

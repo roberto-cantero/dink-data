@@ -18,8 +18,8 @@ from dinkdata.data import r2
 from dinkdata.data.ingest import CATALOG_PATH
 
 
-class NotInCatalogError(LookupError):
-    """The bucket has no catalog, or the catalog has no row for the video."""
+class CatalogError(LookupError):
+    """The bucket's catalog is missing or invalid, or has no row for the video."""
 
 
 class CalibrationFileError(ValueError):
@@ -34,22 +34,25 @@ class CalibrationFileError(ValueError):
 def camera_for_video(store: r2.ListingStore, video_id: str) -> CameraCalibration | None:
     """The latest calibration of the video's catalog camera, or None when it has none.
 
-    Raises `NotInCatalogError` when the catalog doesn't list the video, and
+    Raises `CatalogError` when the catalog is missing, invalid or doesn't list the video, and
     `CalibrationFileError` when the latest calibration is invalid.
     """
     if not store.exists(CATALOG_PATH):
-        raise NotInCatalogError(f"{CATALOG_PATH}: the bucket has no catalog")
+        raise CatalogError(f"{CATALOG_PATH}: the bucket has no catalog")
     with tempfile.TemporaryDirectory() as work:
         local = Path(work) / "catalog.parquet"
         store.get(CATALOG_PATH, local)
-        rows = CATALOG.rows(CATALOG.read(local))
+        try:
+            rows = CATALOG.rows(CATALOG.read(local))
+        except (ValidationError, ValueError, OSError) as error:
+            raise CatalogError(f"{CATALOG_PATH}: {error}") from None
     camera_ids = [row.camera_id for row in rows if row.video_id == video_id]
     if not camera_ids:
-        raise NotInCatalogError(f"{CATALOG_PATH} has no {video_id}")
-    return latest_camera(store, camera_ids[0])
+        raise CatalogError(f"{CATALOG_PATH} has no {video_id}")
+    return latest_calibration(store, camera_ids[0])
 
 
-def latest_camera(store: r2.ListingStore, camera_id: str) -> CameraCalibration | None:
+def latest_calibration(store: r2.ListingStore, camera_id: str) -> CameraCalibration | None:
     """The highest version of `cameras/{camera_id}/v{n}/camera.json`, or None when there is none.
 
     Raises `CalibrationFileError` when that file breaks the contract or names another camera
