@@ -246,6 +246,25 @@ def test_a_gold_video_the_run_skipped_is_left_out_of_every_row():
     )
 
 
+def test_a_skipped_video_with_rally_gold_gives_a_reason_in_the_deviation_rows():
+    gold = winners(event_log(V1, [at(10, 18, "p1"), at(20, 28, "p3")]), "B", "A")
+    found = video(1, run=gold, events=gold)
+    skipped = video(2, rallies=labels(CLEAN, DEVIATED), setup="diagonal")
+    rows = score_rally_winners(eval_set(found, skipped))
+    skip = "diagonal: no run rally matched a gold rally with a known winner"
+    assert table(rows, "diagonal")["games_with_deviations_accuracy"] == skip
+    assert table(rows, "diagonal")["games_without_deviations_accuracy"] == skip
+
+
+def test_with_no_judged_rally_anywhere_the_deviation_rows_still_have_a_reason():
+    gold = labels(CLEAN, DEVIATED)
+    run = event_log(V2, [at(500, 508)])
+    rows = score_rally_winners(eval_set(video(1, rallies=gold), video(2, run=run, events=run)))
+    skip = "no run rally matched a gold rally with a known winner"
+    assert table(rows)["games_with_deviations_accuracy"] == skip
+    assert table(rows)["games_without_deviations_accuracy"] == skip
+
+
 def test_every_row_is_a_share_of_matched_rallies_never_a_count():
     gold = labels(CLEAN, DEVIATED)
     run = winners(
