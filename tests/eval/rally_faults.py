@@ -49,7 +49,8 @@ def add_rally_faults(bucket: Bucket) -> None:
 
 
 RALLY_NOTE = (
-    f"{V1} g3 has no rally gold either, so the rally and serve-state rows leave it out too."
+    f"{V1} g3 has no rally gold either, so the rally, serve-state and rally-winner rows "
+    "leave it out too."
 )
 
 

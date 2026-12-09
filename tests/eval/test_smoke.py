@@ -19,6 +19,7 @@ from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, event
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
+from tests.eval.winner_faults import WINNER_REASONS, WINNER_ROWS, WINNER_TABLE, add_winner_faults
 
 runner = CliRunner()
 
@@ -36,13 +37,13 @@ TABLE = f"""\
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
-{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}\
+{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
 | players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
-{smoke_ball.REASONS}- players foot_error_ft: waits for a foot-click contract
+{smoke_ball.REASONS}{WINNER_REASONS}- players foot_error_ft: waits for a foot-click contract
 - highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
@@ -73,6 +74,7 @@ CSV_ROWS = [
     *EVENT_ROWS,
     *STAT_ROWS,
     *RALLY_ROWS,
+    *WINNER_ROWS,
     (
         "all",
         "players",
@@ -127,6 +129,7 @@ def bucket(tmp_path) -> Bucket:
     smoke_ball.add_ball(b)
     add_event_faults(b)
     add_rally_faults(b)
+    add_winner_faults(b)
     add_stat_faults(b)
     return b
 

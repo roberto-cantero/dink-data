@@ -137,7 +137,7 @@ def _unfinished(video: VideoInputs) -> list[Game]:
     return [g for g in video.gold_events.data.games if g.id in left_out]
 
 
-def _unscored(eval_set: EvalSet, stage: str, metrics: Sequence[str]) -> list[EvalRow] | None:
+def unscored(eval_set: EvalSet, stage: str, metrics: Sequence[str]) -> list[EvalRow] | None:
     """The rows when nothing can be scored: no events.json in the run, or no gold games."""
     status: Status
     if not stage_has_run(eval_set, RALLIES_STAGE):
@@ -161,7 +161,7 @@ def score_rallies(eval_set: EvalSet) -> list[EvalRow]:
     games for the extra count. Like precision, the extra count leaves out a game where the run
     found no rally, such as on a video the run skipped.
     """
-    skipped = _unscored(eval_set, RALLIES, [WITHIN, MISSED, EXTRA, OUTSIDE])
+    skipped = unscored(eval_set, RALLIES, [WITHIN, MISSED, EXTRA, OUTSIDE])
     if skipped is not None:
         return skipped
     videos = rally_videos(eval_set)
@@ -202,7 +202,7 @@ def _outside_rows(eval_set: EvalSet, videos: Sequence[RallyVideo]) -> list[EvalR
 def score_serve_states(eval_set: EvalSet) -> list[EvalRow]:
     """Server, side and team accuracy over matched rallies. Players match by id, so a run that
     swaps two partners gets every serve of theirs wrong."""
-    skipped = _unscored(eval_set, SERVE_STATES, [SERVER, SIDE, TEAM])
+    skipped = unscored(eval_set, SERVE_STATES, [SERVER, SIDE, TEAM])
     if skipped is not None:
         return skipped
     server, side, team = [], [], []
@@ -228,12 +228,12 @@ def unfinished_notes(eval_set: EvalSet) -> list[str]:
         for game in _unfinished(v):
             if any(overlaps(r, game) for r in rallies):
                 notes.append(
-                    f"{v.video_id} {game.id}: the rally and serve-state rows use its rally gold "
-                    "instead."
+                    f"{v.video_id} {game.id}: the rally, serve-state and rally-winner rows use its "
+                    "rally gold instead."
                 )
             else:
                 notes.append(
-                    f"{v.video_id} {game.id} has no rally gold either, so the rally and "
-                    "serve-state rows leave it out too."
+                    f"{v.video_id} {game.id} has no rally gold either, so the rally, serve-state "
+                    "and rally-winner rows leave it out too."
                 )
     return notes
