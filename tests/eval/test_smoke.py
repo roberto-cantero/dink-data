@@ -1,8 +1,9 @@
 """`dink eval` end to end over a synthetic bucket in a temp folder. Runs in `make test`.
 
 Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
-the wrong split, and two rally labellers for one video. Later metric tickets add their faults
-to this bucket and their rows to the expected table.
+the wrong split, two rally labellers for one video, and an unfinished gold game. Later
+metric tickets add their faults to this bucket and their rows to the expected table. The run
+has players.parquet and highlights.json on both dev videos, and the not-run test removes them.
 """
 
 import re
@@ -12,22 +13,41 @@ from typer.testing import CliRunner
 
 from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import from_csv
-from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.stats.compute import compute_stats
+from tests.eval import smoke_ball
+from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
+from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
+from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
+from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
+from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
+from tests.eval.winner_faults import WINNER_REASONS, WINNER_ROWS, WINNER_TABLE, add_winner_faults
 
 runner = CliRunner()
 
+BASELINE_NOTE = (
+    "The baseline medians come from 2 dev gold games in 2 recordings. "
+    "Each game's median leaves out its own recording."
+)
+UNFINISHED_NOTE = (
+    f"{V1} g3 has unfinished event gold. "
+    "The event, attribution, bounce, stat, baseline and coverage rows leave it out."
+)
 TABLE = f"""\
 ### Eval of run {RUN} on dev
 
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
-{EVENT_TABLE}| players | foot_error_ft | not measured |  |  |
+{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
+{PLAYER_TABLE}{HIGHLIGHT_TABLE}\
+| players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
+{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}\
 - players foot_error_ft: waits for a foot-click contract
 - highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
@@ -36,20 +56,32 @@ Gold versions:
 - {V1} gold-events robby v2
 - {V2} gold-events robby v1
 - {V2} gold-rallies marti v1
+- {V2} ball robby v1
+- {V4} ball robby v1
 
 Notes:
 - Skipped {V3}: it is in the test split, not dev.
+- {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
+{smoke_ball.NOTES}- {RALLY_NOTE}
+- {BASELINE_NOTE}
 """
 
 GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"
-GOLD = f"{GOLD_EVENTS}; {V2} gold-rallies marti v1"
+BALL_GOLD = f"{V2} ball robby v1; {V4} ball robby v1"
+GOLD = f"{GOLD_EVENTS}; {V2} gold-rallies marti v1; {BALL_GOLD}"
 CSV_ROWS = [
     ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
     ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok", None),
+    *smoke_ball.CSV_ROWS,
     *EVENT_ROWS,
+    *STAT_ROWS,
+    *RALLY_ROWS,
+    *WINNER_ROWS,
+    *PLAYER_ROWS,
+    *HIGHLIGHT_ROWS,
     (
         "all",
         "players",
@@ -101,7 +133,13 @@ def bucket(tmp_path) -> Bucket:
     b.gold_rallies(V2, "robby", 1)
     b.gold_rallies(V2, "marti", 1)
     b.ball_labels(V1, "robby", 1, "train")
+    smoke_ball.add_ball(b)
     add_event_faults(b)
+    add_rally_faults(b)
+    add_winner_faults(b)
+    add_stat_faults(b)
+    add_player_faults(b)
+    add_highlight_faults(b)
     return b
 
 
@@ -117,10 +155,8 @@ def test_eval_prints_the_table_and_appends_the_csv(bucket):
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     local = bucket.store.root / "eval" / f"{RUN}.csv"
-    assert (
-        result.output
-        == TABLE + f"\nAppended {len(CSV_ROWS)} rows to {local} on this machine. It isn't in R2.\n"
-    )
+    appended = f"Appended {len(CSV_ROWS)} rows to {local} on this machine. It isn't in R2."
+    assert result.output == f"{TABLE}\n{appended}\n"
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     got = [(r.setup, r.stage, r.metric, r.value, r.lo, r.hi, r.n, r.status, r.reason) for r in rows]
     assert got == [pytest.approx(row) if row[3] is not None else row for row in CSV_ROWS]
@@ -134,25 +170,80 @@ def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     assert len(rows) == 2 * len(CSV_ROWS)
-    assert rows[-1].gold_versions == f"{GOLD_EVENTS}; {V2} gold-rallies robby v1"
+    assert rows[-1].gold_versions == GOLD.replace("marti", "robby")
 
 
 def test_a_run_without_events_gives_not_run(bucket):
     for video_id in (V1, V2, V3):
-        (bucket.store.root / f"runs/{RUN}/{video_id}/events.json").unlink()
+        for name in ("events.json", "stats.json", "highlights.json"):
+            (bucket.store.root / f"runs/{RUN}/{video_id}/{name}").unlink(missing_ok=True)
         bucket.write_json(f"runs/{RUN}/{video_id}/stats.json.tmp", {})
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     assert "| calibration | held_back_error_px | not run |" in result.output
     assert "| events | hit_recall | not run |" in result.output
+    assert "| coverage | net_errors | not run |" in result.output
+    assert "| rallies | missed_rallies | not run |" in result.output
+    assert "| serve_states | team_accuracy | not run |" in result.output
+    assert "| players | partner_identity_near | not run |" in result.output
+    assert "- players partner_identity_near: the run has no events.json" in result.output
+    assert "- highlights clips_with_whole_rally: the run has no highlights.json" in result.output
+
+
+def test_a_run_without_players_or_highlights_gives_not_run(bucket):
+    for video_id in (V1, V2):
+        for name in ("players.parquet", "highlights.json"):
+            (bucket.store.root / f"runs/{RUN}/{video_id}/{name}").unlink()
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    for stage, metric in [
+        ("players", "partner_identity_near"),
+        ("players", "partner_identity_far"),
+        ("highlights", "clips_with_whole_rally"),
+        ("highlights", "outside_gold_games"),
+    ]:
+        assert f"| {stage} | {metric} | not run |  |  |" in result.output
+    assert "- players partner_identity_far: the run has no players.parquet" in result.output
+    assert "- highlights outside_gold_games: the run has no highlights.json" in result.output
+    assert "players.parquet in the run" not in result.output
+    assert "highlights.json in the run" not in result.output
 
 
 def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
-    (bucket.store.root / f"runs/{RUN}/{V2}/events.json").unlink()
+    for name in ("events.json", "stats.json", "highlights.json"):
+        (bucket.store.root / f"runs/{RUN}/{V2}/{name}").unlink()
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
     assert "| 0.667 (0.667 to 0.667), n=6 | 0 (0 to 0), n=6 |" in result.output
     assert f"- {V2} has event gold but no events.json in the run. " in result.output
+    assert "| 1 (1 to 1), n=4 | 0 (0 to 0), n=4 |" in result.output
+    assert f"- {V2} has event gold but no stats.json in the run. " in result.output
+    assert f"- {V2} has rally gold but no events.json in the run. " in result.output
+    assert "| rallies | start_and_end_within_0_5s | 0.143 (0 to 0.5), n=7 |" in result.output
+    server = "| serve_states | server_accuracy | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
+    assert server in result.output
+    near = "| players | partner_identity_near | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
+    assert near in result.output
+    clips = (
+        "| highlights | clips_with_whole_rally | 0.5 (0.5 to 0.5), n=2 | 0.5 (0.5 to 0.5), n=2 |"
+    )
+    assert clips in result.output
+    assert (
+        f"- {V2} has gold games but no highlights.json in the run, so it has no " in result.output
+    )
+
+
+def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):
+    bucket.gold_events(V3, "robby", 1)
+    log = EventLog.model_validate(events(V3, (C1, 2)))
+    stats = compute_stats(log, RUN).model_dump(mode="json", by_alias=True)
+    bucket.write_json(f"runs/{RUN}/{V3}/stats.json", stats)
+    result = run_eval(bucket, "--split", "test")
+    assert result.exit_code == 0, result.output
+    assert "| stats | serve_faults_baseline_off_by_1 | 1 (1 to 1), n=4 |" in result.output
+    assert f"- {V1} baseline-gold-events robby v2" in result.output
+    assert f"- {UNFINISHED_NOTE}" in result.output
+    assert "medians come from 2 dev gold games in 2 recordings." in result.output
 
 
 def test_train_is_refused(bucket):
@@ -194,3 +285,13 @@ def test_eval_commit_marks_a_dirty_tree(monkeypatch):
     assert cli._git_commit() == "abc1234-dirty"
     answers[("git", "status", "--porcelain", "--untracked-files=no")] = ""
     assert cli._git_commit() == "abc1234"
+
+
+def test_a_ball_video_without_a_calibration_is_left_out_with_a_note(bucket):
+    bucket.video(V5, C3, None, "dev")
+    bucket.ball_labels(V5, "robby", 1, "dev")
+    bucket.run_ball(V5, [smoke_ball.prediction(0, 0.0)])
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    assert smoke_ball.TABLE in result.output
+    assert f"- Left {V5} out of the ball rows: its camera has no calibration" in result.output

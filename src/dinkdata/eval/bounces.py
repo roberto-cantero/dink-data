@@ -10,13 +10,19 @@ import math
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.events import Bounce
 from dinkdata.eval.events import scored_games, unscored
-from dinkdata.eval.load import EvalSet
+from dinkdata.eval.load import GOLD_EVENTS, EvalSet
+from dinkdata.eval.metrics import Metric
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 
 STAGE = "bounces"
 POSITION = "position_error_ft"
 IN_OUT = "in_out_accuracy"
 CLOSE_CALL = "close_call_rate"
+METRICS = [
+    Metric(STAGE, POSITION, better="lower", gold=(GOLD_EVENTS,)),
+    Metric(STAGE, IN_OUT, better="higher", gold=(GOLD_EVENTS,)),
+    Metric(STAGE, CLOSE_CALL, better="information", gold=(GOLD_EVENTS,)),
+]
 
 
 def score_bounces(eval_set: EvalSet) -> list[EvalRow]:
@@ -67,5 +73,5 @@ def uncalibrated_notes(eval_set: EvalSet) -> list[str]:
         f"{v.video_id} has event gold, but its events.json names no calibration. "
         "The bounce position, in/out and close-call rows leave it out."
         for v in eval_set.videos
-        if v.gold_events is not None and v.run.events is not None and v.camera is None
+        if v.event_gold_spans and v.run.events is not None and v.camera is None
     ]

@@ -29,4 +29,6 @@ played. `highlights.check_highlights` checks a reel file against `events.json` o
 check `events.json` against its frame table, its calibration and its stats. The Parquet
 contracts share `tables.TableContract`, which reads, writes and validates a whole table.
 
-Changing a contract needs a version bump and approval from both owners.
+Every contract change needs approval from both owners. A change to the fields, their types or
+what their values mean also needs a version bump. A description fix that makes the docs match the
+files already written doesn't.

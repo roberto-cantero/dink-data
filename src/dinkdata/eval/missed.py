@@ -5,7 +5,8 @@ not the file counts as all missed. Otherwise skipping hard videos would raise re
 is only for a stage with no file on any video of the split.
 
 A scorer names its run file and its gold in a `Stage` and adds it to `STAGES`, which is what the
-report's notes list.
+report's notes list. Rows over matched items, such as partner identity, leave such a video out
+instead. Their scorers keep their `Stage` out of `STAGES` and write their own note.
 """
 
 from collections.abc import Callable
@@ -24,13 +25,32 @@ class Stage:
     has_gold: Callable[[VideoInputs], bool]
 
 
+BALL_STAGE = Stage(
+    "ball.parquet",
+    "ball labels",
+    lambda v: v.run.ball is not None,
+    lambda v: v.gold_ball is not None,
+)
 EVENTS_STAGE = Stage(
     "events.json",
     "event gold",
     lambda v: v.run.events is not None,
-    lambda v: v.gold_events is not None,
+    lambda v: bool(v.event_gold_spans),
 )
-STAGES = [EVENTS_STAGE]
+STATS_STAGE = Stage(
+    "stats.json",
+    "event gold",
+    lambda v: v.run.stats is not None,
+    lambda v: bool(v.event_gold_spans),
+)
+RALLIES_STAGE = Stage(
+    "events.json",
+    "rally gold",
+    lambda v: v.run.events is not None,
+    lambda v: v.gold_rallies is not None,
+)
+"""A video with only event gold already has the events note, which covers the rally rows too."""
+STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE, RALLIES_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:

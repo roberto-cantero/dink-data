@@ -12,6 +12,7 @@ from pathlib import Path
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.eval_rows import EvalRow, from_csv, to_csv
 from dinkdata.data.r2 import Store
+from dinkdata.eval.load import gold_labels
 
 ATTEMPTS = 5
 STATUS_WORDS = {"not_run": "not run", "not_measured": "not measured"}
@@ -29,7 +30,7 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     setups = ["all", *(s for s in SETUPS if s in present)]
     cells: dict[tuple[str, str], dict[str, str]] = {}
     for row in rows:
-        cells.setdefault((row.stage, row.metric), {})[row.setup] = _cell(row)
+        cells.setdefault((row.stage, row.metric), {})[row.setup] = cell(row)
     lines = [
         f"### Eval of run {rows[0].run_id} on {rows[0].split}",
         "",
@@ -42,7 +43,7 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     reasons = [f"- {r.stage} {r.metric}: {r.reason}" for r in rows if r.status != "ok"]
     if reasons:
         lines += ["", "Not measured or not run:", *reasons]
-    gold = [g for g in rows[0].gold_versions.split("; ") if g]
+    gold = gold_labels(rows[0].gold_versions)
     lines += (
         ["", "Gold versions:", *(f"- {g}" for g in gold)] if gold else ["", "Gold versions: none"]
     )
@@ -68,12 +69,13 @@ def write_csv(store: Store, rows: Sequence[EvalRow], attempts: int = ATTEMPTS) -
     raise ValueError(f"{path} kept changing during {attempts} tries. Run eval again.")
 
 
-def _cell(row: EvalRow) -> str:
+def cell(row: EvalRow) -> str:
+    """A row's value with its interval and sample size, or its status in words."""
     if row.status != "ok":
         return STATUS_WORDS[row.status]
     assert row.value is not None and row.lo is not None and row.hi is not None
-    return f"{_number(row.value)} ({_number(row.lo)} to {_number(row.hi)}), n={row.n}"
+    return f"{number(row.value)} ({number(row.lo)} to {number(row.hi)}), n={row.n}"
 
 
-def _number(value: float) -> str:
+def number(value: float) -> str:
     return f"{value:.0f}" if abs(value) >= 100 else f"{value:.3g}"

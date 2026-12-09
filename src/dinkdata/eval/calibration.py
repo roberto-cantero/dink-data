@@ -14,9 +14,11 @@ from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.eval.bootstrap import estimate, mean
 from dinkdata.eval.load import EvalSet
+from dinkdata.eval.metrics import Metric
 
 STAGE = "calibration"
 METRIC = "held_back_error_px"
+METRICS = [Metric(STAGE, METRIC, better="lower", gold=())]
 
 
 @dataclass(frozen=True)

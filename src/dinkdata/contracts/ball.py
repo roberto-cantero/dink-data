@@ -5,9 +5,12 @@
 marks a short gap filled between detections. `peaks` holds up to 3 candidate positions from the
 heatmap as (x, y, score), best first, so later stages can recover from a wrong pick.
 
-`ball_labels.parquet` is ball clicks from CVAT, converted. `clicked` is false for frames CVAT
-interpolated between two clicks. Every row carries the video's split, so a table never mixes
-training and test labels.
+`ball_labels.parquet` is ball clicks from CVAT, converted. On a visible frame, `clicked` is true
+where the labeller placed the ball and false where CVAT interpolated it between clicks. On a
+hidden frame, `clicked` is true only where the labeller marked the track outside, usually the
+first frame of the gap. It is false on the rest of the gap and on frames with no track. The
+labeller judged every hidden frame, so `clicked` false there doesn't mean unchecked. Every row
+carries the video's split, so a table never mixes training and test labels.
 """
 
 import numpy as np
@@ -95,7 +98,12 @@ class BallLabelRow(StrictModel):
     x: float | None = Field(allow_inf_nan=False, description="Pixels. null when not visible.")
     y: float | None = Field(allow_inf_nan=False, description="Pixels. null when not visible.")
     visible: bool
-    clicked: bool = Field(description="false for a frame CVAT interpolated between clicks.")
+    clicked: bool = Field(
+        description="Visible frame: true where the labeller placed the ball, false where CVAT "
+        "interpolated it between clicks. Hidden frame: true only where the labeller marked the "
+        "track outside, false on the rest of the gap and where there is no track. The labeller "
+        "judged every hidden frame, whatever `clicked` says."
+    )
     split: Split
 
     @model_validator(mode="after")

@@ -768,7 +768,8 @@ replaces the old one only if it scores better on the gold set, which never train
 Contracts are pydantic models in `src/dinkdata/contracts/`. The JSON Schemas in `contracts/`
 are generated from them, and CI fails if the committed schemas differ from freshly generated
 ones. Parquet tables have pyarrow schemas. Every stage validates what it reads and writes at
-run time. Each file has a versioned `schema` name, and a breaking change needs both owners.
+run time. Each file has a versioned `schema` name. Every contract change needs both owners, and
+`contracts/README.md` says which changes need a version bump.
 Every detection has `conf`. Times are given as `frame`, for lookups, and `t`, in seconds from
 the first frame's timestamp. Files written in a browser, `rallies.json` and the clip times in
 `highlights.json`, store `t` and leave `frame` null until a later step fills it. Court positions are in feet, and `null` means not visible. No contract holds
@@ -966,7 +967,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Serve states | Server identity at or above the target set after the M0 spike, for near and far teams | M2 |
 | Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
-| Ball v1 | Recall and precision of at least 90% at 10 px on test clicks | M2 to M3 |
+| Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
@@ -981,7 +982,9 @@ total improves and no camera setup gets worse by more than its interval. Results
 with only about 2 test games are a warning, not a verdict. Gold often covers only some games of
 a recording, so rows that use rally or event gold score only what falls inside a gold game's
 time span. Events are matched first, so a run event that matches a gold event counts even if it
-falls just outside the span.
+falls just outside the span. A full-event game counts only when every rally is reviewed, with an
+end reason and at least one hit. Until then the event, stat, coverage and baseline numbers leave
+the game out, and the rally rows use its rally gold.
 
 ## 11. Compute and costs
 

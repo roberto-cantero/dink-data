@@ -240,7 +240,7 @@ A rally whose winner the next serve shows: the other team serves next, or the sa
 A facility whose recordings are used only for testing.
 
 **Baseline**:
-The trivial prediction a count stat must beat: the same median count for every player-game, taken from gold player-games outside the ones being judged. Players don't carry over between recordings, so there is no per-person median.
+The trivial prediction a count stat must beat: the same median count for every player-game, taken from dev gold recordings other than the one being judged. Players don't carry over between recordings, so there is no per-person median.
 
 **Patch**:
 A human correction stored on top of a pipeline run's output.

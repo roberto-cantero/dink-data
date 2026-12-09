@@ -10,6 +10,8 @@ from dinkdata.players.serve_check import (
     ServeResult,
     Sighting,
     check_game,
+    formation,
+    halves,
     nearest_two,
     on_court,
     serving_half,
@@ -57,6 +59,23 @@ def test_the_serving_half_has_nobody_up_at_the_kitchen():
 
 def test_serving_half_needs_both_halves():
     assert serving_half([], [(15.0, 1.0)]) is None
+
+
+def test_halves_keeps_the_two_people_nearest_the_lines_in_each_half():
+    """A spectator far behind the near baseline is dropped. A point on the net is in neither."""
+    points = [(5.0, 43.0), (10.0, 60.0), (15.0, 42.0), (5.0, 1.0), (15.0, 15.0), (10.0, 22.0)]
+    assert halves(points) == {"near": [0, 2], "far": [3, 4]}
+
+
+def test_formation_takes_the_majority_of_frames():
+    serving_near = [(5.0, 43.0), (15.0, 43.0), (5.0, 1.0), (15.0, 15.0)]
+    serving_far = [(5.0, 43.0), (15.0, 29.0), (5.0, 1.0), (15.0, 1.0)]
+    assert formation([serving_near, serving_far, serving_near]) == "near"
+
+
+def test_formation_needs_a_frame_with_both_halves():
+    assert formation([[(5.0, 43.0), (15.0, 43.0)], []]) is None
+    assert formation([]) is None
 
 
 def test_team_a_half_follows_the_majority_of_serves():
