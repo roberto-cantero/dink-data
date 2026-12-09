@@ -102,7 +102,7 @@ class BallLabelRow(StrictModel):
         description="Visible frame: true where the labeller placed the ball, false where CVAT "
         "interpolated it between clicks. Hidden frame: true only where the labeller marked the "
         "track outside, false on the rest of the gap and where there is no track. The labeller "
-        "judged every hidden frame, whatever its value."
+        "judged every hidden frame, whatever `clicked` says."
     )
     split: Split
 
