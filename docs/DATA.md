@@ -87,12 +87,12 @@ that folder, and this command downloads every calibration there:
 uv run --env-file .env rclone copy r2:dinkdata/cameras data/cameras --immutable
 ```
 
-`dink run` finds a video's calibration with `dinkdata.court.calibration.camera_for_video`. It
-reads the video's `camera_id` from the catalog and returns the highest version under
-`cameras/{camera_id}/`, or none when the camera has no calibration. It reads through the same
-store as `dink eval`: `data/r2/` by default, or R2. A video missing from the catalog stops with
-an error. `dink eval` already has the catalog row, so it calls `latest_calibration` from the
-same module with the row's `camera_id`.
+`camera_for_video` in `dinkdata.court.calibration` finds a video's calibration, and `dink run`
+switches to it in #154. It reads the video's `camera_id` from the catalog and returns the
+highest version under `cameras/{camera_id}/`, or none when the camera has no calibration. It
+reads through the same store as `dink eval`: `data/r2/` by default, or R2. A video missing from
+the catalog stops with an error. `dink eval` already has the catalog row, so it calls
+`latest_calibration` from the same module with the row's `camera_id`.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
 offline. Fill it with the catalog, the calibrations, the gold labels without the reference
