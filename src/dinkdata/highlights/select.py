@@ -43,7 +43,7 @@ def select_rallies(log: EventLog) -> RallyList:
         if not rallies:
             continue
         median = statistics.median(r.end_t - r.start_t for r in rallies)
-        final = game.rallies[-1].id
+        final = rallies[-1].id
         for player in PLAYERS:
             scored: list[tuple[float, float, RallyPick]] = []
             for rally in rallies:

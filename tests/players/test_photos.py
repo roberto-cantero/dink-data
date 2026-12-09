@@ -4,7 +4,7 @@ import pytest
 
 from dinkdata.contracts.players import players_table
 from dinkdata.players.photos import best_photos
-from tests.highlights.test_markers import row
+from tests.fixtures.player_rows import row
 
 
 def test_the_best_sighting_is_the_most_confident_tallest_box_away_from_the_frame_edges():

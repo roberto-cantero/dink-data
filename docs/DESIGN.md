@@ -621,7 +621,7 @@ event spotter also uses wrist keypoints and heat map peaks.
    are visible, not interpolated, and above a confidence floor, because a
    background-subtraction tracker also finds paddles and people. The end never passes the
    start of the next serve formation. Without `ball.parquet`, or with no gap, the rally runs to
-   the next formation. The recording's last rally, with no next formation, runs at most 60 s. Gold ends a rally at the deciding moment and the ball often rolls on in
+   the next formation. No rally runs longer than 60 s, so a game's last rally ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on in
    view, so this end is usually late on purpose: every event must fall inside the rally. The
    events stage then moves `end_frame` back to the deciding event when the grammar finds one
    (section 6.8). The gap and the floor are tuned on dev, and the eval table reports both end

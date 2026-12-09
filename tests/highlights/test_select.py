@@ -109,6 +109,13 @@ def test_the_final_rally_gets_a_bonus():
     assert pick.score == pytest.approx(1 / 3 + FINAL_BONUS)
 
 
+def test_when_the_game_ends_on_a_replay_the_last_played_rally_is_the_final_rally():
+    game_log = log([(0, 5, "p1", None), (10, 15, "p3", None), (20, 25, "p3", None)])
+    game_log.games[0].rallies[-1].replay = True
+    finals = {p.rally_id for p in select_rallies(game_log).picks if "final_rally" in p.reasons}
+    assert finals == {"g1_r2"}
+
+
 def test_a_short_rally_with_no_reason_is_left_out():
     selection = select_rallies(log([(0, 10, "p1", "B"), (20, 30, "p3", "A"), (40, 42, "p1", "B"),
                                     (50, 60, "p1", None)]))  # fmt: skip

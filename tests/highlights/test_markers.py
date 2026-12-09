@@ -1,26 +1,9 @@
 """The reel marker's path from players.parquet (DESIGN 3.3)."""
 
 from dinkdata.contracts.highlights import Clip, Reel
-from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
+from dinkdata.contracts.players import players_table
 from dinkdata.highlights.markers import marker_tracks
-
-
-def row(t: float, player: str | None, box: tuple[float, float, float, float], track: int = 1,
-        conf: float = 0.9) -> PlayerRow:  # fmt: skip
-    """A row whose keypoints are all missing, so the foot point is the box's bottom centre."""
-    return PlayerRow(
-        frame=round(t * 10),
-        t=t,
-        player_id=player,  # type: ignore[arg-type]
-        track_id=track,
-        team=None if player is None else ("A" if player in ("p1", "p2") else "B"),
-        box=box,
-        keypoints=[(0.0, 0.0, 0.0)] * KEYPOINTS,
-        foot_court=(1.0, 1.0),
-        estimated_foot=False,
-        conf=conf,
-        foot_conf=0.9,
-    )
+from tests.fixtures.player_rows import row
 
 
 def reel(*spans: tuple[float, float]) -> Reel:

@@ -4,9 +4,9 @@ A rally starts at a detected serve. It ends when the ball is dead, which the rul
 reads from the ball track: the last ball seen before a gap of `BALL_GAP_S` with no ball. Only
 detected rows count, not interpolated ones, and only above `BALL_CONF_FLOOR`, because a
 background-subtraction track also finds paddles and people. The rally never runs past the start
-of the next serve formation, by which time the players are walking back. Without a ball track,
-or with no gap, the rally ends where the next formation starts. The recording's last rally ends
-at most `MAX_RALLY_S` after its serve.
+of the next serve formation in its game, by which time the players are walking back. Without a
+ball track, or with no gap, the rally ends where the next formation starts. No rally runs
+longer than `MAX_RALLY_S`, which ends a game's last rally before the break to the next game.
 
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is usually late. That is on purpose: the window must hold every event, and the events stage
@@ -34,7 +34,7 @@ BALL_GAP_S = 1.5
 BALL_CONF_FLOOR = 0.5
 """Ball rows below this confidence don't count for the rally end. A first guess, tuned on dev."""
 MAX_RALLY_S = 60.0
-"""The longest the recording's last rally can run, when no serve follows it."""
+"""The longest any rally runs. It ends a game's last rally, which no serve in its game follows."""
 
 
 @dataclass(frozen=True)
@@ -127,17 +127,16 @@ def build_games(
     """The game log's games from time-ordered serves. `times` is every frame's t, from
     frames.parquet, and `last_t` the time the recording's last rally can run to."""
     games: list[Game] = []
-    flat = list(calls)
-    following_of = {id(c): after for c, after in zip(flat, [*flat[1:], None], strict=True)}
-    for n, game_calls in enumerate(split_games(flat), start=1):
+    for n, game_calls in enumerate(split_games(list(calls)), start=1):
         winners = rally_winners(game_calls)
         rallies: list[Rally] = []
-        for r, (call, winner) in enumerate(zip(game_calls, winners, strict=True), start=1):
-            following = following_of[id(call)]
+        followers = [*game_calls[1:], None]
+        for r, (call, winner, following) in enumerate(
+            zip(game_calls, winners, followers, strict=True), start=1
+        ):
+            limit = min(call.t + MAX_RALLY_S, last_t)
             if following is not None:
-                limit = following.formation_start_t
-            else:
-                limit = min(call.t + MAX_RALLY_S, last_t)
+                limit = min(limit, following.formation_start_t)
             end_t = rally_end(call.t, limit, ball_t)
             end_frame = min(int(np.searchsorted(times, end_t + 1e-9)) - 1, len(times) - 1)
             if following is not None:

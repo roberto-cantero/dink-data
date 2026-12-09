@@ -102,6 +102,20 @@ def test_an_end_switch_makes_a_second_game_with_its_own_ids():
     assert games[0].rallies[-1].winner_team is None
 
 
+def test_a_games_last_rally_stops_before_the_break_to_the_next_game():
+    calls = [call(20.0, "p1"), call(50.0, "p3"), call(400.0, "p1", half="far")]
+    calls.append(call(430.0, "p3", half="near"))
+    games = build_games(calls, TIMES, None, last_t=599.9)
+    assert games[0].rallies[-1].end_t == pytest.approx(50.0 + MAX_RALLY_S)
+    assert games[0].end_t == pytest.approx(50.0 + MAX_RALLY_S)
+
+
+def test_no_rally_runs_longer_than_the_rally_cap():
+    calls = [call(20.0, "p1"), call(150.0, "p3")]
+    first = build_games(calls, TIMES, None, last_t=599.9)[0].rallies[0]
+    assert first.end_t == pytest.approx(20.0 + MAX_RALLY_S)
+
+
 def test_a_settled_rallys_confidence_is_its_serve_or_winner_confidence_whichever_is_lower():
     calls = [call(20.0, "p1", conf=0.95), call(50.0, "p3", conf=0.6)]
     first, last = build_games(calls, TIMES, None, last_t=599.9)[0].rallies
