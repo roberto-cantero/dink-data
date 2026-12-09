@@ -30,9 +30,11 @@ from dinkdata.players.formation import People, find_serves
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
-"""Seconds with no ball seen after which the ball counts as dead. A first guess, tuned on dev."""
+"""Seconds with no ball seen after which the ball counts as dead. A first guess, to be tuned on
+train or dev."""
 BALL_CONF_FLOOR = 0.5
-"""Ball rows below this confidence don't count for the rally end. A first guess, tuned on dev."""
+"""Ball rows below this confidence don't count for the rally end. A stand-in until the ball stage's
+`REAL_DETECTION_CONF`, tuned on train ball labels (#155), replaces it."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally, which no serve in its game follows."""
 

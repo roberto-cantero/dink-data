@@ -167,3 +167,13 @@ def test_files_left_by_a_failed_stage_dont_count_as_done_once_the_folder_has_had
                    only=["a"], log=rec.lines.append)  # fmt: skip
     run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["a", "a", "c"]
+
+
+def test_a_copied_file_left_out_by_stages_still_counts_as_done_next_time(tmp_path):
+    """A copied players.parquet, then `--stages rallies`, then a plain run: players never runs."""
+    rec = Recorder()
+    (tmp_path / "a.json").write_text("copied")
+    stages = [rec.stage("a", "a.json"), rec.stage("c", "c.json")]
+    run_stages(stages, tmp_path, out=tmp_path, only=["c"], log=rec.lines.append)
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["c"]

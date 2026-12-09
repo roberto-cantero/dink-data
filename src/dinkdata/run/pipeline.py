@@ -94,6 +94,9 @@ def run_stages(
         if stage.run is None or (only is not None and stage.name not in only):
             if stage.run is None:
                 log(f"{stage.name}: not built yet ({stage.owner}), skipped")
+            if done is not None and stage.name not in stamps:
+                stamps[stage.name] = done
+                _stamp(out, stage.name, done)
             upstream = max(upstream, done or 0)
             continue
         fresh = done is not None and done >= upstream

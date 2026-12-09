@@ -627,8 +627,9 @@ event spotter also uses wrist keypoints and heat map peaks.
    ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on
    in view, so this end is usually late on purpose: every event must fall inside the rally. The
    events stage then moves `end_frame` back to the deciding event when the grammar finds one
-   (section 6.8). The gap and the floor are tuned on dev, and the eval table reports both end
-   rules (`dink run --rally-end ball` or `serve`).
+   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, tuned on train ball
+   labels. The gap is tuned on train or dev, and the eval table reports both end rules
+   (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
