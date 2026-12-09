@@ -15,6 +15,7 @@ from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.candidates import CandidateRow
 from dinkdata.contracts.catalog import CatalogRow
+from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.frames import FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
@@ -44,6 +45,7 @@ SOURCES: dict[str, tuple[Any, str]] = {
     "ball_labels": (list[BallLabelRow], "DinkData ball clicks (ball_labels.parquet rows)"),
     "stats": (Stats, "DinkData per-player stats (stats.json)"),
     "patch": (Patch, "DinkData corrections to a run (patch.json)"),
+    "eval_rows": (list[EvalRow], "DinkData eval results (eval/{run_id}.csv rows)"),
 }
 
 

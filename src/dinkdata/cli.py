@@ -5,6 +5,8 @@ Each subcommand is built in its own ticket (docs/DESIGN.md section 14). Until th
 """
 
 import os
+import re
+import subprocess
 from enum import StrEnum
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
@@ -23,7 +25,6 @@ PLACEHOLDERS = {
     "sample": "Pick the sample and gold games, holding out whole facilities.",
     "fetch": "Copy selected videos and their frame timestamps into storage.",
     "run": "Run the pipeline on recordings.",
-    "eval": "Score a pipeline run against the gold set.",
     "report": "Build the one-page report for a game.",
 }
 
@@ -421,6 +422,100 @@ def calibrate(
         raise typer.Exit(code=1) from None
     typer.echo(f"Calibrate mode for {camera_id} on {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(calibrate_app, host="127.0.0.1", port=port)
+
+
+@app.command(name="eval")
+def eval_run(
+    run: Annotated[str, typer.Option(help="The run to score, as in runs/{run_id}/.")],
+    split: Annotated[
+        SplitChoice | None,
+        typer.Option(
+            help="dev or test. train is refused. Optional with --against, when both runs were "
+            "scored on one shared split.",
+            show_default=False,
+        ),
+    ] = None,
+    against: Annotated[
+        str | None,
+        typer.Option(
+            help="Compare --run with this older run, from their saved evals. Scores nothing.",
+            show_default=False,
+        ),
+    ] = None,
+    r2: Annotated[
+        bool, typer.Option("--r2", help="Read and write the R2 bucket instead of --folder.")
+    ] = False,
+    folder: Annotated[
+        Path, typer.Option(help="A local folder laid out like the R2 bucket.")
+    ] = Path("data/r2"),
+    gold_labeller: Annotated[
+        str | None,
+        typer.Option(help="Whose gold counts when a video has two labellers.", show_default=False),
+    ] = None,
+) -> None:
+    """Score a pipeline run against the gold set (docs/EVAL.md).
+
+    Prints the markdown table for the PR and appends the rows to eval/{run_id}.csv. With
+    --against, prints the before and after table of two scored runs and writes nothing.
+    """
+    from dinkdata.data import r2 as remote
+    from dinkdata.data.folder import FolderStore
+    from dinkdata.eval.against import against_report
+    from dinkdata.eval.load import load_eval_set
+    from dinkdata.eval.report import render_table, write_csv
+    from dinkdata.eval.score import METRICS, notes, score
+
+    if against is None and split is None:
+        typer.echo("Pass --split dev or --split test to score a run.", err=True)
+        raise typer.Exit(code=1)
+    if against is not None and gold_labeller is not None:
+        typer.echo("--against reads saved evals, so it can't take --gold-labeller.", err=True)
+        raise typer.Exit(code=1)
+
+    if r2:
+        store: remote.ListingStore = remote.RcloneStore()
+    elif folder.is_dir():
+        store = FolderStore(folder)
+    else:
+        typer.echo(f"{folder} doesn't exist. Pass --folder, or --r2 to read the bucket.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        if against is not None:
+            typer.echo(against_report(store, run, against, split, METRICS), nl=False)
+            return
+        assert split is not None
+        eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
+        rows = score(eval_set)
+        typer.echo(render_table(rows, notes(eval_set)))
+        path = write_csv(store, rows)
+    except (ValueError, remote.RcloneError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    if r2:
+        typer.echo(f"Appended {len(rows)} rows to {path} in R2.")
+    else:
+        typer.echo(f"Appended {len(rows)} rows to {folder / path} on this machine. It isn't in R2.")
+
+
+def _git_commit() -> str:
+    """The checked-out commit, so a CSV row says which eval code made it. A tree with
+    uncommitted changes to tracked files gets a -dirty suffix."""
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
+        )
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return "unknown"
+    commit = head.stdout.strip()
+    if head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        return "unknown"
+    return f"{commit}-dirty" if status.returncode == 0 and status.stdout.strip() else commit
 
 
 @app.command()

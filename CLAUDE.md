@@ -43,7 +43,8 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Rebuild the design PDF after editing `docs/DESIGN.md` | `make design-pdf` |
 | Run the pipeline on a recording | _planned_ `uv run dink run <video_id>` |
-| Accuracy eval | _planned_ `uv run dink eval --run <run_id> --split test` |
+| Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
+| Before and after table of two scored runs, for an accuracy PR | `uv run dink eval --run <new> --against <old>` |
 
 ## Layout and ownership
 
@@ -77,7 +78,9 @@ the other owner agrees in a comment on the ticket or the PR.
   depend on the score being right (ADR 0019). An internal score is weak evidence at most.
 - **Contracts.** File formats are pydantic models in `src/dinkdata/contracts/`, with generated
   JSON Schemas in `contracts/`. Validate files at run time. Every detection has `conf`.
-  Changing a contract needs a version bump and both owners' approval.
+  Every contract change needs both owners' approval. A change to the fields, their types or
+  what their values mean also needs a version bump. A description fix that makes the docs
+  match the files already written doesn't.
 - **Corrections.** Human corrections are patches on top of model output, never overwrites.
 - **Stats.** Definitions live in `docs/STATS.md`. Code must match them, and every rule gets a
   unit test from a hand-written game log.

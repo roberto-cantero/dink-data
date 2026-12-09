@@ -20,6 +20,7 @@ hand. `docs/DESIGN.md` section 7 lists every format, and ADR 0005 records the de
 | `ball_labels.schema.json` | `ball.BallLabelRow`, rows of `ball_labels.parquet`. The parquet contract is `ball.BALL_LABELS` | Robby |
 | `stats.schema.json` | `stats.Stats`, one entry per game, subject and stat | Robby |
 | `patch.schema.json` | `patch.Patch`, corrections to one run. `patch.apply_patch` gives the patched `events.json` | Robby |
+| `eval_rows.schema.json` | `eval_rows.EvalRow`, rows of `eval/{run_id}.csv`. `eval_rows.to_csv` and `eval_rows.from_csv` write and read the file | Both |
 
 Each `*.example.json` is a synthetic example that validates against its schema. The pydantic
 models also check rules JSON Schema can't express, such as ordering, ids and the score as
@@ -28,4 +29,6 @@ played. `highlights.check_highlights` checks a reel file against `events.json` o
 check `events.json` against its frame table, its calibration and its stats. The Parquet
 contracts share `tables.TableContract`, which reads, writes and validates a whole table.
 
-Changing a contract needs a version bump and approval from both owners.
+Every contract change needs approval from both owners. A change to the fields, their types or
+what their values mean also needs a version bump. A description fix that makes the docs match the
+files already written doesn't.
