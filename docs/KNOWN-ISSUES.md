@@ -13,6 +13,9 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
+| K6 | Players | The serve detector finds 19 of 44 gold serves on the first real dev run, and places them 1.5 s late | High | Open |
+| K7 | Players | A false first serve swaps every player id team for team | High | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -71,6 +74,36 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. Handing a capped plain pass to the robust pass made it worse (28 to 30 s),
   because the robust pass then runs to its own 2000 cap. An analytic Jacobian, or stopping a
   start whose cost stays far above the other start's, are the next things to try (#95).
+
+## K6 · The serve detector misses most serves
+
+- Where: `src/dinkdata/players/formation.py`, `find_serves` and its constants
+- What: on the one calibrated dev video, the first real run found 40 serves against 44 gold
+  rallies. Only 19 lie within 3 s of a gold serve, and 25 gold serves have none. Of those 19,
+  the median start is 1.53 s after the gold start, and only 3 are within 0.5 s. The server and
+  side are right at 17 of 19, once K7's swap is undone. `DEEP_FT`, `KITCHEN_FT`,
+  `MIN_FORMATION_S` and `SERVE_LEAD_S` are first guesses that no real video has tuned.
+- Fix: tune them on dev, with the before and after eval table, once more than one dev video
+  has a calibrated camera.
+
+## K7 · A false first serve swaps every id
+
+- Where: `src/dinkdata/players/naming.py`, `name_players`
+- What: p1 to p4 are enrolled from the first detected serve. On the dev run the gold first serve
+  was missed and a false serve came first, served by gold's p4. Every id came out swapped team
+  for team (p1 with p4, p2 with p3), the same way through the whole video, so colour profiles
+  kept the players apart. The eval scores server, team and partner identity as 0.
+- Fix: enrol from the first serve that later serves confirm, or from a vote over the first few
+  serves, instead of trusting one.
+
+## K8 · Serve-rule rally ends are about 20 s late
+
+- Where: `src/dinkdata/players/rallies.py`, `rally_end` without `ball.parquet`
+- What: without a ball track a rally runs to the next serve formation, which starts about 20 s
+  after the gold end on the dev run. The eval pairs a rally only when its start and end are both
+  within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
+  partner identity, clips with the whole rally) is scored on that one rally.
+- Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
 
 ## Entry format
 
