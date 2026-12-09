@@ -35,7 +35,7 @@ from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import CameraSetup, load
 from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.highlights import Highlights
+from dinkdata.contracts.highlights import Highlights, check_highlights
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import Stats, check_stats
@@ -421,6 +421,13 @@ class _Reader:
             if events is None:
                 raise EvalInputError(path, "the run has no events.json to time its games")
             if problems := check_stats(stats, events):
+                raise EvalInputError(path, "; ".join(problems))
+        highlights: Highlights | None = found.get("highlights")
+        if highlights is not None:
+            path = f"runs/{run_id}/{video_id}/highlights.json"
+            if events is None:
+                raise EvalInputError(path, "the run has no events.json with its clips' rallies")
+            if problems := check_highlights(highlights, events):
                 raise EvalInputError(path, "; ".join(problems))
         return RunFiles(**found)
 

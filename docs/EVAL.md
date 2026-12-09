@@ -190,6 +190,41 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   to 1 means the answer depends on which games were drawn.
 - Coverage has one row per stat, including the landing map.
 
+## Partner identity rows
+
+- `partner_identity_near` and `partner_identity_far` are server accuracy over matched rallies,
+  split by the half the serving team stands in, as the M0 serve check splits them. Replays
+  count, as in the serve-state rows.
+- Gold doesn't say which half a team stands in. Each gold game takes it from the serve
+  formations in the run's `players.parquet`, from 1 to 0.15 seconds before each gold serve: the
+  receiver's partner waits at the kitchen, so the half with nobody near the net serves. The
+  majority over the game's gold serves, matched or not, gives team A's half for the whole game.
+  The formation uses only where people stand, never the run's player ids, so a partner swap
+  can't move a serve to the other half.
+- A video with gold games and an `events.json` but no `players.parquet`, and a game where no
+  serve shows a formation, are left out, and the notes list them. With no `players.parquet` on
+  any video of the split, the rows say `not run`.
+- The calibration doesn't yet record whether all four court corners are in frame, so the rows
+  split by camera setup, not by framing.
+
+## Highlights rows
+
+- `clips_with_whole_rally` is the share of clips that contain their whole matched gold rally
+  and end before the next gold serve. It is the rule `check_highlights` applies to a clip and
+  its own rally, run against the gold timeline. Each player's clip counts, so a rally cut into
+  four reels gives four clips.
+- A clip goes where the rally rows put its run rally. A clip inside a gold game whose rally has
+  no gold match fails. Clips outside every gold game are left out of the share, and
+  `outside_gold_games` counts them. A clip inside an unfinished full-event gold game without
+  rally gold counts nowhere, as its rally doesn't.
+- `outside_gold_games` is information, and its interval resamples videos.
+- A `highlights.json` without an `events.json`, or with a clip that breaks `check_highlights`
+  against the run's own rallies, stops the command.
+- A video with gold games but no `highlights.json` has no clips to score, so it adds nothing to
+  the share, and the notes list it. With no `highlights.json` on any video of the split, the
+  rows say `not run`.
+- `marker_on_right_player` stays `not measured`, because the marker has no gold reference yet.
+
 ## Comparing two runs
 
 `dink eval --run <new> --against <old>` prints each metric's old and new value with both

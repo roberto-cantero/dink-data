@@ -5,7 +5,8 @@ not the file counts as all missed. Otherwise skipping hard videos would raise re
 is only for a stage with no file on any video of the split.
 
 A scorer names its run file and its gold in a `Stage` and adds it to `STAGES`, which is what the
-report's notes list.
+report's notes list. Rows over matched items, such as partner identity, leave such a video out
+instead. Their scorers keep their `Stage` out of `STAGES` and write their own note.
 """
 
 from collections.abc import Callable

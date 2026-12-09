@@ -138,7 +138,8 @@ def _unfinished(video: VideoInputs) -> list[Game]:
 
 
 def unscored(eval_set: EvalSet, stage: str, metrics: Sequence[str]) -> list[EvalRow] | None:
-    """The rows when nothing can be scored: no events.json in the run, or no gold games."""
+    """The rows when nothing can be scored: no events.json in the run, or no gold games. The
+    rows over matched rallies of other modules use it too."""
     status: Status
     if not stage_has_run(eval_set, RALLIES_STAGE):
         status, reason = "not_run", "the run has no events.json"
