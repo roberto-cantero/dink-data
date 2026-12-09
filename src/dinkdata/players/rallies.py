@@ -10,14 +10,17 @@ Times come from the video's frame timestamps, so a rally's frames are looked up,
 computed from a frame rate (ADR 0005).
 """
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
+import pyarrow as pa
 
-from dinkdata.contracts.common import PlayerId
+from dinkdata.contracts.common import PlayerId, team_of
 from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
+from dinkdata.players.formation import People, find_serves
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
@@ -34,6 +37,54 @@ class ServeCall(SeenServe):
     receiver: PlayerId | None
     conf: float
     formation_start_t: float
+
+
+def serve_calls(table: pa.Table) -> list[ServeCall]:
+    """Every serve in players.parquet, with the server and receiver its tracks name. A serve's
+    confidence is its formation's, times the share of formation frames whose server id agrees.
+    A serve whose server has no id is left out, and a receiver on the server's team is unknown."""
+    frame = table.column("frame").to_numpy()
+    t = table.column("t").to_numpy()
+    ids = table.column("player_id").to_pylist()
+    feet = table.column("foot_court").to_pylist()
+    people: list[People] = []
+    rows: list[list[int]] = []
+    for i in range(len(frame)):
+        if feet[i] is None:
+            continue
+        if not people or people[-1].frame != frame[i]:
+            people.append(People(int(frame[i]), float(t[i]), []))
+            rows.append([])
+        people[-1].feet.append(tuple(feet[i]))  # type: ignore[attr-defined]
+        rows[-1].append(i)
+
+    calls: list[ServeCall] = []
+    for serve in find_serves(people):
+
+        def named(role: str, serve=serve) -> tuple[PlayerId | None, float]:
+            votes = Counter(ids[rows[i][getattr(s, role)]] for i, s in serve.stances)
+            player, n = votes.most_common(1)[0]
+            return player, n / len(serve.stances)
+
+        server, agree = named("server")
+        if server is None:
+            continue
+        receiver, _ = named("receiver")
+        if receiver is not None and team_of(receiver) == team_of(server):
+            receiver = None
+        calls.append(
+            ServeCall(
+                t=serve.t,
+                server=server,
+                side=serve.side,
+                half=serve.half,
+                frame=serve.frame,
+                receiver=receiver,
+                conf=serve.conf * agree,
+                formation_start_t=serve.formation_start_t,
+            )
+        )
+    return calls
 
 
 def rally_end(

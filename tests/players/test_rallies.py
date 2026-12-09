@@ -1,9 +1,10 @@
 """Rallies from serves: each rally's end and the games of the game log (DESIGN 6.6 step 9, 6.9)."""
 
 import numpy as np
+import pyarrow as pa
 import pytest
 
-from dinkdata.players.rallies import MAX_RALLY_S, ServeCall, build_games, rally_end
+from dinkdata.players.rallies import MAX_RALLY_S, ServeCall, build_games, rally_end, serve_calls
 
 TIMES = np.round(np.arange(0, 600, 0.1), 3)
 """Every frame's t: ten frames a second, so frame i is at i / 10 s here only."""
@@ -93,3 +94,67 @@ def test_a_settled_rallys_confidence_is_its_serve_or_winner_confidence_whichever
     first, last = build_games(calls, TIMES, None, last_t=599.9)[0].rallies
     assert first.conf == pytest.approx(0.9)
     assert last.conf == pytest.approx(0.6)
+
+
+# Serves from players.parquet ---------------------------------------------------------------
+
+NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
+
+
+def players(spans: list[tuple[float, list, list]]) -> pa.Table:
+    """A players table, ten frames a second: each span gives seconds, feet and player ids."""
+    from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
+
+    rows, t = [], 0.0
+    for seconds, feet, ids in spans:
+        for _ in range(round(seconds * 10)):
+            for track, (foot, player) in enumerate(zip(feet, ids, strict=True), start=1):
+                rows.append(
+                    PlayerRow(
+                        frame=round(t * 10),
+                        t=round(t, 3),
+                        player_id=player,
+                        track_id=track,
+                        team=None if player is None else ("A" if player in ("p1", "p2") else "B"),
+                        box=(0.0, 0.0, 10.0, 20.0),
+                        keypoints=[(0.0, 0.0, 0.0)] * KEYPOINTS,
+                        foot_court=foot,
+                        estimated_foot=False,
+                        conf=0.9,
+                        foot_conf=0.9,
+                    )
+                )
+            t += 0.1
+    return players_table(rows)
+
+
+def test_serve_calls_name_the_server_and_receiver_from_the_tracks_ids():
+    table = players(
+        [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
+    )
+    (serve,) = serve_calls(table)
+    assert (serve.server, serve.receiver, serve.side, serve.half) == ("p1", "p3", "right", "near")
+    assert serve.formation_start_t == 0.0
+    assert serve.conf == pytest.approx(1.0)
+
+
+def test_a_serve_whose_server_has_no_id_is_left_out():
+    table = players([(3.0, NEAR_RIGHT, [None, "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    assert serve_calls(table) == []
+
+
+def test_ids_that_disagree_across_the_formation_lower_the_confidence():
+    table = players(
+        [(1.5, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (0.5, NEAR_RIGHT, ["p2", "p1", "p3", "p4"])]
+        + [(5.0, RALLY, ["p1", "p2", "p3", "p4"])]
+    )
+    (serve,) = serve_calls(table)
+    assert serve.server == "p1"
+    assert serve.conf == pytest.approx(0.75)
+
+
+def test_a_receiver_named_on_the_servers_team_is_unknown():
+    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p2", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert serve.receiver is None
