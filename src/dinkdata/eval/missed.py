@@ -42,7 +42,14 @@ STATS_STAGE = Stage(
     lambda v: v.run.stats is not None,
     lambda v: bool(v.event_gold_spans),
 )
-STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE]
+RALLIES_STAGE = Stage(
+    "events.json",
+    "rally gold",
+    lambda v: v.run.events is not None,
+    lambda v: v.gold_rallies is not None,
+)
+"""A video with only event gold already has the events note, which covers the rally rows too."""
+STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE, RALLIES_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:
