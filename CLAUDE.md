@@ -78,7 +78,9 @@ the other owner agrees in a comment on the ticket or the PR.
   depend on the score being right (ADR 0019). An internal score is weak evidence at most.
 - **Contracts.** File formats are pydantic models in `src/dinkdata/contracts/`, with generated
   JSON Schemas in `contracts/`. Validate files at run time. Every detection has `conf`.
-  Changing a contract needs a version bump and both owners' approval.
+  Every contract change needs both owners' approval. A change to the fields, their types or
+  what their values mean also needs a version bump. A description fix that makes the docs
+  match the files already written doesn't.
 - **Corrections.** Human corrections are patches on top of model output, never overwrites.
 - **Stats.** Definitions live in `docs/STATS.md`. Code must match them, and every rule gets a
   unit test from a hand-written game log.

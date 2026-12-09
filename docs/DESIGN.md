@@ -768,7 +768,8 @@ replaces the old one only if it scores better on the gold set, which never train
 Contracts are pydantic models in `src/dinkdata/contracts/`. The JSON Schemas in `contracts/`
 are generated from them, and CI fails if the committed schemas differ from freshly generated
 ones. Parquet tables have pyarrow schemas. Every stage validates what it reads and writes at
-run time. Each file has a versioned `schema` name, and a breaking change needs both owners.
+run time. Each file has a versioned `schema` name. Every contract change needs both owners, and
+`contracts/README.md` says which changes need a version bump.
 Every detection has `conf`. Times are given as `frame`, for lookups, and `t`, in seconds from
 the first frame's timestamp. Files written in a browser, `rallies.json` and the clip times in
 `highlights.json`, store `t` and leave `frame` null until a later step fills it. Court positions are in feet, and `null` means not visible. No contract holds
