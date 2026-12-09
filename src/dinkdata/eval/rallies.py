@@ -229,12 +229,12 @@ def unfinished_notes(eval_set: EvalSet) -> list[str]:
         for game in _unfinished(v):
             if any(overlaps(r, game) for r in rallies):
                 notes.append(
-                    f"{v.video_id} {game.id}: the rally and serve-state rows use its rally gold "
-                    "instead."
+                    f"{v.video_id} {game.id}: the rally, serve-state and rally-winner rows use its "
+                    "rally gold instead."
                 )
             else:
                 notes.append(
-                    f"{v.video_id} {game.id} has no rally gold either, so the rally and "
-                    "serve-state rows leave it out too."
+                    f"{v.video_id} {game.id} has no rally gold either, so the rally, serve-state "
+                    "and rally-winner rows leave it out too."
                 )
     return notes
