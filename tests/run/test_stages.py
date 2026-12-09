@@ -1,6 +1,7 @@
 """`open_run` finds a run's local inputs, and the stage list runs Marti's stages end to end."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from dinkdata.run.pipeline import run_stages
 from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
+from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 from tests.players.test_stage import CAMERA, Detector, pose, quiet, to_court
 
 VIDEO_ID = "v_5eed00000000aa01"
@@ -134,3 +136,16 @@ def test_dink_run_says_what_is_missing_and_fails(tmp_path):
     result = CliRunner().invoke(app, ["run", VIDEO_ID, "--rally-end", "net"])
     assert result.exit_code == 1
     assert "ball or serve" in result.output
+
+
+@needs_ffmpeg
+def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_clip, tmp_path):
+    ctx = opened(write_inputs(tmp_path, synthetic_clip))
+    run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    run_stages(STAGES, ctx, out=ctx.out, log=quiet)
+    assert not (ctx.out / "reels").exists()
+    run_stages(STAGES, replace(ctx, render=True), out=ctx.out, log=quiet)
+    reels = load(Highlights, ctx.out / "highlights.json").reels
+    assert all(r.mp4 is not None for r in reels)
+    assert len(list((ctx.out / "reels").glob("*.mp4"))) == len(reels)

@@ -29,10 +29,11 @@ from pydantic import TypeAdapter, ValidationError
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
-from dinkdata.contracts.common import RunId
+from dinkdata.contracts.common import RunId, load
 from dinkdata.contracts.frames import FRAMES
+from dinkdata.contracts.highlights import Highlights
 from dinkdata.court.floor import load_camera
-from dinkdata.highlights.stage import HIGHLIGHTS_FILE, run_highlights
+from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
     BALL_FILE,
     EVENTS_FILE,
@@ -95,14 +96,23 @@ def _highlights(ctx: RunContext) -> None:
     )
 
 
+def _reels_done(ctx: RunContext) -> bool:
+    """With `render`, every reel in highlights.json has its MP4 in reels/."""
+    if not ctx.render:
+        return True
+    reels = load(Highlights, ctx.out / HIGHLIGHTS_FILE).reels
+    return all(r.mp4 is not None and (ctx.out / REELS / Path(r.mp4.path).name).exists()
+               for r in reels)  # fmt: skip
+
+
 STAGES: list[Stage[RunContext]] = [
     Stage("players", "Marti", (PLAYERS_FILE,), _players),
     Stage("ball", "Robby", (BALL_FILE,), None),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
-    Stage("events", "Robby", ("candidates.parquet",), None),
+    Stage("events", "Robby", ("candidates.parquet", EVENTS_FILE), None),
     Stage("stats", "Robby", ("stats.json",), None),
     Stage("report", "Robby", ("report.html",), None),
-    Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights),
+    Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights, complete=_reels_done),
 ]
 
 

@@ -93,3 +93,32 @@ def test_a_stage_that_doesnt_write_its_outputs_stops_the_run(tmp_path):
     with pytest.raises(StageError, match="a didn't write a.json"):
         run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["a"]
+
+
+def test_a_later_stage_runs_again_once_an_earlier_stage_ran_on_its_own(tmp_path):
+    """`--stages rallies` then a plain run must not leave events, stats or reels stale."""
+    rec = Recorder()
+    stages = [rec.stage("a", "a.json"), rec.stage("c", "c.json")]
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    run_stages(stages, tmp_path, out=tmp_path, only=["a"], log=rec.lines.append)
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["a", "c", "a", "c"]
+
+
+def test_a_stage_that_rewrites_an_earlier_stages_file_doesnt_make_itself_stale(tmp_path):
+    """The events stage rewrites events.json, which the rallies stage wrote first."""
+    rec = Recorder()
+    stages = [rec.stage("rallies", "events.json"), rec.stage("events", "c.parquet", "events.json")]
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["rallies", "events"]
+
+
+def test_a_stage_whose_work_isnt_all_there_runs_even_when_its_files_exist(tmp_path):
+    """Reels left out by an earlier --no-render run."""
+    rec = Recorder()
+    base = rec.stage("h", "h.json")
+    (tmp_path / "h.json").write_text("old")
+    unfinished = Stage(base.name, base.owner, base.outputs, base.run, complete=lambda _: False)
+    run_stages([unfinished], tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["h"]
