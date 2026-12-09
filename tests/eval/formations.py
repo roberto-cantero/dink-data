@@ -8,9 +8,8 @@ where people stand, never who the run says they are.
 import pyarrow as pa
 
 from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
-from dinkdata.court.zones import Half
+from dinkdata.court.zones import Half, Point
 
-Point = tuple[float, float]
 SERVING: dict[Half, list[Point]] = {
     "near": [(5.0, 43.0), (15.0, 43.0), (5.0, 1.0), (15.0, 15.0)],
     "far": [(5.0, 43.0), (15.0, 29.0), (5.0, 1.0), (15.0, 1.0)],

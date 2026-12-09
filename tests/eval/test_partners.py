@@ -68,7 +68,7 @@ def test_a_game_with_no_serve_formation_is_left_out_with_a_note():
     }
     assert partner_notes(es) == [
         f"{V1} g2: no serve formation in players.parquet, so the partner-identity rows leave "
-        "it out."
+        "out 1 matched rally."
     ]
 
 

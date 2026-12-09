@@ -12,10 +12,9 @@ Clips outside every gold game are left out of the share and counted in their own
 
 from collections.abc import Sequence
 
-from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.highlights import Clip, Highlights, check_highlights
+from dinkdata.contracts.highlights import Clip, Highlights, Reel, check_highlights
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.eval.load import GOLD_EVENTS, EvalSet
 from dinkdata.eval.metrics import Metric
@@ -100,21 +99,21 @@ def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]],
             if clip.rally_id in game_of:
                 i = game_of[clip.rally_id]
                 gold = gold_of.get(clip.rally_id)
-                passed = gold is not None and _whole(clip, reel.player_id, gold, video.games[i])
+                passed = gold is not None and _whole(highlights, reel, clip, gold, video.games[i])
                 judged[i].append(passed)
             elif clip.rally_id in outside:
                 out += 1
     return judged, out
 
 
-def _whole(clip: Clip, player: PlayerId, gold: GoldRally, game: RallyGame) -> bool:
+def _whole(
+    highlights: Highlights, reel: Reel, clip: Clip, gold: GoldRally, game: RallyGame
+) -> bool:
     """`check_highlights` on the clip alone, cut from its gold rally in the gold timeline."""
     timeline = _timeline(game)
-    cut = clip.model_copy(update={"id": f"{game.game.id}_{player}_c1", "rally_id": gold.id})
-    reel = {"game_id": game.game.id, "player_id": player, "clips": [cut], "mp4": None}
-    probe = Highlights.model_validate(
-        {"schema": "dinkdata.highlights/v2", "video_id": timeline.video_id, "reels": [reel]}
-    )
+    cut = clip.model_copy(update={"rally_id": gold.id})
+    alone = reel.model_copy(update={"game_id": game.game.id, "clips": [cut]})
+    probe = highlights.model_copy(update={"video_id": timeline.video_id, "reels": [alone]})
     return not check_highlights(probe, timeline)
 
 

@@ -21,10 +21,10 @@ import pyarrow as pa
 
 from dinkdata.contracts.common import team_of
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.court.zones import Half, other_half
+from dinkdata.court.zones import Half, Point, other_half
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
-from dinkdata.eval.missed import Stage, stage_has_run
+from dinkdata.eval.missed import Stage, missed_videos, stage_has_run
 from dinkdata.eval.rallies import RALLY_GOLD, RallyGame, rally_games, unscored
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 from dinkdata.players.serve_check import FORMATION_WINDOW, formation, team_a_half
@@ -32,7 +32,7 @@ from dinkdata.players.serve_check import FORMATION_WINDOW, formation, team_a_hal
 PLAYERS = "players"
 NEAR = "partner_identity_near"
 FAR = "partner_identity_far"
-HALVES: dict[Half, str] = {"near": NEAR, "far": FAR}
+HALF_METRICS: dict[Half, str] = {"near": NEAR, "far": FAR}
 METRICS = [Metric(PLAYERS, m, better="higher", gold=RALLY_GOLD) for m in (NEAR, FAR)]
 PLAYERS_STAGE = Stage(
     "players.parquet",
@@ -42,21 +42,18 @@ PLAYERS_STAGE = Stage(
 )
 """A video without events.json already has the rally note, which covers these rows too."""
 
-Point = tuple[float, float]
-
 
 def score_partners(eval_set: EvalSet) -> list[EvalRow]:
     """Server accuracy over matched rallies whose serving team stood near, then far. `n` is
     those matched rallies."""
-    skipped = unscored(eval_set, PLAYERS, [NEAR, FAR])
-    if skipped is not None:
-        return skipped
     if not stage_has_run(eval_set, PLAYERS_STAGE):
         reason = "the run has no players.parquet"
         return [
-            eval_set.row(PLAYERS, m, "all", status="not_run", reason=reason)
-            for m in HALVES.values()
+            eval_set.row(PLAYERS, m, "all", status="not_run", reason=reason) for m in (NEAR, FAR)
         ]
+    skipped = unscored(eval_set, PLAYERS, [NEAR, FAR])
+    if skipped is not None:
+        return skipped
     games: dict[Half, list[GameRatio]] = {"near": [], "far": []}
     split, _ = _split_games(eval_set)
     for game, a_half in split:
@@ -67,7 +64,9 @@ def score_partners(eval_set: EvalSet) -> list[EvalRow]:
         for half, judged in right.items():
             empty = f"no matched rally with the serving team {half}"
             games[half].append(GameRatio(game.video.setup, sum(judged), len(judged), empty))
-    return [row for half, metric in HALVES.items() for row in _rows(eval_set, metric, games[half])]
+    return [
+        row for half, metric in HALF_METRICS.items() for row in _rows(eval_set, metric, games[half])
+    ]
 
 
 def _rows(eval_set: EvalSet, metric: str, games: Sequence[GameRatio]) -> list[EvalRow]:
@@ -130,18 +129,21 @@ class _Feet:
 
 def partner_notes(eval_set: EvalSet) -> list[str]:
     """The videos and games the partner-identity rows leave out, for the report."""
-    if unscored(eval_set, PLAYERS, []) is not None or not stage_has_run(eval_set, PLAYERS_STAGE):
+    if unscored(eval_set, PLAYERS, []) is not None:
         return []
     notes = [
         f"{v.video_id} has gold games but no players.parquet in the run, so the "
         "partner-identity rows leave it out."
-        for v in eval_set.videos
-        if PLAYERS_STAGE.has_gold(v) and not PLAYERS_STAGE.has_file(v)
+        for v in missed_videos(eval_set, PLAYERS_STAGE)
     ]
     _, unsplit = _split_games(eval_set)
     notes += [
         f"{g.video.video_id} {g.game.id}: no serve formation in players.parquet, so the "
-        "partner-identity rows leave it out."
+        f"partner-identity rows leave out {_rallies(len(g.pairs))}."
         for g in unsplit
     ]
     return notes
+
+
+def _rallies(n: int) -> str:
+    return f"{n} matched rally" if n == 1 else f"{n} matched rallies"
