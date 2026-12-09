@@ -3,8 +3,10 @@
 Every cut re-encodes, because a cut without re-encoding can only start on a keyframe. Each clip
 is cut and re-encoded on its own, the opening title card is rendered the same way from a still
 image, and the pieces are then joined with another re-encode so a timestamp glitch at a join
-can't carry into the output. The marker is a small circle "under the player's feet"; M0 has no
-tracking, so a clip gets one only when the caller supplies its pixel position by hand.
+can't carry into the output. The marker is a small circle "under the player's feet". It follows a
+track of foot pixels with times, such as the player's rows in players.parquet: FFmpeg's sendcmd
+filter moves the overlay to each point at its time in the clip. A track of one point keeps the
+marker still.
 
 Calls pass their arguments as a list, with no shell, and keep ffmpeg's message for errors
 (`dinkdata.video.ffmpeg`, the same convention intake uses).
@@ -12,7 +14,7 @@ Calls pass their arguments as a list, with no shell, and keep ffmpeg's message f
 
 import json
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -31,6 +33,10 @@ MARKER_SIZE = MARKER_RADIUS * 2 + 6
 MARKER_COLOR = (0, 230, 255, 255)  # BGRA, matches the court tracking marker elsewhere
 
 
+MarkerTrack = Sequence[tuple[float, float, float]]
+"""The marker's path: (t in video seconds, x, y in pixels) points, in time order."""
+
+
 class RenderError(ValueError):
     """A reel can't be rendered: a bad clip, marker or title card."""
 
@@ -44,9 +50,10 @@ class TitleCard:
     date: date
 
 
-def _run(args: list[str]) -> None:
+def _run(args: list[str], cwd: Path | None = None) -> None:
     result = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-v", "error", "-y", *args],
+        cwd=cwd,
         capture_output=True,
         text=True,
         check=False,
@@ -120,25 +127,46 @@ def _render_title_card(card: TitleCard, size: tuple[int, int], work: Path) -> Pa
     return out
 
 
+def marker_commands(track: MarkerTrack, start_t: float, end_t: float) -> str:
+    """sendcmd lines that move the marker along `track` during the clip from `start_t` to
+    `end_t`, in seconds from the clip's start. The marker is centred on each point. It starts at
+    the last point at or before the clip, or else the first point inside it."""
+    before = [p for p in track if p[0] <= start_t]
+    inside = [p for p in track if start_t < p[0] < end_t]
+    points = ([before[-1]] if before else []) + inside
+    lines = []
+    for t, x, y in points:
+        at = max(t - start_t, 0.0)
+        cx, cy = x - MARKER_SIZE / 2, y - MARKER_SIZE / 2
+        lines.append(
+            f"{at:.3f} [enter] overlay@marker x {cx:.1f}, [enter] overlay@marker y {cy:.1f};"
+        )
+    return "\n".join(lines) + "\n" if lines else ""
+
+
 def _render_clip(
-    video: Path, clip: Clip, marker: tuple[float, float] | None, marker_png: Path | None, work: Path
+    video: Path, clip: Clip, track: MarkerTrack | None, marker_png: Path | None, work: Path
 ) -> Path:
-    out = work / f"{clip.id}.mp4"
+    out = (work / f"{clip.id}.mp4").resolve()
     duration = clip.end_t - clip.start_t
-    args = ["-ss", f"{clip.start_t:.3f}", "-i", str(video), "-t", f"{duration:.3f}"]
-    if marker is not None and marker_png is not None:
-        x, y = marker[0] - MARKER_SIZE / 2, marker[1] - MARKER_SIZE / 2
-        args += ["-loop", "1", "-i", str(marker_png)]
+    args = ["-ss", f"{clip.start_t:.3f}", "-i", str(video.resolve()), "-t", f"{duration:.3f}"]
+    commands = marker_commands(track, clip.start_t, clip.end_t) if track else ""
+    if commands and marker_png is not None:
+        script = work / f"{clip.id}.cmd"
+        script.write_text(commands)
+        args += ["-loop", "1", "-i", str(marker_png.resolve())]
         args += [
             "-filter_complex",
-            f"[0:v]setpts=PTS-STARTPTS,fps={OUTPUT_FRAME_RATE}[base];"
-            f"[base][1:v]overlay={x:.1f}:{y:.1f}:shortest=1[v]",
+            # The script is named relative to `work`, where ffmpeg runs, so the filter graph
+            # never has to escape a path.
+            f"[0:v]setpts=PTS-STARTPTS,fps={OUTPUT_FRAME_RATE},sendcmd=f={script.name}[base];"
+            f"[base][1:v]overlay@marker=x=-{MARKER_SIZE}:y=-{MARKER_SIZE}:shortest=1[v]",
             "-map", "[v]",
         ]  # fmt: skip
     else:
         args += ["-vf", f"setpts=PTS-STARTPTS,fps={OUTPUT_FRAME_RATE}"]
     args += [*CODEC_ARGS, str(out)]
-    _run(args)
+    _run(args, cwd=work)
     return out
 
 
@@ -155,13 +183,13 @@ def render_reel(
     card: TitleCard,
     out: Path,
     *,
-    markers: Mapping[str, tuple[float, float]] | None = None,
+    markers: Mapping[str, MarkerTrack] | None = None,
     work_dir: Path | None = None,
 ) -> Path:
     """Render `reel`'s clips from `video` into `out`, an MP4 that opens with the title card.
 
-    `markers`, keyed by clip id, places a small circle at that pixel position in every frame of
-    that clip. A clip not in `markers` gets no marker: M0 has no tracking to draw one from.
+    `markers`, keyed by clip id, draws a small circle that follows that clip's track of foot
+    pixels. A clip with no track, or no point near it, gets no marker.
     """
     missing = missing_tools()
     if missing:

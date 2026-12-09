@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from dinkdata.contracts.highlights import Clip, Reel
-from dinkdata.highlights.render import TitleCard, render_reel
+from dinkdata.highlights.render import MARKER_SIZE, TitleCard, marker_commands, render_reel
 from dinkdata.video import ffmpeg
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 
@@ -74,9 +74,56 @@ def test_render_reel_with_a_marker(synthetic_clip, tmp_path):
         reel(the_clip),
         CARD,
         tmp_path / "reel.mp4",
-        markers={the_clip.id: (160.0, 90.0)},
+        markers={the_clip.id: [(0.2, 160.0, 90.0)]},
     )
     assert out.exists()
+
+
+def test_marker_commands_move_the_marker_in_clip_time_centred_on_the_foot():
+    track = [(9.5, 100.0, 50.0), (10.0, 110.0, 60.0), (10.4, 130.0, 70.0), (12.0, 1.0, 1.0)]
+    text = marker_commands(track, start_t=10.0, end_t=11.0)
+    assert MARKER_SIZE == 26  # so the marker's corner is 13 px up and left of the foot
+    assert text.splitlines() == [
+        "0.000 [enter] overlay@marker x 97.0, [enter] overlay@marker y 47.0;",
+        "0.400 [enter] overlay@marker x 117.0, [enter] overlay@marker y 57.0;",
+    ]
+
+
+def test_marker_commands_start_from_the_last_point_before_the_clip():
+    text = marker_commands([(9.5, 100.0, 50.0), (10.5, 0.0, 0.0)], start_t=10.0, end_t=11.0)
+    assert text.splitlines()[0].startswith(
+        f"0.000 [enter] overlay@marker x {100 - MARKER_SIZE / 2:.1f},"
+    )
+
+
+@needs_ffmpeg
+def test_the_marker_follows_its_track(tmp_path):
+    """A black clip, so the yellow marker is the only colour in the frame."""
+    import subprocess
+
+    video = tmp_path / "black.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:size=320x240:rate=30",
+         "-t", "2", "-pix_fmt", "yuv420p", str(video)],
+        check=True,
+    )  # fmt: skip
+    the_clip = clip("g1_p1_c1", "g1_r1", 0.0, 2.0)
+    track = [(0.0, 40.0, 40.0), (1.0, 250.0, 180.0)]
+    out = render_reel(
+        video, reel(the_clip), CARD, tmp_path / "reel.mp4", markers={the_clip.id: track}
+    )
+    centres = []
+    for at in (2.5 + 0.5, 2.5 + 1.5):
+        still = tmp_path / f"{at}.png"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", f"{at}", "-i", str(out),
+             "-frames:v", "1", str(still)],
+            check=True,
+        )  # fmt: skip
+        ys, xs = np.nonzero(cv2.imread(str(still)).max(axis=2) > 100)
+        centres.append(((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2))
+    assert centres[0] == pytest.approx((40, 40), abs=3)
+    assert centres[1] == pytest.approx((250, 180), abs=3)
 
 
 def test_render_reel_reports_missing_tools(synthetic_clip, tmp_path, monkeypatch):
