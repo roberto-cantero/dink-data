@@ -18,6 +18,8 @@ STAGE = "bounces"
 POSITION = "position_error_ft"
 IN_OUT = "in_out_accuracy"
 CLOSE_CALL = "close_call_rate"
+NO_CALIBRATION = "no events.json names a calibration"
+"""The reason of a game whose run named no calibration."""
 METRICS = [
     Metric(STAGE, POSITION, better="lower", gold=(GOLD_EVENTS,)),
     Metric(STAGE, IN_OUT, better="higher", gold=(GOLD_EVENTS,)),
@@ -41,7 +43,7 @@ def score_bounces(eval_set: EvalSet) -> list[EvalRow]:
         setup = g.video.setup
         if g.video.camera is None:
             for games in (position, in_out, close):
-                games.append(GameRatio(setup, 0, 0, "no events.json names a calibration"))
+                games.append(GameRatio(setup, 0, 0, NO_CALIBRATION))
             continue
         matched = [
             (gold, run)

@@ -10,9 +10,12 @@ import subprocess
 from enum import StrEnum
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
-from typing import Annotated, cast
+from typing import TYPE_CHECKING, Annotated, cast
 
 import typer
+
+if TYPE_CHECKING:
+    from dinkdata.data.r2 import ListingStore
 
 app = typer.Typer(
     name="dink",
@@ -424,9 +427,17 @@ def calibrate(
     uvicorn.run(calibrate_app, host="127.0.0.1", port=port)
 
 
-@app.command(name="eval")
+eval_app = typer.Typer()
+app.add_typer(eval_app, name="eval")
+
+
+@eval_app.callback(invoke_without_command=True)
 def eval_run(
-    run: Annotated[str, typer.Option(help="The run to score, as in runs/{run_id}/.")],
+    ctx: typer.Context,
+    run: Annotated[
+        str | None,
+        typer.Option(help="The run to score, as in runs/{run_id}/.", show_default=False),
+    ] = None,
     split: Annotated[
         SplitChoice | None,
         typer.Option(
@@ -459,12 +470,24 @@ def eval_run(
     --against, prints the before and after table of two scored runs and writes nothing.
     """
     from dinkdata.data import r2 as remote
-    from dinkdata.data.folder import FolderStore
     from dinkdata.eval.against import against_report
     from dinkdata.eval.load import load_eval_set
     from dinkdata.eval.report import render_table, write_csv
     from dinkdata.eval.score import METRICS, notes, score
 
+    if ctx.invoked_subcommand is not None:
+        given = [run, split, against, gold_labeller, r2 or None, folder != Path("data/r2") or None]
+        if any(v is not None for v in given):
+            typer.echo(
+                f"Put the options after `{ctx.invoked_subcommand}`: `dink eval` doesn't take "
+                "its own options with a subcommand.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        return
+    if run is None:
+        typer.echo("Pass --run <run_id> to score a run.", err=True)
+        raise typer.Exit(code=1)
     if against is None and split is None:
         typer.echo("Pass --split dev or --split test to score a run.", err=True)
         raise typer.Exit(code=1)
@@ -472,13 +495,7 @@ def eval_run(
         typer.echo("--against reads saved evals, so it can't take --gold-labeller.", err=True)
         raise typer.Exit(code=1)
 
-    if r2:
-        store: remote.ListingStore = remote.RcloneStore()
-    elif folder.is_dir():
-        store = FolderStore(folder)
-    else:
-        typer.echo(f"{folder} doesn't exist. Pass --folder, or --r2 to read the bucket.", err=True)
-        raise typer.Exit(code=1)
+    store = _eval_store(r2, folder)
     try:
         if against is not None:
             typer.echo(against_report(store, run, against, split, METRICS), nl=False)
@@ -491,10 +508,70 @@ def eval_run(
     except (ValueError, remote.RcloneError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
+    _appended(len(rows), path, r2, folder)
+
+
+@eval_app.command(name="agreement")
+def eval_agreement(
+    video_id: Annotated[str, typer.Argument(help="The video both labellers labelled.")],
+    labellers: Annotated[
+        tuple[str, str],
+        typer.Option(
+            help="Two handles: whose gold counts as gold, then whose stands in for the run.",
+            show_default=False,
+        ),
+    ],
+    r2: Annotated[
+        bool, typer.Option("--r2", help="Read and write the R2 bucket instead of --folder.")
+    ] = False,
+    folder: Annotated[
+        Path, typer.Option(help="A local folder laid out like the R2 bucket.")
+    ] = Path("data/r2"),
+) -> None:
+    """Score one labeller's gold against another's, for the events gate (docs/EVAL.md).
+
+    Prints the table and appends the rows to eval/agreement/{video_id}.csv.
+    """
+    from dinkdata.data import r2 as remote
+    from dinkdata.eval.agreement import (
+        agreement_notes,
+        csv_path,
+        load_agreement_set,
+        score_agreement,
+        title,
+    )
+    from dinkdata.eval.report import render_table, write_csv
+
+    store = _eval_store(r2, folder)
+    try:
+        eval_set = load_agreement_set(store, video_id, labellers, eval_commit=_git_commit())
+        rows = score_agreement(eval_set)
+        typer.echo(render_table(rows, agreement_notes(eval_set), title(eval_set)))
+        path = write_csv(store, rows, path=csv_path(video_id))
+    except (ValueError, remote.RcloneError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    _appended(len(rows), path, r2, folder)
+
+
+def _eval_store(r2: bool, folder: Path) -> "ListingStore":
+    """The R2 bucket, or the local folder laid out like it. Exits when the folder is missing."""
+    from dinkdata.data import r2 as remote
+    from dinkdata.data.folder import FolderStore
+
     if r2:
-        typer.echo(f"Appended {len(rows)} rows to {path} in R2.")
+        return remote.RcloneStore()
+    if folder.is_dir():
+        return FolderStore(folder)
+    typer.echo(f"{folder} doesn't exist. Pass --folder, or --r2 to read the bucket.", err=True)
+    raise typer.Exit(code=1)
+
+
+def _appended(count: int, path: str, r2: bool, folder: Path) -> None:
+    if r2:
+        typer.echo(f"Appended {count} rows to {path} in R2.")
     else:
-        typer.echo(f"Appended {len(rows)} rows to {folder / path} on this machine. It isn't in R2.")
+        typer.echo(f"Appended {count} rows to {folder / path} on this machine. It isn't in R2.")
 
 
 def _git_commit() -> str:

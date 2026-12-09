@@ -22,7 +22,9 @@ def csv_path(run_id: str) -> str:
     return f"eval/{run_id}.csv"
 
 
-def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
+def render_table(
+    rows: Sequence[EvalRow], notes: Sequence[str] = (), title: str | None = None
+) -> str:
     """A markdown table for the PR: one line per metric, one column per camera setup."""
     if not rows:
         raise ValueError("there are no rows to show")
@@ -32,7 +34,7 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     for row in rows:
         cells.setdefault((row.stage, row.metric), {})[row.setup] = cell(row)
     lines = [
-        f"### Eval of run {rows[0].run_id} on {rows[0].split}",
+        title or f"### Eval of run {rows[0].run_id} on {rows[0].split}",
         "",
         "| Stage | Metric | " + " | ".join(setups) + " |",
         "|---|---|" + "---|" * len(setups),
@@ -52,12 +54,14 @@ def render_table(rows: Sequence[EvalRow], notes: Sequence[str] = ()) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_csv(store: Store, rows: Sequence[EvalRow], attempts: int = ATTEMPTS) -> str:
-    """Append `rows` to their run's CSV in `store` and return its path."""
+def write_csv(
+    store: Store, rows: Sequence[EvalRow], attempts: int = ATTEMPTS, path: str | None = None
+) -> str:
+    """Append `rows` to their run's CSV in `store`, or to `path`, and return the path."""
     run_ids = {r.run_id for r in rows}
     if len(run_ids) != 1:
         raise ValueError(f"write_csv takes the rows of one run, not {sorted(run_ids)}")
-    path = csv_path(run_ids.pop())
+    path = path or csv_path(run_ids.pop())
     with tempfile.TemporaryDirectory() as work:
         local = Path(work) / "eval.csv"
         for _ in range(attempts):
