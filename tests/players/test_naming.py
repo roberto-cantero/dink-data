@@ -1,0 +1,108 @@
+"""Naming p1 to p4 across a recording from serves and colour profiles (DESIGN 6.6 steps 2, 5)."""
+
+import numpy as np
+
+from dinkdata.court.zones import Point
+from dinkdata.players.naming import Tracked, name_players
+
+COLOUR = {p: np.eye(8, dtype=np.float32)[i] for i, p in enumerate(["p1", "p2", "p3", "p4"])}
+"""Each player wears a different colour, one unit vector each."""
+
+# Formation feet by role, team A near and serving from the right (see test_formation).
+NEAR_RIGHT: list[Point] = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+NEAR_LEFT: list[Point] = [(5.0, 43.0), (15.0, 43.0), (15.0, 1.0), (5.0, 14.0)]
+RALLY_NEAR_FAR: list[Point] = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
+
+
+class Recording:
+    """Rows of a synthetic recording, ten sampled frames a second."""
+
+    def __init__(self) -> None:
+        self.frame: list[int] = []
+        self.t: list[float] = []
+        self.feet: list[Point] = []
+        self.colour: list[np.ndarray] = []
+        self.track: list[int] = []
+        self.truth: list[str | None] = []
+        self._t = 0.0
+
+    def span(self, seconds: float, people: list[tuple[str | None, Point, int]]) -> None:
+        """`seconds` of frames showing each (player, foot, track id)."""
+        for _ in range(round(seconds * 10)):
+            for player, foot, track in people:
+                self.frame.append(round(self._t * 10))
+                self.t.append(round(self._t, 3))
+                self.feet.append(foot)
+                self.colour.append(COLOUR[player] if player else np.ones(8, dtype=np.float32))
+                self.track.append(track)
+                self.truth.append(player)
+            self._t += 0.1
+
+    def tracked(self) -> Tracked:
+        return Tracked(
+            frame=np.array(self.frame),
+            t=np.array(self.t),
+            feet=np.array(self.feet, dtype=np.float64),
+            colour=np.stack(self.colour),
+            track=np.array(self.track),
+        )
+
+
+def roles(
+    order: list[str], feet: list[Point], tracks: list[int]
+) -> list[tuple[str | None, Point, int]]:
+    return list(zip(order, feet, tracks, strict=True))  # type: ignore[arg-type]
+
+
+def test_the_first_server_is_p1_their_partner_p2_and_the_receiver_p3():
+    rec = Recording()
+    rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    ids = name_players(rec.tracked())
+    assert ids == rec.truth
+
+
+def test_ids_follow_colour_when_teams_switch_ends():
+    """After the switch team B stands near and p3 serves from the near right."""
+    rec = Recording()
+    rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    rec.span(3.0, roles(["p3", "p4", "p1", "p2"], NEAR_RIGHT, [5, 6, 7, 8]))
+    rec.span(5.0, roles(["p3", "p4", "p1", "p2"], RALLY_NEAR_FAR, [5, 6, 7, 8]))
+    # p3 wins the point and serves again from the near left.
+    rec.span(3.0, roles(["p3", "p4", "p2", "p1"], NEAR_LEFT, [9, 10, 11, 12]))
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_partners_who_swap_sides_keep_their_ids():
+    """p1 wins a point and serves again from the left, so p1 and p2 swapped places."""
+    rec = Recording()
+    rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    rec.span(3.0, roles(["p1", "p2", "p4", "p3"], NEAR_LEFT, [5, 6, 7, 8]))
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_spectator_in_a_half_with_two_players_gets_no_id():
+    rec = Recording()
+    rec.span(
+        3.0, [*roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]), (None, (24.0, 50.0), 9)]
+    )
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_track_keeps_its_majority_id_through_a_frame_that_looks_like_the_partner():
+    rec = Recording()
+    rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    # One frame where p1 and p2 look like each other, say from a shadow.
+    first_rally_row = 30 * 4
+    rec.colour[first_rally_row], rec.colour[first_rally_row + 1] = COLOUR["p2"], COLOUR["p1"]
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_without_a_serve_nobody_is_named():
+    rec = Recording()
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    assert name_players(rec.tracked()) == [None] * len(rec.truth)
