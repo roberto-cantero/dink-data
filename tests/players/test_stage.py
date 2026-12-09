@@ -1,0 +1,83 @@
+"""The players and rallies stages end to end on a synthetic clip, with fake models."""
+
+import numpy as np
+import pytest
+
+from dinkdata.contracts.common import load
+from dinkdata.contracts.frames import FRAMES, FrameRow
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.players import read_players
+from dinkdata.players.models import Detections
+from dinkdata.players.stage import run_players, run_rallies
+from dinkdata.video.reader import VideoReader
+from tests.court.cameras import calibration
+
+PX_PER_FT = 4.0
+SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
+CAMERA = calibration((0.0, 0.0, 0.0), (0.0, 0.0, 30.0))
+"""Only its id and version reach events.json; the fake floor mapping replaces it."""
+
+
+def boxes_at(feet: list[tuple[float, float]]) -> np.ndarray:
+    return np.array(
+        [
+            [x * PX_PER_FT - 4, y * PX_PER_FT - 20, x * PX_PER_FT + 4, y * PX_PER_FT]
+            for x, y in feet
+        ],
+        dtype=np.float32,
+    )
+
+
+class Detector:
+    """Four people in a serve formation for the first 1.2 s of sampled frames, then a rally."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, image, region=None) -> Detections:
+        self.calls += 1
+        feet = SERVE if self.calls <= 12 else RALLY
+        return Detections(boxes_at(feet), np.full(4, 0.9, dtype=np.float32))
+
+
+def pose(image, boxes):
+    k = np.zeros((len(boxes), 17, 3), dtype=np.float32)
+    for i, (x1, y1, x2, y2) in enumerate(boxes):
+        k[i, :, :] = ((x1 + x2) / 2, (y1 + y2) / 2, 0.9)
+        k[i, 15], k[i, 16] = (x1, y2, 0.9), (x2, y2, 0.9)
+    return k
+
+
+def to_court(pixels):
+    return np.asarray(pixels, dtype=float) / PX_PER_FT
+
+
+@pytest.fixture
+def frames(synthetic_clip):
+    with VideoReader(synthetic_clip) as reader:
+        rows = [FrameRow(frame=i, t=float(t), dropped_before=0, duplicate=False)
+                for i, t in enumerate(reader.times)]  # fmt: skip
+    return FRAMES.table(rows)
+
+
+def test_players_then_rallies_write_valid_files_with_one_serve(synthetic_clip, frames, tmp_path):
+    out = tmp_path / "run"
+    run_players(
+        synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose, to_court=to_court,
+        log=lambda _: None,
+    )  # fmt: skip
+    table = read_players(out / "players.parquet")
+    assert set(table.column("player_id").to_pylist()) == {"p1", "p2", "p3", "p4"}
+    assert (out / "crops" / "p1.jpg").exists()
+
+    log = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=lambda _: None)
+    assert load(EventLog, out / "events.json") == log
+    (game,) = log.games
+    (rally,) = game.rallies
+    assert rally.serve.server == "p1"
+    assert rally.serve.side == "right"
+    assert rally.winner_team is None
+    assert log.camera is not None and log.camera.id == CAMERA.camera_id
+    assert [p.crop for p in log.players][0] == "crops/p1.jpg"
+    assert log.segments[0].type == "game"
