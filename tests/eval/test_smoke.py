@@ -17,6 +17,7 @@ from dinkdata.stats.compute import compute_stats
 from tests.eval import smoke_ball
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
+from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
 runner = CliRunner()
@@ -35,7 +36,8 @@ TABLE = f"""\
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
-{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}| players | foot_error_ft | not measured |  |  |
+{smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}\
+| players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
@@ -56,7 +58,8 @@ Notes:
 - {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
-{smoke_ball.NOTES}- {BASELINE_NOTE}
+{smoke_ball.NOTES}- {RALLY_NOTE}
+- {BASELINE_NOTE}
 """
 
 GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"
@@ -69,6 +72,7 @@ CSV_ROWS = [
     *smoke_ball.CSV_ROWS,
     *EVENT_ROWS,
     *STAT_ROWS,
+    *RALLY_ROWS,
     (
         "all",
         "players",
@@ -122,6 +126,7 @@ def bucket(tmp_path) -> Bucket:
     b.ball_labels(V1, "robby", 1, "train")
     smoke_ball.add_ball(b)
     add_event_faults(b)
+    add_rally_faults(b)
     add_stat_faults(b)
     return b
 
@@ -166,6 +171,8 @@ def test_a_run_without_events_gives_not_run(bucket):
     assert "| calibration | held_back_error_px | not run |" in result.output
     assert "| events | hit_recall | not run |" in result.output
     assert "| coverage | net_errors | not run |" in result.output
+    assert "| rallies | missed_rallies | not run |" in result.output
+    assert "| serve_states | team_accuracy | not run |" in result.output
 
 
 def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
@@ -177,6 +184,10 @@ def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
     assert f"- {V2} has event gold but no events.json in the run. " in result.output
     assert "| 1 (1 to 1), n=4 | 0 (0 to 0), n=4 |" in result.output
     assert f"- {V2} has event gold but no stats.json in the run. " in result.output
+    assert f"- {V2} has rally gold but no events.json in the run. " in result.output
+    assert "| rallies | start_and_end_within_0_5s | 0.143 (0 to 0.5), n=7 |" in result.output
+    server = "| serve_states | server_accuracy | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
+    assert server in result.output
 
 
 def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):

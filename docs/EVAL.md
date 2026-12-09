@@ -47,8 +47,9 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
-  Rally rows use rally-level gold, and finished full-event gold where a game has it. Games match
-  by the largest overlap in time, and players by id, so a partner swap counts as an error.
+  Rally rows use rally-level gold, and finished full-event gold where a game has it (see Rally
+  rows). Games match by the largest overlap in time, and players by id, so a partner swap counts
+  as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
   negative. "Ball rows" below says which frames count toward the gate.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
@@ -117,6 +118,30 @@ labelled as one with no events, so it leaves the whole game out until its labels
   With no `ball.parquet` on any video of the split, the rows say `not run`.
 - The median error at each radius is over the frames matched within it.
 - Ball labels have no game, so the intervals resample whole videos.
+
+## Rally rows
+
+- A gold game is scored from finished full-event gold when the video has it for that game,
+  because its rallies have exact frames. A rally gold game that overlaps a finished full-event
+  gold game gives way to it. Every other rally gold game is scored from rally gold.
+- An unfinished full-event gold game gives way to the rally gold of its time (see Unfinished
+  gold). Without rally gold it is left out, and run rallies inside it count nowhere, as run
+  events don't. The notes say which of the two happened.
+- Run rallies come from the run's `events.json`. Pairing comes before the gold game limit and
+  covers the whole video, as it does for events. Each rally pairs at most once, and among the
+  possible pairings eval keeps the most pairs, then the smallest total gap.
+- `start_and_end_within_0_5s` is the share of gold rallies that have a paired run rally.
+  `missed_rallies` counts the gold rallies without one. `extra_rallies` counts the unpaired run
+  rallies inside a scored gold game, and leaves out a game where the run found no rally. Both
+  are counts, so compare them only between evals on the same gold.
+- `outside_gold_games` counts the unpaired run rallies outside every scored gold game. A run
+  rally in the part of a rally gold game that a full-event gold game replaced but didn't cover
+  counts here too. It is information, and its interval resamples videos.
+- A video with rally or event gold but no `events.json` counts as all missed. The serve-state
+  rows leave it out.
+- `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays
+  included. Side is the side of the court the server stood on. Players match by id, so a run
+  that swaps two partners gets their serves wrong in server accuracy and right in team accuracy.
 
 ## Stat rows
 
