@@ -120,7 +120,9 @@ def test_the_marker_follows_its_track(tmp_path):
              "-frames:v", "1", str(still)],
             check=True,
         )  # fmt: skip
-        ys, xs = np.nonzero(cv2.imread(str(still)).max(axis=2) > 100)
+        image = cv2.imread(str(still))
+        assert image is not None
+        ys, xs = np.nonzero(image.max(axis=2) > 100)
         centres.append(((xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2))
     assert centres[0] == pytest.approx((40, 40), abs=3)
     assert centres[1] == pytest.approx((250, 180), abs=3)
