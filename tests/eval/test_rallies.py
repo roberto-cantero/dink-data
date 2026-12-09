@@ -202,8 +202,9 @@ def test_the_notes_say_what_the_rally_rows_do_with_an_unfinished_game():
     rallies = rally_labels(V1, [at(10, 18)])
     es = eval_set(video(1, run=event_log(V1, [at(10, 18)]), events=events, rallies=rallies))
     assert unfinished_notes(es) == [
-        f"{V1} g1: the rally and serve-state rows use its rally gold instead.",
-        f"{V1} g2 has no rally gold either, so the rally and serve-state rows leave it out too.",
+        f"{V1} g1: the rally, serve-state and rally-winner rows use its rally gold instead.",
+        f"{V1} g2 has no rally gold either, so the rally, serve-state and rally-winner rows "
+        "leave it out too.",
     ]
 
 

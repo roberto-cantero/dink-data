@@ -78,8 +78,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
   out. Run events inside it are dropped. They are neither false positives nor counted as outside
   every gold game. Matching still comes first, so a run event that matches a finished game's gold
   event counts even if it falls just inside an unfinished game.
-- The rally rows use the game's rally gold instead. Rally gold and ball labels have no `reviewed`
-  flag, so this rule doesn't apply to them.
+- The rally, serve-state and rally-winner rows use the game's rally gold instead. Rally gold and
+  ball labels have no `reviewed` flag, so this rule doesn't apply to them.
 - The notes list each unfinished game by its video id and game id. If no finished game is left, the
   rows are `not measured` and say so.
 - A video with no finished game is listed as `unfinished-gold-events`, or as
@@ -142,6 +142,27 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays
   included. Side is the side of the court the server stood on. Players match by id, so a run
   that swaps two partners gets their serves wrong in server accuracy and right in team accuracy.
+
+## Rally-winner rows
+
+- The rows use the matched rallies of the rally rows, so only rallies inside a scored gold game
+  count, and a video with no `events.json` is left out.
+- A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
+  and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
+  run calls a replay, is wrong.
+- `accuracy` is the share of judged rallies whose run winner matches gold. The rally-winner gate
+  reads it.
+- The next gold rally in the same game decides the group, whether or not the run matched it.
+  `settled_accuracy` covers rallies where the other team or the same server serves next.
+  `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
+  can't settle. `last_rally_accuracy` covers each game's last rally, which has no next serve. A
+  replay's serve counts as the next serve of the rally before it.
+- `games_with_deviations_accuracy` and `games_without_deviations_accuracy` split the judged
+  rallies by whether their game has a rule deviation in rally gold. Only rally gold records rule
+  deviations, so a full-event gold game takes them from the rally gold games it overlaps, and a
+  game without rally gold is in neither row. This is the only use of rule deviations.
+- Every row is a share of judged rallies, with `n` the rallies judged. No row counts rallies won,
+  points, games won or rule deviations (ADR 0019).
 
 ## Stat rows
 
