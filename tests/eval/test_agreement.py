@@ -1,0 +1,131 @@
+"""`dink eval agreement` end to end over a synthetic two-labeller video. Runs in `make test`.
+
+V1 has two games of full-event gold from robby and from marti. Marti's first game misses one
+hit, names the wrong hitter of another and puts a bounce 2 ft away. Marti hasn't finished the
+second game, so agreement leaves it out.
+"""
+
+import pytest
+from typer.testing import CliRunner
+
+from dinkdata.cli import app
+from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.eval_rows import from_csv, to_csv
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.data.folder import FolderStore
+from tests.contracts.examples import example
+from tests.eval.bucket import C1, V1, V2, Bucket
+from tests.eval.event_logs import edited, reviewed, studio_gold
+from tests.stats.logs import bounce, game_log, hit, net, rally
+
+runner = CliRunner()
+
+RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net())
+TRUTH = game_log([RALLY, RALLY], [RALLY])
+MARTI = edited(TRUTH, {"e5": {"player": "p2"}, "e2": {"court_xy": [5, 10]}}, drop=["e1"])
+CSV = f"eval/agreement/{V1}.csv"
+
+
+def write_gold(bucket: Bucket, labeller: str, log: EventLog, unreviewed: tuple[str, ...]) -> None:
+    cam = CameraCalibration.model_validate(example("camera"))
+    gold = reviewed(studio_gold(log, cam), but=unreviewed)
+    data = gold.model_dump(mode="json", by_alias=True)
+    data["video"] |= {"id": V1, "frames": f"videos/{V1}.frames.parquet"}
+    bucket.write_json(f"labels/gold-events/{V1}/{labeller}/v1.json", data)
+
+
+@pytest.fixture
+def bucket(tmp_path) -> Bucket:
+    b = Bucket(tmp_path / "bucket")
+    b.video(V1, C1, "dtl_low", "dev")
+    b.camera(C1, 2, "dtl_low", 2.0)
+    write_gold(b, "robby", TRUTH, ())
+    write_gold(b, "marti", MARTI, ("g2_r1",))
+    return b
+
+
+def agreement(bucket: Bucket, video_id: str = V1, *labellers: str):
+    return runner.invoke(
+        app,
+        [
+            "eval",
+            "agreement",
+            video_id,
+            "--labellers",
+            *(labellers or ("robby", "marti")),
+            "--folder",
+            str(bucket.store.root),
+        ],
+        catch_exceptions=False,
+    )
+
+
+def test_agreement_scores_one_labeller_against_the_other(bucket):
+    result = agreement(bucket)
+    assert result.exit_code == 0, result.output
+    assert result.output.startswith(f"### Agreement on {V1}: marti against robby\n")
+    assert "| events | hit_recall | 0.833 (0.833 to 0.833), n=6 |" in result.output
+    assert "| events | hit_precision | 1 (1 to 1), n=5 |" in result.output
+    assert "| attribution | hitter_accuracy | 0.8 (0.8 to 0.8), n=5 |" in result.output
+    assert "| bounces | position_error_ft | 0.5 (0.5 to 0.5), n=4 |" in result.output
+    assert "baseline" not in result.output
+    assert f"- {V1} robby v1 gold-events" not in result.output
+    assert f"- {V1} gold-events robby v1\n- {V1} run-gold-events marti v1\n" in result.output
+    left_out = f"- {V1} g2 of robby: left out, because marti hasn't finished its event gold."
+    assert left_out in result.output
+    assert f"mapped with {C1} v2, the latest calibration" in result.output
+
+
+def test_agreement_appends_to_its_csv_with_the_conditional_write(bucket, monkeypatch):
+    first = agreement(bucket)
+    assert first.exit_code == 0, first.output
+    rows = from_csv((bucket.store.root / CSV).read_text())
+    assert f"Appended {len(rows)} rows to {bucket.store.root / CSV}" in first.output
+    assert {(r.run_id, r.split) for r in rows} == {("agreement", "dev")}
+    assert {r.gold_versions for r in rows} == {
+        f"{V1} gold-events robby v1; {V1} run-gold-events marti v1"
+    }
+    raced: list[str] = []
+    put_if = FolderStore.put_if
+
+    def other_writer_first(self, local, path, etag):
+        if not raced:
+            raced.append(path)
+            other = bucket.store.root / "other.csv"
+            other.write_text(to_csv([*rows, rows[0]]))
+            assert put_if(self, other, path, etag)
+        return put_if(self, local, path, etag)
+
+    monkeypatch.setattr(FolderStore, "put_if", other_writer_first)
+    assert agreement(bucket).exit_code == 0
+    assert raced == [CSV]
+    assert len(from_csv((bucket.store.root / CSV).read_text())) == 2 * len(rows) + 1
+
+
+@pytest.mark.parametrize("labellers", [("robby", "lee"), ("lee", "marti")])
+def test_a_video_without_both_labellers_is_refused(bucket, labellers):
+    result = agreement(bucket, V1, *labellers)
+    assert result.exit_code == 1
+    assert f"{V1} has no full-event gold from lee." in result.output
+    assert not (bucket.store.root / "eval").exists()
+
+
+def test_the_same_labeller_twice_is_refused(bucket):
+    result = agreement(bucket, V1, "robby", "robby")
+    assert result.exit_code == 1
+    assert "two different handles" in result.output
+
+
+def test_a_video_with_no_game_both_finished_is_refused(bucket):
+    write_gold(bucket, "marti", MARTI, ("g1_r1", "g2_r1"))
+    result = agreement(bucket)
+    assert result.exit_code == 1
+    assert "no game that both robby and marti finished" in result.output
+
+
+def test_a_video_outside_the_catalog_or_on_train_is_refused(bucket):
+    assert "has no " + V2 in agreement(bucket, V2).output
+    bucket.video(V2, C1, "dtl_low", "train")
+    result = agreement(bucket, V2)
+    assert result.exit_code == 1
+    assert "never train" in result.output

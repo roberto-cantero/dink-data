@@ -26,8 +26,10 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
   metric's change and the verdict per camera setup (see Comparing two runs). The flag is
   `--against`, not `--baseline`, because baseline already means the median-count prediction.
-- `dink eval agreement <video_id>` scores one labeller's gold as if it were a run, against the
-  other's. It writes `eval/agreement/{video_id}.csv`, and the events gate reads its F1.
+- `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
+  were a run, against a's. It scores only the games both finished, and maps both labellers'
+  bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
+  the events gate reads its F1.
 
 ## Matching
 

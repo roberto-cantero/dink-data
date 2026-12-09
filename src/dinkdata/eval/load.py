@@ -154,6 +154,8 @@ class EvalSet:
     `videos`."""
     eval_commit: str = "unknown"
     evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    run_gold: list[GoldFile[Any]] = field(default_factory=list)
+    """The gold that stands in for the run in `dink eval agreement`. Empty for a real run."""
 
     @property
     def gold_versions(self) -> str:
@@ -162,6 +164,7 @@ class EvalSet:
         for use, v in scored + [("baseline-", v) for v in self.baseline_videos]:
             events = use if v.event_gold_spans else f"{use}unfinished-"
             files += [(events, v.gold_events), (use, v.gold_rallies), (use, v.gold_ball)]
+        files += [("run-", f) for f in self.run_gold]
         return "; ".join(f.label(prefix) for prefix, f in files if f is not None)
 
     def row(
@@ -300,6 +303,15 @@ def load_eval_set(
         eval_commit=eval_commit,
         evaluated_at=evaluated_at or datetime.now(UTC),
     )
+
+
+def read_gold_video(
+    store: r2.ListingStore, row: CatalogRow, split: EvalSplit, labeller: str, work: Path
+) -> VideoInputs:
+    """One video's gold from `labeller` alone, with no run, as `load_eval_set` reads it."""
+    reader = _Reader(store, work, split, labeller)
+    listing = {kind: _gold_listing(store, kind) for kind in (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND)}
+    return reader.video(row, None, listing)
 
 
 def read_input(store: r2.Store, path: str, work: Path, reader: Callable[[Path], T]) -> T:
