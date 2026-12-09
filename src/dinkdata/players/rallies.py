@@ -1,10 +1,16 @@
 """Rallies from serves: the games and rallies of the game log (DESIGN 6.6 step 9, 6.9)..
 
 A rally starts at a detected serve. It ends when the ball is dead, which the rule-based version
-reads from the ball track: the last ball seen before a gap of `BALL_GAP_S` with no ball. It
-never runs past the start of the next serve formation, by which time the players are walking
-back. Without a ball track the rally ends where the next formation starts. The recording's
-last rally ends at most `MAX_RALLY_S` after its serve.
+reads from the ball track: the last ball seen before a gap of `BALL_GAP_S` with no ball. Only
+detected rows count, not interpolated ones, and only above `BALL_CONF_FLOOR`, because a
+background-subtraction track also finds paddles and people. The rally never runs past the start
+of the next serve formation, by which time the players are walking back. Without a ball track,
+or with no gap, the rally ends where the next formation starts. The recording's last rally ends
+at most `MAX_RALLY_S` after its serve.
+
+Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
+end is usually late. That is on purpose: the window must hold every event, and the events stage
+moves the end back to the deciding event when it finds one.
 
 Times come from the video's frame timestamps, so a rally's frames are looked up, never
 computed from a frame rate (ADR 0005).
@@ -25,6 +31,8 @@ from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
 """Seconds with no ball seen after which the ball counts as dead. A first guess, tuned on dev."""
+BALL_CONF_FLOOR = 0.5
+"""Ball rows below this confidence don't count for the rally end. A first guess, tuned on dev."""
 MAX_RALLY_S = 60.0
 """The longest the recording's last rally can run, when no serve follows it."""
 
@@ -85,6 +93,16 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
             )
         )
     return calls
+
+
+def ball_times(ball: pa.Table, *, conf_floor: float = BALL_CONF_FLOOR) -> np.ndarray:
+    """The sorted times of ball.parquet rows where the tracker detected the ball: visible, not
+    interpolated, and at least `conf_floor` confident."""
+    visible = ball.column("visible").to_numpy(zero_copy_only=False)
+    interpolated = ball.column("interpolated").to_numpy(zero_copy_only=False)
+    conf = ball.column("conf").to_numpy()
+    keep = visible & ~interpolated & (conf >= conf_floor)
+    return np.sort(ball.column("t").to_numpy()[keep])
 
 
 def rally_end(

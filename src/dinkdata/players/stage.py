@@ -27,7 +27,7 @@ from dinkdata.court.floor import image_to_court
 from dinkdata.highlights.markers import best_sightings
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
 from dinkdata.players.naming import name_players
-from dinkdata.players.rallies import build_games, serve_calls
+from dinkdata.players.rallies import ball_times, build_games, serve_calls
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
@@ -92,17 +92,17 @@ def run_rallies(
     fps_nominal: float,
     out: Path,
     *,
+    use_ball: bool = True,
     log: Log = print,
 ) -> EventLog:
-    """Write `out`/events.json from `out`/players.parquet, and `out`/ball.parquet if it is
-    there, and return the game log."""
+    """Write `out`/events.json from `out`/players.parquet, and return the game log. With
+    `use_ball` and an `out`/ball.parquet, rallies end at the ball (`rallies.rally_end`).
+    Otherwise they end where the next serve formation starts."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / "ball.parquet"
     ball_t = None
-    if ball_path.exists():
-        ball = BALL.read(ball_path)
-        visible = ball.column("visible").to_numpy(zero_copy_only=False)
-        ball_t = ball.column("t").to_numpy()[visible]
+    if use_ball and ball_path.exists():
+        ball_t = ball_times(BALL.read(ball_path))
     times = frames.column("t").to_numpy()
     calls = serve_calls(table)
     games = build_games(calls, times, ball_t, last_t=float(times[-1]))

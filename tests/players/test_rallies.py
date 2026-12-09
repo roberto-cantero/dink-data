@@ -4,7 +4,14 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from dinkdata.players.rallies import MAX_RALLY_S, ServeCall, build_games, rally_end, serve_calls
+from dinkdata.players.rallies import (
+    MAX_RALLY_S,
+    ServeCall,
+    ball_times,
+    build_games,
+    rally_end,
+    serve_calls,
+)
 
 TIMES = np.round(np.arange(0, 600, 0.1), 3)
 """Every frame's t: ten frames a second, so frame i is at i / 10 s here only."""
@@ -158,3 +165,24 @@ def test_a_receiver_named_on_the_servers_team_is_unknown():
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p2", "p4"]), (5.0, RALLY, [None] * 4)])
     (serve,) = serve_calls(table)
     assert serve.receiver is None
+
+
+def test_only_confident_detected_ball_rows_count_for_the_rally_end():
+    """Interpolated rows, hidden rows and low-confidence rows (paddles, people) are left out."""
+    from dinkdata.contracts.ball import BALL, BallRow
+
+    def ball(t, visible=True, conf=0.9, interpolated=False):
+        xy = (5.0, 5.0) if visible else (None, None)
+        return BallRow(frame=round(t * 10), t=t, x=xy[0], y=xy[1], visible=visible, conf=conf,
+                       interpolated=interpolated, peaks=[])  # fmt: skip
+
+    table = BALL.table(
+        [
+            ball(1.0),
+            ball(1.1, interpolated=True),
+            ball(1.2, visible=False, conf=0.8),
+            ball(1.3, conf=0.2),
+            ball(1.4),
+        ]  # fmt: skip
+    )
+    assert list(ball_times(table, conf_floor=0.5)) == [1.0, 1.4]

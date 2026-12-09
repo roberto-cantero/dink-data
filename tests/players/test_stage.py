@@ -114,3 +114,22 @@ def test_highlights_without_a_video_write_clips_only(synthetic_clip, frames, tmp
     highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, **quiet)
     assert all(r.mp4 is None for r in highlights.reels)
     assert not (out / "reels").exists()
+
+
+def test_rallies_end_at_the_ball_unless_told_to_use_the_serve_rule(
+    synthetic_clip, frames, tmp_path
+):
+    from dinkdata.contracts.ball import BALL, BallRow
+
+    out = tmp_path / "run"
+    quiet = {"log": lambda _: None}
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, **quiet)  # fmt: skip
+    times = frames.column("t").to_pylist()
+    rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
+                    peaks=[]) for i, t in enumerate(times) if 0.5 < t < 1.0]  # fmt: skip
+    BALL.write(BALL.table(rows), out / "ball.parquet")
+    by_ball = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, **quiet)
+    by_serve = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, use_ball=False, **quiet)
+    assert by_ball.games[0].rallies[0].end_t == pytest.approx(max(t for t in times if t < 1.0))
+    assert by_serve.games[0].rallies[0].end_t == pytest.approx(times[-1])
