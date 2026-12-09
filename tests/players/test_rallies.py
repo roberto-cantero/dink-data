@@ -49,8 +49,14 @@ def test_a_ball_seen_only_after_the_limit_doesnt_count():
 
 
 def test_the_ball_still_flying_at_the_limit_ends_the_rally_at_the_limit():
+    """No gap before the limit means the ball may still be in play: too long beats too short."""
     ball = np.arange(10.1, 31.0, 0.5)
-    assert rally_end(10.0, 30.0, ball, gap=1.5) == pytest.approx(29.6)
+    assert rally_end(10.0, 30.0, ball, gap=1.5) == 30.0
+    assert rally_end(10.0, 30.0, np.arange(10.1, 29.0, 0.5), gap=1.5) == 30.0
+
+
+def test_a_ball_gone_for_longer_than_the_gap_before_the_limit_ends_the_rally():
+    assert rally_end(10.0, 30.0, np.arange(10.0, 20.01, 0.5), gap=1.5) == pytest.approx(20.0)
 
 
 def test_three_serves_make_one_game_of_three_rallies():

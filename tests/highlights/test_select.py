@@ -12,11 +12,12 @@ from dinkdata.highlights.select import (
     SERVE_WON_BONUS,
     select_rallies,
 )
+from dinkdata.serves.sequence import RULES_CONF
 
 VIDEO = "v_0123456789abcdef"
 
 
-def log(*games: Sequence[tuple[float, float, str, str | None]]) -> EventLog:
+def log(*games: Sequence[tuple[float, float, str, str | None]], conf: float = 0.9) -> EventLog:
     """A game log. Each game is a list of rallies as (start_t, end_t, server, winner_team)."""
     out = []
     frame = 0
@@ -36,7 +37,7 @@ def log(*games: Sequence[tuple[float, float, str, str | None]]) -> EventLog:
                     "replay": False,
                     "end_reason": None,
                     "reviewed": False,
-                    "conf": 0.9,
+                    "conf": conf,
                     "events": [],
                 }
             )
@@ -92,6 +93,13 @@ def test_a_rally_won_on_the_players_own_serve_scores_for_that_player_only():
     assert mine.reasons == ["long_rally", "serve_won"]
     assert mine.score == pytest.approx(1 + SERVE_WON_BONUS)
     assert not [p for p in picks_of(selection, "p2") if "serve_won" in p.reasons]
+
+
+def test_a_win_known_only_from_the_side_out_rules_earns_no_serve_bonus():
+    """The partner serving next can't tell a loss from a forgotten swap (DESIGN 6.9), so the
+    rally's confidence is at most RULES_CONF and the win doesn't count for the reel."""
+    selection = select_rallies(log([(0, 5, "p1", "A"), (20, 25, "p1", "B")], conf=RULES_CONF))
+    assert not [p for p in picks_of(selection, "p1") if "serve_won" in p.reasons]
 
 
 def test_the_final_rally_gets_a_bonus():

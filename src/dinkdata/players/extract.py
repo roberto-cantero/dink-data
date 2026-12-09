@@ -30,7 +30,8 @@ from dinkdata.video.reader import VideoFrame
 STEP_S = 0.1
 """Seconds of frame time between sampled frames, as in the spike."""
 MAX_LOST = 30
-"""Sampled frames a lost track is kept: 3 seconds at `STEP_S`."""
+"""Sampled frames a lost track is kept: 3 seconds at `STEP_S` when no frames are dropped,
+longer across a gap of dropped frames."""
 SINGLE_TRACKS = 2**30
 """Track ids from here on are single sightings that ByteTrack left out of every track, so each
 row still has its own track id (players.parquet allows one row per frame and track)."""

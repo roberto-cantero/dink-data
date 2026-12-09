@@ -437,8 +437,9 @@ report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the buc
 winners and no events. The events stage fills in events and end reasons, and may move a
 rally's `end_frame` and `conf`, and from M3 set its winner from the ball when the ball winner
 passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
-A stage whose files exist is skipped, so a stopped run resumes, and a stage not built yet is
-skipped with a note. The prototype's `dink run` reads only local files, never R2.
+A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it
+or an earlier stage ran in the same command, since it may read what changed. A stage not
+built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -620,7 +621,7 @@ event spotter also uses wrist keypoints and heat map peaks.
    are visible, not interpolated, and above a confidence floor, because a
    background-subtraction tracker also finds paddles and people. The end never passes the
    start of the next serve formation. Without `ball.parquet`, or with no gap, the rally runs to
-   the next formation. Gold ends a rally at the deciding moment and the ball often rolls on in
+   the next formation. The recording's last rally, with no next formation, runs at most 60 s. Gold ends a rally at the deciding moment and the ball often rolls on in
    view, so this end is usually late on purpose: every event must fall inside the rally. The
    events stage then moves `end_frame` back to the deciding event when the grammar finds one
    (section 6.8). The gap and the floor are tuned on dev, and the eval table reports both end
@@ -737,7 +738,9 @@ phones, with an inline SVG landing map. It shows no score and no rule deviations
 ### 6.12 Highlights (`dinkdata.highlights`, Marti)
 
 1. The selector scores every rally for each player with the rules in section 3.3 and keeps
-   the top clips within the length limit.
+   the top clips within the length limit. A win on the player's serve counts only when the
+   rally's confidence is above 0.5, so a win that only the side-out rules suggest (section
+   6.9) never picks a clip.
 2. Clip edges come from rally boundaries with padding. They never cut into the next serve.
 3. It writes `highlights.json` with each clip's start, end, reason and score, so a person can
    check or change the selection in review.

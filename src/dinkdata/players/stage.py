@@ -11,6 +11,7 @@ import, and pick their device themselves.
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import get_args
 
 import cv2
 import numpy as np
@@ -24,16 +25,17 @@ from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
 from dinkdata.contracts.games import Segment
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
-from dinkdata.highlights.markers import best_sightings
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
 from dinkdata.players.naming import name_players
+from dinkdata.players.photos import best_photos
 from dinkdata.players.rallies import ball_times, build_games, serve_calls
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
 EVENTS_FILE = "events.json"
 CROPS = "crops"
-PLAYER_IDS: tuple[PlayerId, ...] = ("p1", "p2", "p3", "p4")
+PLAYER_IDS: tuple[PlayerId, ...] = get_args(PlayerId)
+BALL_FILE = "ball.parquet"
 
 Log = Callable[[str], None]
 
@@ -76,7 +78,7 @@ def run_players(
         table = players_table(found, ids)
         write_players(table, out / PLAYERS_FILE)
         (out / CROPS).mkdir(exist_ok=True)
-        for player, seen in best_sightings(table, frame_size=size).items():
+        for player, seen in best_photos(table, frame_size=size).items():
             x1, y1, x2, y2 = (int(round(v)) for v in seen.box)
             image = reader[seen.frame].image[y1:y2, x1:x2]
             cv2.imwrite(str(out / crop_path(player)), cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
@@ -99,7 +101,7 @@ def run_rallies(
     `use_ball` and an `out`/ball.parquet, rallies end at the ball (`rallies.rally_end`).
     Otherwise they end where the next serve formation starts."""
     table = read_players(out / PLAYERS_FILE)
-    ball_path = out / "ball.parquet"
+    ball_path = out / BALL_FILE
     ball_t = None
     if use_ball and ball_path.exists():
         ball_t = ball_times(BALL.read(ball_path))
@@ -128,7 +130,7 @@ def run_rallies(
         )
         for g in games
     ]
-    log_ = EventLog.model_validate(
+    game_log = EventLog.model_validate(
         {
             "schema": "dinkdata.events/v3",
             "video": Video(
@@ -143,8 +145,8 @@ def run_rallies(
             "games": games,
         }
     )
-    errors = check_log_frames(log_, frames)
+    errors = check_log_frames(game_log, frames)
     if errors:
         raise ValueError("events.json doesn't match frames.parquet: " + "; ".join(errors))
-    dump(log_, out / EVENTS_FILE)
-    return log_
+    dump(game_log, out / EVENTS_FILE)
+    return game_log

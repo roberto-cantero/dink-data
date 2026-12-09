@@ -128,11 +128,11 @@ def test_rallies_end_at_the_ball_unless_told_to_use_the_serve_rule(
                 to_court=to_court, log=quiet)  # fmt: skip
     times = frames.column("t").to_pylist()
     rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
-                    peaks=[]) for i, t in enumerate(times) if 0.5 < t < 1.0]  # fmt: skip
+                    peaks=[]) for i, t in enumerate(times) if 0.05 < t < 0.4]  # fmt: skip
     BALL.write(BALL.table(rows), out / "ball.parquet")
     by_ball = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=quiet)
     by_serve = run_rallies(
         "v_0123456789abcdef", frames, CAMERA, 30.0, out, use_ball=False, log=quiet
     )
-    assert by_ball.games[0].rallies[0].end_t == pytest.approx(max(t for t in times if t < 1.0))
+    assert by_ball.games[0].rallies[0].end_t == pytest.approx(max(t for t in times if t < 0.4))
     assert by_serve.games[0].rallies[0].end_t == pytest.approx(times[-1])

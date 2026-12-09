@@ -18,6 +18,7 @@ from dinkdata.highlights.build import build_highlights
 from dinkdata.highlights.markers import marker_tracks
 from dinkdata.highlights.render import TitleCard, render_reel
 from dinkdata.highlights.select import select_rallies
+from dinkdata.players.stage import EVENTS_FILE, PLAYERS_FILE
 
 HIGHLIGHTS_FILE = "highlights.json"
 REELS = "reels"
@@ -34,10 +35,10 @@ def run_highlights(
     """Write `out`/highlights.json, and with a `video` every reel's MP4, from `out`/events.json
     and `out`/players.parquet. `bucket_prefix` is the run folder's path in the bucket, such as
     runs/<run_id>/<video_id>, for each MP4's path."""
-    events = load(EventLog, out / "events.json")
+    events = load(EventLog, out / EVENTS_FILE)
     highlights = build_highlights(select_rallies(events), events)
     if video is not None:
-        players = read_players(out / "players.parquet")
+        players = read_players(out / PLAYERS_FILE)
         crops = {p.id: p.crop for p in events.players}
         number = {g.id: n for n, g in enumerate(events.games, start=1)}
         height = _frame_height(video)

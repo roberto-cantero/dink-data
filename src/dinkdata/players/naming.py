@@ -112,6 +112,8 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
         for half, kept in halves(frame.feet).items():
             ids = PAIRS["A"] if half == team_a else PAIRS["B"]
             picked = [frame_rows[k] for k in kept]
+            if not picked:
+                continue
             for row, player in zip(
                 picked, _name_pair(tracked.colour[picked], ids, profiles), strict=True
             ):
@@ -130,7 +132,7 @@ def _learn(
     return named
 
 
-def _fit(pair: np.ndarray, profiles: dict[PlayerId, Profile], team: str) -> float:
+def _fit(pair: np.ndarray, profiles: dict[PlayerId, Profile], team: Team) -> float:
     """How well two people fit a team's two profiles, in their better pairing."""
     a, b = (f / (np.linalg.norm(f) or 1.0) for f in pair)
     p, q = (profiles[i].vector for i in PAIRS[team])

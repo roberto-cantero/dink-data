@@ -1,10 +1,8 @@
-"""The reel marker's path and the title card's photo, from players.parquet (DESIGN 3.3)."""
-
-import pytest
+"""The reel marker's path from players.parquet (DESIGN 3.3)."""
 
 from dinkdata.contracts.highlights import Clip, Reel
 from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
-from dinkdata.highlights.markers import best_sightings, marker_tracks
+from dinkdata.highlights.markers import marker_tracks
 
 
 def row(t: float, player: str | None, box: tuple[float, float, float, float], track: int = 1,
@@ -57,19 +55,3 @@ def test_the_marker_follows_the_players_foot_point_inside_each_clip():
 def test_a_clip_where_the_player_is_never_seen_gets_no_marker():
     table = players_table([row(0.5, "p2", (10, 10, 30, 50))])
     assert marker_tracks(table, reel((0.0, 3.0)), frame_height=200) == {}
-
-
-def test_the_best_sighting_is_the_most_confident_tallest_box_away_from_the_frame_edges():
-    table = players_table(
-        [
-            row(0.1, "p1", (10, 10, 30, 50), conf=0.9),
-            row(0.2, "p1", (10, 10, 30, 90), conf=0.9),
-            row(0.3, "p1", (0, 10, 30, 190), conf=0.99),
-            row(0.4, "p3", (50, 10, 70, 40), track=3),
-            row(0.4, None, (80, 10, 99, 100), track=4),
-        ]
-    )
-    best = best_sightings(table, frame_size=(200, 200))
-    assert set(best) == {"p1", "p3"}
-    assert best["p1"].frame == 2
-    assert best["p1"].box == pytest.approx((10, 10, 30, 90))

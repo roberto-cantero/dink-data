@@ -1,4 +1,4 @@
-"""Rallies from serves: the games and rallies of the game log (DESIGN 6.6 step 9, 6.9)..
+"""Rallies from serves: the games and rallies of the game log (DESIGN 6.6 step 9, 6.9).
 
 A rally starts at a detected serve. It ends when the ball is dead, which the rule-based version
 reads from the ball track: the last ball seen before a gap of `BALL_GAP_S` with no ball. Only
@@ -116,7 +116,9 @@ def rally_end(
     if len(seen) == 0:
         return limit_t
     breaks = np.flatnonzero(np.diff(seen) > gap)
-    return float(seen[breaks[0]] if len(breaks) else seen[-1])
+    if len(breaks):
+        return float(seen[breaks[0]])
+    return float(seen[-1]) if limit_t - seen[-1] > gap else limit_t
 
 
 def build_games(

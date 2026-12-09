@@ -431,7 +431,10 @@ def run_pipeline(
     video_id: Annotated[str, typer.Argument(help="The recording, such as v_0123456789abcdef.")],
     run_id: Annotated[
         str | None,
-        typer.Option(help="Names runs/{run_id}/. Defaults to today's date and the commit."),
+        typer.Option(
+            help="Names runs/{run_id}/. Defaults to today's date and the commit, with -serve "
+            "for --rally-end serve, so the two rules land in separate runs."
+        ),
     ] = None,
     stages: Annotated[
         str | None,
@@ -474,7 +477,7 @@ def run_pipeline(
     if rally_end not in ("ball", "serve"):
         typer.echo("--rally-end must be ball or serve.", err=True)
         raise typer.Exit(code=1)
-    run_id = run_id or default_run_id()
+    run_id = run_id or default_run_id() + ("-serve" if rally_end == "serve" else "")
     try:
         ctx = open_run(
             video_id,

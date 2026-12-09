@@ -62,6 +62,7 @@ Robby is `@roberto-cantero` (`owner:Robby`). Marti is `@probablynotmarti` (`owne
 | `src/dinkdata/serves/` | serve sequence, rally winners, internal score replay | Marti |
 | `src/dinkdata/highlights/` | reel selection and rendering | Marti |
 | `src/dinkdata/contracts/`, `eval/`, `studio/` | file formats, evaluation, labelling tool | both |
+| `src/dinkdata/run/` | `dink run`: the stage list and running stages in order | both |
 | `tests/` | mirrors `src/dinkdata/`, synthetic fixtures only | the area it mirrors |
 
 Ask before changing the other owner's area or `studio/`. The CI review blocks the PR until

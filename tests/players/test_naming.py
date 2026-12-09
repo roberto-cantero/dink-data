@@ -106,3 +106,11 @@ def test_without_a_serve_nobody_is_named():
     rec = Recording()
     rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
     assert name_players(rec.tracked()) == [None] * len(rec.truth)
+
+
+def test_a_frame_with_nobody_in_one_half_names_the_other_half():
+    """Seen in a real recording: the far team walks off court between games."""
+    rec = Recording()
+    rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(1.0, roles(["p1", "p2"], RALLY_NEAR_FAR[:2], [1, 2]))
+    assert name_players(rec.tracked()) == rec.truth

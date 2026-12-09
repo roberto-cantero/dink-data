@@ -54,6 +54,23 @@ def test_force_reruns_stages_even_when_their_outputs_exist(tmp_path):
     assert (tmp_path / "a.json").read_text() == "a"
 
 
+def test_once_a_stage_runs_every_later_stage_runs_again(tmp_path):
+    """A new ball.parquet must not leave rallies that ignored it."""
+    rec = Recorder()
+    (tmp_path / "c.json").write_text("old")
+    run_stages([rec.stage("a", "a.json"), rec.stage("c", "c.json")], tmp_path, out=tmp_path,
+               log=rec.lines.append)  # fmt: skip
+    assert rec.ran == ["a", "c"]
+
+
+def test_a_named_stage_runs_even_when_its_outputs_exist(tmp_path):
+    rec = Recorder()
+    (tmp_path / "a.json").write_text("old")
+    run_stages([rec.stage("a", "a.json")], tmp_path, out=tmp_path, only=["a"],
+               log=rec.lines.append)  # fmt: skip
+    assert rec.ran == ["a"]
+
+
 def test_only_the_named_stages_run(tmp_path):
     rec = Recorder()
     stages = [rec.stage("a", "a.json"), rec.stage("b", "b.json"), rec.stage("c", "c.json")]

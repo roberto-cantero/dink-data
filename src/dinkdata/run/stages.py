@@ -20,7 +20,6 @@ R2 (docs/DATA.md).
 
 import re
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -34,10 +33,15 @@ from dinkdata.contracts.common import RunId
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.court.floor import load_camera
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, run_highlights
-from dinkdata.players.stage import EVENTS_FILE, PLAYERS_FILE, run_players, run_rallies
+from dinkdata.players.stage import (
+    BALL_FILE,
+    EVENTS_FILE,
+    PLAYERS_FILE,
+    Log,
+    run_players,
+    run_rallies,
+)
 from dinkdata.run.pipeline import Stage
-
-Log = Callable[[str], None]
 
 
 @dataclass(frozen=True)
@@ -93,7 +97,7 @@ def _highlights(ctx: RunContext) -> None:
 
 STAGES: list[Stage[RunContext]] = [
     Stage("players", "Marti", (PLAYERS_FILE,), _players),
-    Stage("ball", "Robby", ("ball.parquet",), None),
+    Stage("ball", "Robby", (BALL_FILE,), None),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
     Stage("events", "Robby", ("candidates.parquet",), None),
     Stage("stats", "Robby", ("stats.json",), None),
