@@ -42,7 +42,7 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Make a 2-second clip folder for a CVAT ball task | `uv run dink ball clip <video_id> --start <frame> --split <split>` |
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Rebuild the design PDF after editing `docs/DESIGN.md` | `make design-pdf` |
-| Run the pipeline on a recording | _planned_ `uv run dink run <video_id>` |
+| Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`, calibration in `data/cameras`) | `uv run dink run <video_id> --run-id <run_id>` |
 | Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
 | Before and after table of two scored runs, for an accuracy PR | `uv run dink eval --run <new> --against <old>` |
 | Agreement of two labellers on one video, for the events gate | `uv run dink eval agreement <video_id> --labellers <a> <b>` |
@@ -62,6 +62,7 @@ Robby is `@roberto-cantero` (`owner:Robby`). Marti is `@probablynotmarti` (`owne
 | `src/dinkdata/serves/` | serve sequence, rally winners, internal score replay | Marti |
 | `src/dinkdata/highlights/` | reel selection and rendering | Marti |
 | `src/dinkdata/contracts/`, `eval/`, `studio/` | file formats, evaluation, labelling tool | both |
+| `src/dinkdata/run/` | `dink run`: the stage list and running stages in order | both |
 | `tests/` | mirrors `src/dinkdata/`, synthetic fixtures only | the area it mirrors |
 
 Ask before changing the other owner's area or `studio/`. The CI review blocks the PR until

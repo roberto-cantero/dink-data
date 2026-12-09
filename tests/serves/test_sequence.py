@@ -1,0 +1,76 @@
+"""The serve sequence: games from serves, and each rally's winner from the next serve."""
+
+import pytest
+
+from dinkdata.serves.sequence import (
+    RULES_CONF,
+    SETTLED_CONF,
+    SeenServe,
+    rally_winners,
+    split_games,
+)
+
+
+def serve(t: float, server: str, side: str = "right", half: str | None = None) -> SeenServe:
+    """A serve. Team A stands near unless `half` says otherwise."""
+    team_a_near = server in ("p1", "p2")
+    return SeenServe(t=t, server=server, side=side, half=half or ("near" if team_a_near else "far"))  # type: ignore[arg-type]
+
+
+def test_serves_in_one_end_with_short_gaps_are_one_game():
+    serves = [serve(0, "p1"), serve(20, "p1", "left"), serve(40, "p3")]
+    assert split_games(serves) == [serves]
+
+
+def test_teams_switching_ends_start_a_new_game():
+    game1 = [serve(0, "p1"), serve(20, "p3")]
+    # Team A now stands far: p1 serves from the far half.
+    game2 = [serve(100, "p1", half="far"), serve(120, "p3", half="near")]
+    assert split_games(game1 + game2) == [game1, game2]
+
+
+def test_one_serve_that_seems_to_switch_ends_is_an_identity_slip_not_a_new_game():
+    """p3 named at a near serve once, between two normal serves: the ids slipped."""
+    serves = [serve(0, "p1"), serve(20, "p3", half="near"), serve(40, "p1")]
+    assert split_games(serves) == [serves]
+
+
+def test_a_long_break_without_switching_ends_starts_a_new_game():
+    game1 = [serve(0, "p1"), serve(20, "p3")]
+    game2 = [serve(400, "p1"), serve(420, "p3")]
+    assert split_games(game1 + game2) == [game1, game2]
+
+
+def test_the_other_team_serving_next_means_the_serving_team_lost():
+    (first, last) = rally_winners([serve(0, "p1"), serve(20, "p3")])
+    assert (first.team, first.source) == ("B", "next_serve")
+    assert first.conf == pytest.approx(SETTLED_CONF)
+    assert (last.team, last.source) == (None, None)
+
+
+def test_the_same_server_from_the_other_side_means_the_serving_team_won():
+    first, _ = rally_winners([serve(0, "p1"), serve(20, "p1", "left")])
+    assert (first.team, first.source, first.conf) == ("A", "next_serve", SETTLED_CONF)
+
+
+def test_the_partner_serving_after_server_1_is_a_loss_by_the_rules_with_low_confidence():
+    """At the game's start team A has only server 2, so after its side-out team B's first
+    server is server 1. When p4 follows p3, the rules say p3 lost as server 1, but a team
+    that won and forgot to swap looks the same."""
+    winners = rally_winners(
+        [serve(0, "p1"), serve(20, "p3"), serve(40, "p4", "left"), serve(60, "p1")]
+    )
+    assert (winners[1].team, winners[1].source) == ("A", "next_serve")
+    assert winners[1].conf == pytest.approx(RULES_CONF)
+
+
+def test_when_the_rules_cant_tell_the_winner_stays_unknown():
+    """After server 2 the partner serving fits a missed side-out and a missed swap equally."""
+    winners = rally_winners(
+        [serve(0, "p1"), serve(20, "p3"), serve(40, "p4", "left"), serve(60, "p3", "left")]
+    )
+    assert (winners[2].team, winners[2].source) == (None, None)
+
+
+def test_a_game_with_no_serves_has_no_winners():
+    assert rally_winners([]) == []
