@@ -75,30 +75,30 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.44.9"
+version = "1.44.15"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/24/43/993eec3594eab145ec751af0ef1dadbad0beb01b304b99d7ed0b68c31a71/boto3-1.44.9.tar.gz", hash = "sha256:da4199076833547445a7181e38e833f476808142df95084b2b46c8b2a107aa66", size = 112771, upload-time = "2026-11-21T01:33:36.737Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/99/3d79148462a1164fce48a1df29c524123caa9b3f54aebea08ce653094483/boto3-1.44.15.tar.gz", hash = "sha256:578f6f3c6fa240ab822978e10824643407e18f5e8cd88d7dec0872fc37e9a5d9", size = 112733, upload-time = "2026-11-30T07:28:23.145Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/66/73c8c57119a8acf3688dfbe95c4648e8b3e4d6a7a3783b0619b65d201f02/boto3-1.44.9-py3-none-any.whl", hash = "sha256:aff889e8ca6f6006f0b5658b712941471d21e4675d6d48421974a20a5a17a918", size = 140157, upload-time = "2026-11-21T01:33:34.542Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/d8/638d3cb31dc039ecc9855d849bd0808c53f7f41b8ac93d48d553d594fa9c/boto3-1.44.15-py3-none-any.whl", hash = "sha256:1d8db9d5c4cd9a5efa7cf72ebf7652413dc2a84d46164a4e1a516618ed6fab40", size = 140173, upload-time = "2026-11-30T07:28:21.948Z" },
 ]
 
 [[package]]
 name = "botocore"
-version = "1.44.9"
+version = "1.44.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/10/cf5cb95dee4b956eb785e5225aa47054872bbcf263241e926fa796c388ce/botocore-1.44.9.tar.gz", hash = "sha256:1f783e0b31f0053f41f4239b7a7e2e73957f25cdc6b2f45d113f1b575a4db10b", size = 17206061, upload-time = "2026-11-21T01:33:31.469Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/05/5f8a00fb3304d9861944b087c360ea67539ea2515188e9bc5390653237ac/botocore-1.44.19.tar.gz", hash = "sha256:52d58a57c30c460fd167c6548327636cb1c9f03e99a0a9194827589d5e843a57", size = 17807334, upload-time = "2026-12-04T20:21:40.887Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/ad/f8143d7a78503c3b67d135589cd1da82d3867ed1f37149e64d6f9bef6cfb/botocore-1.44.9-py3-none-any.whl", hash = "sha256:6966752d38514a8e457ea062ea171b2b320c55bad23c8ae4f74f88296e00890d", size = 16905925, upload-time = "2026-11-21T01:33:28.733Z" },
+    { url = "https://files.pythonhosted.org/packages/00/d8/2fd3579cd466dc24fddb092a767ee2addfd36914765d3499b0a2dc531eae/botocore-1.44.19-py3-none-any.whl", hash = "sha256:9988f00452e58376f2836b27af8572747f14ac00a873b3f4132efeac9c0a12a0", size = 17519907, upload-time = "2026-12-04T20:21:38.456Z" },
 ]
 
 [[package]]
@@ -205,7 +205,7 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version < '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/58/01/1253e6698a07380cd31a736d248a3f2a50a7c88779a1813da27503cadc2a/contourpy-1.3.3.tar.gz", hash = "sha256:083e12155b210502d0bca491432bb04d56dc3432f95a979b429f2848c3dbe880", size = 13466174, upload-time = "2025-07-26T12:03:12.549Z" }
 wheels = [
@@ -249,7 +249,7 @@ resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version >= '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/83/5a/a55177dd22553a277388e8a1b3220e92de91bacb28356cdc73caa240121d/contourpy-1.4.0.tar.gz", hash = "sha256:20156f5a1ac4f8ce02656e39a61e82164a3d359796dc8026f75b062783d500e1", size = 13323726, upload-time = "2026-09-11T19:05:05.808Z" }
 wheels = [
@@ -307,7 +307,7 @@ wheels = [
 
 [package.optional-dependencies]
 toml = [
-    { name = "tomli", marker = "python_full_version <= '3.11' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "tomli", marker = "python_full_version <= '3.11'" },
 ]
 
 [[package]]
@@ -319,7 +319,7 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/d3/9f5b9b2411d089e81fbcdb20195693c919a8c6fb4f6168a3fdaf2dffe351/cuda_bindings-12.9.9-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1c91d66b9467c21190e531bd1bc09893c6384542189cf880ab15213a16266063", size = 7083806, upload-time = "2026-09-23T03:20:38.077Z" },
@@ -418,43 +418,43 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'aarch64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'linux' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 
 [[package]]
@@ -503,14 +503,14 @@ cv = [
     { name = "onnxruntime" },
     { name = "opencv-python-headless" },
     { name = "rfdetr" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-8-dinkdata-cu126'" },
     { name = "torchvision", version = "0.29.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "torchvision", version = "0.29.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "torchvision", version = "0.29.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torchvision", version = "0.29.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torchvision", version = "0.29.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-8-dinkdata-cu126'" },
 ]
@@ -696,8 +696,8 @@ name = "httpcore2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/61/afa9d6b7452f9eca73f73d45324eb0bb52f098fd5e6049bf6b8263be9b4e/httpcore2-2.16.0.tar.gz", hash = "sha256:c72cd0413563b17e1cd8354677dff887466f8ec2551679759e93126534428643", size = 69886, upload-time = "2026-10-21T07:09:45.31Z" }
 wheels = [
@@ -706,7 +706,7 @@ wheels = [
 
 [[package]]
 name = "httpx"
-version = "0.28.1"
+version = "0.29.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -714,9 +714,9 @@ dependencies = [
     { name = "httpcore" },
     { name = "idna" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/d5/b4d2c4d397b7c0222635cd069098f232fb5cba31f6749e77b339e263b52c/httpx-0.29.0.tar.gz", hash = "sha256:700928ee6c1f4213795e67c47eba8f8553639069fea89199f71d654e38edc593", size = 141642, upload-time = "2026-11-26T15:58:37.028Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl", hash = "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad", size = 73517, upload-time = "2024-12-06T15:37:21.509Z" },
+    { url = "https://files.pythonhosted.org/packages/82/c6/dddba524648da23345e446e6413530474e19e44122dba752d34ae7c4ae57/httpx-0.29.0-py3-none-any.whl", hash = "sha256:6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1", size = 73532, upload-time = "2026-11-26T15:58:35.703Z" },
 ]
 
 [[package]]
@@ -724,11 +724,11 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "httpx2-jsfetch", marker = "(python_full_version >= '3.12' and sys_platform == 'emscripten') or (python_full_version < '3.12' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "httpx2-jsfetch", marker = "python_full_version >= '3.12' and sys_platform == 'emscripten'" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
@@ -753,7 +753,7 @@ dependencies = [
     { name = "click" },
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "httpx2" },
     { name = "packaging" },
     { name = "pyyaml" },
@@ -941,8 +941,8 @@ name = "matplotlib"
 version = "3.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "cycler" },
     { name = "fonttools" },
     { name = "kiwisolver" },
@@ -1159,7 +1159,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.10.2.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fa/41/e79269ce215c857c935fd86bcfe91a451a584dfc27f1e068f568b9ad1ab7/nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:c9132cc3f8958447b4910a1720036d9eff5928cc3179b0a51fb6d167c6cc87d8", size = 705026878, upload-time = "2025-06-06T21:52:51.348Z" },
@@ -1198,7 +1198,7 @@ name = "nvidia-cufft-cu12"
 version = "11.3.0.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/37/c50d2b2f2c07e146776389e3080f4faf70bcc4fa6e19d65bb54ca174ebc3/nvidia_cufft_cu12-11.3.0.4-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d16079550df460376455cba121db6564089176d9bac9e4f360493ca4741b22a6", size = 200164144, upload-time = "2024-11-20T17:40:58.288Z" },
@@ -1268,9 +1268,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.7.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-cusparse-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-cusparse-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/93/17/dbe1aa865e4fdc7b6d4d0dd308fdd5aaab60f939abfc0ea1954eac4fb113/nvidia_cusolver_cu12-11.7.1.2-py3-none-manylinux2014_aarch64.whl", hash = "sha256:0ce237ef60acde1efc457335a2ddadfd7610b892d94efee7b776c64bb1cac9e0", size = 157833628, upload-time = "2024-10-01T17:05:05.591Z" },
@@ -1298,7 +1298,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.5.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'emscripten' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'win32' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/eb/eb/6681efd0aa7df96b4f8067b3ce7246833dd36830bb4cec8896182773db7d/nvidia_cusparse_cu12-12.5.4.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d25b62fb18751758fe3c93a4a08eff08effedfe4edf1c6bb5afd0890fe88f887", size = 216451147, upload-time = "2024-11-20T17:44:18.055Z" },
@@ -1695,7 +1695,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -1864,11 +1864,11 @@ dependencies = [
     { name = "requests" },
     { name = "supervision" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-8-dinkdata-cu126'" },
     { name = "torchvision", version = "0.29.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "torchvision", version = "0.29.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "torchvision", version = "0.29.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torchvision", version = "0.29.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "torchvision", version = "0.29.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'extra-8-dinkdata-cu126'" },
     { name = "tqdm" },
@@ -2026,7 +2026,7 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version < '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7a/97/5a3609c4f8d58b039179648e62dd220f89864f56f7357f5d4f45c29eb2cc/scipy-1.17.1.tar.gz", hash = "sha256:95d8e012d8cb8816c226aef832200b1d45109ed4464303e997c5b13122b297c0", size = 30573822, upload-time = "2026-02-23T00:26:24.851Z" }
 wheels = [
@@ -2063,7 +2063,7 @@ resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version >= '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7e/74/66de6258867beb2ef08f35f9f2ac017a52cacd5081714d239ff1a442d458/scipy-1.18.1.tar.gz", hash = "sha256:52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307", size = 30781235, upload-time = "2026-08-21T23:28:50.599Z" }
 wheels = [
@@ -2132,8 +2132,8 @@ dependencies = [
     { name = "pydeprecate" },
     { name = "pyyaml" },
     { name = "requests" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e3/71/3ab6c9d36ed74c1fd0e380e96f0b2ffa16b8550f4e5efd61256ee1c8c4a5/supervision-0.31.1.tar.gz", hash = "sha256:02bf7d4faf9cb8593ae159db6df01fb87e0b840e2912b0de109c58c1118ed97f", size = 426052, upload-time = "2026-10-20T18:19:35.669Z" }
@@ -2219,8 +2219,8 @@ dependencies = [
     { name = "filelock", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "fsspec", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "jinja2", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (python_full_version >= '3.12' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (python_full_version < '3.12' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "setuptools", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "sympy", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "typing-extensions", marker = "(sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
@@ -2247,19 +2247,19 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", version = "13.4.3", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "cuda-toolkit", version = "13.0.3.0", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "filelock", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
-    { name = "fsspec", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
-    { name = "jinja2", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "filelock", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "fsspec", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "jinja2", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "setuptools", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
-    { name = "sympy", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "setuptools", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "sympy", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "triton", marker = "(sys_platform == 'linux' and extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "typing-extensions", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "typing-extensions", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/5d/9b/fd1cd143a7bda5abc1fc352ed7b431f6f52aa3c454293211a33656db2cb5/torch-2.14.1-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:b6074b130fd26bc50f5d171f07dfed70db22dd0c354ab34767729249f9e0f042", size = 127281154, upload-time = "2026-09-30T17:43:58.328Z" },
@@ -2288,8 +2288,8 @@ dependencies = [
     { name = "filelock", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "fsspec", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "jinja2", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (python_full_version >= '3.12' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (python_full_version < '3.12' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (sys_platform == 'darwin' and extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "setuptools", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "sympy", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
     { name = "typing-extensions", marker = "(sys_platform != 'darwin' and extra == 'extra-8-dinkdata-cpu') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
@@ -2381,9 +2381,9 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
-    { name = "pillow", marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126') or (extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126')" },
+    { name = "numpy", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "pillow", marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-8-dinkdata-cpu' and extra != 'extra-8-dinkdata-cu126') or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/70/e8/77dc735cfff38e0d8fc175bff582d2e3096c81d30c7d6afc022a0fa049bb/torchvision-0.29.1-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:880c1c789fd9cdc31cdb4dbe906b8c74bd8b9b70509cc9fffe6b996ad0a0f656", size = 1813850, upload-time = "2026-09-30T17:57:02.087Z" },
@@ -2455,7 +2455,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -2504,18 +2504,18 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.29.2"
+version = "0.29.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-8-dinkdata-cpu' and extra == 'extra-8-dinkdata-cu126')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "pydantic" },
     { name = "rich" },
     { name = "shellingham" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/21/37383ece7d0a4995fb8ea97729207c4292b3ff94085002f37b2387063cfb/typer-0.29.2.tar.gz", hash = "sha256:b1998dc5f2c3dedafa1517a9521fa944cc4dc1fadcea085d81a3b10ebcaeb075", size = 205728, upload-time = "2026-11-18T11:09:46.189Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/8f/4583099c74623e04610d9df01ff58a9217935e88fdbd4b14167ebe99c134/typer-0.29.3.tar.gz", hash = "sha256:8189a53bb9684dc551e0b61e71904b323214884f2eb14bfe71aa859ae980d10a", size = 205982, upload-time = "2026-11-26T08:20:50.693Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/f3/864dcb0e165b52e9f75aa3c7e0aeeb9876f139c66eb14d87856bb173b0fa/typer-0.29.2-py3-none-any.whl", hash = "sha256:f30731f8ca758368b836b3714872e58e395cef8fcaff918c853b1969ed5274e7", size = 121041, upload-time = "2026-11-18T11:09:45.03Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/43/a3e7ce867dc4fa852f4223ada99d29bc9ba5faf32496b63ec587cd10a0d7/typer-0.29.3-py3-none-any.whl", hash = "sha256:1fd37275046faecc86caa2e0e313978c10db71533fc0fe1a48f4e03a60efc23c", size = 121082, upload-time = "2026-11-26T08:20:49.527Z" },
 ]
 
 [[package]]
@@ -2550,15 +2550,15 @@ wheels = [
 
 [[package]]
 name = "uvicorn"
-version = "0.54.0"
+version = "0.55.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "h11" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/60/32/ed1b49f4eca183639f1048bc48494c8e24386c865dce1357cd108d5871ea/uvicorn-0.55.0.tar.gz", hash = "sha256:b65ae5f0f30cdcbc26a104b93d7d19723aa5f46fec3915a6c247d5795449331c", size = 114540, upload-time = "2026-11-28T13:03:51.048Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl", hash = "sha256:505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf", size = 87427, upload-time = "2026-09-25T06:52:35.829Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/05/3f8e143f2180eb21ed5e28b3c319143960c797c68852744c4d9116480928/uvicorn-0.55.0-py3-none-any.whl", hash = "sha256:bee604c5af6e15fb0584913c632b222c09db1048c26fc05053203207c4b9e37d", size = 87457, upload-time = "2026-11-28T13:03:49.635Z" },
 ]
 
 [[package]]
