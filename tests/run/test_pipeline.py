@@ -149,3 +149,21 @@ def test_files_from_before_any_stamp_count_as_done_and_keep_counting(tmp_path):
     run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["c"]
+
+
+def test_files_left_by_a_failed_stage_dont_count_as_done_once_the_folder_has_had_stamps(tmp_path):
+    """The only stamped stage fails after rewriting its file, which empties .stages/."""
+    rec = Recorder()
+    stages = [rec.stage("a", "a.json"), rec.stage("c", "c.json")]
+    run_stages(stages[:1], tmp_path, out=tmp_path, log=rec.lines.append)
+    (tmp_path / "c.json").write_text("half done")
+
+    def fails(out: Path) -> None:
+        (out / "a.json").write_text("half done")
+        raise RuntimeError("crops failed")
+
+    with pytest.raises(RuntimeError):
+        run_stages([Stage("a", "Marti", ("a.json",), fails)], tmp_path, out=tmp_path,
+                   only=["a"], log=rec.lines.append)  # fmt: skip
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["a", "a", "c"]

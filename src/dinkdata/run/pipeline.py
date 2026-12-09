@@ -10,8 +10,9 @@ not file times, because the events stage rewrites events.json, which the rallies
 first, and because a coarse file clock can give two stamps the same time.
 
 A stage's stamp is removed before it runs, so a stage that fails has none and runs again next
-time, with every stage after it. In a folder with no stamps yet, files that are already there
-count as done, such as a copied players.parquet, and get a stamp of 0.
+time, with every stage after it. Only in a folder that `.stages/` has never been made in do
+files that are already there count as done, such as a copied players.parquet. They get a stamp
+of 0. Once `.stages/` exists, a file with no stamp may be half written, so its stage runs.
 
 `force` runs every stage again, and so does naming it in `only`. A stage that isn't built yet
 has no `run` and is skipped with a note, so the stages that are built still run. A stage that
@@ -44,10 +45,11 @@ class Stage(Generic[C]):
     """Whether work beyond `outputs` is there, such as reels a run asked for."""
 
 
-def _stamps(out: Path) -> dict[str, int]:
+def _stamps(out: Path) -> dict[str, int] | None:
+    """The stamps in `.stages/`, or None when the folder has never been made."""
     folder = out / STAMPS
     if not folder.is_dir():
-        return {}
+        return None
     return {p.name: int(p.read_text()) for p in folder.iterdir() if p.is_file()}
 
 
@@ -56,13 +58,14 @@ def _stamp(out: Path, name: str, value: int) -> None:
     (out / STAMPS / name).write_text(str(value))
 
 
-def _done_at(stage: Stage[C], out: Path, stamps: dict[str, int]) -> int | None:
-    """The stage's stamp, 0 for files from before any stamp, or None when it must run."""
+def _done_at(stage: Stage[C], out: Path, stamps: dict[str, int], legacy: bool) -> int | None:
+    """The stage's stamp, 0 for files from before `.stages/` existed, or None when it must
+    run."""
     if not all((out / o).exists() for o in stage.outputs):
         return None
     if stage.name in stamps:
         return stamps[stage.name]
-    return 0 if not stamps else None
+    return 0 if legacy else None
 
 
 def run_stages(
@@ -81,10 +84,13 @@ def run_stages(
         if name not in names:
             raise StageError(f"no stage named {name}. The stages are {', '.join(names)}")
     out.mkdir(parents=True, exist_ok=True)
-    stamps = _stamps(out)
+    found = _stamps(out)
+    legacy = found is None
+    stamps = found or {}
+    (out / STAMPS).mkdir(exist_ok=True)
     upstream = 0
     for stage in stages:
-        done = _done_at(stage, out, stamps)
+        done = _done_at(stage, out, stamps, legacy)
         if stage.run is None or (only is not None and stage.name not in only):
             if stage.run is None:
                 log(f"{stage.name}: not built yet ({stage.owner}), skipped")
