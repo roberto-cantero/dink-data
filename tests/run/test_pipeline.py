@@ -122,3 +122,30 @@ def test_a_stage_whose_work_isnt_all_there_runs_even_when_its_files_exist(tmp_pa
     unfinished = Stage(base.name, base.owner, base.outputs, base.run, complete=lambda _: False)
     run_stages([unfinished], tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["h"]
+
+
+def test_a_stage_that_fails_after_writing_runs_again_with_every_later_stage(tmp_path):
+    """`--stages players` rewrites players.parquet, then the crops fail."""
+    rec = Recorder()
+    stages = [rec.stage("a", "a.json"), rec.stage("c", "c.json")]
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+
+    def fails(out: Path) -> None:
+        (out / "a.json").write_text("half done")
+        raise RuntimeError("crops failed")
+
+    with pytest.raises(RuntimeError):
+        run_stages([Stage("a", "Marti", ("a.json",), fails), stages[1]], tmp_path,
+                   out=tmp_path, only=["a"], log=rec.lines.append)  # fmt: skip
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["a", "c", "a", "c"]
+
+
+def test_files_from_before_any_stamp_count_as_done_and_keep_counting(tmp_path):
+    """A copied players.parquet is used, not made again, in this run and the next."""
+    rec = Recorder()
+    (tmp_path / "a.json").write_text("copied")
+    stages = [rec.stage("a", "a.json"), rec.stage("c", "c.json")]
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
+    assert rec.ran == ["c"]

@@ -439,8 +439,9 @@ rally's `end_frame` and `conf`, and from M3 set its winner from the ball when th
 passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
 A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it
 or an earlier stage has run since, in this command or an earlier one, because it may read what
-changed. A stamp per stage in `.stages/` records when it last ran. A stage not built yet is
-skipped with a note. The prototype's `dink run` reads only local files, never R2.
+changed. A counter per stage in `.stages/` records the order the stages last finished in,
+and a stage that fails loses its counter, so it runs again. A stage not built yet is skipped
+with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
