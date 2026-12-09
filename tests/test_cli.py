@@ -16,6 +16,7 @@ def test_help_lists_every_command():
     for name in [
         *PLACEHOLDERS,
         "version",
+        "run",
         "studio",
         "calibrate",
         "id",
