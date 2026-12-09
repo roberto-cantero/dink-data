@@ -255,7 +255,7 @@ DinkData scores every rally for each player and keeps the best ones. The v1 rule
 A reel holds the top-scoring clips in time order, about 5 to 8 clips and 30 to 90 seconds in
 total. Each clip starts about 1 second before the serve and ends about 1.5 seconds after the
 rally ends. The reel opens with a title card showing the player's photo crop, the game number
-and the date, and no score. A small marker under the player's feet, taken from tracking, shows who the reel is
+and the date when it is known, and no score. A small marker under the player's feet, taken from tracking, shows who the reel is
 about. In the prototype the renderer cuts and joins the clips with FFmpeg into an MP4 for
 every player. In M4 a web player plays the clips straight from PickleCam's video and draws the
 marker from the tracking data, and the renderer runs only when a player taps download or
@@ -430,6 +430,15 @@ therefore be built and tested alone, using the saved outputs of earlier stages.
 | 11 | Report | `report.html` | Robby |
 | 12 | Highlights | `highlights.json` with a clip list per player, and a reel MP4 per player | Marti |
 | | Studio and eval | Labels, calibrations, patches, metrics | Both |
+
+`dink run <video_id>` runs the stages in the order players, ball, rallies, events, stats,
+report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the layout
+`dink eval` reads. The rallies stage writes `events.json` with games, rallies, serves and
+winners and no events. The events stage fills in events and end reasons, and may move a
+rally's `end_frame` and `conf`, and from M3 set its winner from the ball when the ball winner
+passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
+A stage whose files exist is skipped, so a stopped run resumes, and a stage not built yet is
+skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -606,9 +615,16 @@ event spotter also uses wrist keypoints and heat map peaks.
    can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`.
-9. A rally starts at a detected serve and ends when the ball is dead: the ball leaves play,
-   players relax and the next serve formation appears. In M2 rallies simply run from serve to
-   serve.
+9. A rally starts at a detected serve and ends when the ball is dead. From M2 the rule-based
+   end is the last ball detection before a gap of 1.5 s with no ball, counting only rows that
+   are visible, not interpolated, and above a confidence floor, because a
+   background-subtraction tracker also finds paddles and people. The end never passes the
+   start of the next serve formation. Without `ball.parquet`, or with no gap, the rally runs to
+   the next formation. Gold ends a rally at the deciding moment and the ball often rolls on in
+   view, so this end is usually late on purpose: every event must fall inside the rally. The
+   events stage then moves `end_frame` back to the deciding event when the grammar finds one
+   (section 6.8). The gap and the floor are tuned on dev, and the eval table reports both end
+   rules (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
@@ -726,7 +742,9 @@ phones, with an inline SVG landing map. It shows no score and no rule deviations
 3. It writes `highlights.json` with each clip's start, end, reason and score, so a person can
    check or change the selection in review.
 4. The renderer writes a reel MP4 for every player: FFmpeg cuts the clips, burns in the
-   marker and title card, and joins them.
+   marker and title card, and joins them. The marker follows the player's foot point from
+   `players.parquet`, moved by FFmpeg's `sendcmd`. The title card leaves the date off when the
+   recording date is unknown, as for a hand download.
 5. In M4, a web player plays each reel from PickleCam's video with the title card and marker
    drawn on top, and a serverless job renders the MP4 only on request, encoding with NVIDIA's
    NVENC, and keeps it for 30 days (ADR 0012).
