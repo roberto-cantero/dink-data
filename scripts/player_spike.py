@@ -38,15 +38,16 @@ from dinkdata.players.bytetrack import ByteTrack
 from dinkdata.players.foot import foot_point
 from dinkdata.players.models import DinoEmbedder, PersonDetector, RTMPose
 from dinkdata.players.serve_check import (
+    FORMATION_WINDOW,
     PARTNER,
     GoldServe,
     ProfileMethod,
     ServeResult,
     Sighting,
     check_game,
-    nearest_two,
+    formation,
+    halves,
     on_court,
-    serving_half,
     split_server,
     summarise,
     team_a_half,
@@ -62,7 +63,7 @@ MAX_LOST = 30
 COARSE_MARGIN = 15.0
 """Feet around the court within which a box-bottom point gets a pose, before the real filter."""
 
-WINDOW = (-1.0, -0.15)
+WINDOW = FORMATION_WINDOW
 """Seconds around the serve hit in which the players stand in formation."""
 
 LOG_EVERY = 600
@@ -303,34 +304,22 @@ def window_rows(data: dict[str, np.ndarray], t: float) -> dict[int, list[int]]:
     return by_frame
 
 
-def halves(data: dict[str, np.ndarray], rows: list[int]) -> dict[Half, list[int]]:
+def frame_halves(data: dict[str, np.ndarray], rows: list[int]) -> dict[Half, list[int]]:
     """One frame's people by half, at most the two nearest the lines in each."""
-    out: dict[Half, list[int]] = {}
-    for half in ("near", "far"):
-        mine = [r for r in rows if zones.half(tuple(data["foot_ft"][r])) == half]
-        keep = nearest_two([tuple(data["foot_ft"][r]) for r in mine])
-        out[half] = [mine[i] for i in keep]
-    return out
+    by_half = halves([tuple(data["foot_ft"][r]) for r in rows])
+    return {h: [rows[i] for i in kept] for h, kept in by_half.items()}
 
 
-def formation(data: dict[str, np.ndarray], t: float) -> Half | None:
-    votes: Counter[Half] = Counter()
-    for rows in window_rows(data, t).values():
-        by_half = halves(data, rows)
-        vote = serving_half(
-            [tuple(data["foot_ft"][r]) for r in by_half["near"]],
-            [tuple(data["foot_ft"][r]) for r in by_half["far"]],
-        )
-        if vote is not None:
-            votes[vote] += 1
-    return votes.most_common(1)[0][0] if votes else None
+def serve_formation(data: dict[str, np.ndarray], t: float) -> Half | None:
+    frames = window_rows(data, t).values()
+    return formation([[tuple(data["foot_ft"][r]) for r in rows] for rows in frames])
 
 
 def serve_view(data: dict[str, np.ndarray], t: float, half: Half, side: str) -> View:
     view = View([], [], [])
     other = zones.other_half(half)
     for rows in window_rows(data, t).values():
-        by_half = halves(data, rows)
+        by_half = frame_halves(data, rows)
         mine, theirs = by_half[half], by_half[other]
         if len(mine) == 2:
             s, p = split_server([data["foot_ft"][r][0] for r in mine], half, side)
@@ -399,7 +388,7 @@ def score_game(
     serves = sorted(game.rallies, key=lambda r: r.start_t)
     votes: list[tuple[str, Half]] = []
     for rally in serves:
-        vote = formation(data, rally.start_t)
+        vote = serve_formation(data, rally.start_t)
         if vote is not None:
             votes.append((team_of(rally.serve.server), vote))
     a_half, agree = team_a_half(votes)

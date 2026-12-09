@@ -7,14 +7,26 @@ module's `METRICS` to `METRICS`, which tells `--against` which way each metric i
 from collections.abc import Callable
 
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.eval import ball, bounces, calibration, events, pending, rallies, stats
+from dinkdata.eval import (
+    ball,
+    bounces,
+    calibration,
+    events,
+    highlights,
+    partners,
+    pending,
+    rallies,
+    stats,
+)
 from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import score_calibration
 from dinkdata.eval.events import score_attribution, score_events
+from dinkdata.eval.highlights import highlight_notes, score_highlights
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
+from dinkdata.eval.partners import partner_notes, score_partners
 from dinkdata.eval.pending import score_not_measured
 from dinkdata.eval.rallies import score_rallies, score_serve_states, unfinished_notes
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
@@ -28,6 +40,8 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_stats,
     score_rallies,
     score_serve_states,
+    score_partners,
+    score_highlights,
     score_not_measured,
 ]
 METRICS: list[Metric] = [
@@ -37,6 +51,8 @@ METRICS: list[Metric] = [
     *bounces.METRICS,
     *stats.METRICS,
     *rallies.METRICS,
+    *partners.METRICS,
+    *highlights.METRICS,
     *pending.METRICS,
 ]
 
@@ -55,5 +71,7 @@ def notes(eval_set: EvalSet) -> list[str]:
         *uncalibrated_notes(eval_set),
         *unmapped_notes(eval_set),
         *unfinished_notes(eval_set),
+        *partner_notes(eval_set),
+        *highlight_notes(eval_set),
         *baseline_notes(eval_set),
     ]

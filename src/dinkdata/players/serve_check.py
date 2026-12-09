@@ -20,12 +20,16 @@ from typing import Generic, Protocol, TypeVar
 import numpy as np
 
 from dinkdata.contracts.common import PlayerId, team_of
+from dinkdata.court import zones
 from dinkdata.court.zones import CENTRE_X, LENGTH, NET_Y, WIDTH, Half, other_half
 from dinkdata.players.identity import Profile, assign_pair
 
 SIDE_MARGIN = 4.0
 BACK_MARGIN = 16.0
 """Feet outside the sidelines and behind the baselines that still count as our court."""
+
+FORMATION_WINDOW = (-1.0, -0.15)
+"""Seconds from a serve's t: the frames in between show the serve formation."""
 
 PARTNER: dict[PlayerId, PlayerId] = {"p1": "p2", "p2": "p1", "p3": "p4", "p4": "p3"}
 PAIRS: dict[str, tuple[PlayerId, PlayerId]] = {"A": ("p1", "p2"), "B": ("p3", "p4")}
@@ -66,6 +70,30 @@ def serving_half(
     near_gap = min(y - NET_Y for _, y in near)
     far_gap = min(NET_Y - y for _, y in far)
     return "near" if near_gap > far_gap else "far"
+
+
+def halves(points: Sequence[tuple[float, float]]) -> dict[Half, list[int]]:
+    """One frame's people by half, as indices into `points`: at most the two nearest the lines
+    in each half."""
+    out: dict[Half, list[int]] = {}
+    for h in ("near", "far"):
+        mine = [i for i, p in enumerate(points) if zones.half(p) == h]
+        out[h] = [mine[i] for i in nearest_two([points[i] for i in mine])]
+    return out
+
+
+def formation(frames: Iterable[Sequence[tuple[float, float]]]) -> Half | None:
+    """The serving half at one serve, by majority over the frames of its formation. Each frame
+    is the foot points seen in it. None when no frame shows people in both halves."""
+    votes: Counter[Half] = Counter()
+    for points in frames:
+        by_half = halves(points)
+        near = [points[i] for i in by_half["near"]]
+        far = [points[i] for i in by_half["far"]]
+        vote = serving_half(near, far)
+        if vote is not None:
+            votes[vote] += 1
+    return votes.most_common(1)[0][0] if votes else None
 
 
 def team_a_half(votes: Iterable[tuple[str, Half]]) -> tuple[Half | None, float]:

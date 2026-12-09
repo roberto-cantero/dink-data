@@ -2,7 +2,8 @@
 
 Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
 the wrong split, two rally labellers for one video, and an unfinished gold game. Later
-metric tickets add their faults to this bucket and their rows to the expected table.
+metric tickets add their faults to this bucket and their rows to the expected table. The run
+has players.parquet and highlights.json on both dev videos, and the not-run test removes them.
 """
 
 import re
@@ -17,6 +18,8 @@ from dinkdata.stats.compute import compute_stats
 from tests.eval import smoke_ball
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
+from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
+from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
 
@@ -37,12 +40,13 @@ TABLE = f"""\
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
 {smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}\
+{PLAYER_TABLE}{HIGHLIGHT_TABLE}\
 | players | foot_error_ft | not measured |  |  |
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
-{smoke_ball.REASONS}- players foot_error_ft: waits for a foot-click contract
+{smoke_ball.REASONS}{PLAYER_REASONS}- players foot_error_ft: waits for a foot-click contract
 - highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
@@ -73,6 +77,8 @@ CSV_ROWS = [
     *EVENT_ROWS,
     *STAT_ROWS,
     *RALLY_ROWS,
+    *PLAYER_ROWS,
+    *HIGHLIGHT_ROWS,
     (
         "all",
         "players",
@@ -128,6 +134,8 @@ def bucket(tmp_path) -> Bucket:
     add_event_faults(b)
     add_rally_faults(b)
     add_stat_faults(b)
+    add_player_faults(b)
+    add_highlight_faults(b)
     return b
 
 
@@ -163,7 +171,7 @@ def test_a_second_eval_appends(bucket):
 
 def test_a_run_without_events_gives_not_run(bucket):
     for video_id in (V1, V2, V3):
-        for name in ("events.json", "stats.json"):
+        for name in ("events.json", "stats.json", "highlights.json"):
             (bucket.store.root / f"runs/{RUN}/{video_id}/{name}").unlink(missing_ok=True)
         bucket.write_json(f"runs/{RUN}/{video_id}/stats.json.tmp", {})
     result = run_eval(bucket, "--split", "dev")
@@ -173,10 +181,32 @@ def test_a_run_without_events_gives_not_run(bucket):
     assert "| coverage | net_errors | not run |" in result.output
     assert "| rallies | missed_rallies | not run |" in result.output
     assert "| serve_states | team_accuracy | not run |" in result.output
+    assert "| players | partner_identity_near | not run |" in result.output
+    assert "- players partner_identity_near: the run has no events.json" in result.output
+    assert "- highlights clips_with_whole_rally: the run has no highlights.json" in result.output
+
+
+def test_a_run_without_players_or_highlights_gives_not_run(bucket):
+    for video_id in (V1, V2):
+        for name in ("players.parquet", "highlights.json"):
+            (bucket.store.root / f"runs/{RUN}/{video_id}/{name}").unlink()
+    result = run_eval(bucket, "--split", "dev")
+    assert result.exit_code == 0, result.output
+    for stage, metric in [
+        ("players", "partner_identity_near"),
+        ("players", "partner_identity_far"),
+        ("highlights", "clips_with_whole_rally"),
+        ("highlights", "outside_gold_games"),
+    ]:
+        assert f"| {stage} | {metric} | not run |  |  |" in result.output
+    assert "- players partner_identity_far: the run has no players.parquet" in result.output
+    assert "- highlights outside_gold_games: the run has no highlights.json" in result.output
+    assert "players.parquet in the run" not in result.output
+    assert "highlights.json in the run" not in result.output
 
 
 def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
-    for name in ("events.json", "stats.json"):
+    for name in ("events.json", "stats.json", "highlights.json"):
         (bucket.store.root / f"runs/{RUN}/{V2}/{name}").unlink()
     result = run_eval(bucket, "--split", "dev")
     assert result.exit_code == 0, result.output
@@ -188,6 +218,15 @@ def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
     assert "| rallies | start_and_end_within_0_5s | 0.143 (0 to 0.5), n=7 |" in result.output
     server = "| serve_states | server_accuracy | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
     assert server in result.output
+    near = "| players | partner_identity_near | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
+    assert near in result.output
+    clips = (
+        "| highlights | clips_with_whole_rally | 0.5 (0.5 to 0.5), n=2 | 0.5 (0.5 to 0.5), n=2 |"
+    )
+    assert clips in result.output
+    assert (
+        f"- {V2} has gold games but no highlights.json in the run, so it has no " in result.output
+    )
 
 
 def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):

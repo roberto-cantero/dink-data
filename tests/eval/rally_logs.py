@@ -6,7 +6,10 @@ never agree with the times, so only `t` can match.
 
 from typing import Any
 
+import pyarrow as pa
+
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.eval.load import EvalSet, GoldFile, RunFiles, VideoInputs
 
@@ -127,15 +130,17 @@ def video(
     events: EventLog | None = None,
     rallies: RallyLabels | None = None,
     setup: Any = "dtl_low",
+    players: pa.Table | None = None,
+    highlights: Highlights | None = None,
 ) -> VideoInputs:
-    """Video `n` with the given run log, event gold and rally gold. The logs' video ids don't
-    have to agree, because the scorers never read them."""
+    """Video `n` with the given run files, event gold and rally gold. The files' video ids
+    don't have to agree, because the scorers never read them."""
     video_id = f"v_5eed00000000e{n:03d}"
     return VideoInputs(
         video_id=video_id,
         camera_id="c_5eed00000000c101",
         setup=setup,
-        run=RunFiles(events=run),
+        run=RunFiles(events=run, players=players, highlights=highlights),
         gold_events=None
         if events is None
         else GoldFile("gold-events", video_id, "robby", 1, events),
