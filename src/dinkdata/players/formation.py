@@ -9,7 +9,7 @@ run that lasts long enough is a serve.
 The formation lasts past the serve hit: the serving team waits for the return to bounce, and
 the receiver only runs to the kitchen after the return. So the serve is put `lead` seconds
 before the run's last frame. The constants below are first guesses. They get tuned on train
-videos with rally gold, and dev only reports (K6).
+videos with rally gold, and dev is used only for reporting (K6).
 
 Court coordinates follow docs/COURT.md, and sides follow `serve_check.split_server`: each
 player's own left and right. Every threshold is in feet or seconds of frame time, never pixels.

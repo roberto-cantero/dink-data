@@ -143,3 +143,18 @@ def test_a_false_serve_before_the_first_serve_doesnt_swap_the_ids():
     serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
     serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
     assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_rule_break_after_the_first_serve_doesnt_rename_the_players():
+    """p1 serves at 0-0-2 and loses. p3 wins, then serves again without swapping sides with p4,
+    a rule break. The ids still come from p1's serve."""
+    rec = Recording()
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_LEFT)
+    serve(rec, ["p2", "p1", "p4", "p3"], NEAR_LEFT)
+    assert name_players(rec.tracked()) == rec.truth

@@ -14,7 +14,7 @@ The prototype's problems are summarised in ADR 0001.
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
 | K6 | Players | The serve detector finds 19 of 44 gold serves on the first real dev run, and places them 1.5 s late | High | Open |
-| K7 | Players | A false or missed first serve swaps player ids | Medium | Open |
+| K7 | Players | A false or missed first serve swaps player ids | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -93,7 +93,7 @@ The prototype's problems are summarised in ADR 0001.
 - What: p1 to p4 used to come from the first detected serve. On the dev run a false serve came
   first, served by gold's p4, and every id came out swapped team for team (p1 with p4, p2 with
   p3). The eval scored server, team and partner identity as 0. #160 names the players from the
-  first serve that later serves confirm, which fixes the teams: on the same extraction, all 19
+  first serve that later serves confirm. That fixes the teams. On the same extraction, all 19
   detected serves within 3 s of a gold serve now have the right team, against 0 before. The
   partners in team A are still swapped. The detector missed gold's first three serves, and none
   of the first three it found was served by gold's p1, so the rules can't tell which partner

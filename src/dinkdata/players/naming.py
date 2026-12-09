@@ -11,8 +11,10 @@ The first detected serve can be false, such as a formation before play starts, a
 first serve can be missed (K7). So the names come from the first serve that the serves after it
 confirm. Each of the first few serves is tried as the game's first serve at `0-0-2`, and the
 side-out rules (`serves.replay`) run over it and the serves that follow. The one whose serves
-break the rules at the fewest rallies names p1 to p4, and the earliest wins a tie. Only the
-names change. The profiles stay as they are, so one person keeps one profile.
+break the rules at the fewest rallies names p1 to p4, and the earliest wins a tie. Players
+often break the rules, so this is weak evidence (ADR 0019): it only picks among the first few
+serves, and the replay's score stays in memory. Only the names change. The profiles stay as
+they are, so one person keeps one profile.
 
 Games come from the named serves (`serves.sequence.split_games`), and team A's half in a game is
 the half most of its serves put team A in, so one badly named serve doesn't move a team. In
@@ -36,12 +38,12 @@ from dinkdata.serves.replay import ServeMark, replay_game
 from dinkdata.serves.sequence import SeenServe, split_games
 
 FIRST_SERVE_CANDIDATES = 3
-"""How many of the first detected serves may be the game's first serve. A first guess, not
-tuned: the one real run had one false serve before the first serve (K7)."""
+"""How many of the first detected serves may be the game's first serve. A first guess, not tuned
+on any split."""
 CONFIRM_SERVES = 6
-"""How many serves, from a candidate on, the side-out rules check. Enough to reach the first
-serving team's first lost rally most of the time, which is where a wrong first serve breaks the
-rules. A first guess, not tuned."""
+"""How many serves, from a candidate on, the side-out rules check. The first serving team's
+first lost rally is where a wrong first serve breaks the rules, and six serves usually reach it.
+A first guess, not tuned on any split."""
 
 
 @dataclass(frozen=True)
@@ -114,7 +116,7 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
         receiver = _learn(receiving, PAIRS["B" if team == "A" else "A"], profiles)[0]
         named.append(_Seen(serve, server, receiver))
 
-    names = _names_from(named[first_serve(named)])
+    names = _names_from(named[_first_serve(named)])
     profiles = {names[p]: profile for p, profile in profiles.items()}
     named = [replace(s, server=names[s.server], receiver=names[s.receiver]) for s in named]
 
@@ -142,21 +144,25 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
     return _by_track(tracked, rows, per_frame)
 
 
-def first_serve(serves: Sequence[_Seen]) -> int:
+def _first_serve(serves: Sequence[_Seen]) -> int:
     """The index of the serve that names p1 to p4: of the first `FIRST_SERVE_CANDIDATES`, the
     one whose next `CONFIRM_SERVES` serves break the side-out rules at the fewest rallies, as
-    the game's first serve. The earliest wins a tie."""
+    the game's first serve. The earliest wins a tie. Every candidate is checked over the same
+    number of serves, fewer when the last candidate has fewer after it, so a later candidate
+    can't win by checking fewer rallies."""
+    count = min(FIRST_SERVE_CANDIDATES, len(serves))
+    window = min(CONFIRM_SERVES, len(serves) - count + 1)
 
-    def misfits(i: int) -> int:
+    def rule_breaks(i: int) -> int:
         names = _names_from(serves[i])
         marks = [
             ServeMark(t=s.serve.t, server=names[s.server], side=s.serve.side)
-            for s in serves[i : i + CONFIRM_SERVES]
+            for s in serves[i : i + window]
         ]
         replayed = replay_game(marks, finished=False)
         return sum(1 for r in replayed.rallies if r.deviations or r.unexplained)
 
-    return min(range(min(FIRST_SERVE_CANDIDATES, len(serves))), key=misfits)
+    return min(range(count), key=rule_breaks)
 
 
 def _names_from(first: _Seen) -> dict[PlayerId, PlayerId]:
