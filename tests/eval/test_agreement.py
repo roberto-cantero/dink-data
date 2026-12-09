@@ -131,7 +131,9 @@ def test_a_video_with_no_game_both_finished_is_refused(bucket):
 
 
 def test_a_video_outside_the_catalog_or_on_train_is_refused(bucket):
-    assert "has no " + V2 in agreement(bucket, V2).output
+    missing = agreement(bucket, V2)
+    assert missing.exit_code == 1
+    assert "has no " + V2 in missing.output
     bucket.video(V2, C1, "dtl_low", "train")
     result = agreement(bucket, V2)
     assert result.exit_code == 1
