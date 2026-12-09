@@ -80,12 +80,18 @@ uv run --env-file .env rclone copy labels r2:dinkdata/labels --immutable --exclu
 
 `--immutable` never overwrites a file and stops if a file in R2 differs from yours.
 
-`dink calibrate` uploads its own saves. `dink run` reads calibrations from `data/cameras/`, and
-this command downloads every calibration there:
+`dink calibrate` uploads its own saves and keeps a copy in `data/cameras/`. `load_camera` reads
+that folder, and this command downloads every calibration there:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/cameras data/cameras --immutable
 ```
+
+`dink run` and `dink eval` find a video's calibration with `court.camera_for_video`. It reads the
+video's `camera_id` from the catalog and returns the highest version under
+`cameras/{camera_id}/`, or none when the camera has no calibration. It reads through the same
+store as the rest of the command: `data/r2/` by default, or R2. A video missing from the
+catalog stops with an error.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
 offline. Fill it with the catalog, the calibrations, the gold labels without the reference
