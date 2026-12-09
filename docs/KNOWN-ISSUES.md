@@ -14,7 +14,7 @@ The prototype's problems are summarised in ADR 0001.
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
 | K6 | Players | The serve detector finds 19 of 44 gold serves on the first real dev run, and places them 1.5 s late | High | Open |
-| K7 | Players | A false first serve swaps every player id team for team | High | Open |
+| K7 | Players | A false or missed first serve swaps player ids | Medium | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -83,18 +83,23 @@ The prototype's problems are summarised in ADR 0001.
   the median start is 1.53 s after the gold start, and only 3 are within 0.5 s. The server and
   side are right at 17 of 19, once K7's swap is undone. `DEEP_FT`, `KITCHEN_FT`,
   `MIN_FORMATION_S` and `SERVE_LEAD_S` are first guesses that no real video has tuned.
-- Fix: tune them on dev, with the before and after eval table, once more than one dev video
-  has a calibrated camera.
+- Fix: tune them on train videos that have rally gold on a calibrated camera, and report on
+  dev only (#160). No train video qualifies yet: the 3 calibrated cameras cover 1 dev and 2
+  test videos with rally gold. The tuning waits for #50's calibrations.
 
-## K7 · A false first serve swaps every id
+## K7 · A false or missed first serve swaps ids
 
-- Where: `src/dinkdata/players/naming.py`, `name_players`
-- What: p1 to p4 are enrolled from the first detected serve. On the dev run the gold first serve
-  was missed and a false serve came first, served by gold's p4. Every id came out swapped team
-  for team (p1 with p4, p2 with p3), the same way through the whole video, so colour profiles
-  kept the players apart. The eval scores server, team and partner identity as 0.
-- Fix: enrol from the first serve that later serves confirm, or from a vote over the first few
-  serves, instead of trusting one.
+- Where: `src/dinkdata/players/naming.py`, `name_players` and `first_serve`
+- What: p1 to p4 used to come from the first detected serve. On the dev run a false serve came
+  first, served by gold's p4, and every id came out swapped team for team (p1 with p4, p2 with
+  p3). The eval scored server, team and partner identity as 0. #160 names the players from the
+  first serve that later serves confirm, which fixes the teams: on the same extraction, all 19
+  detected serves within 3 s of a gold serve now have the right team, against 0 before. The
+  partners in team A are still swapped. The detector missed gold's first three serves, and none
+  of the first three it found was served by gold's p1, so the rules can't tell which partner
+  served first. Server ids are right at 7 of 19 serves, against 0 before. With the partner swap
+  undone they would be right at 17 of 19.
+- Fix: done for a false first serve. A missed first serve needs the detector to find it (K6).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
