@@ -20,8 +20,8 @@ from dinkdata.contracts.game_log import EventLog, Game
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import COUNT_STATS
 from dinkdata.data import r2
-from dinkdata.eval import stats
-from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
+from dinkdata.eval import bounces, stats
+from dinkdata.eval.bounces import score_bounces
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.gold_log import map_bounces
 from dinkdata.eval.load import (
@@ -42,6 +42,7 @@ from dinkdata.eval.unfinished import unfinished_games
 from dinkdata.stats.compute import compute_stats
 
 RUN_ID = "agreement"
+UNCALIBRATED = "the video's camera has no calibration"
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_events,
     score_attribution,
@@ -117,6 +118,11 @@ def load_agreement_set(
             f"Both labellers' bounces are mapped with {camera.camera_id} v{camera.version}, "
             "the latest calibration of the video's camera."
         )
+    else:
+        notes.append(
+            f"{video_id}'s camera {gold.camera_id} has no calibration. The bounce position, "
+            "in/out and close-call rows leave it out."
+        )
     video = replace(
         gold,
         run=RunFiles(events=run_log, stats=compute_stats(run_log, RUN_ID)),
@@ -140,12 +146,23 @@ def load_agreement_set(
 def score_agreement(eval_set: EvalSet) -> list[EvalRow]:
     """The event, attribution, bounce, stat, rally and rally-winner rows, without the baseline's."""
     rows = [row for scorer in SCORERS for row in scorer(eval_set)]
-    return [r for r in rows if not (r.stage == stats.STAGE and r.metric in BASELINE_METRICS)]
+    kept = [r for r in rows if not (r.stage == stats.STAGE and r.metric in BASELINE_METRICS)]
+    return [_reworded(r) for r in kept]
 
 
 def agreement_notes(eval_set: EvalSet) -> list[str]:
-    """The games left out and the calibration used, then the scorers' notes on calibration."""
-    return [*eval_set.notes, *uncalibrated_notes(eval_set), *unmapped_notes(eval_set)]
+    """The games left out and the calibration used, then the stat rows' note on calibration.
+    The bounce rows' note speaks of a run's events.json, so agreement writes its own."""
+    return [*eval_set.notes, *unmapped_notes(eval_set)]
+
+
+def _reworded(row: EvalRow) -> EvalRow:
+    """A bounce row whose reason blames a run's events.json, which agreement doesn't have,
+    gets the real cause: the video's camera has no calibration."""
+    if row.stage != bounces.STAGE or row.reason is None:
+        return row
+    reason = row.reason.replace(bounces.NO_CALIBRATION, UNCALIBRATED)
+    return row.model_copy(update={"reason": reason})
 
 
 def _both_finished(

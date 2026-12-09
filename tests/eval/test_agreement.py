@@ -147,3 +147,14 @@ def test_options_before_the_subcommand_are_refused(bucket):
     assert result.exit_code == 1
     assert "Put the options after `agreement`" in result.output
     assert not (bucket.store.root / "eval").exists()
+
+
+def test_a_camera_without_a_calibration_is_named_as_the_cause(bucket):
+    (bucket.store.root / f"cameras/{C1}/v2/camera.json").unlink()
+    result = agreement(bucket)
+    assert result.exit_code == 0, result.output
+    assert "- bounces position_error_ft: the video's camera has no calibration\n" in result.output
+    note = f"- {V1}'s camera {C1} has no calibration. The bounce position, in/out and close-call"
+    assert note in result.output
+    assert "events.json" not in result.output
+    assert "| events | hit_recall | 0.833 (0.833 to 0.833), n=6 |" in result.output

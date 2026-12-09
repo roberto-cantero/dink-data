@@ -936,8 +936,9 @@ mark game starts, ends and cut-offs, and mark any rule deviation. To calibrate a
 visible points, pressing S to skip one, then 3 to 5 points per line and the net tops, then check that the
 fitted court sits on the painted lines. Set the camera setup and save. Ball clicks happen in CVAT, run on a Mac with Docker or on CVAT's cloud plan. Click the ball
 centre in each frame, or mark it hidden. CVAT can fill frames between clicks along a smooth
-flight, which you then check. `dink eval agreement` compares the owners' two labels of the
-agreement game, and the hit and bounce targets come from it.
+flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
+full-event gold against a's on the agreement video. It counts only the games both labellers
+finished, and the hit and bounce targets come from it.
 
 ## 10. Evaluation and targets
 
