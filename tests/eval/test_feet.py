@@ -15,6 +15,7 @@ from dinkdata.eval.feet import (
     ERROR,
     ERROR_FAR,
     ERROR_NEAR,
+    ESTIMATED,
     METRICS,
     MISSED,
     OUT_OF_FRAME,
@@ -27,7 +28,8 @@ from dinkdata.eval.missed import missed_notes
 from tests.eval.event_logs import camera
 
 CAM = camera("dtl_high")
-ALL = (ERROR, ERROR_NEAR, ERROR_FAR, MISSED, OUT_OF_FRAME)
+ALL = (ERROR, ERROR_NEAR, ERROR_FAR, MISSED, OUT_OF_FRAME, ESTIMATED)
+RUN_ROWS = (ERROR, ERROR_NEAR, ERROR_FAR, MISSED, ESTIMATED)
 Point = tuple[float, float]
 Entry = Point | str
 """A court point the labeller clicked, or "hidden" or "out_of_frame"."""
@@ -56,9 +58,12 @@ def clicks(frames: Mapping[int, Sequence[Entry]], cam: CameraCalibration = CAM) 
 
 
 def tracks(
-    frames: Mapping[int, Sequence[Point | None]], ids: Sequence[PlayerId | None] | None = None
+    frames: Mapping[int, Sequence[Point | None]],
+    ids: Sequence[PlayerId | None] | None = None,
+    estimated: Sequence[int] = (),
 ):
-    """A players table: on each frame, one track per point. None is a player with no foot."""
+    """A players table: on each frame, one track per point. None is a player with no foot.
+    The tracks in `estimated` have feet estimated from the hips."""
     rows = []
     for frame, points in sorted(frames.items()):
         names: Sequence[PlayerId | None] = ids or IDS[: len(points)]
@@ -73,7 +78,7 @@ def tracks(
                     box=(0.0, 0.0, 10.0, 20.0),
                     keypoints=[(0.0, 0.0, 0.0)] * KEYPOINTS,
                     foot_court=point,
-                    estimated_foot=False,
+                    estimated_foot=track in estimated,
                     conf=0.9,
                     foot_conf=None if point is None else 0.9,
                 )
@@ -191,7 +196,7 @@ def test_no_foot_clicks_is_not_measured():
 def test_no_players_parquet_anywhere_is_not_run_but_the_clicks_still_count_out_of_frame():
     gold = clicks({10: [FAR_A, FAR_B, NEAR_A, "out_of_frame"]})
     rows = table(score_feet(eval_set(video(1, gold, None))))
-    for metric in (ERROR, ERROR_NEAR, ERROR_FAR, MISSED):
+    for metric in RUN_ROWS:
         assert rows[metric] == ("not_run", "the run has no players.parquet")
     assert rows[OUT_OF_FRAME] == (pytest.approx(1 / 4), 4)
 
@@ -225,7 +230,7 @@ def test_a_clicked_video_with_no_calibration_is_left_out_with_a_note():
 def test_no_clicked_video_with_a_calibration_is_not_measured():
     rows = table(score_feet(eval_set(video(1, clicks({10: FOUR}), tracks({10: FOUR}), cam=None))))
     reason = "no video with foot clicks has a calibration in its events.json"
-    for metric in (ERROR, ERROR_NEAR, ERROR_FAR, MISSED):
+    for metric in RUN_ROWS:
         assert rows[metric] == ("not_measured", reason)
 
 
@@ -243,5 +248,25 @@ def test_the_metrics_say_which_way_is_better():
         ERROR_FAR: "lower",
         MISSED: "lower",
         OUT_OF_FRAME: "information",
+        ESTIMATED: "information",
     }
     assert all(m.stage == STAGE and m.gold == ("feet",) for m in METRICS)
+
+
+def test_a_foot_estimated_from_the_hips_is_counted_but_never_paired():
+    """Track 3 stands on the clicked foot, but the run guessed it from the hips."""
+    run = tracks({10: FOUR}, estimated=[3])
+    rows = table(score_feet(eval_set(video(1, clicks({10: FOUR}), run))))
+    assert rows[ESTIMATED] == (pytest.approx(1 / 4), 4)
+    assert rows[MISSED] == (pytest.approx(1 / 4), 4)
+    assert rows[ERROR] == (pytest.approx(0, abs=1e-4), 3)
+
+
+def test_no_calibration_is_not_measured_even_when_the_run_skipped_a_clicked_video():
+    es = eval_set(
+        video(1, clicks({10: FOUR}), tracks({10: FOUR}), cam=None),
+        video(2, clicks({10: FOUR}), None, cam=None),
+    )
+    rows = table(score_feet(es))
+    reason = "no video with foot clicks has a calibration in its events.json"
+    assert all(rows[m] == ("not_measured", reason) for m in RUN_ROWS)

@@ -997,7 +997,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, and the share of players out of frame. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |

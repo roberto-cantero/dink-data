@@ -42,7 +42,7 @@ from dinkdata.contracts.common import (
     load,
     to_json,
 )
-from dinkdata.contracts.feet import PLAYERS_PER_FRAME
+from dinkdata.contracts.feet import FOOT_LABELS, PLAYERS_PER_FRAME
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
@@ -424,6 +424,9 @@ def _load_gold(
 # ---- foot mode ----
 
 
+FEET_HELP = "The latest saved foot clicks aren't valid, so the studio won't build on them: "
+
+
 def _feet_app(
     video: Path,
     video_id: str,
@@ -442,7 +445,9 @@ def _feet_app(
     source_handle = rallies_from or labeller
     gold_folder = store.rally_folder(labels, video_id, source_handle)
     feet_folder = labels / store.FEET / video_id / labeller
-    R2(labels_store, labels, str(gold_folder.relative_to(labels))).pull()
+    gold_r2 = R2(labels_store, labels, str(gold_folder.relative_to(labels)))
+    gold_r2.pull()
+    gold_refreshed = gold_r2.store is not None and gold_r2.error is None
     r2 = R2(labels_store, labels, str(feet_folder.relative_to(labels)))
     r2.pull()
     gold, gold_version = _load_gold(gold_folder, labels_store, labels, video_id, source_handle)
@@ -462,13 +467,17 @@ def _feet_app(
     @app.get("/api/session")
     def session() -> dict[str, Any]:
         path = store.latest(feet_folder, ".parquet")
-        saved = feet.from_table(pq.read_table(path)) if path else feet.Marks(frames=[])
+        try:
+            saved = feet.from_table(FOOT_LABELS.read(path)) if path else feet.Marks(frames=[])
+        except ValueError as error:
+            raise HTTPException(422, f"{FEET_HELP}{error}") from None
         return {
             "video_id": video_id,
             "labeller": labeller,
             "split": split,
             "rallies_from": source_handle,
             "rally_gold_version": gold_version,
+            "rally_gold_refreshed": gold_refreshed,
             "frame_url": f"/api/frame/{video_id}",
             "frame_count": len(source),
             "width": source.width,

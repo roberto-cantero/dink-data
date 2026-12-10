@@ -141,3 +141,23 @@ def test_foot_mode_can_use_someone_elses_rally_gold(gappy_clip, frames, labels, 
     (labels / GOLD / "v1.json").rename(folder / "v1.json")
     client = TestClient(app(gappy_clip, frames, labels, r2, split="test", rallies_from="robby"))
     assert client.get("/api/session").json()["rallies_from"] == "robby"
+
+
+def test_an_invalid_saved_file_is_refused_with_its_errors(client, labels):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from tests.contracts.examples import example
+
+    rows = example("foot_labels")
+    rows[-1]["split"] = "dev"
+    folder = labels / FEET
+    folder.mkdir(parents=True)
+    pq.write_table(pa.Table.from_pylist(rows, schema=FOOT_LABELS.schema), folder / "v1.parquet")
+    response = client.get("/api/session")
+    assert response.status_code == 422
+    assert "the same on every row" in response.json()["detail"]
+
+
+def test_the_session_says_whether_rally_gold_came_fresh_from_r2(client):
+    assert client.get("/api/session").json()["rally_gold_refreshed"] is True

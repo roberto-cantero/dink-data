@@ -54,7 +54,11 @@ async function start() {
   if (!frames.length) return say("The rally gold has no serves, so there is nothing to click.", true);
   const unfinished = frames.findIndex((f) => f.feet.length < PLAYERS);
   go(unfinished < 0 ? 0 : unfinished);
-  say(`Version ${session.version} loaded.`);
+  if (session.r2.on && !session.rally_gold_refreshed) {
+    say(`Couldn't refresh rally gold from R2, so this uses this Mac's v${session.rally_gold_version}.`, true);
+  } else {
+    say(`Version ${session.version} loaded.`);
+  }
 }
 
 async function save() {

@@ -168,10 +168,10 @@ def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     second = rows[len(CSV_ROWS) :]
-    # Robby has no foot clicks, so the 15 foot rows become 5 not-measured ones.
-    assert len(second) == len(CSV_ROWS) - len(FOOT_ROWS) + 5
+    # Robby has no foot clicks, so the 18 foot rows become 6 not-measured ones.
+    assert len(second) == len(CSV_ROWS) - len(FOOT_ROWS) + 6
     foot = [(r.setup, r.status, r.reason) for r in second if r.metric.startswith("foot_")]
-    assert foot == [("all", "not_measured", "no video of the split has foot clicks")] * 5
+    assert foot == [("all", "not_measured", "no video of the split has foot clicks")] * 6
     assert rows[-1].gold_versions == ROBBY_GOLD
 
 

@@ -7,11 +7,12 @@ because the run placed its feet with it. A video whose run names none is left ou
 and missed rows.
 
 On each frame, the run's foot points are the `players.parquet` rows with a `player_id` and a
-`foot_court`. Gold and run points pair by the smallest total distance, with no cutoff and
-without player ids, so identity mistakes stay in the partner-identity rows. The error is the
-median distance in feet over paired feet, overall and split at the net by the gold point. A
-visible clicked foot with no run foot left to pair is missed. A clicked video the run skipped
-counts as all missed. The out-of-frame share needs only the clicks.
+`foot_court`. Feet the run estimated from the hips are only counted, never paired. Gold and run
+points pair by the smallest total distance, with no cutoff and without player ids, so identity
+mistakes stay in the partner-identity rows. The error is the median distance in feet over
+paired feet, overall and split at the net by the gold point. A visible clicked foot with no run
+foot left to pair is missed. A clicked video the run skipped counts as all missed. The
+out-of-frame share needs only the clicks.
 """
 
 import itertools
@@ -39,6 +40,7 @@ ERROR_NEAR = "foot_error_ft_near"
 ERROR_FAR = "foot_error_ft_far"
 MISSED = "foot_missed"
 OUT_OF_FRAME = "foot_out_of_frame"
+ESTIMATED = "foot_estimated"
 AGREEMENT = "foot_click_agreement_ft"
 ERRORS = (ERROR, ERROR_NEAR, ERROR_FAR)
 METRICS = [
@@ -47,6 +49,7 @@ METRICS = [
     Metric(STAGE, ERROR_FAR, better="lower", gold=(FEET_KIND,)),
     Metric(STAGE, MISSED, better="lower", gold=(FEET_KIND,)),
     Metric(STAGE, OUT_OF_FRAME, better="information", gold=(FEET_KIND,)),
+    Metric(STAGE, ESTIMATED, better="information", gold=(FEET_KIND,)),
 ]
 
 Point = tuple[float, float]
@@ -72,8 +75,8 @@ class _Clicks:
 
 
 def score_feet(eval_set: EvalSet) -> list[EvalRow]:
-    """The median foot error in feet, overall, near and far, the missed share and the
-    out-of-frame share."""
+    """The median foot error in feet, overall, near and far, the missed share, the
+    out-of-frame share and the share of the run's feet estimated from the hips."""
     clicked = {v.video_id: _finished(v.gold_feet.data) for v in eval_set.videos if v.gold_feet}
     if not clicked:
         return _all(eval_set, "no video of the split has foot clicks")
@@ -94,29 +97,37 @@ def score_feet(eval_set: EvalSet) -> list[EvalRow]:
         ERROR_NEAR: "no clicked foot in the near half has a run foot to pair",
         ERROR_FAR: "no clicked foot in the far half has a run foot to pair",
     }
+    scored = [v for v in videos if v.run.players is not None and v.camera is not None]
+    if not scored:
+        reason = "no video with foot clicks has a calibration in its events.json"
+        return [*_rows(eval_set, "not_measured", reason), *out_rows]
     errors: dict[str, list[FootErrors]] = {m: [] for m in ERRORS}
     missed: list[GameRatio] = []
+    estimated: list[GameRatio] = []
     for v in videos:
         c = clicked[v.video_id]
-        visible = sum(len(points) for points in c.visible.values())
         if v.run.players is None:
+            visible = sum(len(points) for points in c.visible.values())
             missed.append(GameRatio(v.setup, visible, visible, "no visible clicked foot"))
-            continue
-        if v.camera is None:
-            continue
-        found = _distances(c, v.run.players, v.camera)
+    for v in scored:
+        assert v.run.players is not None and v.camera is not None
+        found = _distances(clicked[v.video_id], v.run.players, v.camera)
         for metric, values in zip(ERRORS, found.errors, strict=True):
             game = FootErrors(v.setup, 0, len(values), empty[metric], errors=tuple(values))
             errors[metric].append(game)
         missed.append(GameRatio(v.setup, found.missed, found.gold, "no visible clicked foot"))
-    if not missed:
-        reason = "no video with foot clicks has a calibration in its events.json"
-        return [*_rows(eval_set, "not_measured", reason), *out_rows]
+        no_feet = "the run has no foot point on a finished clicked frame"
+        estimated.append(GameRatio(v.setup, found.estimated, found.run, no_feet))
     rows = []
     for metric in ERRORS:
         games = errors[metric] or [FootErrors(None, 0, 0, empty[metric])]
         rows += pooled_rows(eval_set, STAGE, metric, games, _median)
-    return [*rows, *ratio_rows(eval_set, STAGE, MISSED, missed), *out_rows]
+    return [
+        *rows,
+        *ratio_rows(eval_set, STAGE, MISSED, missed),
+        *out_rows,
+        *ratio_rows(eval_set, STAGE, ESTIMATED, estimated),
+    ]
 
 
 def feet_notes(eval_set: EvalSet) -> list[str]:
@@ -137,6 +148,10 @@ class _Found:
     """Distances overall, in the near half and in the far half."""
     gold: int
     missed: int
+    run: int
+    """The run's foot points on the finished frames."""
+    estimated: int
+    """How many of them the run estimated from the hips. None of those pairs."""
 
 
 def _distances(clicks: _Clicks, players: pa.Table, camera: CameraCalibration) -> _Found:
@@ -146,15 +161,16 @@ def _distances(clicks: _Clicks, players: pa.Table, camera: CameraCalibration) ->
     far: list[float] = []
     gold_count = missed = 0
     for frame, pixels in clicks.visible.items():
-        gold = _court(pixels, camera)
-        pairs = _pairs(gold, run.get(frame, []))
-        gold_count += len(gold)
-        missed += len(gold) - len(pairs)
+        measured = [point for point, guess in run.get(frame, []) if not guess]
+        pairs = _pairs(_court(pixels, camera), measured)
+        gold_count += len(pixels)
+        missed += len(pixels) - len(pairs)
         for g, r in pairs:
             distance = round(math.dist(g, r), DECIMALS)
             overall.append(distance)
             (near if g[1] >= NET_Y else far).append(distance)
-    return _Found((overall, near, far), gold_count, missed)
+    feet = [guess for frame in clicks.visible for _, guess in run.get(frame, [])]
+    return _Found((overall, near, far), gold_count, missed, len(feet), sum(feet))
 
 
 def score_click_agreement(eval_set: EvalSet, uncalibrated: str) -> list[EvalRow]:
@@ -213,38 +229,36 @@ def _finished(table: pa.Table) -> _Clicks:
     )
 
 
-def _run_feet(players: pa.Table, frames: set[int]) -> dict[int, list[Point]]:
-    """The run's foot points on `frames`, from rows with a player id and a foot point."""
+def _run_feet(players: pa.Table, frames: set[int]) -> dict[int, list[tuple[Point, bool]]]:
+    """The run's foot points on `frames`, from rows with a player id and a foot point, each
+    with whether the run estimated it from the hips."""
     on_frames = np.isin(players.column("frame").to_numpy(), sorted(frames))
     part = players.filter(pa.array(on_frames))
-    found: dict[int, list[Point]] = defaultdict(list)
-    for frame, player, foot in zip(
+    found: dict[int, list[tuple[Point, bool]]] = defaultdict(list)
+    for frame, player, foot, guess in zip(
         part.column("frame").to_pylist(),
         part.column("player_id").to_pylist(),
         part.column("foot_court").to_pylist(),
+        part.column("estimated_foot").to_pylist(),
         strict=True,
     ):
         if player is not None and foot is not None:
-            found[frame].append((foot[0], foot[1]))
+            found[frame].append(((foot[0], foot[1]), bool(guess)))
     return found
 
 
 def _pairs(gold: Sequence[Point], run: Sequence[Point]) -> list[tuple[Point, Point]]:
     """Gold and run points paired one to one with the smallest total distance. A frame has
     at most a few players, so every assignment is tried."""
-    if not gold or not run:
+    if len(gold) > len(run):
+        return [(g, r) for r, g in _pairs(run, gold)]
+    if not gold:
         return []
-    if len(gold) <= len(run):
-        best = min(
-            itertools.permutations(range(len(run)), len(gold)),
-            key=lambda p: math.fsum(math.dist(gold[i], run[j]) for i, j in enumerate(p)),
-        )
-        return [(gold[i], run[j]) for i, j in enumerate(best)]
     best = min(
-        itertools.permutations(range(len(gold)), len(run)),
-        key=lambda p: math.fsum(math.dist(gold[i], run[j]) for j, i in enumerate(p)),
+        itertools.permutations(run, len(gold)),
+        key=lambda picked: math.fsum(map(math.dist, gold, picked)),
     )
-    return [(gold[i], run[j]) for j, i in enumerate(best)]
+    return list(zip(gold, best, strict=True))
 
 
 def _median(games: Sequence[FootErrors]) -> float:
@@ -253,11 +267,12 @@ def _median(games: Sequence[FootErrors]) -> float:
 
 
 def _rows(eval_set: EvalSet, status: Status, reason: str) -> list[EvalRow]:
-    return [eval_set.row(STAGE, m, "all", status=status, reason=reason) for m in (*ERRORS, MISSED)]
+    """The rows that need the run, all with one status."""
+    metrics = (*ERRORS, MISSED, ESTIMATED)
+    return [eval_set.row(STAGE, m, "all", status=status, reason=reason) for m in metrics]
 
 
 def _all(eval_set: EvalSet, reason: str) -> list[EvalRow]:
-    return [
-        eval_set.row(STAGE, m, "all", status="not_measured", reason=reason)
-        for m in (*ERRORS, MISSED, OUT_OF_FRAME)
-    ]
+    """Every row, not measured."""
+    out = eval_set.row(STAGE, OUT_OF_FRAME, "all", status="not_measured", reason=reason)
+    return [*_rows(eval_set, "not_measured", reason), out]

@@ -10,7 +10,8 @@ V2 (diagonal), team A far: three feet exact and one player hidden.
 
 So the paired distances are 0, 1 and 2 ft on V1 and 0, 0 and 0 ft on V2. The near half has
 0 and 1 on V1 and 0 and 0 on V2, and the far half 2 on V1 and 0 on V2. No visible foot is
-missed, and 1 of the 8 entries is out of frame.
+missed, 1 of the 8 entries is out of frame, and the run estimated none of its 8 feet on
+frame 50 from the hips.
 """
 
 import numpy as np
@@ -54,6 +55,7 @@ FOOT_TABLE = """\
 | players | foot_missed | 0 (0 to 0), n=6 | 0 (0 to 0), n=3 | 0 (0 to 0), n=3 |
 | players | foot_out_of_frame | 0.125 (0 to 0.25), n=8 | 0.25 (0.25 to 0.25), n=4 | \
 0 (0 to 0), n=4 |
+| players | foot_estimated | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
 """
 FOOT_REASONS = ""
 FOOT_ROWS = [
@@ -72,5 +74,8 @@ FOOT_ROWS = [
     ("all", "players", "foot_out_of_frame", 0.125, 0, 0.25, 8, "ok", None),
     ("dtl_low", "players", "foot_out_of_frame", 0.25, 0.25, 0.25, 4, "ok", None),
     ("diagonal", "players", "foot_out_of_frame", 0, 0, 0, 4, "ok", None),
+    ("all", "players", "foot_estimated", 0, 0, 0, 8, "ok", None),
+    ("dtl_low", "players", "foot_estimated", 0, 0, 0, 4, "ok", None),
+    ("diagonal", "players", "foot_estimated", 0, 0, 0, 4, "ok", None),
 ]
 """The CSV rows, as test_smoke.py lists them."""
