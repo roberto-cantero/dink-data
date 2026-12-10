@@ -1,7 +1,7 @@
 """`dink eval` end to end over a synthetic bucket in a temp folder. Runs in `make test`.
 
 Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
-the wrong split, two rally labellers for one video, and an unfinished gold game. Later
+the wrong split, two rally labellers for one video, an unfinished gold game, and foot clicks. Later
 metric tickets add their faults to this bucket and their rows to the expected table. The run
 has players.parquet and highlights.json on both dev videos, and the not-run test removes them.
 """
@@ -18,6 +18,7 @@ from dinkdata.stats.compute import compute_stats
 from tests.eval import smoke_ball
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
+from tests.eval.foot_faults import FOOT_REASONS, FOOT_ROWS, FOOT_TABLE, add_foot_faults
 from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
@@ -41,22 +42,22 @@ TABLE = f"""\
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
 {smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
-{PLAYER_TABLE}{HIGHLIGHT_TABLE}\
-| players | foot_error_ft | not measured |  |  |
+{PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}\
 | highlights | marker_on_right_player | not measured |  |  |
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
-{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}\
-- players foot_error_ft: waits for a foot-click contract
+{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
 - highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
 Gold versions:
 - {V1} gold-events robby v2
+- {V1} feet marti v1
 - {V2} gold-events robby v1
 - {V2} gold-rallies marti v1
 - {V2} ball robby v1
+- {V2} feet marti v1
 - {V4} ball robby v1
 
 Notes:
@@ -68,9 +69,15 @@ Notes:
 - {BASELINE_NOTE}
 """
 
-GOLD_EVENTS = f"{V1} gold-events robby v2; {V2} gold-events robby v1"
-BALL_GOLD = f"{V2} ball robby v1; {V4} ball robby v1"
-GOLD = f"{GOLD_EVENTS}; {V2} gold-rallies marti v1; {BALL_GOLD}"
+GOLD = (
+    f"{V1} gold-events robby v2; {V1} feet marti v1; {V2} gold-events robby v1; "
+    f"{V2} gold-rallies marti v1; {V2} ball robby v1; {V2} feet marti v1; {V4} ball robby v1"
+)
+ROBBY_GOLD = (
+    f"{V1} gold-events robby v2; {V2} gold-events robby v1; {V2} gold-rallies robby v1; "
+    f"{V2} ball robby v1; {V4} ball robby v1"
+)
+"""With --gold-labeller robby: his rally gold, and no foot clicks, which only Marti made."""
 CSV_ROWS = [
     ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
@@ -81,18 +88,8 @@ CSV_ROWS = [
     *RALLY_ROWS,
     *WINNER_ROWS,
     *PLAYER_ROWS,
+    *FOOT_ROWS,
     *HIGHLIGHT_ROWS,
-    (
-        "all",
-        "players",
-        "foot_error_ft",
-        None,
-        None,
-        None,
-        0,
-        "not_measured",
-        "waits for a foot-click contract",
-    ),
     (
         "all",
         "highlights",
@@ -139,6 +136,7 @@ def bucket(tmp_path) -> Bucket:
     add_winner_faults(b)
     add_stat_faults(b)
     add_player_faults(b)
+    add_foot_faults(b)
     add_highlight_faults(b)
     return b
 
@@ -169,8 +167,12 @@ def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev")
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
-    assert len(rows) == 2 * len(CSV_ROWS)
-    assert rows[-1].gold_versions == GOLD.replace("marti", "robby")
+    second = rows[len(CSV_ROWS) :]
+    # Robby has no foot clicks, so the 15 foot rows become 5 not-measured ones.
+    assert len(second) == len(CSV_ROWS) - len(FOOT_ROWS) + 5
+    foot = [(r.setup, r.status, r.reason) for r in second if r.metric.startswith("foot_")]
+    assert foot == [("all", "not_measured", "no video of the split has foot clicks")] * 5
+    assert rows[-1].gold_versions == ROBBY_GOLD
 
 
 def test_a_run_without_events_gives_not_run(bucket):

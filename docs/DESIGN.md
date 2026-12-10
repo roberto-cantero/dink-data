@@ -965,7 +965,8 @@ fitted court sits on the painted lines. Set the camera setup and save. Ball clic
 centre in each frame, or mark it hidden. CVAT can fill frames between clicks along a smooth
 flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
 full-event gold against a's on the agreement video. It counts only the games both labellers
-finished, and the hit and bounce targets come from it.
+finished, and the hit and bounce targets come from it. When both labellers clicked feet on a
+video, it also gives the median distance in feet between their clicks.
 
 Foot clicks build on rally gold. Run `uv run --env-file .env dink studio --feet <video_id>
 --labeller <handle>`. The studio reads the video's split from the catalog, downloads the video
@@ -996,7 +997,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, and the share of players out of frame. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
