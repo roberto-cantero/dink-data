@@ -19,7 +19,7 @@ cameras/{camera_id}/v{n}/clicks.json                 the clicks each calibration
 labels/gold-events/{video_id}/{labeller}/v{n}.json   full-event gold
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json  rally-level gold
 labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
-labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks
+labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
 runs/{run_id}/{video_id}/                            pipeline outputs
 models/{name}/{version}/                             checkpoint, config, eval results

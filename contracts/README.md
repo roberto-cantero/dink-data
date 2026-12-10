@@ -18,6 +18,7 @@ hand. `docs/DESIGN.md` section 7 lists every format, and ADR 0005 records the de
 | `ball.schema.json` | `ball.BallRow`, rows of `ball.parquet`. The parquet contract is `ball.BALL` | Robby |
 | `candidates.schema.json` | `candidates.CandidateRow`, rows of `candidates.parquet`. The parquet contract is `candidates.CANDIDATES` | Robby |
 | `ball_labels.schema.json` | `ball.BallLabelRow`, rows of `ball_labels.parquet`. The parquet contract is `ball.BALL_LABELS` | Robby |
+| `foot_labels.schema.json` | `feet.FootLabelRow`, rows of `foot_labels.parquet`, the foot clicks in `labels/feet/`. The parquet contract is `feet.FOOT_LABELS` | Marti |
 | `stats.schema.json` | `stats.Stats`, one entry per game, subject and stat | Robby |
 | `patch.schema.json` | `patch.Patch`, corrections to one run. `patch.apply_patch` gives the patched `events.json` | Robby |
 | `eval_rows.schema.json` | `eval_rows.EvalRow`, rows of `eval/{run_id}.csv`. `eval_rows.to_csv` and `eval_rows.from_csv` write and read the file | Both |

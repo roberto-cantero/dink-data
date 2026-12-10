@@ -814,6 +814,7 @@ personal data.
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
 | `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
+| `foot_labels.parquet` | Foot clicks, up to 4 rows per frame, one per player and with no player id: `frame`, `t`, `x`, `y`, `status` (`visible`, `hidden` or `out_of_frame`), `split`. A visible row's click is the floor point midway between the feet, in pixels |
 | `patch.json` | Corrections to one pipeline run, with its `run_id`. Add, change and delete operations on games, rallies and events by id, with author handle, time and the old values. The patched `events.json` is saved next to it |
 
 ```json
