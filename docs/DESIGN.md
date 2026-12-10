@@ -519,7 +519,9 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
 1. A person clicks the visible named court points, several points along each visible line,
    and the top of the net, which is 36 in high at the sidelines and 34 in at the centre. The
    click tool is a local browser page started by `dink calibrate <camera_id>`, and it is the
-   studio's Calibrate mode.
+   studio's Calibrate mode. In M1, Claude drafts the clicks for every camera in the catalog
+   and saves them with the studio's own save code under the labeller `claude`. Robby reviews
+   each camera's fitted lines, and a rejected camera gets a new version (ADR 0022).
 2. A solver fits a pinhole camera with radial lens distortion, using
    `scipy.optimize.least_squares` with a robust loss. It moves points to their places, line
    points onto their lines and the net tops to their heights. Rec nets can sag, so the net
@@ -530,7 +532,7 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
    groups from real residuals. The tool saves the raw clicks so any camera can be refitted
    (ADR 0020).
 4. The leave-one-out error over the named floor keypoints decides whether a calibration
-   passes. The first 20 calibrations set the threshold.
+   passes. The first 20 calibrations Robby approves set the threshold.
 5. The visibility mask is the image border projected onto the floor, clipped at the horizon
    and at 10 ft beyond the lines. A bounce outside it is not visible, rather than out.
 6. `image_to_court` and `court_to_image` convert between pixels and feet, with tests on
@@ -540,9 +542,10 @@ The prototype needs this one-time calibration for each camera before `dink run` 
 games, including the held-out facilities' cameras, since calibrating isn't training.
 
 From M1, each video's background is compared with the projected court lines. A mismatch flags
-a camera that moved. A calibration takes about 5 minutes by hand (#99), so our sample of about
-100 cameras takes about 8 hours. All of PickleCam could reach 1,400 cameras, about 117 hours of
-clicking, so M4 trains an automatic calibration model on our own calibrations.
+a camera that moved. A calibration takes about 5 minutes by hand (#99), so the 133 cameras in
+our catalog would take about 11 hours. Claude's drafts cut that to about 1 minute of review per
+camera. All of PickleCam could reach 1,400 cameras, about 117 hours of clicking, so M4 trains
+an automatic calibration model on our own calibrations.
 
 ### 6.4 Background (`dinkdata.ball`, Robby)
 
@@ -1427,6 +1430,7 @@ review.
 | 41 | The rally labeller's reference crops are uploaded with the labels to the private `labels/` folder in R2 and its backup | Labellers need them to tell partners apart, and the bucket already holds the full videos |
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
+| 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 

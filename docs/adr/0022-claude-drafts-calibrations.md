@@ -1,0 +1,7 @@
+# Claude drafts calibrations and Robby reviews each one
+
+DESIGN 6.3 has a person click each camera in the studio's Calibrate mode, at about 5 minutes a camera. The catalog has 133 cameras, so that is about 11 hours, and in M1 Robby's time goes to reviewing full-event gold. #50 therefore has Claude draft every calibration, in all three splits, and Robby review each one.
+
+Claude marks rough points on each visible court line, the net tops and the overlay rectangles on the studio's median picture. A script moves each line point to the centre of the painted line and places each corner where its two lines cross. The studio's solver fits the camera, and the studio's save code writes `camera.json` and `clicks.json` under the labeller `claude`. The files are the same as a hand save, so the raw clicks stay available for refits (ADR 0020). The marking script is labelling tooling outside the repo. It is not the automatic calibration of M4.
+
+Drafts go to R2 as soon as Claude has checked their overlay, because #54's baseline and the serve-detector tuning need dev calibrations. Robby reviews every camera on a local page that shows the fitted lines on each of the camera's videos. A rejected camera gets a new version, and no version is overwritten. The reprojection threshold comes from the first 20 calibrations Robby approves. Calibrating isn't training, so drafting the test cameras doesn't touch the held-out data's labels. This follows how full-event gold is drafted by Claude and reviewed by Robby.
