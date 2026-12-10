@@ -1,11 +1,20 @@
 """Naming the four players p1 to p4 across a recording (DESIGN 6.6 steps 2, 4 and 5). Owner: Marti.
 
 Ids follow GLOSSARY: p1 is the recording's first server, p2 their partner, p3 the first receiver
-and p4 the receiver's partner. The first serve enrols each player's colour profile from the
-frames of its formation. At every later serve the two teams are named first, by which pairing
-of the two halves' pairs with the two teams' profiles fits better, so an end switch can't swap
-teams. Then each team's two people are matched to its two profiles as a pair
+and p4 the receiver's partner. The first detected serve enrols each player's colour profile from
+the frames of its formation. At every later serve the two teams are named first, by which
+pairing of the two halves' pairs with the two teams' profiles fits better, so an end switch
+can't swap teams. Then each team's two people are matched to its two profiles as a pair
 (`identity.assign_pair`), and both profiles take in what they saw.
+
+The first detected serve can be false, such as a formation before play starts, and the real
+first serve can be missed (K7). So the names come from the first serve that the serves after it
+confirm. Each of the first few serves is tried as the game's first serve at `0-0-2`, and the
+side-out rules (`serves.replay`) run over it and the serves that follow. The one whose serves
+break the rules at the fewest rallies names p1 to p4, and the earliest wins a tie. Players
+often break the rules, so this is weak evidence (ADR 0019): it only picks among the first few
+serves, and the replay's score stays in memory. Only the names change. The profiles stay as
+they are, so one person keeps one profile.
 
 Games come from the named serves (`serves.sequence.split_games`), and team A's half in a game is
 the half most of its serves put team A in, so one badly named serve doesn't move a team. In
@@ -16,7 +25,7 @@ one person per track. Everyone else, such as a spectator, stays unnamed.
 
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -24,8 +33,17 @@ from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.court.zones import Half
 from dinkdata.players.formation import FoundServe, People, find_serves
 from dinkdata.players.identity import Profile, assign_pair
-from dinkdata.players.serve_check import PAIRS, halves
+from dinkdata.players.serve_check import PAIRS, PARTNER, halves
+from dinkdata.serves.replay import ServeMark, replay_game
 from dinkdata.serves.sequence import SeenServe, split_games
+
+FIRST_SERVE_CANDIDATES = 3
+"""How many of the first detected serves may be the game's first serve. A first guess, not tuned
+on any split."""
+CONFIRM_SERVES = 6
+"""How many serves, from a candidate on, the side-out rules check. The first serving team's
+first lost rally is where a wrong first serve breaks the rules, and six serves usually reach it.
+A first guess, not tuned on any split."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +63,7 @@ class Tracked:
 class _Seen:
     serve: FoundServe
     server: PlayerId
+    receiver: PlayerId
 
     def as_seen(self) -> SeenServe:
         return SeenServe(
@@ -86,7 +105,7 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
         "p3": Profile.of([seen(first, "receiver")]),
         "p4": Profile.of([seen(first, "receiver_partner")]),
     }
-    named = [_Seen(first, "p1")]
+    named = [_Seen(first, "p1", "p3")]
     for serve in serves[1:]:
         serving = np.stack([seen(serve, "server"), seen(serve, "partner")])
         receiving = np.stack([seen(serve, "receiver"), seen(serve, "receiver_partner")])
@@ -94,8 +113,12 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
         b_serves = _fit(serving, profiles, "B") + _fit(receiving, profiles, "A")
         team: Team = "A" if a_serves >= b_serves else "B"
         server = _learn(serving, PAIRS[team], profiles)[0]
-        _learn(receiving, PAIRS["B" if team == "A" else "A"], profiles)
-        named.append(_Seen(serve, server))
+        receiver = _learn(receiving, PAIRS["B" if team == "A" else "A"], profiles)[0]
+        named.append(_Seen(serve, server, receiver))
+
+    names = _names_from(named[_first_serve(named)])
+    profiles = {names[p]: profile for p, profile in profiles.items()}
+    named = [replace(s, server=names[s.server], receiver=names[s.receiver]) for s in named]
 
     games = split_games([s.as_seen() for s in named])
     a_half: list[tuple[float, Half]] = []
@@ -119,6 +142,37 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
             ):
                 per_frame[row] = player
     return _by_track(tracked, rows, per_frame)
+
+
+def _first_serve(serves: Sequence[_Seen]) -> int:
+    """The index of the serve that names p1 to p4: of the first `FIRST_SERVE_CANDIDATES`, the
+    one whose next `CONFIRM_SERVES` serves break the side-out rules at the fewest rallies, as
+    the game's first serve. The earliest wins a tie. Every candidate is checked over the same
+    number of serves, fewer when the last candidate has fewer after it, so a later candidate
+    can't win by checking fewer rallies."""
+    count = min(FIRST_SERVE_CANDIDATES, len(serves))
+    window = min(CONFIRM_SERVES, len(serves) - count + 1)
+
+    def rule_breaks(i: int) -> int:
+        names = _names_from(serves[i])
+        marks = [
+            ServeMark(t=s.serve.t, server=names[s.server], side=s.serve.side)
+            for s in serves[i : i + window]
+        ]
+        replayed = replay_game(marks, finished=False)
+        return sum(1 for r in replayed.rallies if r.deviations or r.unexplained)
+
+    return min(range(count), key=rule_breaks)
+
+
+def _names_from(first: _Seen) -> dict[PlayerId, PlayerId]:
+    """The new name of each current name, when `first` is the recording's first serve."""
+    return {
+        first.server: "p1",
+        PARTNER[first.server]: "p2",
+        first.receiver: "p3",
+        PARTNER[first.receiver]: "p4",
+    }
 
 
 def _learn(

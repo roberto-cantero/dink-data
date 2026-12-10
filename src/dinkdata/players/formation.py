@@ -8,7 +8,8 @@ run that lasts long enough is a serve.
 
 The formation lasts past the serve hit: the serving team waits for the return to bounce, and
 the receiver only runs to the kitchen after the return. So the serve is put `lead` seconds
-before the run's last frame. `SERVE_LEAD_S` is a first guess, tuned on dev gold only.
+before the run's last frame. The constants below are first guesses. They get tuned on dev
+once its cameras are calibrated, and test stays the held-out check (K6).
 
 Court coordinates follow docs/COURT.md, and sides follow `serve_check.split_server`: each
 player's own left and right. Every threshold is in feet or seconds of frame time, never pixels.
@@ -31,7 +32,7 @@ MIN_FORMATION_S = 1.0
 MAX_GAP_S = 0.5
 """A formation run survives frames without it for up to this long, such as a missed detection."""
 SERVE_LEAD_S = 1.5
-"""Seconds from the serve hit to the formation's last frame. A first guess, tuned on dev."""
+"""Seconds from the serve hit to the formation's last frame. A first guess, not tuned yet (K6)."""
 
 
 @dataclass(frozen=True)
