@@ -83,16 +83,17 @@ The prototype's problems are summarised in ADR 0001.
   the median start is 1.53 s after the gold start, and only 3 are within 0.5 s. The server and
   side are right at 17 of 19, once K7's swap is undone. `DEEP_FT`, `KITCHEN_FT`,
   `MIN_FORMATION_S` and `SERVE_LEAD_S` are first guesses that no real video has tuned.
-- Fix: tune them on train videos that have rally gold on a calibrated camera, and report on
-  dev only (#160). No train video qualifies yet: the 3 calibrated cameras cover 1 dev and 2
-  test videos with rally gold. The tuning waits for #50's calibrations.
+- Fix: tune them on dev, once #50 has calibrated the dev cameras (#160). No train game has
+  rally gold, since all 47 games with rally gold are dev or test. DESIGN allows tuning on dev,
+  and only test is off limits. After the tuning, dev numbers are no longer an unbiased report,
+  so the test split is the held-out check.
 
 ## K7 · A false or missed first serve swaps ids
 
-- Where: `src/dinkdata/players/naming.py`, `name_players` and `first_serve`
+- Where: `src/dinkdata/players/naming.py`, `name_players` and `_first_serve`
 - What: p1 to p4 used to come from the first detected serve. On the dev run a false serve came
   first, served by gold's p4, and every id came out swapped team for team (p1 with p4, p2 with
-  p3). The eval scored server, team and partner identity as 0. #160 names the players from the
+  p3). The eval scored server, team and partner identity as 0. #161 names the players from the
   first serve that later serves confirm. That fixes the teams. On the same extraction, all 19
   detected serves within 3 s of a gold serve now have the right team, against 0 before. The
   partners in team A are still swapped. The detector missed gold's first three serves, and none
