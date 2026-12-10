@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foot clicks</title>
+  <link rel="stylesheet" href="/static/rally.css">
+  <link rel="stylesheet" href="/static/feet.css">
+</head>
+<body>
+  <header>
+    <h1>Feet</h1>
+    <span id="who"></span>
+    <span id="r2"></span>
+    <span id="status" role="status"></span>
+    <button id="save" type="button" title="Save a new version (S)">Save</button>
+  </header>
+
+  <main>
+    <section id="picture">
+      <div id="stage">
+        <img id="image" alt="The serve frame" draggable="false">
+        <canvas id="overlay"></canvas>
+        <canvas id="loupe" width="200" height="200" hidden></canvas>
+        <div id="hint"></div>
+      </div>
+      <div id="view"></div>
+    </section>
+
+    <section id="side">
+      <p id="progress"></p>
+      <ol id="frames"></ol>
+      <details id="keys" open>
+        <summary>Keys</summary>
+        <dl>
+          <dt>Click</dt><dd>Mark the next player on the floor point midway between their feet. Players go in any order</dd>
+          <dt>Drag</dt><dd>Move a placed point</dd>
+          <dt>H</dt><dd>Mark the next player hidden: another player or the net blocks their feet</dd>
+          <dt>O</dt><dd>Mark the next player out of frame: their feet are outside the picture</dd>
+          <dt>Backspace</dt><dd>Undo the last mark on this frame</dd>
+          <dt>Enter or N</dt><dd>Next frame, once all 4 players are marked</dd>
+          <dt>P</dt><dd>Previous frame</dd>
+          <dt>J</dt><dd>Jump to the next unfinished frame</dd>
+          <dt>Left and right</dt><dd>Look up to 5 frames either side, to see where a foot meets the floor. Clicks only land on the serve frame</dd>
+          <dt>S</dt><dd>Save a new version of every frame so far, and upload it</dd>
+        </dl>
+        <p>Don't guess. A foot you can't see is hidden or out of frame.</p>
+      </details>
+    </section>
+  </main>
+
+  <script src="/static/feet.js"></script>
+</body>
+</html>

@@ -3,10 +3,14 @@
 The events gate reads its F1 (docs/EVAL.md). The first labeller's full-event gold is the gold.
 The second labeller's full-event gold stands in for the run's events.json, and the stats the
 pipeline's stat code computes from it stand in for stats.json. The usual scorers then score
-it, so agreement has no metric of its own.
+it, so these rows are the run's rows.
 
 Only games that both labellers finished in full-event gold count. Both logs map their bounces
 with the latest calibration of the video's catalog camera, because neither names one.
+
+Foot clicks from both labellers add one row of agreement's own, `foot_click_agreement_ft`. It
+maps both labellers' clicks with the same calibration. A video with foot clicks from both
+needs no full-event gold.
 """
 
 import tempfile
@@ -14,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import EventLog, Game
@@ -23,6 +28,7 @@ from dinkdata.data import r2
 from dinkdata.eval import bounces, stats
 from dinkdata.eval.bounces import score_bounces
 from dinkdata.eval.events import score_attribution, score_events
+from dinkdata.eval.feet import score_click_agreement
 from dinkdata.eval.gold_log import map_bounces
 from dinkdata.eval.load import (
     CATALOG_PATH,
@@ -63,7 +69,7 @@ def csv_path(video_id: str) -> str:
 
 def title(eval_set: EvalSet) -> str:
     video = eval_set.videos[0]
-    gold = video.gold_events
+    gold = video.gold_events or video.gold_feet
     other = eval_set.run_gold[0]
     assert gold is not None
     return f"### Agreement on {video.video_id}: {other.labeller} against {gold.labeller}"
@@ -97,57 +103,81 @@ def load_agreement_set(
         split: EvalSplit = "dev" if row.split == "dev" else "test"
         gold = read_gold_video(store, row, split, gold_labeller, Path(work))
         other = read_gold_video(store, row, split, other_labeller, Path(work))
-    if gold.gold_events is None or other.gold_events is None:
+    feet = gold.gold_feet is not None and other.gold_feet is not None
+    if not feet and (gold.gold_events is None or other.gold_events is None):
         pairs = ((gold_labeller, gold), (other_labeller, other))
         missing = [handle for handle, video in pairs if video.gold_events is None]
         raise ValueError(
             f"{video_id} has no full-event gold from {' or '.join(missing)}. "
-            "Agreement needs full-event gold from both labellers."
+            "Agreement needs full-event gold or foot clicks from both labellers."
         )
-    gold_games, other_games, notes = _both_finished(gold.gold_events, other.gold_events)
-    if not gold_games:
-        raise ValueError(
-            f"{video_id} has no game that both {gold_labeller} and {other_labeller} finished "
-            "in full-event gold."
-        )
+    gold_games: list[Game] = []
+    other_games: list[Game] = []
+    notes: list[str] = []
+    if gold.gold_events is not None and other.gold_events is not None:
+        gold_games, other_games, notes = _both_finished(gold.gold_events, other.gold_events)
+        if not gold_games and not feet:
+            raise ValueError(
+                f"{video_id} has no game that both {gold_labeller} and {other_labeller} "
+                "finished in full-event gold."
+            )
     camera = gold.best_camera
-    run_log = _with_games(other.gold_events.data, other_games)
+    mapped = [what for what, used in (("bounces", gold_games), ("foot clicks", feet)) if used]
     if camera is not None:
-        run_log = map_bounces(run_log, camera)
         notes.append(
-            f"Both labellers' bounces are mapped with {camera.camera_id} v{camera.version}, "
-            "the latest calibration of the video's camera."
+            f"Both labellers' {' and '.join(mapped)} are mapped with {camera.camera_id} "
+            f"v{camera.version}, the latest calibration of the video's camera."
         )
-    else:
+    elif gold_games:
         notes.append(
             f"{video_id}'s camera {gold.camera_id} has no calibration. The bounce position, "
             "in/out and close-call rows leave it out."
         )
+    run_gold: list[GoldFile[Any]] = []
     video = replace(
         gold,
-        run=RunFiles(events=run_log, stats=compute_stats(run_log, RUN_ID)),
-        gold_events=replace(gold.gold_events, data=_with_games(gold.gold_events.data, gold_games)),
-        gold_rallies=_rally_gold(gold.gold_rallies, gold_games),
+        run=RunFiles(),
+        gold_events=None,
+        gold_rallies=None,
         gold_ball=None,
+        gold_feet=gold.gold_feet if feet else None,
         camera=camera,
         fallback_camera=None,
     )
+    if gold_games:
+        assert gold.gold_events is not None and other.gold_events is not None
+        run_log = _with_games(other.gold_events.data, other_games)
+        if camera is not None:
+            run_log = map_bounces(run_log, camera)
+        gold_log = _with_games(gold.gold_events.data, gold_games)
+        video = replace(
+            video,
+            run=RunFiles(events=run_log, stats=compute_stats(run_log, RUN_ID)),
+            gold_events=replace(gold.gold_events, data=gold_log),
+            gold_rallies=_rally_gold(gold.gold_rallies, gold_games),
+        )
+        run_gold.append(other.gold_events)
+    if feet:
+        assert other.gold_feet is not None
+        run_gold.append(other.gold_feet)
     return EvalSet(
         run_id=RUN_ID,
         split=split,
         videos=[video],
         notes=notes,
-        run_gold=[other.gold_events],
+        run_gold=run_gold,
         eval_commit=eval_commit,
         evaluated_at=evaluated_at or datetime.now(UTC),
     )
 
 
 def score_agreement(eval_set: EvalSet) -> list[EvalRow]:
-    """The event, attribution, bounce, stat, rally and rally-winner rows, without the baseline's."""
-    rows = [row for scorer in SCORERS for row in scorer(eval_set)]
+    """The event, attribution, bounce, stat, rally and rally-winner rows, without the baseline's,
+    when both labellers have full-event gold. The foot-click row when both have foot clicks."""
+    events = eval_set.videos[0].gold_events is not None
+    rows = [row for scorer in SCORERS for row in scorer(eval_set)] if events else []
     kept = [r for r in rows if not (r.stage == stats.STAGE and r.metric in BASELINE_METRICS)]
-    return [_reworded(r) for r in kept]
+    return [*(_reworded(r) for r in kept), *score_click_agreement(eval_set, UNCALIBRATED)]
 
 
 def agreement_notes(eval_set: EvalSet) -> list[str]:
