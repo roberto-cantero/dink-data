@@ -45,6 +45,7 @@ def test_studio_without_a_mode_fails():
     assert result.exit_code == 1
     assert "rally mode" in result.output
     assert "events mode" in result.output
+    assert "foot mode" in result.output
 
 
 def test_studio_takes_one_mode_at_a_time():
@@ -64,6 +65,31 @@ def test_events_mode_without_the_video_or_r2_says_where_it_goes(tmp_path):
     )
     assert result.exit_code == 1
     assert f"{vid}.mp4" in result.output
+
+
+def test_foot_mode_without_r2_needs_the_split(tmp_path):
+    vid = "v_5eed00000000a001"
+    result = runner.invoke(
+        app, ["studio", "--feet", vid, "--labeller", "marti", "--videos", str(tmp_path), "--local"]
+    )
+    assert result.exit_code == 1
+    assert "--split" in result.output
+
+
+def test_foot_mode_without_the_video_or_r2_says_where_it_goes(tmp_path):
+    vid = "v_5eed00000000a001"
+    args = ["studio", "--feet", vid, "--labeller", "marti", "--split", "test"]
+    result = runner.invoke(app, [*args, "--videos", str(tmp_path), "--local"])
+    assert result.exit_code == 1
+    assert f"{vid}.mp4" in result.output
+
+
+def test_foot_mode_is_one_mode_too():
+    vid = "v_5eed00000000a001"
+    args = ["studio", "--feet", vid, "--label", vid, "--labeller", "marti", "--local"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "Pick one mode" in result.output
 
 
 def test_studio_rejects_a_raw_id(tmp_path):

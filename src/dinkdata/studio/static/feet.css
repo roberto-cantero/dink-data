@@ -1,0 +1,53 @@
+/* Foot mode, on top of rally.css. */
+
+#stage { overflow: hidden; user-select: none; touch-action: none; cursor: crosshair; }
+#stage img, #stage #overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#stage #overlay { pointer-events: none; }
+#stage.dragging { cursor: grabbing; }
+#stage.looking { cursor: not-allowed; }
+#loupe {
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  border: 2px solid white;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px black;
+}
+#hint { pointer-events: none; }
+#hint:empty { display: none; }
+#view { margin-top: 4px; font-family: ui-monospace, monospace; color: var(--muted); }
+
+#r2 { font-family: ui-monospace, monospace; color: var(--muted); }
+#r2.off { color: var(--amber); }
+
+#progress { margin: 0 0 8px; font-weight: 600; }
+#frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+#frames li {
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  font-family: ui-monospace, monospace;
+  cursor: pointer;
+}
+#frames li.done { background: var(--game); }
+#frames li.part { color: var(--amber); }
+#frames li.current { outline: 2px solid var(--text); }
+#frames li.extra { font-style: italic; }
+
+#keys dt { font-weight: 600; float: left; clear: left; width: 120px; }
+#keys dd { margin: 0 0 4px 128px; }
+#keys p { color: var(--muted); }

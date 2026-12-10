@@ -770,6 +770,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 |---|---|---|
 | Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
+| Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
 | Ball | CVAT first | Ball clicks start in CVAT in M0. A converter turns CVAT's export into our `ball_labels` contract and has a test that checks frame alignment, because misaligned frames broke the prototype's labels. Once a ball model exists, CVAT can show its predictions for people to accept or fix. A studio ball mode is optional later |
 | Review | M4 | Items appear lowest confidence first, including highlight selections. Edits are saved as patches |
@@ -965,6 +966,25 @@ centre in each frame, or mark it hidden. CVAT can fill frames between clicks alo
 flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
 full-event gold against a's on the agreement video. It counts only the games both labellers
 finished, and the hit and bounce targets come from it.
+
+Foot clicks build on rally gold. Run `uv run --env-file .env dink studio --feet <video_id>
+--labeller <handle>`. The studio reads the video's split from the catalog, downloads the video
+if it isn't local, and picks 25 serves spread evenly through the rally gold. For each serve it
+shows the frame nearest 0.575 s before the serve, the middle of the formation window the serve
+detector reads. On each frame, mark the 4 players in any order:
+1. Click the floor point midway between a player's feet. The loupe magnifies 4 times, and a
+   placed point can be dragged.
+2. Press H for a player whose feet another player or the net hides, and O for a player whose
+   feet are outside the picture. Never guess a foot you can't see.
+3. Backspace undoes the last mark. The left and right arrows show up to 5 frames either side,
+   to see where a foot meets the floor, but clicks only land on the serve frame.
+4. Enter or N goes to the next frame once all 4 are marked, P goes back and J jumps to the next
+   unfinished frame.
+5. S saves every frame so far to `labels/feet/<video_id>/<your name>/v<n>.parquet` and uploads
+   it to R2. Nothing is overwritten, and the next start opens the latest version.
+
+8 test videos give the 200 frames, about 800 clicks. Eval scores a frame only once all 4
+players are marked, and only on a video whose camera is calibrated.
 
 ## 10. Evaluation and targets
 
