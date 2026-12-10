@@ -32,20 +32,25 @@ ALL = (ERROR, ERROR_NEAR, ERROR_FAR, MISSED, OUT_OF_FRAME, ESTIMATED)
 RUN_ROWS = (ERROR, ERROR_NEAR, ERROR_FAR, MISSED, ESTIMATED)
 Point = tuple[float, float]
 Entry = Point | str
-"""A court point the labeller clicked, or "hidden" or "out_of_frame"."""
+"""A court point the labeller clicked, SKY, or "hidden" or "out_of_frame"."""
+SKY = "sky"
 
 IDS: tuple[PlayerId, ...] = ("p1", "p2", "p3", "p4")
 FAR_A, FAR_B, NEAR_A, NEAR_B = (5.0, 2.0), (15.0, 2.0), (5.0, 42.0), (15.0, 42.0)
 
 
 def clicks(frames: Mapping[int, Sequence[Entry]], cam: CameraCalibration = CAM) -> pa.Table:
-    """Foot clicks: each court point becomes the pixel the camera sees it at."""
+    """Foot clicks: each court point becomes the pixel the camera sees it at. SKY is a
+    visible click at the top of the picture, above the horizon, which no floor point maps to."""
     size = (cam.image_size.width, cam.image_size.height)
     rows = []
     for frame, entries in sorted(frames.items()):
         for entry in entries:
             status: FootStatus
-            if isinstance(entry, str):
+            if entry == SKY:
+                x, y = cam.image_size.width / 2, 0.0
+                status = "visible"
+            elif isinstance(entry, str):
                 x = y = None
                 status = entry  # type: ignore[assignment]
             else:
@@ -270,3 +275,29 @@ def test_no_calibration_is_not_measured_even_when_the_run_skipped_a_clicked_vide
     rows = table(score_feet(es))
     reason = "no video with foot clicks has a calibration in its events.json"
     assert all(rows[m] == ("not_measured", reason) for m in RUN_ROWS)
+
+
+def test_a_click_the_calibration_cant_place_is_left_out_and_noted():
+    """Robby on #162: it's a calibration problem, not the run's, so it isn't missed."""
+    gold = clicks({10: [FAR_A, FAR_B, NEAR_A, SKY]})
+    es = eval_set(video(1, gold, tracks({10: [FAR_A, FAR_B, NEAR_A]})))
+    rows = table(score_feet(es))
+    assert rows[MISSED] == (0, 3)
+    assert rows[ERROR] == (pytest.approx(0, abs=1e-4), 3)
+    assert rows[OUT_OF_FRAME] == (0, 4)
+    assert feet_notes(es) == [
+        "v_5eed00000000e001 has 1 foot click its calibration can't place on the court. "
+        "The foot error and missed rows leave it out."
+    ]
+
+
+def test_a_video_whose_clicks_all_fail_to_map_has_no_missed_feet_to_count():
+    gold = clicks({10: [SKY, SKY, "hidden", "out_of_frame"]})
+    es = eval_set(
+        video(1, gold, tracks({10: FOUR})), video(2, clicks({10: FOUR}), tracks({10: FOUR}))
+    )
+    rows = table(score_feet(es))
+    assert rows[MISSED] == (0, 4)
+    assert "v_5eed00000000e001 has 2 foot clicks its calibration can't place on the court. " in (
+        " ".join(feet_notes(es))
+    )

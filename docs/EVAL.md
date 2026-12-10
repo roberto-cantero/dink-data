@@ -224,8 +224,10 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - `foot_error_ft` is the median distance in feet over paired feet, rounded to 0.01 ft.
   `foot_error_ft_near` and `foot_error_ft_far` split the pairs at the net by the clicked foot.
 - `foot_missed` is the share of visible clicked feet with no run foot left to pair. A foot the
-  run only estimated from the hips counts as missed. A clicked video with no `players.parquet`
-  counts as all missed, and the notes list it. With no
+  run only estimated from the hips counts as missed. A click the calibration can't place on the
+  court, such as one above the horizon, is a calibration problem, so it is left out of the error
+  and missed rows, and the notes count it. A clicked video with no `players.parquet` counts as
+  all missed, and the notes list it. With no
   `players.parquet` on any video of the split, the error and missed rows say `not run`.
 - `foot_out_of_frame` is the share of marked players that are out of frame. It needs only the
   clicks, so it has a value even when the run has no `players.parquet`. It is information: it

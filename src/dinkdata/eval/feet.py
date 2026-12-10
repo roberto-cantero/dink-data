@@ -11,8 +11,9 @@ On each frame, the run's foot points are the `players.parquet` rows with a `play
 points pair by the smallest total distance, with no cutoff and without player ids, so identity
 mistakes stay in the partner-identity rows. The error is the median distance in feet over
 paired feet, overall and split at the net by the gold point. A visible clicked foot with no run
-foot left to pair is missed. A clicked video the run skipped counts as all missed. The
-out-of-frame share needs only the clicks.
+foot left to pair is missed. A click the calibration can't place on the court is left out and
+noted, because that is the calibration's fault, not the run's. A clicked video the run skipped
+counts as all missed. The out-of-frame share needs only the clicks.
 """
 
 import itertools
@@ -131,15 +132,30 @@ def score_feet(eval_set: EvalSet) -> list[EvalRow]:
 
 
 def feet_notes(eval_set: EvalSet) -> list[str]:
-    """One note for the report per clicked video the error rows leave out."""
+    """One note for the report per clicked video the error rows leave out, and per video with
+    clicks its calibration can't place on the court."""
     if not stage_has_run(eval_set, FEET_STAGE):
         return []
-    return [
-        f"{v.video_id} has foot clicks, but its events.json names no calibration. "
-        "The foot error and missed rows leave it out."
-        for v in eval_set.videos
-        if v.gold_feet is not None and v.run.players is not None and v.camera is None
-    ]
+    notes = []
+    for v in eval_set.videos:
+        if v.gold_feet is None or v.run.players is None:
+            continue
+        if v.camera is None:
+            notes.append(
+                f"{v.video_id} has foot clicks, but its events.json names no calibration. "
+                "The foot error and missed rows leave it out."
+            )
+            continue
+        visible = _finished(v.gold_feet.data).visible.values()
+        unplaced = sum(len(pixels) - len(_court(pixels, v.camera)) for pixels in visible)
+        if unplaced:
+            clicks = "foot click" if unplaced == 1 else "foot clicks"
+            it = "it" if unplaced == 1 else "them"
+            notes.append(
+                f"{v.video_id} has {unplaced} {clicks} its calibration can't place on the "
+                f"court. The foot error and missed rows leave {it} out."
+            )
+    return notes
 
 
 @dataclass(frozen=True)
@@ -162,9 +178,10 @@ def _distances(clicks: _Clicks, players: pa.Table, camera: CameraCalibration) ->
     gold_count = missed = 0
     for frame, pixels in clicks.visible.items():
         measured = [point for point, guess in run.get(frame, []) if not guess]
-        pairs = _pairs(_court(pixels, camera), measured)
-        gold_count += len(pixels)
-        missed += len(pixels) - len(pairs)
+        gold = _court(pixels, camera)
+        pairs = _pairs(gold, measured)
+        gold_count += len(gold)
+        missed += len(gold) - len(pairs)
         for g, r in pairs:
             distance = round(math.dist(g, r), DECIMALS)
             overall.append(distance)
