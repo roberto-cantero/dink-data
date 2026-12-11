@@ -32,6 +32,15 @@ def test_the_latest_named_foot_clicks_load_with_their_version(bucket):
     assert load(bucket).videos[0].gold_feet is None
 
 
+def test_a_video_the_run_skipped_gets_its_cameras_latest_calibration(bucket):
+    bucket.camera(C2, 1, "diagonal", 3.0)
+    bucket.named_foot_labels(V2, "marti", 1, "dev")
+    v2 = load(bucket).videos[1]
+    assert v2.camera is None
+    assert v2.best_camera is not None
+    assert v2.best_camera.camera_id == C2
+
+
 def test_a_video_with_only_named_foot_clicks_is_in_the_set(bucket):
     bucket.named_foot_labels(V2, "marti", 1, "dev")
     es = load(bucket)

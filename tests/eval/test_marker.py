@@ -1,6 +1,7 @@
 """The marker rows (docs/EVAL.md, "Marker rows"), on synthetic named clicks and tracks."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass, fields, replace
 from typing import cast
 
 import numpy as np
@@ -23,6 +24,7 @@ from dinkdata.eval.marker import (
     marker_notes,
     score_marker,
 )
+from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.missed import missed_notes
 from dinkdata.studio import rally
 from tests.eval.event_logs import camera
@@ -321,10 +323,35 @@ def test_a_skipped_video_counts_only_the_clicks_its_calibration_places():
     assert table(score_marker(es))[ON_RIGHT_PLAYER] == (16 / 31, 31)
 
 
-def test_a_skipped_video_with_no_calibration_is_left_out():
+def test_a_skipped_video_with_no_calibration_counts_every_visible_click_as_failed():
     v2 = video(2, clicks(everyone()), None, cam=None)
     es = eval_set(video(1, clicks(everyone()), tracks(everyone())), v2)
-    assert table(score_marker(es))[ON_RIGHT_PLAYER] == (1.0, 16)
+    assert table(score_marker(es))[ON_RIGHT_PLAYER] == (0.5, 32)
+
+
+def test_a_skipped_video_places_its_clicks_with_the_cameras_latest_calibration():
+    gold = everyone()
+    gold[40] = {**SPOTS, "p2": SKY}
+    v2 = replace(video(2, clicks(gold), None, cam=None), fallback_camera=CAM)
+    es = eval_set(video(1, clicks(everyone()), tracks(everyone())), v2)
+    assert table(score_marker(es))[ON_RIGHT_PLAYER] == (16 / 31, 31)
+
+
+@dataclass(frozen=True)
+class TwoLabellers(VideoInputs):
+    """Event gold and rally gold marked the first game with edges 0.05 s apart."""
+
+    @property
+    def rally_gold_spans(self) -> list[TimeSpan]:
+        return [TimeSpan(0.0, 0.35), TimeSpan(0.05, 5.0)]
+
+
+def test_overlapping_gold_spans_are_one_game():
+    run = everyone()
+    run[40] = {**SPOTS, "p1": SPOTS["p2"], "p2": SPOTS["p1"]}
+    base = video(1, clicks(everyone()), tracks(run))
+    v = TwoLabellers(**{f.name: getattr(base, f.name) for f in fields(VideoInputs)})
+    assert table(score_marker(eval_set(v)))[ON_RIGHT_PLAYER] == (14 / 16, 16)
 
 
 def test_a_clicked_video_whose_run_names_no_calibration_is_left_out_and_noted():

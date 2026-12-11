@@ -267,17 +267,19 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   `highlights.json` nor the reel MP4, so they score every labelled frame as if its rally were a
   clip, and the selector can't change what they measure.
 - The marker and the clicks are floor points, so both become court feet with the calibration
-  the run's `events.json` names. A clicked video whose run names none is left out of
-  `marker_on_right_player`, and the notes list it.
+  the run's `events.json` names. A clicked video with `players.parquet` whose run names no
+  calibration is left out of `marker_on_right_player`, and the notes list it.
 - The marker is on a person when that person's click is the nearest visible click and at most
   3 ft away: about a body width plus the foot error pose estimation gives, and well under the
   gap between partners.
-- For each game, the run's p1 to p4 pair one to one with the gold people: the pairing that puts
-  the most finished frames on their paired person wins. When pairings tie, the run's own names
-  win if they are among the tied ones. So a naming swap that lasts the whole game counts in the
-  partner identity rows, not here, because the reel still shows one person throughout. An id
-  switch in the middle of a game fails the frames after it. An id that is never on anyone
-  still pairs with the person left over, so its frames fail wherever that person is visible.
+- Event gold and rally gold can mark one game with slightly different edges, so overlapping
+  gold spans count as one game. For each game, the run's p1 to p4 pair one to one with the gold
+  people: the pairing that puts the most finished frames on their paired person wins. When
+  pairings tie, the run's own names win if they are among the tied ones. So a naming swap that
+  lasts the whole game counts in the partner identity rows, not here, because the reel still
+  shows one person throughout. An id switch in the middle of a game fails the frames after it.
+  An id that is never on anyone still pairs with the person left over, so its frames fail
+  wherever that person is visible.
 - `marker_on_right_player` is the share of judged player-frames where the marker is on the
   paired person. A frame for an id is judged when its paired person is visible. It fails when
   the marker is on someone else or on no one, including a marker left behind when its track
@@ -286,7 +288,9 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - `marker_player_not_visible` is the share of marked people on finished frames who are hidden
   or out of frame, as information. It needs only the clicks, so it has a value even when the
   run has no `players.parquet`.
-- A clicked video with no `players.parquet` counts as all failed, and the notes list it. With
+- A clicked video with no `players.parquet` counts as all failed, and the notes list it. Its
+  visible clicks are placed with the run's calibration, or else the camera's latest, and
+  counted all when the camera has none, so a run never scores better by skipping a video. With
   no `players.parquet` on any video of the split, `marker_on_right_player` says `not run`.
   With no named foot clicks on the split, both rows say `not measured`.
 - The intervals resample whole videos. There is no target yet. One is agreed after the first

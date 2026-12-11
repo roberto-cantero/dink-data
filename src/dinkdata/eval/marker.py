@@ -32,6 +32,7 @@ from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.feet import PLAYERS_PER_FRAME
 from dinkdata.court.floor import image_to_court
 from dinkdata.eval.load import NAMED_FEET_KIND, EvalSet, VideoInputs
+from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import MARKER_STAGE, stage_has_run
 from dinkdata.eval.ratios import GameRatio, ratio_rows
@@ -103,13 +104,9 @@ def score_marker(eval_set: EvalSet) -> list[EvalRow]:
     judged: list[GameRatio] = []
     for v in videos:
         c = clicked[v.video_id]
-        if v.camera is None:
-            continue
         if v.run.players is None:
-            gold = _gold(c, v.camera).values()
-            placed = sum(not isinstance(g, str) for frame in gold for g in frame.values())
-            judged.append(GameRatio(v.setup, 0, placed, empty))
-        else:
+            judged.append(GameRatio(v.setup, 0, _skipped(c, v.best_camera), empty))
+        elif v.camera is not None:
             right, total = _judge(c, v.run.players, v.camera)
             judged.append(GameRatio(v.setup, right, total, empty))
     if not judged:
@@ -234,7 +231,7 @@ def _finished(video: VideoInputs, table: pa.Table) -> _Clicks:
     by_frame: dict[int, dict[str, dict]] = defaultdict(dict)
     for row in table.to_pylist():
         by_frame[row["frame"]][row["player_id"]] = row
-    spans = video.rally_gold_spans
+    spans = _games(video.rally_gold_spans)
     frames: dict[int, dict[str, dict]] = {}
     game: dict[int, int] = {}
     outside = 0
@@ -249,6 +246,27 @@ def _finished(video: VideoInputs, table: pa.Table) -> _Clicks:
         else:
             outside += 1
     return _Clicks(frames, game, outside)
+
+
+def _skipped(clicks: _Clicks, camera: CameraCalibration | None) -> int:
+    """The judged player-frames of a video the run skipped, which all fail: the visible clicks
+    the camera places, or every visible click when the video has no calibration at all."""
+    if camera is None:
+        return clicks.entries - clicks.not_visible
+    gold = _gold(clicks, camera).values()
+    return sum(not isinstance(g, str) for frame in gold for g in frame.values())
+
+
+def _games(spans: list[TimeSpan]) -> list[TimeSpan]:
+    """The gold games in time order, with overlapping spans merged. Event gold and rally gold
+    can mark one game with slightly different edges, and each game is paired on its own."""
+    games: list[TimeSpan] = []
+    for span in sorted(spans, key=lambda s: s.start_t):
+        if games and span.start_t <= games[-1].end_t:
+            games[-1] = TimeSpan(games[-1].start_t, max(games[-1].end_t, span.end_t))
+        else:
+            games.append(span)
+    return games
 
 
 def _not_measured(eval_set: EvalSet, reason: str) -> list[EvalRow]:

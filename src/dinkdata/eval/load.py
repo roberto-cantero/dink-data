@@ -123,13 +123,13 @@ class VideoInputs:
     """The calibration the run's events.json names. None without one."""
     fallback_camera: CameraCalibration | None = None
     """The latest calibration of the video's catalog camera. Loaded only when `camera` is None
-    and the video has ball, event or foot gold."""
+    and the video has ball, event, foot or named foot gold."""
     gold_feet: GoldFile[pa.Table] | None = None
     """Foot clicks (`foot_labels`). The foot rows map their pixels with `camera`, the run's.
     `dink eval agreement` has no run, so it maps them with `fallback_camera`."""
     gold_named_feet: GoldFile[pa.Table] | None = None
     """Named foot clicks (`named_foot_labels`), the gold for the marker rows. They map with
-    `camera`, the run's."""
+    `camera`, the run's, or with `best_camera` when the run skipped the video."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -378,7 +378,7 @@ class _Reader:
                 f"is for {rallies.data.video_id} by {rallies.data.labeller}",
             )
         camera = self.camera(run.events, f"runs/{run_id}/{video_id}/events.json")
-        needs_fallback = camera is None and any(g is not None for g in (ball, events, feet))
+        needs_fallback = camera is None and any(g is not None for g in (ball, events, feet, named))
         return VideoInputs(
             video_id=video_id,
             camera_id=row.camera_id,
