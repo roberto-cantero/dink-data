@@ -1,0 +1,33 @@
+/* Named foot mode, on top of rally.css and feet.css. */
+
+#clip { position: absolute; inset: 0; width: 100%; height: 100%; background: black; }
+
+#server { margin: 0 0 8px; font-weight: 600; }
+
+#players {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+#players li {
+  flex: 1;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  font-family: ui-monospace, monospace;
+  text-align: center;
+  cursor: pointer;
+}
+#players li.team-a { border-color: rgb(0, 200, 255); }
+#players li.team-b { border-color: rgb(255, 120, 200); }
+#players li.marked { background: var(--game); }
+#players li.picked { outline: 2px solid var(--text); }
+
+#whos { margin: 0 0 12px; }
+#whos-note { margin: 0 0 4px; color: var(--muted); }
+#crops { display: flex; gap: 4px; }
+#crops figure { margin: 0; text-align: center; font-family: ui-monospace, monospace; }
+#crops canvas { display: block; width: 72px; height: 144px; background: black; border-radius: 4px; }
