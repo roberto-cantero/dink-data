@@ -1,4 +1,4 @@
-"""The Parquet contracts: catalog, frames, ball, candidates and ball labels."""
+"""The Parquet contracts: catalog, frames, ball, candidates, ball labels and foot labels."""
 
 from datetime import datetime
 
@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from dinkdata.contracts.ball import BALL, BALL_LABELS
 from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG
+from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.tables import TableContract
 from tests.contracts.examples import example
@@ -20,6 +21,7 @@ CONTRACTS: dict[str, TableContract] = {
     "ball": BALL,
     "candidates": CANDIDATES,
     "ball_labels": BALL_LABELS,
+    "foot_labels": FOOT_LABELS,
 }
 
 
@@ -113,6 +115,13 @@ def first(field, value):
         pytest.param("candidates", lambda d: d.reverse(), "sorted", id="unsorted"),
         pytest.param("ball_labels", first("split", "test"), "split", id="mixed splits"),
         pytest.param("ball_labels", first("visible", False), "visible", id="hidden click"),
+        pytest.param("foot_labels", first("split", "dev"), "split", id="feet mixed splits"),
+        pytest.param("foot_labels", lambda d: d.insert(0, d.pop()), "sorted", id="feet unsorted"),
+        pytest.param("foot_labels", lambda d: d.insert(1, dict(d[0])), "4 rows", id="5 in a frame"),
+        pytest.param("foot_labels", lambda d: d[1].update(t=1.0), "same within", id="feet t"),
+        pytest.param("foot_labels", first("status", "hidden"), "visible", id="hidden with x"),
+        pytest.param("foot_labels", first("status", "guessed"), "status", id="unknown status"),
+        pytest.param("foot_labels", lambda d: d[3].update(x=1.0), "x and y", id="x without y"),
     ],
 )
 def test_table_rules(name, change, message):
@@ -133,6 +142,10 @@ def test_table_rules(name, change, message):
         pytest.param("candidates", first("hitter", [1.0, 0.0, 0.0]), id="three hitters"),
         pytest.param("ball_labels", first("split", "val"), id="unknown split"),
         pytest.param("ball_labels", first("conf", 1.0), id="unknown column"),
+        pytest.param("foot_labels", first("status", "out_of_frame"), id="out of frame with x"),
+        pytest.param("foot_labels", lambda d: d[3].update(x=1.0, y=2.0), id="clicked out"),
+        pytest.param("foot_labels", first("status", "guessed"), id="feet unknown status"),
+        pytest.param("foot_labels", first("player_id", "p1"), id="feet player id"),
     ],
 )
 def test_row_rejects(name, change):

@@ -88,10 +88,9 @@ def test_events_without_a_calibration_are_not_measured():
     )
 
 
-def test_gpu_time_foot_error_and_marker_are_not_measured():
+def test_gpu_time_and_marker_are_not_measured():
     rows = score_not_measured(eval_set(video(1, None)))
     assert [(r.stage, r.metric, r.setup, r.status, r.reason) for r in rows] == [
-        ("players", "foot_error_ft", "all", "not_measured", "waits for a foot-click contract"),
         (
             "highlights",
             "marker_on_right_player",

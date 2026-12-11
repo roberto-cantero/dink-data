@@ -8,7 +8,6 @@ from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 
 NOT_MEASURED = [
-    ("players", "foot_error_ft", "waits for a foot-click contract"),
     ("highlights", "marker_on_right_player", "the marker has no gold reference yet"),
     ("gpu_time", "gpu_seconds_per_video", "waits for #54 to record GPU time in a run"),
 ]

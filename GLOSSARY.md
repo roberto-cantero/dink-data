@@ -227,6 +227,10 @@ Gold labels with every hit, bounce, hitter and rally outcome of a game.
 **Rally-level gold**:
 Gold labels with each rally's server, side and winner, plus the score as played and any rule deviation.
 
+**Foot clicks**:
+Gold labels that mark the 4 players on serve frames: the floor point midway between a player's feet, or the player hidden or out of frame. They measure foot error.
+_Avoid_: foot labels, keypoint gold
+
 **Silver labels**:
 Model output corrected by a person, used for training.
 

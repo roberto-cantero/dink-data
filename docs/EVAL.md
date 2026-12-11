@@ -22,14 +22,16 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
-  GPU time, foot error or the marker check, has the status `not measured` and a reason.
+  GPU time, the marker check, or foot error before anyone has clicked feet on the split, has the
+  status `not measured` and a reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
   metric's change and the verdict per camera setup (see Comparing two runs). The flag is
   `--against`, not `--baseline`, because baseline already means the median-count prediction.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1.
+  the events gate reads its F1. When both labellers clicked feet on the video, it adds
+  `foot_click_agreement_ft` (see Foot rows), and then it needs no full-event gold.
 
 ## Matching
 
@@ -94,7 +96,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
@@ -206,6 +208,36 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   any video of the split, the rows say `not run`.
 - The calibration doesn't yet record whether all four court corners are in frame, so the rows
   split by camera setup, not by framing.
+
+## Foot rows
+
+- Foot clicks (`foot_labels`) mark the 4 players on about 25 serve frames per video, each 0.575
+  seconds before a serve: a pixel on the floor midway between the feet, or the player hidden or
+  out of frame. Only frames with all 4 players marked count.
+- The clicked pixels become court feet with the calibration the run's `events.json` names,
+  because the run placed its feet with it. A clicked video whose run names none is left out of
+  the error and missed rows, and the notes list it.
+- The run's feet on a frame are the `players.parquet` rows with a `player_id` and a
+  `foot_court`, except feet estimated from the hips (`estimated_foot`), which gold can't check.
+  Clicked and run feet pair one to one by the smallest total distance, with no cutoff and
+  without player ids, so an identity mistake shows up in the partner identity rows, not here.
+- `foot_error_ft` is the median distance in feet over paired feet, rounded to 0.01 ft.
+  `foot_error_ft_near` and `foot_error_ft_far` split the pairs at the net by the clicked foot.
+- `foot_missed` is the share of visible clicked feet with no run foot left to pair. A foot the
+  run only estimated from the hips counts as missed. A click the calibration can't place on the
+  court, such as one above the horizon, is a calibration problem, so it is left out of the error
+  and missed rows, and the notes count it. A clicked video with no `players.parquet` counts as
+  all missed, and the notes list it. With no
+  `players.parquet` on any video of the split, the error and missed rows say `not run`.
+- `foot_out_of_frame` is the share of marked players that are out of frame. It needs only the
+  clicks, so it has a value even when the run has no `players.parquet`. It is information: it
+  says how often the camera loses a player at the serve.
+- `foot_estimated` is the share of the run's feet on finished clicked frames that it estimated
+  from the hips, as information.
+- The intervals resample whole videos.
+- `foot_click_agreement_ft` comes only from `dink eval agreement`. On frames both labellers
+  finished, it pairs the feet both clicked by the smallest total distance and takes the median
+  distance in feet. Both labellers' clicks map with the camera's latest calibration.
 
 ## Highlights rows
 

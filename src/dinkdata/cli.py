@@ -206,14 +206,31 @@ def studio(
             help="Video id to label in events mode, on top of its rally gold.", show_default=False
         ),
     ] = None,
+    feet: Annotated[
+        str | None,
+        typer.Option(
+            help="Video id to label in foot mode: foot clicks on serve frames from its rally gold.",
+            show_default=False,
+        ),
+    ] = None,
     labeller: Annotated[str | None, typer.Option(help="Your short handle, such as marti.")] = None,
     rallies_from: Annotated[
         str | None,
         typer.Option(
-            help="Events mode: whose rally gold to build on. Defaults to yours.",
+            help="Events and foot mode: whose rally gold to build on. Defaults to yours.",
             show_default=False,
         ),
     ] = None,
+    split: Annotated[
+        SplitChoice | None,
+        typer.Option(
+            help="Foot mode: the video's split. Read from the catalog when R2 is on.",
+            show_default=False,
+        ),
+    ] = None,
+    frames: Annotated[
+        int, typer.Option(help="Foot mode: serve frames to click on the video.", min=1)
+    ] = 25,
     videos: Annotated[
         Path, typer.Option(help="Local folder of videos named <video_id>.mp4, as in R2.")
     ] = Path("data/videos"),
@@ -223,20 +240,23 @@ def studio(
     ] = False,
     port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8765,
 ) -> None:
-    """Open the labelling studio in rally mode (--rallies) or events mode (--label).
+    """Open the labelling studio in rally mode (--rallies), events mode (--label) or foot mode
+    (--feet).
 
     Videos are found by id, so a file name with a session id never reaches the command line.
-    Run with `uv run --env-file .env` so saves also go to R2. Events mode downloads the video
-    and its frames.parquet from R2 when they aren't in --videos.
+    Run with `uv run --env-file .env` so saves also go to R2. Events and foot mode download the
+    video and its frames.parquet from R2 when they aren't in --videos.
     """
-    video_id = label or rallies
-    if labeller is None or video_id is None or (label and rallies):
+    chosen = [v for v in (rallies, label, feet) if v is not None]
+    if labeller is None or len(chosen) != 1:
         typer.echo(
             "Pick one mode: dink studio --rallies <video_id> --labeller <handle> for rally mode, "
-            "or dink studio --label <video_id> --labeller <handle> for events mode.",
+            "dink studio --label <video_id> --labeller <handle> for events mode, or "
+            "dink studio --feet <video_id> --labeller <handle> for foot mode.",
             err=True,
         )
         raise typer.Exit(code=1)
+    video_id = chosen[0]
     try:
         import uvicorn
 
@@ -255,15 +275,42 @@ def studio(
     elif not local:
         typer.echo("R2 is off, so labels stay in --labels. Run with uv run --env-file .env.")
     try:
-        if label:
-            video, frames = sync.fetch_video(store, videos, label)
+        if feet:
+            import tempfile
+
+            from dinkdata.contracts.common import Split
+            from dinkdata.eval.load import read_catalog
+            from dinkdata.studio.feet import resolve_split
+
+            given = cast(Split, split.value) if split else None
+            if store is None:
+                catalog = None
+            else:
+                with tempfile.TemporaryDirectory() as work:
+                    catalog = read_catalog(store, Path(work))
+            video_split = resolve_split(catalog, feet, given)
+            video, frame_table = sync.fetch_video(store, videos, feet)
+            studio_app = create_app(
+                video,
+                feet,
+                labeller,
+                labels,
+                mode="feet",
+                frames=frame_table,
+                store=store,
+                rallies_from=rallies_from,
+                split=video_split,
+                count=frames,
+            )
+        elif label:
+            video, frame_table = sync.fetch_video(store, videos, label)
             studio_app = create_app(
                 video,
                 label,
                 labeller,
                 labels,
                 mode="events",
-                frames=frames,
+                frames=frame_table,
                 store=store,
                 rallies_from=rallies_from,
             )
@@ -274,7 +321,7 @@ def studio(
     except (ValueError, r2.RcloneError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
-    mode = "Events" if label else "Rally"
+    mode = "Foot" if feet else "Events" if label else "Rally"
     typer.echo(f"{mode} mode for {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(studio_app, host="127.0.0.1", port=port)
 

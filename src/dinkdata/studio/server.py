@@ -1,22 +1,24 @@
 """The studio's local server. The page shows the video and sends marks; Python does the rest.
 
-Start it with `dink studio --rallies <video_id>` for rally mode or `dink studio --label
-<video_id>` for events mode, each with `--labeller <handle>`. It listens on 127.0.0.1 only,
-and the video's file name never reaches the page or a label file.
+Start it with `dink studio --rallies <video_id>` for rally mode, `dink studio --label
+<video_id>` for events mode or `dink studio --feet <video_id>` for foot mode, each with
+`--labeller <handle>`. It listens on 127.0.0.1 only, and the video's file name never reaches
+the page or a label file.
 
 `dink calibrate <camera_id>` starts Calibrate mode, which `create_calibrate_app` builds. It
 shows a median picture of one of the camera's videos, fits the clicks and saves a versioned
 calibration (`dinkdata.studio.calibrate`).
 
-Rally mode plays the video in the browser, which needs no exact frames. Events mode serves
-each frame exactly, by index, from the video reader, and every `t` it saves comes from the
-frame's timestamp (`dinkdata.studio.frames`). Saves are validated against the contracts,
+Rally mode plays the video in the browser, which needs no exact frames. Events mode and foot
+mode serve each frame exactly, by index, from the video reader, and every `t` they save comes
+from the frame's timestamp (`dinkdata.studio.frames`). Saves are validated against the contracts,
 written locally as a new version (`dinkdata.studio.store`), then uploaded to R2
 (`dinkdata.studio.sync`).
 """
 
 import base64
 import binascii
+import io
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
@@ -24,6 +26,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
+import pyarrow.parquet as pq
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -35,15 +38,17 @@ from dinkdata.contracts.common import (
     Frame,
     PlayerId,
     Seconds,
+    Split,
     load,
     to_json,
 )
+from dinkdata.contracts.feet import FOOT_LABELS, PLAYERS_PER_FRAME
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
 from dinkdata.data.r2 import ListingStore, RcloneError
-from dinkdata.studio import calibrate, events, rally, store, sync
+from dinkdata.studio import calibrate, events, feet, rally, store, sync
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +59,7 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 _PLAYERS: tuple[PlayerId, ...] = ("p1", "p2", "p3", "p4")
 _HANDLE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
-Mode = Literal["rally", "events"]
+Mode = Literal["rally", "events", "feet"]
 T = TypeVar("T")
 
 
@@ -116,12 +121,15 @@ def create_app(
     frames: Path | None = None,
     store: sync.LabelStore | None = None,
     rallies_from: str | None = None,
+    split: Split | None = None,
+    count: int = feet.COUNT,
 ) -> FastAPI:
     """The studio app for one video, one labeller and one mode.
 
-    `frames` is the video's frames.parquet, which events mode needs. `store` is R2, or None
-    to keep labels local. `rallies_from` is whose rally gold events mode builds on, by
-    default the labeller's own.
+    `frames` is the video's frames.parquet, which events and foot mode need. `store` is R2,
+    or None to keep labels local. `rallies_from` is whose rally gold events and foot mode
+    build on, by default the labeller's own. Foot mode also needs the video's `split`, which
+    every foot click carries, and clicks up to `count` serve frames.
     """
     if not re.fullmatch(VIDEO_ID_PATTERN, video_id):
         raise ValueError(f"not a video id: {video_id!r}. Make one with `dink id video`.")
@@ -132,6 +140,12 @@ def create_app(
         raise ValueError(f"no video at {video}. Save it there, named by its id.")
     if mode == "rally":
         return _rally_app(video, video_id, labeller, labels, store)
+    if mode == "feet":
+        if split is None:
+            raise ValueError("foot mode needs the video's split, from the catalog")
+        return _feet_app(
+            video, video_id, labeller, labels, frames, store, rallies_from, split, count
+        )
     return _events_app(video, video_id, labeller, labels, frames, store, rallies_from)
 
 
@@ -152,6 +166,22 @@ def _video_route(app: FastAPI, video: Path) -> None:
         # No filename, so the response carries no Content-Disposition with the file's name.
         # Every game is served at this same URL, so the browser must revalidate its copy.
         return FileResponse(video, media_type="video/mp4", headers={"Cache-Control": "no-cache"})
+
+
+def _frame_route(app: FastAPI, video_id: str, source: Any) -> None:
+    """GET /api/frame/{video_id}/{index}: one exact frame as a JPEG, from a `FrameSource`."""
+
+    # The video id is in the path because the studio always runs on the same port: a picture
+    # the browser cached for one game must never answer for the same index in another.
+    @app.get("/api/frame/{for_video}/{index}")
+    def frame(for_video: str, index: int) -> Response:
+        if for_video != video_id:
+            raise HTTPException(404, "that frame belongs to another video")
+        if not 0 <= index < len(source):
+            raise HTTPException(404, f"frame {index} is outside the video's {len(source)} frames")
+        # A frame's picture never changes, so the browser may keep it.
+        headers = {"Cache-Control": "private, max-age=86400, immutable"}
+        return Response(source.jpeg(index), media_type="image/jpeg", headers=headers)
 
 
 def _errors(error: ValidationError) -> list[str]:
@@ -310,17 +340,7 @@ def _events_app(
     def frame_times() -> dict[str, list[float]]:
         return {"t": source.times}
 
-    # The video id is in the path because the studio always runs on the same port: a picture
-    # the browser cached for one game must never answer for the same index in another.
-    @app.get("/api/frame/{for_video}/{index}")
-    def frame(for_video: str, index: int) -> Response:
-        if for_video != video_id:
-            raise HTTPException(404, "that frame belongs to another video")
-        if not 0 <= index < len(source):
-            raise HTTPException(404, f"frame {index} is outside the video's {len(source)} frames")
-        # A frame's picture never changes, so the browser may keep it.
-        headers = {"Cache-Control": "private, max-age=86400, immutable"}
-        return Response(source.jpeg(index), media_type="image/jpeg", headers=headers)
+    _frame_route(app, video_id, source)
 
     @app.get("/api/snap")
     def snap(t: Seconds) -> dict[str, Any]:
@@ -399,6 +419,105 @@ def _load_gold(
             f"{path.relative_to(labels)} isn't valid rally gold ({_errors(error)[0]}). If it is "
             "v1, run `dink contracts upgrade-rallies`."
         ) from None
+
+
+# ---- foot mode ----
+
+
+FEET_HELP = "The latest saved foot clicks aren't valid, so the studio won't build on them: "
+
+
+def _feet_app(
+    video: Path,
+    video_id: str,
+    labeller: str,
+    labels: Path,
+    frames: Path | None,
+    labels_store: sync.LabelStore | None,
+    rallies_from: str | None,
+    split: Split,
+    count: int,
+) -> FastAPI:
+    from dinkdata.studio.frames import FrameSource  # needs the cv extra, which rally mode doesn't
+
+    if frames is None or not frames.is_file():
+        raise ValueError(f"foot mode needs the video's frames.parquet, not {frames}")
+    source_handle = rallies_from or labeller
+    gold_folder = store.rally_folder(labels, video_id, source_handle)
+    feet_folder = labels / store.FEET / video_id / labeller
+    gold_r2 = R2(labels_store, labels, str(gold_folder.relative_to(labels)))
+    gold_r2.pull()
+    gold_refreshed = gold_r2.store is not None and gold_r2.error is None
+    r2 = R2(labels_store, labels, str(feet_folder.relative_to(labels)))
+    r2.pull()
+    gold, gold_version = _load_gold(gold_folder, labels_store, labels, video_id, source_handle)
+    table = FRAMES.read(frames)
+    source = FrameSource(video, table)
+    planned = feet.plan(gold, source.times, count)
+    r2.push()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        source.close()
+
+    app = _base_app("feet.html", lifespan)
+    _frame_route(app, video_id, source)
+
+    @app.get("/api/session")
+    def session() -> dict[str, Any]:
+        path = store.latest(feet_folder, ".parquet")
+        try:
+            saved = feet.from_table(FOOT_LABELS.read(path)) if path else feet.Marks(frames=[])
+        except ValueError as error:
+            raise HTTPException(422, f"{FEET_HELP}{error}") from None
+        return {
+            "video_id": video_id,
+            "labeller": labeller,
+            "split": split,
+            "rallies_from": source_handle,
+            "rally_gold_version": gold_version,
+            "rally_gold_refreshed": gold_refreshed,
+            "frame_url": f"/api/frame/{video_id}",
+            "frame_count": len(source),
+            "width": source.width,
+            "height": source.height,
+            "version": len(store.versions(feet_folder, ".parquet")),
+            "r2": r2.status(),
+            "frames": [
+                {
+                    **f.model_dump(mode="json"),
+                    "t": source.times[f.frame],
+                    "planned": f.frame in planned,
+                }
+                for f in feet.session_frames(planned, saved)
+                if f.frame < len(source)
+            ],
+        }
+
+    @app.post("/api/save")
+    def save(marks: feet.Marks) -> JSONResponse:
+        try:
+            labels_table = feet.to_table(marks, source.times, split)
+        except ValueError as error:
+            return JSONResponse({"errors": [str(error)]}, status_code=422)
+        buffer = io.BytesIO()
+        pq.write_table(labels_table, buffer)
+        r2.pull()
+        path = store.write_new_version(feet_folder, buffer.getvalue(), ".parquet")
+        return JSONResponse(
+            {
+                "version": int(path.stem[1:]),
+                "path": str(path.relative_to(labels)),
+                "finished": sum(len(f.feet) == PLAYERS_PER_FRAME for f in marks.frames),
+                "frames": len(marks.frames),
+                "uploaded": r2.push(),
+                "r2_on": r2.store is not None,
+                "r2_error": r2.error,
+            }
+        )
+
+    return app
 
 
 # ---- calibrate mode ----

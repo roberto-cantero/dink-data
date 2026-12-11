@@ -80,7 +80,8 @@ along y and never along x.
 ## Calibration
 
 1. A person runs `dink calibrate <camera_id>` and clicks the visible keypoints, 3 to 5
-   points along each visible court line, and the net tops (`docs/LABELLING.md`). The tool
+   points along each visible court line, and the net tops (`docs/LABELLING.md`). In M1,
+   Claude drafts these clicks for every camera and Robby reviews each one (ADR 0022). The tool
    needs at least 4 named floor keypoints, no 3 of them on one court line.
 2. The solver fits a pinhole camera with one focal length, the principal point at the image
    centre and radial distortion (k1, k2), using `scipy.optimize.least_squares` with a robust
@@ -97,7 +98,9 @@ along y and never along x.
    the odd camera by refitting the group without each camera in turn.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
    `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
-   from the first 20 calibrations. That threshold is in pixels at full 1080p resolution, the
+   from the calibrations Robby approved (#165). A draft's held-back error tests less than a
+   hand calibration's, because the draft places each corner where its two snapped lines
+   cross, so #165 checks drafts against hand clicks before it sets the number. That threshold is in pixels at full 1080p resolution, the
    only size PickleCam records today, so another size would need it scaled.
 5. The solver refuses a fit that puts the camera below the floor or on the far side of the
    net, which usually means swapped names, a lens whose undistortion folds inside the

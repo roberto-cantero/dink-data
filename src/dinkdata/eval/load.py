@@ -34,6 +34,7 @@ from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import CameraSetup, load
 from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
+from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights, check_highlights
 from dinkdata.contracts.players import read_players
@@ -49,7 +50,9 @@ CATALOG_PATH = "catalog/catalog.parquet"
 GOLD_EVENTS = "gold-events"
 GOLD_RALLIES = "gold-rallies"
 BALL_KIND = "ball"
-GoldKind = Literal["gold-events", "gold-rallies", "ball"]
+FEET_KIND = "feet"
+GoldKind = Literal["gold-events", "gold-rallies", "ball", "feet"]
+GOLD_KINDS: tuple[GoldKind, ...] = (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND, FEET_KIND)
 EvalSplit = Literal["dev", "test"]
 Listing = dict[str, dict[str, set[str]]]
 """A gold kind's files: video_id, then labeller, then the file names in that folder."""
@@ -112,7 +115,10 @@ class VideoInputs:
     """The calibration the run's events.json names. None without one."""
     fallback_camera: CameraCalibration | None = None
     """The latest calibration of the video's catalog camera. Loaded only when `camera` is None
-    and the video has ball or event gold."""
+    and the video has ball, event or foot gold."""
+    gold_feet: GoldFile[pa.Table] | None = None
+    """Foot clicks (`foot_labels`). The foot rows map their pixels with `camera`, the run's.
+    `dink eval agreement` has no run, so it maps them with `fallback_camera`."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -164,6 +170,7 @@ class EvalSet:
         for use, v in scored + [("baseline-", v) for v in self.baseline_videos]:
             events = use if v.event_gold_spans else f"{use}unfinished-"
             files += [(events, v.gold_events), (use, v.gold_rallies), (use, v.gold_ball)]
+            files += [(use, v.gold_feet)]
         files += [("run-", f) for f in self.run_gold]
         return "; ".join(f.label(prefix) for prefix, f in files if f is not None)
 
@@ -261,9 +268,7 @@ def load_eval_set(
         run_videos = _first_parts(store.files(f"runs/{run_id}"))
         if not run_videos:
             raise EvalInputError(f"runs/{run_id}/", "the run has no files")
-        gold_videos = {
-            kind: _gold_listing(store, kind) for kind in (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND)
-        }
+        gold_videos = {kind: _gold_listing(store, kind) for kind in GOLD_KINDS}
         chosen: set[str] = set()
         for video_id in sorted(run_videos):
             row = catalog.get(video_id)
@@ -310,7 +315,7 @@ def read_gold_video(
 ) -> VideoInputs:
     """One video's gold from `labeller` alone, with no run, as `load_eval_set` reads it."""
     reader = _Reader(store, work, split, labeller)
-    listing = {kind: _gold_listing(store, kind) for kind in (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND)}
+    listing = {kind: _gold_listing(store, kind) for kind in GOLD_KINDS}
     return reader.video(row, None, listing)
 
 
@@ -350,7 +355,8 @@ class _Reader:
         run = self.run_files(run_id, video_id) if run_id is not None else RunFiles()
         events = self.gold_events(video_id, gold)
         rallies = self.gold(GOLD_RALLIES, video_id, gold, ".json", lambda p: load(RallyLabels, p))
-        ball = self.gold(BALL_KIND, video_id, gold, ".parquet", BALL_LABELS.read)
+        ball = self.clicks(BALL_KIND, video_id, gold, BALL_LABELS.read)
+        feet = self.clicks(FEET_KIND, video_id, gold, FOOT_LABELS.read)
         if rallies is not None and (rallies.data.video_id, rallies.data.labeller) != (
             video_id,
             rallies.labeller,
@@ -359,19 +365,8 @@ class _Reader:
                 _gold_path(rallies, ".json"),
                 f"is for {rallies.data.video_id} by {rallies.data.labeller}",
             )
-        if ball is not None and len(ball.data) == 0:
-            self.notes.append(f"Skipped {_gold_path(ball, '.parquet')}: it has no rows.")
-            ball = None
-        if ball is not None:
-            label_split = ball.data.column("split")[0].as_py()
-            if label_split != self.split:
-                self.notes.append(
-                    f"Skipped {_gold_path(ball, '.parquet')}: its rows are in the "
-                    f"{label_split} split, not {self.split}."
-                )
-                ball = None
         camera = self.camera(run.events, f"runs/{run_id}/{video_id}/events.json")
-        needs_fallback = camera is None and (ball is not None or events is not None)
+        needs_fallback = camera is None and any(g is not None for g in (ball, events, feet))
         return VideoInputs(
             video_id=video_id,
             camera_id=row.camera_id,
@@ -382,7 +377,32 @@ class _Reader:
             gold_ball=ball,
             camera=camera,
             fallback_camera=self.latest_camera(row.camera_id) if needs_fallback else None,
+            gold_feet=feet,
         )
+
+    def clicks(
+        self,
+        kind: GoldKind,
+        video_id: str,
+        listing: dict[str, Listing],
+        reader: Callable[[Path], pa.Table],
+    ) -> GoldFile[pa.Table] | None:
+        """Ball or foot clicks. A file with no rows, or rows from another split, is skipped
+        with a note."""
+        found = self.gold(kind, video_id, listing, ".parquet", reader)
+        if found is None:
+            return None
+        path = _gold_path(found, ".parquet")
+        if len(found.data) == 0:
+            self.notes.append(f"Skipped {path}: it has no rows.")
+            return None
+        label_split = found.data.column("split")[0].as_py()
+        if label_split != self.split:
+            self.notes.append(
+                f"Skipped {path}: its rows are in the {label_split} split, not {self.split}."
+            )
+            return None
+        return found
 
     def baseline_video(
         self, row: CatalogRow, run_id: str | None, gold: dict[str, Listing]

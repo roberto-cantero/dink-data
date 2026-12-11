@@ -532,7 +532,7 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
    groups from real residuals. The tool saves the raw clicks so any camera can be refitted
    (ADR 0020).
 4. The leave-one-out error over the named floor keypoints decides whether a calibration
-   passes. The first 20 calibrations Robby approves set the threshold.
+   passes. The calibrations Robby approves set the threshold (#165).
 5. The visibility mask is the image border projected onto the floor, clipped at the horizon
    and at 10 ft beyond the lines. A bounce outside it is not visible, rather than out.
 6. `image_to_court` and `court_to_image` convert between pixels and feet, with tests on
@@ -545,7 +545,7 @@ From M1, each video's background is compared with the projected court lines. A m
 a camera that moved. A calibration takes about 5 minutes by hand (#99), so the 133 cameras in
 our catalog would take about 11 hours. Claude's drafts cut that to about 1 minute of review per
 camera. All of PickleCam could reach 1,400 cameras, about 117 hours of clicking, so M4 trains
-an automatic calibration model on our own calibrations.
+an automatic calibration model on the train cameras' approved calibrations.
 
 ### 6.4 Background (`dinkdata.ball`, Robby)
 
@@ -773,6 +773,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 |---|---|---|
 | Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
+| Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
 | Ball | CVAT first | Ball clicks start in CVAT in M0. A converter turns CVAT's export into our `ball_labels` contract and has a test that checks frame alignment, because misaligned frames broke the prototype's labels. Once a ball model exists, CVAT can show its predictions for people to accept or fix. A studio ball mode is optional later |
 | Review | M4 | Items appear lowest confidence first, including highlight selections. Edits are saved as patches |
@@ -817,6 +818,7 @@ personal data.
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
 | `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
+| `foot_labels.parquet` | Foot clicks, up to 4 rows per frame, one per player and with no player id: `frame`, `t`, `x`, `y`, `status` (`visible`, `hidden` or `out_of_frame`), `split`. A visible row's click is the floor point midway between the feet, in pixels |
 | `patch.json` | Corrections to one pipeline run, with its `run_id`. Add, change and delete operations on games, rallies and events by id, with author handle, time and the old values. The patched `events.json` is saved next to it |
 
 ```json
@@ -966,7 +968,27 @@ fitted court sits on the painted lines. Set the camera setup and save. Ball clic
 centre in each frame, or mark it hidden. CVAT can fill frames between clicks along a smooth
 flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
 full-event gold against a's on the agreement video. It counts only the games both labellers
-finished, and the hit and bounce targets come from it.
+finished, and the hit and bounce targets come from it. When both labellers clicked feet on a
+video, it also gives the median distance in feet between their clicks.
+
+Foot clicks build on rally gold. Run `uv run --env-file .env dink studio --feet <video_id>
+--labeller <handle>`. The studio reads the video's split from the catalog, downloads the video
+if it isn't local, and picks 25 serves spread evenly through the rally gold. For each serve it
+shows the frame nearest 0.575 s before the serve, the middle of the formation window the serve
+detector reads. On each frame, mark the 4 players in any order:
+1. Click the floor point midway between a player's feet. The loupe magnifies 4 times, and a
+   placed point can be dragged.
+2. Press H for a player whose feet another player or the net hides, and O for a player whose
+   feet are outside the picture. Never guess a foot you can't see.
+3. Backspace undoes the last mark. The left and right arrows show up to 5 frames either side,
+   to see where a foot meets the floor, but clicks only land on the serve frame.
+4. Enter or N goes to the next frame once all 4 are marked, P goes back and J jumps to the next
+   unfinished frame.
+5. S saves every frame so far to `labels/feet/<video_id>/<your name>/v<n>.parquet` and uploads
+   it to R2. Nothing is overwritten, and the next start opens the latest version.
+
+8 test videos give the 200 frames, about 800 clicks. Eval scores a frame only once all 4
+players are marked, and only on a video whose camera is calibrated.
 
 ## 10. Evaluation and targets
 
@@ -978,7 +1000,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
@@ -1354,7 +1376,7 @@ These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
 3. How well do two people agree on hits and bounces? We'll measure it in M1.
-4. What held-back error can we reach? The first 20 calibrations will tell.
+4. What held-back error can we reach? Robby's 131 approved calibrations have a median of 2.04 px, and #165 sets the threshold.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
 7. Which stats and which kinds of clips do beta players value most?
@@ -1422,7 +1444,7 @@ review.
 | 33 | DinkData is a standalone app until PickleCam approves the prototype, and M4 becomes Integration and beta | PickleCam pays only for accurate, reliable stats. Prototype grilling, 21 October 2026 |
 | 34 | The prototype renders a reel MP4 for every player. The web player over PickleCam's video waits for M4 | The web player depends on PickleCam's systems. ADR 0012 |
 | 35 | The prototype processes every frame. Speed-ups and the cost target wait for M4, and eval reports GPU time as information | Shortcuts add code and can cost accuracy. ADR 0018 |
-| 36 | `dink run` takes an ingested game and finds its camera in the catalog. Each new camera gets a one-time hand calibration | Loose files and automatic camera matching and calibration are M4. ADR 0018 |
+| 36 | `dink run` takes an ingested game and finds its camera in the catalog. Each new camera gets a one-time calibration, drafted by Claude and reviewed by Robby in M1 | Loose files and automatic camera matching and calibration are M4. ADR 0018 |
 | 37 | R2 stays as the development store, and `dink run` reads models from a local folder | Labels and games need one shared, backed-up place. ADR 0006 |
 | 38 | A training run that measurably improves accuracy can exceed the $50 monthly budget if both owners agree first | Accuracy wins over saving money |
 | 39 | M0 uses RunPod only, with prepaid credit as the cap and a 4-hour timer on every pod. Modal waits for batch eval and Vast.ai for the M4 benchmark | One account until a ticket needs more. RunPod can't stop idle pods |
