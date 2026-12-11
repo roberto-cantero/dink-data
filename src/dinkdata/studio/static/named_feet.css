@@ -1,6 +1,8 @@
 /* Named foot mode, on top of rally.css and feet.css. */
 
 #clip { position: absolute; inset: 0; width: 100%; height: 100%; background: black; }
+/* rally.css shows every video, which would cover the frame with the paused clip. */
+#clip[hidden] { display: none; }
 
 #server { margin: 0 0 8px; font-weight: 600; }
 

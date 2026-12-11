@@ -999,8 +999,8 @@ each frame, name and mark the 4 players:
 1. Press 1 to 4 to pick p1 to p4, then click the floor point midway between that player's feet,
    or press H or O. The next unmarked player is picked after each mark, and Backspace clears
    the picked player's mark.
-2. The side panel shows the rally's gold server and, once another frame of the game has a
-   visible click, a crop of each named player from it. V plays 2 seconds either side of the frame, to follow players
+2. The side panel shows the rally's gold server and a crop of each named player, cut from
+   another frame of the game where that player has a visible click. V plays 2 seconds either side of the frame, to follow players
    through a crossing.
 3. Enter, N, P, J, the arrows and S work as in foot mode. S saves to
    `labels/named_feet/<video_id>/<your name>/v<n>.parquet`.

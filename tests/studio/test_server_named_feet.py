@@ -93,6 +93,11 @@ def test_the_page_is_the_named_foot_page(client):
     assert client.get("/static/named_feet.js").status_code == 200
 
 
+def test_the_hidden_clip_never_covers_the_frame(client):
+    # rally.css gives every video display: block, which beats the hidden attribute.
+    assert "#clip[hidden] { display: none; }" in client.get("/static/named_feet.css").text
+
+
 def test_the_video_is_served_for_the_play_around_button(client):
     response = client.get("/video")
     assert response.status_code == 200

@@ -337,48 +337,53 @@ function cross(ctx, x, y, r) {
   ctx.stroke();
 }
 
-// The who's-who strip: each player cut from the first saved frame of this game, other than the
-// one on screen, that has a visible click.
+// The who's-who strip: each player cut from the first frame of this game, other than the one
+// on screen, where that player has a visible click.
 function drawCrops() {
   const f = current();
-  const source = frames.find(
-    (fr) => fr !== f && fr.game !== null && fr.game === f.game && fr.feet.some((m) => m.status === "visible"),
-  );
-  const key = source ? `${f.game}:${source.frame}:${JSON.stringify(source.feet)}` : `none:${f.game}`;
+  const sources = {};
+  for (const id of IDS) {
+    const fr = frames.find(
+      (o) => o !== f && o.game !== null && o.game === f.game && markOf(o, id)?.status === "visible",
+    );
+    if (fr) sources[id] = { frame: fr.frame, mark: markOf(fr, id) };
+  }
+  const key = `${f.game}:${JSON.stringify(sources)}`;
   if (key === cropsFor) return;
   cropsFor = key;
   const crops = $("crops");
   crops.replaceChildren();
-  if (!source) {
+  const used = [...new Set(Object.values(sources).map((s) => s.frame))];
+  if (!used.length) {
     $("whos-note").textContent = "Crops of each player appear once a frame of this game is marked.";
     return;
   }
-  $("whos-note").textContent = `Who's who, from frame ${source.frame}:`;
-  const picture = new Image();
-  picture.addEventListener("load", () => {
-    const toImage = picture.naturalWidth / session.width;
-    const h = CROP_HEIGHT * session.height;
-    const w = CROP_WIDTH * session.height;
-    for (const id of IDS) {
-      const m = markOf(source, id);
-      const figure = document.createElement("figure");
-      const canvas = document.createElement("canvas");
-      canvas.width = 72;
-      canvas.height = 144;
-      if (m && m.status === "visible") {
-        const ctx = canvas.getContext("2d");
-        const sx = (m.x - w / 2) * toImage;
-        const sy = (m.y - h * 0.9) * toImage;
-        ctx.drawImage(picture, sx, sy, w * toImage, h * toImage, 0, 0, canvas.width, canvas.height);
-      }
-      const caption = document.createElement("figcaption");
-      caption.textContent = m && m.status !== "visible" ? `${id} ${m.status === "hidden" ? "H" : "O"}` : id;
-      caption.style.color = TEAM_COLOR[id];
-      figure.append(canvas, caption);
-      crops.append(figure);
-    }
-  });
-  picture.src = `${session.frame_url}/${source.frame}`;
+  $("whos-note").textContent = `Who's who, from ${used.length === 1 ? "frame" : "frames"} ${used.join(", ")}:`;
+  const h = CROP_HEIGHT * session.height;
+  const w = CROP_WIDTH * session.height;
+  for (const id of IDS) {
+    const figure = document.createElement("figure");
+    const canvas = document.createElement("canvas");
+    canvas.width = 72;
+    canvas.height = 144;
+    const caption = document.createElement("figcaption");
+    caption.textContent = id;
+    caption.style.color = TEAM_COLOR[id];
+    figure.append(canvas, caption);
+    crops.append(figure);
+    const source = sources[id];
+    if (!source) continue;
+    const picture = new Image();
+    picture.addEventListener("load", () => {
+      if (cropsFor !== key) return;
+      const toImage = picture.naturalWidth / session.width;
+      const sx = (source.mark.x - w / 2) * toImage;
+      const sy = (source.mark.y - h * 0.9) * toImage;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(picture, sx, sy, w * toImage, h * toImage, 0, 0, canvas.width, canvas.height);
+    });
+    picture.src = `${session.frame_url}/${source.frame}`;
+  }
 }
 
 function drawLoupe(event) {
