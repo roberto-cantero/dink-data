@@ -272,10 +272,12 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - The marker is on a person when that person's click is the nearest visible click and at most
   3 ft away: about a body width plus the foot error pose estimation gives, and well under the
   gap between partners.
-- For each game, the run's p1 to p4 pair one to one with the gold people they are on most
-  often. A tie keeps the run's own names. So a naming swap that lasts the whole game counts in
-  the partner identity rows, not here, because the reel still shows one person throughout. An
-  id switch in the middle of a game fails the frames after it.
+- For each game, the run's p1 to p4 pair one to one with the gold people: the pairing that puts
+  the most finished frames on their paired person wins. When pairings tie, the run's own names
+  win if they are among the tied ones. So a naming swap that lasts the whole game counts in the
+  partner identity rows, not here, because the reel still shows one person throughout. An id
+  switch in the middle of a game fails the frames after it. An id that is never on anyone
+  still pairs with the person left over, so its frames fail wherever that person is visible.
 - `marker_on_right_player` is the share of judged player-frames where the marker is on the
   paired person. A frame for an id is judged when its paired person is visible. It fails when
   the marker is on someone else or on no one, including a marker left behind when its track

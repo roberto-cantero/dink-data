@@ -76,10 +76,6 @@ class _Clicks:
     def not_visible(self) -> int:
         return sum(r["status"] != "visible" for rows in self.frames.values() for r in rows.values())
 
-    @property
-    def visible(self) -> int:
-        return self.entries - self.not_visible
-
 
 def score_marker(eval_set: EvalSet) -> list[EvalRow]:
     """The share of judged player-frames with the marker on the right person, then the share
@@ -90,9 +86,9 @@ def score_marker(eval_set: EvalSet) -> list[EvalRow]:
         if v.gold_named_feet is not None
     }
     if not clicked:
-        return _all(eval_set, "no video of the split has named foot clicks")
+        return _not_measured(eval_set, "no video of the split has named foot clicks")
     if not any(c.entries for c in clicked.values()):
-        return _all(eval_set, NO_FRAME)
+        return _not_measured(eval_set, NO_FRAME)
     videos = [v for v in eval_set.videos if v.video_id in clicked and clicked[v.video_id].entries]
     hidden = [
         GameRatio(v.setup, clicked[v.video_id].not_visible, clicked[v.video_id].entries, "")
@@ -107,9 +103,13 @@ def score_marker(eval_set: EvalSet) -> list[EvalRow]:
     judged: list[GameRatio] = []
     for v in videos:
         c = clicked[v.video_id]
+        if v.camera is None:
+            continue
         if v.run.players is None:
-            judged.append(GameRatio(v.setup, 0, c.visible, empty))
-        elif v.camera is not None:
+            gold = _gold(c, v.camera).values()
+            placed = sum(not isinstance(g, str) for frame in gold for g in frame.values())
+            judged.append(GameRatio(v.setup, 0, placed, empty))
+        else:
             right, total = _judge(c, v.run.players, v.camera)
             judged.append(GameRatio(v.setup, right, total, empty))
     if not judged:
@@ -251,7 +251,7 @@ def _finished(video: VideoInputs, table: pa.Table) -> _Clicks:
     return _Clicks(frames, game, outside)
 
 
-def _all(eval_set: EvalSet, reason: str) -> list[EvalRow]:
+def _not_measured(eval_set: EvalSet, reason: str) -> list[EvalRow]:
     """Both rows, not measured."""
     return [
         eval_set.row(STAGE, m, "all", status="not_measured", reason=reason)

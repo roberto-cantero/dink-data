@@ -314,6 +314,19 @@ def test_a_clicked_video_the_run_skipped_counts_as_all_failed():
     )
 
 
+def test_a_skipped_video_counts_only_the_clicks_its_calibration_places():
+    gold = everyone()
+    gold[40] = {**SPOTS, "p2": SKY}
+    es = eval_set(video(1, clicks(everyone()), tracks(everyone())), video(2, clicks(gold), None))
+    assert table(score_marker(es))[ON_RIGHT_PLAYER] == (16 / 31, 31)
+
+
+def test_a_skipped_video_with_no_calibration_is_left_out():
+    v2 = video(2, clicks(everyone()), None, cam=None)
+    es = eval_set(video(1, clicks(everyone()), tracks(everyone())), v2)
+    assert table(score_marker(es))[ON_RIGHT_PLAYER] == (1.0, 16)
+
+
 def test_a_clicked_video_whose_run_names_no_calibration_is_left_out_and_noted():
     v2 = video(2, clicks(everyone()), tracks(everyone()), cam=None)
     es = eval_set(video(1, clicks(everyone()), tracks(everyone())), v2)

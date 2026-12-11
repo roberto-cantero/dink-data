@@ -49,7 +49,7 @@ def foot_path(table: pa.Table, player_id: str, *, frame_height: int) -> list[Pat
 def marker_at(path: list[PathPoint], frame: int) -> PathPoint | None:
     """Where the marker is on `frame`: the last point at or before it, or None before the
     first. `path` is in time order, as `foot_path` gives it."""
-    i = bisect.bisect_right([p.frame for p in path], frame)
+    i = bisect.bisect_right(path, frame, key=lambda p: p.frame)
     return path[i - 1] if i else None
 
 
