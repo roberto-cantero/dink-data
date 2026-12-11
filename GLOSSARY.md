@@ -156,6 +156,9 @@ _Avoid_: camera model, unless the model is known
 A calibration's mean leave-one-out error over its keypoints, in pixels: each keypoint is refit without itself and measured. `camera.json` v1 stores it in `reprojection_error_px`.
 _Avoid_: reprojection error, for the error of the full fit
 
+**Review error**:
+A calibration's mean error over its floor keypoints, in pixels, when each is refit without itself and without the line points within 3 ft of it. Over 6.0 px at 1080p flags the calibration for a person's review (`docs/COURT.md`).
+
 **Visibility mask**:
 The floor a camera can see, in court coordinates, up to 10 ft beyond the lines.
 

@@ -22,7 +22,7 @@ from dinkdata.eval import (
 )
 from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
-from dinkdata.eval.calibration import score_calibration
+from dinkdata.eval.calibration import review_notes, score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.feet import feet_notes, score_feet
 from dinkdata.eval.highlights import highlight_notes, score_highlights
@@ -74,6 +74,7 @@ def notes(eval_set: EvalSet) -> list[str]:
     and the size of the baseline."""
     return [
         *eval_set.notes,
+        *review_notes(eval_set),
         *missed_notes(eval_set),
         *unsized_notes(eval_set),
         *uncalibrated_notes(eval_set),

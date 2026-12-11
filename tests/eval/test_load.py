@@ -63,6 +63,24 @@ def test_the_run_files_and_the_calibration_load(bucket):
     assert v1.camera is not None and (v1.camera.camera_id, v1.camera.version) == (C1, 2)
 
 
+def test_the_calibrations_clicks_load_beside_it(bucket):
+    bucket.write_json(f"cameras/{C1}/v2/clicks.json", clicks_json(C1, 2))
+    v1, v2 = load(bucket).videos
+    assert v1.camera_clicks is not None
+    assert (v1.camera_clicks.camera_id, v1.camera_clicks.version) == (C1, 2)
+    assert v2.camera_clicks is None
+
+
+def test_clicks_of_another_version_stop(bucket):
+    bucket.write_json(f"cameras/{C1}/v2/clicks.json", clicks_json(C1, 3))
+    with pytest.raises(EvalInputError, match=f"is {C1} v3"):
+        load(bucket)
+
+
+def clicks_json(camera_id: str, version: int) -> dict:
+    return example("camera_clicks") | {"camera_id": camera_id, "version": version}
+
+
 def test_the_latest_gold_version_is_used_and_listed(bucket):
     bucket.gold_events(V1, "robby", 1)
     bucket.gold_events(V1, "robby", 3)

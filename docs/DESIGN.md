@@ -529,8 +529,10 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
    We don't know the camera models, so each camera is fitted alone first, and #50 picks the
    groups from real residuals. The tool saves the raw clicks so any camera can be refitted
    (ADR 0020).
-4. The leave-one-out error over the named floor keypoints decides whether a calibration
-   passes. The first 20 calibrations set the threshold.
+4. The review error decides whether a person looks at a calibration again. Each floor
+   keypoint is refit without itself and the line points near it. Over 6.0 px at 1080p flags
+   the calibration for review, a threshold set from the calibrations Robby approved
+   (`docs/COURT.md`, #165).
 5. The visibility mask is the image border projected onto the floor, clipped at the horizon
    and at 10 ft beyond the lines. A bounce outside it is not visible, rather than out.
 6. `image_to_court` and `court_to_image` convert between pixels and feet, with tests on
@@ -995,7 +997,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 
 | Stage | Metric |
 |---|---|
-| Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
+| Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations over its 6.0 px threshold, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
@@ -1373,7 +1375,7 @@ These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
 3. How well do two people agree on hits and bounces? We'll measure it in M1.
-4. What held-back error can we reach? The first 20 calibrations will tell.
+4. What held-back error can we reach? Answered in #165: approved calibrations have a median review error of 2.56 px and a 95th percentile of 5.86 px.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
 7. Which stats and which kinds of clips do beta players value most?

@@ -41,7 +41,8 @@ def test_a_gold_video_without_events_json_uses_the_latest(bucket):
     es = load(bucket)
     assert version(es.videos[1]) == 10
     assert es.videos[1].camera is None
-    assert [(r.setup, r.value, r.n) for r in score_calibration(es)] == [
+    rows = [r for r in score_calibration(es) if r.metric == "held_back_error_px"]
+    assert [(r.setup, r.value, r.n) for r in rows] == [
         ("all", 2.0, 1),
         ("dtl_low", 2.0, 1),
     ]

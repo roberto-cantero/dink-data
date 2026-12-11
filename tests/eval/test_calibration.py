@@ -1,11 +1,24 @@
 """The calibration row and the rows not measured in v1."""
 
+import dataclasses
+
 from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.eval.calibration import Measure, calibration_rows, score_calibration
+from dinkdata.court.review import Review
+from dinkdata.court.solver import solve
+from dinkdata.eval.calibration import (
+    Measure,
+    Reviewed,
+    calibration_rows,
+    review_notes,
+    review_rows,
+    score_calibration,
+)
 from dinkdata.eval.load import EvalSet, RunFiles, VideoInputs
 from dinkdata.eval.pending import score_not_measured
 from tests.contracts.examples import example
+from tests.court.clicks import drafted
 from tests.eval.bucket import C1, C2, C3, events
 
 
@@ -67,25 +80,89 @@ def test_score_calibration_gives_rows_for_the_run():
     rows = score_calibration(
         eval_set(video(1, camera(C1, 1, "dtl_low", 2.0)), video(2, camera(C2, 1, "diagonal", 3.0)))
     )
+    reason = "no calibration the run names has a clicks.json the solver can refit"
     assert [(r.setup, r.stage, r.metric, r.value, r.lo, r.hi, r.n, r.status) for r in rows] == [
         ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok"),
         ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok"),
         ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok"),
+        ("all", "calibration", "review_error_px", None, None, None, 0, "not_measured"),
+        ("all", "calibration", "flagged_for_review", None, None, None, 0, "not_measured"),
+    ]
+    assert [r.reason for r in rows[3:]] == [reason, reason]
+
+
+def reviewed_camera(camera_id: str, setup: str, error_px: float) -> Reviewed:
+    result = Review(held_back_px={}, error_px=error_px, threshold_px=6.0)
+    return Reviewed(camera(camera_id, 1, setup, 1.0), result)
+
+
+def test_review_rows_give_the_mean_review_error_and_the_flagged_share():
+    errors, flagged = review_rows(
+        [
+            reviewed_camera(C1, "dtl_low", 2.0),
+            reviewed_camera(C2, "dtl_low", 7.0),
+            reviewed_camera(C3, "diagonal", 6.0),
+        ]
+    )
+    assert [(m.setup, m.value, m.n) for m in errors] == [
+        ("all", 5.0, 3),
+        ("dtl_low", 4.5, 2),
+        ("diagonal", 6.0, 1),
+    ]
+    # 6.0 px is at the threshold, not over it, so only 7.0 px is flagged.
+    assert [(m.setup, m.value, m.n) for m in flagged] == [
+        ("all", 1 / 3, 3),
+        ("dtl_low", 0.5, 2),
+        ("diagonal", 0.0, 1),
+    ]
+
+
+def synthetic_pair(shift: float) -> tuple[CameraCalibration, CameraClicks]:
+    """A synthetic camera's clicks with the far-left corner and its snapped points moved, and
+    the calibration solved from them, renamed to C1 v1 as eval sees them."""
+    clicks = drafted((shift, shift))
+    fitted = solve(clicks, setup="dtl_high").camera
+    clicks = clicks.model_copy(update={"camera_id": C1})
+    return fitted.model_copy(update={"camera_id": C1}), clicks
+
+
+def test_score_calibration_reviews_the_runs_calibrations_from_their_clicks():
+    cam, clicks = synthetic_pair(40.0)
+    base = video(1, cam)
+    rows = score_calibration(eval_set(dataclasses.replace(base, camera_clicks=clicks)))
+    by_metric = {(r.metric, r.setup): r for r in rows}
+    error = by_metric["review_error_px", "all"].value
+    assert error is not None and error > 6.0
+    assert by_metric["flagged_for_review", "all"].value == 1.0
+    (note,) = review_notes(eval_set(dataclasses.replace(base, camera_clicks=clicks)))
+    assert note.startswith(f"{C1} v1 is flagged for review: its review error is ")
+    assert note.endswith("over 6.00 px.")
+
+
+def test_a_calibration_without_clicks_is_noted():
+    assert review_notes(eval_set(video(1, camera(C1, 1, "dtl_low", 2.0)))) == [
+        f"{C1} v1 has no clicks.json, so the review rows leave it out."
     ]
 
 
 def test_a_run_without_events_is_not_run():
-    (row,) = score_calibration(eval_set(video(1, None, with_events=False)))
-    assert (row.setup, row.status, row.value) == ("all", "not_run", None)
-    assert row.reason == "the run has no events.json, which names each video's calibration"
+    rows = score_calibration(eval_set(video(1, None, with_events=False)))
+    assert [(r.metric, r.setup, r.status) for r in rows] == [
+        ("held_back_error_px", "all", "not_run"),
+        ("review_error_px", "all", "not_run"),
+        ("flagged_for_review", "all", "not_run"),
+    ]
+    assert {r.reason for r in rows} == {
+        "the run has no events.json, which names each video's calibration"
+    }
 
 
 def test_events_without_a_calibration_are_not_measured():
-    (row,) = score_calibration(eval_set(video(1, None)))
-    assert (row.status, row.reason) == (
-        "not_measured",
-        "no events.json in the run names a calibration",
-    )
+    rows = score_calibration(eval_set(video(1, None)))
+    assert {(r.status, r.reason) for r in rows} == {
+        ("not_measured", "no events.json in the run names a calibration")
+    }
+    assert len(rows) == 3
 
 
 def test_gpu_time_and_marker_are_not_measured():

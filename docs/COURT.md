@@ -96,9 +96,19 @@ along y and never along x.
    camera shows as large a correction, with a held-back error no worse than alone. #50 finds
    the odd camera by refitting the group without each camera in turn.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
-   `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
-   from the first 20 calibrations. That threshold is in pixels at full 1080p resolution, the
-   only size PickleCam records today, so another size would need it scaled.
+   `camera.json` v1 stores it in `reprojection_error_px`. It keeps the line points, so a
+   corner placed where two snapped lines cross is predicted again by those lines (#165).
+   The review error decides whether a person looks at a calibration again. Each floor keypoint
+   is refit without itself and without every line point within 3 ft of it on the floor, and
+   the review error is the mean of those errors. `dinkdata.court.review` computes it from
+   `clicks.json`, so `camera.json` v1 is unchanged. A calibration whose review error is over
+   6.0 px is flagged for review, never rejected, and `dink eval` names it in its notes.
+   The threshold is the 95th percentile of the review errors of the calibrations Robby
+   approved, rounded up to the next 0.5 px. On #50's 131 approved calibrations that
+   percentile is 5.86 px, so the threshold is 6.0 px, and 6 of the 131 are over it. Recompute
+   it the same way when more approved calibrations change that percentile. The threshold is
+   in pixels at full 1080p resolution, the only size PickleCam records today, and scales with
+   the image height for another size.
 5. The solver refuses a fit that puts the camera below the floor or on the far side of the
    net, which usually means swapped names, a lens whose undistortion folds inside the
    farthest click from the image centre, or a fit that didn't converge. The clicks don't fix
