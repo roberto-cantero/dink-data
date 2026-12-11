@@ -117,3 +117,10 @@ def test_bad_crops_are_rejected(client, body):
 def test_the_app_refuses_raw_ids_and_names(synthetic_clip, labels, video_id, labeller, message):
     with pytest.raises(ValueError, match=message):
         create_app(synthetic_clip, video_id, labeller, labels)
+
+
+def test_the_page_and_its_files_are_revalidated_every_time(client):
+    """Every mode runs on the same port, so a page cached from one mode must never stand in
+    for another's. Without a rule, a browser may reuse rally mode's page in foot mode."""
+    for path in ("/", "/static/rally.js", "/static/rally.css"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path

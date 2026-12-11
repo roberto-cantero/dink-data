@@ -149,13 +149,27 @@ def create_app(
     return _events_app(video, video_id, labeller, labels, frames, store, rallies_from)
 
 
+REVALIDATE = "no-cache"
+"""Every mode runs on the same port and serves its page at /. Without this rule a browser may
+reuse one mode's page in another, such as rally mode's video player in foot mode."""
+
+
+class _RevalidatedFiles(StaticFiles):
+    """Static files the browser checks with the studio before each use."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = REVALIDATE
+        return response
+
+
 def _base_app(page: str, lifespan: Callable[[FastAPI], Any] | None = None) -> FastAPI:
     app = FastAPI(title="DinkData studio", docs_url=None, redoc_url=None, lifespan=lifespan)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", _RevalidatedFiles(directory=STATIC), name="static")
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(STATIC / page)
+        return FileResponse(STATIC / page, headers={"Cache-Control": REVALIDATE})
 
     return app
 
