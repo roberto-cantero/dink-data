@@ -4,12 +4,13 @@ The held-back error in `camera.json` refits without one keypoint at a time but k
 line point. A drafted corner sits where its two snapped lines cross, so those line points
 place it again in the refit and hide a corner in the wrong place. The review error refits
 without the keypoint and without every line point within NEARBY_FT of it on the floor, so the
-rest of the court predicts it. Robby picked this measure over leaving a whole line out, which
-mostly measured how far the lens extrapolates to the frame edge (#165).
+rest of the court predicts it. A line left with fewer than MIN_LINE_POINTS points is dropped
+from that refit, as `clicks.json` never holds a shorter line. #165 compares this measure with
+others.
 
 It is computed from `clicks.json`, so `camera.json` v1 and its `reprojection_error_px` keep
 their meaning. A calibration whose review error is over the threshold is flagged for review,
-never rejected: Robby approved calibrations by eye up to 10.24 px.
+never rejected (docs/COURT.md).
 
 scipy is imported inside the solver's functions, so this module imports without the `cv` extra.
 """
@@ -19,7 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from dinkdata.contracts.camera import CameraCalibration
-from dinkdata.contracts.camera_clicks import CameraClicks, FloorKeypoint
+from dinkdata.contracts.camera_clicks import MIN_LINE_POINTS, CameraClicks, FloorKeypoint
 from dinkdata.court.floor import image_to_court
 from dinkdata.court.keypoints import KEYPOINTS
 from dinkdata.court.solver import _best_fit, _fit, _Problem, _project
@@ -60,8 +61,10 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
     """The review error of `camera`, the calibration saved from `clicks`.
 
     `camera` finds which line points lie near each keypoint on the floor. The refits start
-    from a fresh fit of the clicks, as `solve` does. Raises `ValueError` when `camera` is
-    another camera or version than `clicks`, and a `CalibrationError` when a refit fails.
+    from a fresh single-camera fit of the clicks, as `solve` does, so for a camera from a
+    joint fit (`court.joint`) the review error measures its clicks alone. Raises `ValueError`
+    when `camera` is another camera or version than `clicks`, and a `CalibrationError` when a
+    refit fails.
     """
     if (camera.camera_id, camera.version) != (clicks.camera_id, clicks.version):
         raise ValueError(
@@ -81,7 +84,7 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
         for (line, ends, points), floor in zip(problem.lines, floors, strict=True):
             # A point the camera can't place on the floor (NaN) is never near, so it stays.
             kept = points[~(np.linalg.norm(floor - here, axis=1) <= NEARBY_FT)]
-            if len(kept) >= 2:
+            if len(kept) >= MIN_LINE_POINTS:
                 lines.append((line, ends, kept))
         without = replace(problem.without_keypoint(n), lines=lines)
         refit, _ = _fit(without, params, what=f"the review refit without {name}")
