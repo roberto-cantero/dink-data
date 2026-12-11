@@ -4,10 +4,11 @@ flagged for review (docs/EVAL.md, docs/COURT.md).
 The held-back error is each calibration's `reprojection_error_px`, the mean pixel error on
 keypoints the fit didn't see. The review error (`dinkdata.court.review`) also leaves out the
 line points near each keypoint, and comes from the calibration's `clicks.json`. A calibration
-whose review error is over the threshold is flagged for a person to look at, and the notes name
-it. A calibration shared by several videos counts once, and the interval resamples
-calibrations. `calibration_rows` needs no run, so `dink calibrate` work (#50) can report it
-from calibrations alone.
+whose review error is over its threshold, or with one keypoint's held-back error over its own,
+is flagged for a person to look at, and the notes name it with the reason. A calibration
+shared by several videos counts once, and the interval resamples calibrations.
+`calibration_rows` needs no run, so `dink calibrate` work (#50) can report it from
+calibrations alone.
 """
 
 from collections.abc import Callable, Sequence
@@ -115,10 +116,7 @@ def reviewed(eval_set: EvalSet) -> tuple[list[Reviewed], list[str]]:
             continue
         out.append(Reviewed(camera, result))
         if result.flagged:
-            notes.append(
-                f"{name} is flagged for review: its review error is {result.error_px:.2f} px, "
-                f"over {result.threshold_px:.2f} px."
-            )
+            notes.append(f"{name} is flagged for review: {'; '.join(result.reasons)}.")
     return out, notes
 
 

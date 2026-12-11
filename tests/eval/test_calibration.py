@@ -91,8 +91,16 @@ def test_score_calibration_gives_rows_for_the_run():
     assert [r.reason for r in rows[3:]] == [reason, reason]
 
 
-def reviewed_camera(camera_id: str, setup: str, error_px: float) -> Reviewed:
-    result = Review(held_back_px={}, error_px=error_px, threshold_px=6.0)
+def reviewed_camera(
+    camera_id: str, setup: str, error_px: float, keypoint_px: float = 1.0
+) -> Reviewed:
+    result = Review(
+        held_back_px={},
+        error_px=error_px,
+        threshold_px=6.0,
+        keypoint_px={"far_left_corner": keypoint_px},
+        keypoint_threshold_px=11.5,
+    )
     return Reviewed(camera(camera_id, 1, setup, 1.0), result)
 
 
@@ -117,6 +125,17 @@ def test_review_rows_give_the_mean_review_error_and_the_flagged_share():
     ]
 
 
+def test_one_keypoint_over_its_threshold_counts_as_flagged():
+    _, flagged = review_rows(
+        [
+            reviewed_camera(C1, "dtl_low", 2.0, keypoint_px=12.0),
+            reviewed_camera(C2, "dtl_low", 2.0, keypoint_px=11.5),
+        ]
+    )
+    # 11.5 px is at the keypoint threshold, not over it.
+    assert [(m.setup, m.value) for m in flagged] == [("all", 0.5), ("dtl_low", 0.5)]
+
+
 def synthetic_pair(shift: float) -> tuple[CameraCalibration, CameraClicks]:
     """A synthetic camera's clicks with the far-left corner and its snapped points moved, and
     the calibration solved from them, renamed to C1 v1 as eval sees them."""
@@ -136,7 +155,8 @@ def test_score_calibration_reviews_the_runs_calibrations_from_their_clicks():
     assert by_metric["flagged_for_review", "all"].value == 1.0
     (note,) = review_notes(eval_set(dataclasses.replace(base, camera_clicks=clicks)))
     assert note.startswith(f"{C1} v1 is flagged for review: its review error is ")
-    assert note.endswith("over 6.00 px.")
+    assert "over 6.00 px" in note
+    assert note.endswith(" px.")
 
 
 def test_a_calibration_without_clicks_is_noted():

@@ -8,9 +8,14 @@ rest of the court predicts it. A line left with fewer than MIN_LINE_POINTS point
 from that refit, as `clicks.json` never holds a shorter line. #165 compares this measure with
 others.
 
+The mean review error misses one bad keypoint among a dozen good ones, so a keypoint whose own
+held-back error (refit without it alone, as `solve` does) is over KEYPOINT_THRESHOLD_PX flags
+the calibration too. The review error isn't used for that, because a near-baseline corner
+often reaches 20 to 60 px with its nearby points dropped, even when it is clicked well.
+
 It is computed from `clicks.json`, so `camera.json` v1 and its `reprojection_error_px` keep
-their meaning. A calibration whose review error is over the threshold is flagged for review,
-never rejected (docs/COURT.md).
+their meaning. A calibration over either threshold is flagged for review, never rejected
+(docs/COURT.md).
 
 scipy is imported inside the solver's functions, so this module imports without the `cv` extra.
 """
@@ -33,8 +38,13 @@ REVIEW_THRESHOLD_PX = 6.0
 percentile of the 131 calibrations Robby approved in #50 (5.86 px), rounded up to the next
 0.5 px (docs/COURT.md)."""
 
+KEYPOINT_THRESHOLD_PX = 11.5
+"""The held-back error of one keypoint over which a calibration is flagged, in pixels at 1080p.
+It is the 95th percentile of the worst keypoint of each of the 131 approved calibrations
+(11.04 px), rounded up to the next 0.5 px (docs/COURT.md)."""
+
 THRESHOLD_HEIGHT = 1080
-"""The image height REVIEW_THRESHOLD_PX is measured at."""
+"""The image height both thresholds are measured at."""
 
 
 @dataclass(frozen=True)
@@ -46,15 +56,34 @@ class Review:
     error_px: float
     """The mean of `held_back_px`."""
     threshold_px: float
+    keypoint_px: dict[FloorKeypoint, float]
+    """Each floor keypoint's error, in pixels, refit without it alone."""
+    keypoint_threshold_px: float
+
+    @property
+    def reasons(self) -> list[str]:
+        """Why the calibration is flagged, empty when it isn't."""
+        reasons = []
+        if self.error_px > self.threshold_px:
+            reasons.append(
+                f"its review error is {self.error_px:.2f} px, over {self.threshold_px:.2f} px"
+            )
+        for name, error in self.keypoint_px.items():
+            if error > self.keypoint_threshold_px:
+                reasons.append(
+                    f"{name}'s held-back error is {error:.2f} px, "
+                    f"over {self.keypoint_threshold_px:.2f} px"
+                )
+        return reasons
 
     @property
     def flagged(self) -> bool:
-        return self.error_px > self.threshold_px
+        return bool(self.reasons)
 
 
-def review_threshold_px(image_height: int) -> float:
-    """REVIEW_THRESHOLD_PX scaled to an image `image_height` pixels high."""
-    return REVIEW_THRESHOLD_PX * image_height / THRESHOLD_HEIGHT
+def review_threshold_px(image_height: int, threshold_px: float = REVIEW_THRESHOLD_PX) -> float:
+    """`threshold_px`, measured at 1080p, scaled to an image `image_height` pixels high."""
+    return threshold_px * image_height / THRESHOLD_HEIGHT
 
 
 def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
@@ -64,7 +93,7 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
     from a fresh single-camera fit of the clicks, as `solve` does, so for a camera from a
     joint fit (`court.joint`) the review error measures its clicks alone. Raises `ValueError`
     when `camera` is another camera or version than `clicks`, and a `CalibrationError` when a
-    refit fails.
+    refit fails. `keypoint_px` matches `solve`'s `held_back_px`.
     """
     if (camera.camera_id, camera.version) != (clicks.camera_id, clicks.version):
         raise ValueError(
@@ -78,7 +107,9 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
     floors = [image_to_court(camera, points, video_size=size) for _, _, points in problem.lines]
 
     held_back: dict[FloorKeypoint, float] = {}
+    alone: dict[FloorKeypoint, float] = {}
     for n, name in enumerate(problem.keypoint_names):
+        alone[name] = _held_back_px(problem, params, n, problem.without_keypoint(n))
         here = np.array(KEYPOINTS[name][:2])
         lines = []
         for (line, ends, points), floor in zip(problem.lines, floors, strict=True):
@@ -87,12 +118,20 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
             if len(kept) >= MIN_LINE_POINTS:
                 lines.append((line, ends, kept))
         without = replace(problem.without_keypoint(n), lines=lines)
-        refit, _ = _fit(without, params, what=f"the review refit without {name}")
-        pixel = _project(refit, problem.keypoint_court[n : n + 1], size)[0]
-        held_back[name] = float(np.linalg.norm(pixel - problem.keypoint_px[n]))
+        held_back[name] = _held_back_px(problem, params, n, without)
 
     return Review(
         held_back_px=held_back,
         error_px=float(np.mean(list(held_back.values()))),
         threshold_px=review_threshold_px(size[1]),
+        keypoint_px=alone,
+        keypoint_threshold_px=review_threshold_px(size[1], KEYPOINT_THRESHOLD_PX),
     )
+
+
+def _held_back_px(problem: _Problem, params: np.ndarray, n: int, without: _Problem) -> float:
+    """Keypoint `n`'s distance, in pixels, from where the refit of `without` puts it."""
+    name = problem.keypoint_names[n]
+    refit, _ = _fit(without, params, what=f"the review refit without {name}")
+    pixel = _project(refit, problem.keypoint_court[n : n + 1], problem.image_size)[0]
+    return float(np.linalg.norm(pixel - problem.keypoint_px[n]))

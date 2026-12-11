@@ -531,8 +531,8 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
    (ADR 0020).
 4. The review error decides whether a person looks at a calibration again. Each floor
    keypoint is refit without itself and the line points near it. Over 6.0 px at 1080p flags
-   the calibration for review, a threshold set from the calibrations Robby approved
-   (`docs/COURT.md`, #165).
+   the calibration for review. So does one keypoint whose held-back error is over 11.5 px.
+   Both thresholds are set from the calibrations Robby approved (`docs/COURT.md`, #165).
 5. The visibility mask is the image border projected onto the floor, clipped at the horizon
    and at 10 ft beyond the lines. A bounce outside it is not visible, rather than out.
 6. `image_to_court` and `court_to_image` convert between pixels and feet, with tests on
@@ -997,7 +997,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 
 | Stage | Metric |
 |---|---|
-| Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations over its 6.0 px threshold, from `clicks.json` (`docs/COURT.md`) |
+| Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 11.5 px, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
