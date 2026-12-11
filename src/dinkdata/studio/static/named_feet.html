@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Named foot clicks</title>
+  <link rel="stylesheet" href="/static/rally.css">
+  <link rel="stylesheet" href="/static/feet.css">
+  <link rel="stylesheet" href="/static/named_feet.css">
+</head>
+<body>
+  <header>
+    <h1>Named feet</h1>
+    <span id="who"></span>
+    <span id="r2"></span>
+    <span id="status" role="status"></span>
+    <button id="play" type="button" title="Play 2 s either side of the frame (V)">Play ±2 s</button>
+    <button id="save" type="button" title="Save a new version (S)">Save</button>
+  </header>
+
+  <main>
+    <section id="picture">
+      <div id="stage">
+        <img id="image" alt="The rally frame" draggable="false">
+        <canvas id="overlay"></canvas>
+        <video id="clip" muted playsinline preload="metadata" hidden></video>
+        <canvas id="loupe" width="200" height="200" hidden></canvas>
+        <div id="hint"></div>
+      </div>
+      <div id="view"></div>
+    </section>
+
+    <section id="side">
+      <p id="server"></p>
+      <ol id="players"></ol>
+      <div id="whos">
+        <p id="whos-note"></p>
+        <div id="crops"></div>
+      </div>
+      <p id="progress"></p>
+      <ol id="frames"></ol>
+      <details id="keys" open>
+        <summary>Keys</summary>
+        <dl>
+          <dt>1 to 4</dt><dd>Pick p1, p2, p3 or p4. p1 served first in the recording, p2 is p1's partner, p3 received the first serve and p4 is p3's partner</dd>
+          <dt>Click</dt><dd>Put the picked player on the floor point midway between their feet. The next unmarked player is picked after</dd>
+          <dt>Drag</dt><dd>Move a placed point</dd>
+          <dt>H</dt><dd>Mark the picked player hidden: another player or the net blocks their feet</dd>
+          <dt>O</dt><dd>Mark the picked player out of frame: their feet are outside the picture</dd>
+          <dt>Backspace</dt><dd>Clear the picked player's mark</dd>
+          <dt>V</dt><dd>Play 2 seconds either side of the frame, to follow players through a crossing</dd>
+          <dt>Enter or N</dt><dd>Next frame, once all 4 players are marked</dd>
+          <dt>P</dt><dd>Previous frame</dd>
+          <dt>J</dt><dd>Jump to the next unfinished frame</dd>
+          <dt>Left and right</dt><dd>Look up to 5 frames either side. Clicks only land on the planned frame</dd>
+          <dt>S</dt><dd>Save a new version of every frame so far, and upload it</dd>
+        </dl>
+        <p>Don't guess. A foot you can't see is hidden or out of frame. If you can't tell who someone is, play the frame or look at the crops.</p>
+      </details>
+    </section>
+  </main>
+
+  <script src="/static/named_feet.js"></script>
+</body>
+</html>
