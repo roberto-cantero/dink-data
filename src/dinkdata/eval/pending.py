@@ -8,7 +8,6 @@ from dinkdata.eval.load import EvalSet
 from dinkdata.eval.metrics import Metric
 
 NOT_MEASURED = [
-    ("highlights", "marker_on_right_player", "the marker has no gold reference yet"),
     ("gpu_time", "gpu_seconds_per_video", "waits for #54 to record GPU time in a run"),
 ]
 METRICS = [Metric("gpu_time", "gpu_seconds_per_video", better="information", gold=())]

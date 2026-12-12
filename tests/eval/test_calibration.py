@@ -185,16 +185,9 @@ def test_events_without_a_calibration_are_not_measured():
     assert len(rows) == 3
 
 
-def test_gpu_time_and_marker_are_not_measured():
+def test_gpu_time_is_not_measured():
     rows = score_not_measured(eval_set(video(1, None)))
     assert [(r.stage, r.metric, r.setup, r.status, r.reason) for r in rows] == [
-        (
-            "highlights",
-            "marker_on_right_player",
-            "all",
-            "not_measured",
-            "the marker has no gold reference yet",
-        ),
         (
             "gpu_time",
             "gpu_seconds_per_video",

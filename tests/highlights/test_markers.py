@@ -2,7 +2,7 @@
 
 from dinkdata.contracts.highlights import Clip, Reel
 from dinkdata.contracts.players import players_table
-from dinkdata.highlights.markers import marker_tracks
+from dinkdata.highlights.markers import foot_path, marker_at, marker_tracks
 from tests.fixtures.player_rows import row
 
 
@@ -38,3 +38,26 @@ def test_the_marker_follows_the_players_foot_point_inside_each_clip():
 def test_a_clip_where_the_player_is_never_seen_gets_no_marker():
     table = players_table([row(0.5, "p2", (10, 10, 30, 50))])
     assert marker_tracks(table, reel((0.0, 3.0)), frame_height=200) == {}
+
+
+def test_a_row_before_the_clip_with_no_foot_point_leaves_the_marker_on_the_last_one():
+    # The 0.7 s box touches the bottom edge and has no hips, so it has no foot point.
+    table = players_table([row(0.5, "p1", (10, 10, 30, 50)), row(0.7, "p1", (10, 100, 30, 200))])
+    tracks = marker_tracks(table, reel((0.8, 3.0)), frame_height=200)
+    assert tracks == {"g1_p1_c1": [(0.5, 20.0, 50.0)]}
+
+
+def test_the_marker_on_a_frame_is_the_last_foot_point_at_or_before_it():
+    table = players_table(
+        [
+            row(0.5, "p1", (10, 10, 30, 50)),
+            row(1.0, "p1", (20, 10, 40, 60)),
+            row(1.0, "p2", (100, 10, 120, 60), track=2),
+        ]
+    )
+    path = foot_path(table, "p1", frame_height=200)
+    assert [(p.frame, p.x, p.y) for p in path] == [(5, 20.0, 50.0), (10, 30.0, 60.0)]
+    assert marker_at(path, 4) is None
+    assert marker_at(path, 5) == path[0]
+    assert marker_at(path, 9) == path[0]
+    assert marker_at(path, 400) == path[1]

@@ -15,6 +15,7 @@ from dinkdata.contracts.common import PlayerId
 GOLD_RALLIES = "gold-rallies"
 GOLD_EVENTS = "gold-events"
 FEET = "feet"
+NAMED_FEET = "named_feet"
 
 _VERSION = re.compile(r"v([1-9][0-9]*)")
 _CROP_FOLDERS: dict[str, str] = {"p1": "p1", "p2": "p2", "p3": "p3", "p4": "p4"}

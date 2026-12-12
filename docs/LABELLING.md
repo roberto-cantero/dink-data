@@ -12,6 +12,7 @@ record the decisions.
 | Rally-level gold | Measure rally winners, serve states, game boundaries and reel clip edges, and how often players break the serving rules | About 50 more games: 20 dev, 30 test | Minimal rally labeller, from M0 |
 | Ball clicks | Train the ball tracker (about 4,000 frames) and measure it (about 1,000 test frames) | 2-second clips | CVAT, from M0 |
 | Foot clicks | Measure foot position error | About 200 test serve frames | Studio |
+| Named foot clicks | Measure whether the reel marker is on the right person | About 200 test rally frames | Studio |
 | Silver | Train the event spotter | About 10 corrected training games in M3, then beta corrections | Studio |
 | Agreement game | Measure how well two people agree | One of the 4 dev games, labelled by both owners | Studio |
 

@@ -234,6 +234,10 @@ Gold labels with each rally's server, side and winner, plus the score as played 
 Gold labels that mark the 4 players on serve frames: the floor point midway between a player's feet, or the player hidden or out of frame. They measure foot error.
 _Avoid_: foot labels, keypoint gold
 
+**Named foot clicks**:
+Foot clicks on frames during rallies in which the labeller also names each player p1 to p4. They measure whether the reel marker is on the right person.
+_Avoid_: identity labels, marker labels
+
 **Silver labels**:
 Model output corrected by a person, used for training.
 

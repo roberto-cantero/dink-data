@@ -69,7 +69,8 @@ class FootLabelRow(StrictModel):
         return self
 
 
-def _rules(table: pa.Table) -> list[str]:
+def foot_rules(table: pa.Table) -> list[str]:
+    """The whole-table rules, shared with named foot clicks (`named_feet`)."""
     errors: list[str] = []
     frame, t = column(table, "frame"), column(table, "t")
     if np.any((frame < 0) | ~np.isfinite(t) | (t < 0)):
@@ -97,4 +98,4 @@ def _rules(table: pa.Table) -> list[str]:
     return errors
 
 
-FOOT_LABELS = TableContract(FOOT_LABELS_SCHEMA, FootLabelRow, _rules)
+FOOT_LABELS = TableContract(FOOT_LABELS_SCHEMA, FootLabelRow, foot_rules)
