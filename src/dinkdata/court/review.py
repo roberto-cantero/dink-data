@@ -28,7 +28,15 @@ from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.camera_clicks import MIN_LINE_POINTS, CameraClicks, FloorKeypoint
 from dinkdata.court.floor import image_to_court
 from dinkdata.court.keypoints import KEYPOINTS
-from dinkdata.court.solver import _best_fit, _fit, _Problem, _project
+from dinkdata.court.solver import (
+    MIN_HELD_BACK_LINES,
+    MIN_KEYPOINTS,
+    HeldBackErrorUndefined,
+    _best_fit,
+    _fit,
+    _Problem,
+    _project,
+)
 
 NEARBY_FT = 3.0
 """Line points this close to a keypoint on the floor leave the refit with it."""
@@ -92,8 +100,9 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
     `camera` finds which line points lie near each keypoint on the floor. The refits start
     from a fresh single-camera fit of the clicks, as `solve` does, so for a camera from a
     joint fit (`court.joint`) the review error measures its clicks alone. Raises `ValueError`
-    when `camera` is another camera or version than `clicks`, and a `CalibrationError` when a
-    refit fails. `keypoint_px` matches `solve`'s `held_back_px`.
+    when `camera` is another camera or version than `clicks`, `HeldBackErrorUndefined` when a
+    refit would have too little to fit, and a `CalibrationError` when a refit fails.
+    `keypoint_px` matches `solve`'s `held_back_px`.
     """
     if (camera.camera_id, camera.version) != (clicks.camera_id, clicks.version):
         raise ValueError(
@@ -118,6 +127,13 @@ def review(clicks: CameraClicks, camera: CameraCalibration) -> Review:
             if len(kept) >= MIN_LINE_POINTS:
                 lines.append((line, ends, kept))
         without = replace(problem.without_keypoint(n), lines=lines)
+        if len(without.keypoint_names) < MIN_KEYPOINTS and len(lines) < MIN_HELD_BACK_LINES:
+            raise HeldBackErrorUndefined(
+                f"the review refit without {name} has {len(without.keypoint_names)} floor "
+                f"keypoints and line points on {len(lines)} court lines once the points within "
+                f"{NEARBY_FT:g} ft of it are dropped, and needs them on {MIN_HELD_BACK_LINES}. "
+                "The review error is undefined. Click points farther along the lines."
+            )
         held_back[name] = _held_back_px(problem, params, n, without)
 
     return Review(

@@ -6,15 +6,17 @@ No real footage.
 import numpy as np
 import pytest
 
+from dinkdata.contracts.camera_clicks import CourtLine, FloorKeypoint
+from dinkdata.court.floor import court_to_image
 from dinkdata.court.review import (
     KEYPOINT_THRESHOLD_PX,
     REVIEW_THRESHOLD_PX,
     review,
     review_threshold_px,
 )
-from dinkdata.court.solver import solve
+from dinkdata.court.solver import HeldBackErrorUndefined, line_centre, solve
 from tests.court.clicks import DRAFTED_CORNER as CORNER
-from tests.court.clicks import drafted, drafted_truth, make_clicks
+from tests.court.clicks import VIDEO, drafted, drafted_truth, make_clicks
 
 
 def test_exact_clicks_have_no_review_error_and_no_flag():
@@ -79,3 +81,28 @@ def test_a_camera_from_other_clicks_is_refused():
     other = camera.model_copy(update={"version": 2})
     with pytest.raises(ValueError, match="v2"):
         review(clicks, other)
+
+
+def test_a_refit_left_too_little_to_fit_is_refused():
+    """4 keypoints and 2 lines whose clicks all lie within 3 ft of one corner. Refit without
+    that corner, the review drops both lines and has 3 keypoints and no line, so its error is
+    undefined, as `solve`'s is with too few lines."""
+    camera = drafted_truth()
+    corners: list[FloorKeypoint] = [
+        "far_left_corner",
+        "far_right_corner",
+        "near_left_corner",
+        "near_right_corner",
+    ]
+    clicks = make_clicks(camera, keypoints=corners, lines=[], net_tops=[])
+    near: dict[CourtLine, list[tuple[float, float]]] = {
+        "far_baseline": [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)],
+        "left_sideline": [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)],
+    }
+    for line, points in near.items():
+        floor = np.array([line_centre(p) for p in points])
+        pixels = court_to_image(camera, floor, video_size=VIDEO)
+        clicks.line_points[line] = [(float(x), float(y)) for x, y in pixels]
+    fitted = solve(clicks, setup="dtl_high").camera
+    with pytest.raises(HeldBackErrorUndefined, match="far_left_corner"):
+        review(clicks, fitted)
