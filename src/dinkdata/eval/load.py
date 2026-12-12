@@ -41,6 +41,7 @@ from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import Stats, check_stats
+from dinkdata.court.calibration import CalibrationFileError, latest_calibration
 from dinkdata.data import r2
 from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.unfinished import unfinished_games
@@ -528,17 +529,10 @@ class _Reader:
         return self.latest_cameras[camera_id]
 
     def read_latest_camera(self, camera_id: str) -> CameraCalibration | None:
-        names = self.store.files(f"cameras/{camera_id}")
-        matches = (re.fullmatch(r"v([1-9][0-9]*)/camera\.json", name) for name in names)
-        versions = [int(m.group(1)) for m in matches if m]
-        if not versions:
-            return None
-        version = max(versions)
-        path = f"cameras/{camera_id}/v{version}/camera.json"
-        camera = self.read(path, lambda p: load(CameraCalibration, p))
-        if (camera.camera_id, camera.version) != (camera_id, version):
-            raise EvalInputError(path, f"is {camera.camera_id} v{camera.version}")
-        return camera
+        try:
+            return latest_calibration(self.store, camera_id)
+        except CalibrationFileError as error:
+            raise EvalInputError(error.path, error.problem) from None
 
 
 def _first_parts(names: list[str]) -> set[str]:
