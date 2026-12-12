@@ -369,7 +369,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Pretrained, fine-tuning | Already trained on general data, and trained further on ours |
 | Train, dev and test splits | Data to learn from, data to tune choices on, and data used only to report results |
 | Held-out facility, overfitting | A facility used only for testing, and a model that memorises its training data |
-| Gold, silver labels | The hand-made answer key, which never trains, and model output corrected by a person, which does |
+| Gold, silver labels | The answer key a person made or checked, which never trains, and model output corrected by a person, which does |
 | Self-training | A model labels new data and retrains on its confident labels |
 | Confidence | The model's certainty from 0 to 1. It decides review order and which stats ship |
 | Precision, recall, F1 | Of what we found, the share that was right. Of what was there, the share we found. F1 combines both |
@@ -533,7 +533,7 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
    groups from real residuals. The tool saves the raw clicks so any camera can be refitted
    (ADR 0020).
 4. The leave-one-out error over the named floor keypoints decides whether a calibration
-   passes. The calibrations Robby approves set the threshold (#165).
+   passes. The calibrations Robby approves on train and dev cameras set the threshold (#165).
 5. The visibility mask is the image border projected onto the floor, clipped at the horizon
    and at 10 ft beyond the lines. A bounce outside it is not visible, rather than out.
 6. `image_to_court` and `court_to_image` convert between pixels and feet, with tests on
@@ -876,6 +876,7 @@ catalog/catalog.parquet, catalog/id_map.parquet (private)
 videos/{video_id}.mp4, videos/{video_id}.frames.parquet
 cameras/{camera_id}/v{n}/camera.json and clicks.json
 labels/gold-events/{video_id}/{labeller}/v{n}.json
+labels/gold-drafts/{video_id}/claude/v{n}.json
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
@@ -965,9 +966,9 @@ calibrated, each bounce keeps the pixel you clicked.
 A full-event game realistically takes 3 to 5 hours by hand, so 12 games would take each owner
 18 to 30 hours. In M1, Claude instead drafts every full-event game except the agreement game, and
 Robby reviews every rally against the video and fixes what is wrong (ADR 0022). Robby's review
-of one 28-rally game took about 20 minutes. A draft stays on Robby's Mac, and only the reviewed
-file goes to R2, under Robby's name. Start with 2 dev and 2 test games, so the eval command has
-data early.
+of one 28-rally game took about 20 minutes. Each draft is kept in `labels/gold-drafts/`, which
+eval never reads, and the reviewed file goes to `labels/gold-events/` under Robby's name. Start
+with 2 dev and 2 test games, so the eval command has data early.
 
 A reviewer who starts from a draft can miss what the draft missed, so reviewed drafts can't
 measure how well two people agree. Both owners label the agreement game by hand, without a draft
@@ -1404,7 +1405,7 @@ These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
 3. How well do two people agree on hits and bounces? We'll measure it in M1 on the agreement game, which both owners label by hand.
-4. What held-back error can we reach? Robby's 131 approved calibrations have a median of 2.04 px, and #165 sets the threshold.
+4. What held-back error can we reach? Robby's 131 approved calibrations have a median of 2.04 px, and #165 sets the threshold from the train and dev cameras.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
 7. Which stats and which kinds of clips do beta players value most?

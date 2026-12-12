@@ -98,11 +98,11 @@ along y and never along x.
    the odd camera by refitting the group without each camera in turn.
 4. The held-back error is the mean leave-one-out error over the named floor keypoints.
    `camera.json` v1 stores it in `reprojection_error_px`. It must stay under a threshold, set
-   from the calibrations Robby approved (#165). A draft's held-back error tests less than a
-   hand calibration's, because the draft places each corner where its two snapped lines
-   cross, so #165 checks drafts against hand clicks before it sets the number. That threshold
-   is in pixels at full 1080p resolution, the only size PickleCam records today, so another
-   size would need it scaled.
+   from the calibrations Robby approved on train and dev cameras (#165). A draft's held-back
+   error tests less than a hand calibration's, because the draft places each corner where its
+   two snapped lines cross, so #165 checks drafts against hand clicks before it sets the
+   number. That threshold is in pixels at full 1080p resolution, the only size PickleCam
+   records today, so another size would need it scaled.
 5. The solver refuses a fit that puts the camera below the floor or on the far side of the
    net, which usually means swapped names, a lens whose undistortion folds inside the
    farthest click from the image centre, or a fit that didn't converge. The clicks don't fix

@@ -8,7 +8,7 @@ Drafts go to R2 as soon as Claude has checked their overlay, because #54's basel
 
 Each approval is recorded on #50 as the camera, the version, the reviewer and the date. A new version needs a new approval. This needs no contract change, because `camera.json` already names the labeller.
 
-A draft's held-back error tests less than a hand calibration's. The draft places each corner where its two snapped lines cross, and the leave-one-out refit keeps those line points, so it mostly predicts a corner from the lines that placed it. #165 compares drafts with Robby's hand clicks on a few cameras and then sets the threshold from the approved calibrations.
+A draft's held-back error tests less than a hand calibration's. The draft places each corner where its two snapped lines cross, and the leave-one-out refit keeps those line points, so it mostly predicts a corner from the lines that placed it. #165 compares drafts with Robby's hand clicks on a few cameras and then sets the threshold from the approved calibrations of train and dev cameras. Test cameras don't count, because we never tune on test data.
 
 ## One rule for Claude's drafts
 
@@ -18,7 +18,7 @@ Calibrations and full-event gold follow the same rule when Claude drafts them:
 - A draft counts as gold, or as an approved calibration, only after Robby approves it.
 - A correction gives a new version. Every run that used a rejected calibration is rerun, and every eval that used corrected gold is scored again.
 
-They differ in where a draft lives. A calibration draft goes to R2 under the labeller `claude`, because runs need it before the review. A gold draft stays on Robby's Mac, and only the reviewed file goes to R2, under `robby`. Eval takes the first labeller in alphabetical order, so an unreviewed `claude` file in R2 would be scored in place of Robby's.
+They differ in where a draft lives. A calibration draft goes to R2 under the labeller `claude`, because runs need it before the review. A gold draft goes to `labels/gold-drafts/<video_id>/claude/v<n>.json`, which eval never reads. Robby's reviewed file goes to `labels/gold-events/` under `robby`. Eval takes the first labeller in alphabetical order, so a `claude` file in `labels/gold-events/` would be scored in place of Robby's. Both files are kept and neither is overwritten, so comparing them shows every correction Robby made.
 
 ## Full-event gold
 

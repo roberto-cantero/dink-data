@@ -192,9 +192,10 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 ## Full-event gold, 3 to 5 hours a game by hand
 
 In M1, Claude drafts every full-event game except the agreement game, and Robby reviews every
-rally in events mode (ADR 0022). The draft stays on Robby's Mac until then. The reviewed file is
-saved under Robby's name, because eval takes the first labeller in alphabetical order. To label
-a game by hand, use the studio's events mode.
+rally in events mode (ADR 0022). Each draft is kept in
+`labels/gold-drafts/<video_id>/claude/v<n>.json`, which eval never reads. The reviewed file goes
+to `labels/gold-events/` under Robby's name. Never put a draft there, because eval takes the
+first labeller in alphabetical order. To label a game by hand, use the studio's events mode.
 
 1. Calibrate the camera first if needed.
 2. Rally pass at 2× speed: press R at each serve contact and again when the ball is dead.
