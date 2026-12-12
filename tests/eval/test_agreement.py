@@ -2,16 +2,19 @@
 
 V1 has two games of full-event gold from robby and from marti. Marti's first game misses one
 hit, names the wrong hitter of another and puts a bounce 2 ft away. Marti hasn't finished the
-second game, so agreement leaves it out.
+second game, so agreement leaves it out. The foot-click tests add clicks from both.
 """
 
+import numpy as np
 import pytest
 from typer.testing import CliRunner
 
 from dinkdata.cli import app
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.eval_rows import from_csv, to_csv
+from dinkdata.contracts.feet import FootLabelRow
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.court.floor import court_to_image
 from dinkdata.data.folder import FolderStore
 from tests.contracts.examples import example
 from tests.eval.bucket import C1, V1, V2, Bucket
@@ -158,3 +161,56 @@ def test_a_camera_without_a_calibration_is_named_as_the_cause(bucket):
     assert note in result.output
     assert "events.json" not in result.output
     assert "| events | hit_recall | 0.833 (0.833 to 0.833), n=6 |" in result.output
+
+
+def foot_clicks(bucket: Bucket, video_id: str, labeller: str, shift_ft: float) -> None:
+    """Frame 50 with 3 feet and a hidden player, and frame 60 with only 1 entry. Every foot
+    moves `shift_ft` toward the net, as the camera both labellers clicked on sees it."""
+    cam = CameraCalibration.model_validate(example("camera"))
+    size = (cam.image_size.width, cam.image_size.height)
+    points = [(5.0, 43.0 - shift_ft), (15.0, 43.0 - shift_ft), (5.0, 1.0 + shift_ft)]
+    pixels = court_to_image(cam, np.array(points), video_size=size).tolist()
+    rows = [
+        FootLabelRow(frame=50, t=0.5, x=x, y=y, status="visible", split="dev") for x, y in pixels
+    ]
+    rows.append(FootLabelRow(frame=50, t=0.5, x=None, y=None, status="hidden", split="dev"))
+    x, y = pixels[0]
+    rows.append(FootLabelRow(frame=60, t=0.6, x=x, y=y, status="visible", split="dev"))
+    bucket.foot_labels(video_id, labeller, 1, "dev", rows)
+
+
+def test_foot_clicks_from_both_give_the_click_agreement_row(bucket):
+    foot_clicks(bucket, V1, "robby", 0)
+    foot_clicks(bucket, V1, "marti", 3)
+    result = agreement(bucket)
+    assert result.exit_code == 0, result.output
+    assert "| players | foot_click_agreement_ft | 3 (3 to 3), n=3 |" in result.output
+    assert f"- {V1} feet robby v1\n" in result.output
+    assert f"- {V1} run-feet marti v1\n" in result.output
+
+
+def test_foot_clicks_alone_are_enough_for_agreement(bucket):
+    bucket.video(V2, C1, "dtl_low", "dev")
+    foot_clicks(bucket, V2, "robby", 0)
+    foot_clicks(bucket, V2, "marti", 2)
+    result = agreement(bucket, V2)
+    assert result.exit_code == 0, result.output
+    assert result.output.startswith(f"### Agreement on {V2}: marti against robby\n")
+    rows = from_csv((bucket.store.root / f"eval/agreement/{V2}.csv").read_text())
+    assert [(r.stage, r.metric, r.setup, r.n) for r in rows] == [
+        ("players", "foot_click_agreement_ft", "all", 3),
+        ("players", "foot_click_agreement_ft", "dtl_low", 3),
+    ]
+    assert rows[0].value == pytest.approx(2)
+
+
+def test_foot_click_agreement_needs_a_calibration(bucket):
+    (bucket.store.root / f"cameras/{C1}/v2/camera.json").unlink()
+    bucket.video(V2, C1, "dtl_low", "dev")
+    foot_clicks(bucket, V2, "robby", 0)
+    foot_clicks(bucket, V2, "marti", 2)
+    result = agreement(bucket, V2)
+    assert result.exit_code == 0, result.output
+    assert "- players foot_click_agreement_ft: the video's camera has no calibration" in (
+        result.output
+    )

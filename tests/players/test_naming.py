@@ -114,3 +114,47 @@ def test_a_frame_with_nobody_in_one_half_names_the_other_half():
     rec.span(3.0, roles(["p1", "p2", "p3", "p4"], NEAR_RIGHT, [1, 2, 3, 4]))
     rec.span(1.0, roles(["p1", "p2"], RALLY_NEAR_FAR[:2], [1, 2]))
     assert name_players(rec.tracked()) == rec.truth
+
+
+# The far team serving: its right is smaller x. The near receiver stands diagonal, on the near
+# team's right (larger x), and the receiver's partner waits at the near kitchen line.
+FAR_RIGHT: list[Point] = [(5.0, 1.0), (15.0, 1.0), (15.0, 43.0), (5.0, 30.0)]
+FAR_LEFT: list[Point] = [(15.0, 1.0), (5.0, 1.0), (5.0, 43.0), (15.0, 30.0)]
+TRACK = {"p1": 1, "p2": 2, "p3": 3, "p4": 4}
+
+
+def serve(rec: Recording, order: list[str], feet: list[Point]) -> None:
+    """A serve formation by `order` (server, partner, receiver, receiver's partner), then a
+    rally."""
+    rec.span(3.0, roles(order, feet, [TRACK[p] for p in order]))
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+
+
+def test_a_false_serve_before_the_first_serve_doesnt_swap_the_ids():
+    """Seen on a real recording (K7). Before the first serve the far team stands in a serve
+    formation with p4 on its right. p1 then serves at 0-0-2 and loses, p3 serves twice, p4
+    serves as server 2 and loses, and p1 serves again. Those serves fit the rules only if p1's
+    serve started the game."""
+    rec = Recording()
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_rule_break_after_the_first_serve_doesnt_rename_the_players():
+    """p1 serves at 0-0-2 and loses. p3 wins, then serves again without swapping sides with p4,
+    a rule break. The ids still come from p1's serve."""
+    rec = Recording()
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_LEFT)
+    serve(rec, ["p2", "p1", "p4", "p3"], NEAR_LEFT)
+    assert name_players(rec.tracked()) == rec.truth

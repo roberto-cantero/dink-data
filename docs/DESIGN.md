@@ -264,7 +264,8 @@ cuts without re-encoding can only start on keyframes.
 
 A reel is good if every clip contains the whole rally, the player appears in every clip and
 the marker sits on the right person. Beta players also rate their reels. The eval command
-checks clip boundaries against the rally gold labels, as section 10 describes.
+checks clip boundaries against the rally gold labels, and the marker against named foot clicks,
+as section 10 describes.
 
 ### 3.4 Accuracy, coverage and review
 
@@ -274,7 +275,7 @@ checks clip boundaries against the rally gold labels, as section 10 describes.
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally | Full-event gold |
-| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player | Rally-level gold and beta review |
+| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at a high rate, set after the M0 spike, for the near and the far team separately | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
 
@@ -750,7 +751,9 @@ phones, with an inline SVG landing map. It shows no score and no rule deviations
    check or change the selection in review.
 4. The renderer writes a reel MP4 for every player: FFmpeg cuts the clips, burns in the
    marker and title card, and joins them. The marker follows the player's foot point from
-   `players.parquet`, moved by FFmpeg's `sendcmd`. The title card leaves the date off when the
+   `players.parquet`, moved by FFmpeg's `sendcmd`. On any frame it sits at the player's last
+   foot point at or before it. Eval checks that point against named foot clicks, so the check
+   needs neither `highlights.json` nor the MP4. The title card leaves the date off when the
    recording date is unknown, as for a hand download.
 5. In M4, a web player plays each reel from PickleCam's video with the title card and marker
    drawn on top, and a serverless job renders the MP4 only on request, encoding with NVIDIA's
@@ -770,6 +773,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 |---|---|---|
 | Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
+| Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
 | Ball | CVAT first | Ball clicks start in CVAT in M0. A converter turns CVAT's export into our `ball_labels` contract and has a test that checks frame alignment, because misaligned frames broke the prototype's labels. Once a ball model exists, CVAT can show its predictions for people to accept or fix. A studio ball mode is optional later |
 | Review | M4 | Items appear lowest confidence first, including highlight selections. Edits are saved as patches |
@@ -814,6 +818,8 @@ personal data.
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
 | `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
+| `foot_labels.parquet` | Foot clicks, up to 4 rows per frame, one per player and with no player id: `frame`, `t`, `x`, `y`, `status` (`visible`, `hidden` or `out_of_frame`), `split`. A visible row's click is the floor point midway between the feet, in pixels |
+| `named_foot_labels.parquet` | Named foot clicks, the gold for the reel marker: the `foot_labels` columns plus `player_id`, p1 to p4, at most one row per player per frame. They name no run, so they never go stale |
 | `patch.json` | Corrections to one pipeline run, with its `run_id`. Add, change and delete operations on games, rallies and events by id, with author handle, time and the old values. The patched `events.json` is saved next to it |
 
 ```json
@@ -931,6 +937,7 @@ side. Frame rate, resolution and size come from the file at fetch time.
 | Gold, rally level | The answer key for rally winners, serve states, game boundaries and highlight clip edges. It also records the score as played and rule deviations, to measure how often players get the score wrong | About 50 more games, 20 dev and 30 test, about 10 minutes each |
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
+| Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
 | Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
 | Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners |
 
@@ -963,7 +970,42 @@ fitted court sits on the painted lines. Set the camera setup and save. Ball clic
 centre in each frame, or mark it hidden. CVAT can fill frames between clicks along a smooth
 flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
 full-event gold against a's on the agreement video. It counts only the games both labellers
-finished, and the hit and bounce targets come from it.
+finished, and the hit and bounce targets come from it. When both labellers clicked feet on a
+video, it also gives the median distance in feet between their clicks.
+
+Foot clicks build on rally gold. Run `uv run --env-file .env dink studio --feet <video_id>
+--labeller <handle>`. The studio reads the video's split from the catalog, downloads the video
+if it isn't local, and picks 25 serves spread evenly through the rally gold. For each serve it
+shows the frame nearest 0.575 s before the serve, the middle of the formation window the serve
+detector reads. On each frame, mark the 4 players in any order:
+1. Click the floor point midway between a player's feet. The loupe magnifies 4 times, and a
+   placed point can be dragged.
+2. Press H for a player whose feet another player or the net hides, and O for a player whose
+   feet are outside the picture. Never guess a foot you can't see.
+3. Backspace undoes the last mark. The left and right arrows show up to 5 frames either side,
+   to see where a foot meets the floor, but clicks only land on the serve frame.
+4. Enter or N goes to the next frame once all 4 are marked, P goes back and J jumps to the next
+   unfinished frame.
+5. S saves every frame so far to `labels/feet/<video_id>/<your name>/v<n>.parquet` and uploads
+   it to R2. Nothing is overwritten, and the next start opens the latest version.
+
+8 test videos give the 200 frames, about 800 clicks. Eval scores a frame only once all 4
+players are marked, and only on a video whose camera is calibrated.
+
+Named foot clicks build on rally gold too. Run `uv run --env-file .env dink studio --named-feet
+<video_id> --labeller <handle>` on the same 8 test videos. The studio puts 25 frames evenly
+through the video's gold rally time, leaving out replays, so longer rallies get more frames. On
+each frame, name and mark the 4 players:
+1. Press 1 to 4 to pick p1 to p4, then click the floor point midway between that player's feet,
+   or press H or O. The next unmarked player is picked after each mark, and Backspace clears
+   the picked player's mark.
+2. The side panel shows the rally's gold server and a crop of each named player, cut from
+   another frame of the game where that player has a visible click. V plays 2 seconds either
+   side of the frame, to follow players through a crossing.
+3. Enter, N, P, J, the arrows and S work as in foot mode. S saves to
+   `labels/named_feet/<video_id>/<your name>/v<n>.parquet`.
+
+That gives 200 frames and about 800 clicks.
 
 ## 10. Evaluation and targets
 
@@ -975,7 +1017,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
@@ -983,7 +1025,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
 | Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 

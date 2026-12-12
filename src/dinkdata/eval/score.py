@@ -12,7 +12,9 @@ from dinkdata.eval import (
     bounces,
     calibration,
     events,
+    feet,
     highlights,
+    marker,
     partners,
     pending,
     rallies,
@@ -23,8 +25,10 @@ from dinkdata.eval.ball import score_ball, unsized_notes
 from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import score_calibration
 from dinkdata.eval.events import score_attribution, score_events
+from dinkdata.eval.feet import feet_notes, score_feet
 from dinkdata.eval.highlights import highlight_notes, score_highlights
 from dinkdata.eval.load import EvalSet
+from dinkdata.eval.marker import marker_notes, score_marker
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.partners import partner_notes, score_partners
@@ -44,7 +48,9 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_serve_states,
     score_rally_winners,
     score_partners,
+    score_feet,
     score_highlights,
+    score_marker,
     score_not_measured,
 ]
 METRICS: list[Metric] = [
@@ -56,7 +62,9 @@ METRICS: list[Metric] = [
     *rallies.METRICS,
     *rally_winners.METRICS,
     *partners.METRICS,
+    *feet.METRICS,
     *highlights.METRICS,
+    *marker.METRICS,
     *pending.METRICS,
 ]
 
@@ -76,6 +84,8 @@ def notes(eval_set: EvalSet) -> list[str]:
         *unmapped_notes(eval_set),
         *unfinished_notes(eval_set),
         *partner_notes(eval_set),
+        *feet_notes(eval_set),
         *highlight_notes(eval_set),
+        *marker_notes(eval_set),
         *baseline_notes(eval_set),
     ]

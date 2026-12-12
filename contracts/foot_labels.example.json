@@ -1,0 +1,8 @@
+[
+  {"frame": 4210, "t": 140.47, "x": 912.5, "y": 318.0, "status": "visible", "split": "test"},
+  {"frame": 4210, "t": 140.47, "x": 1104.0, "y": 322.5, "status": "visible", "split": "test"},
+  {"frame": 4210, "t": 140.47, "x": 701.0, "y": 1012.0, "status": "visible", "split": "test"},
+  {"frame": 4210, "t": 140.47, "x": null, "y": null, "status": "out_of_frame", "split": "test"},
+  {"frame": 5877, "t": 196.1, "x": 955.0, "y": 309.5, "status": "visible", "split": "test"},
+  {"frame": 5877, "t": 196.1, "x": null, "y": null, "status": "hidden", "split": "test"}
+]

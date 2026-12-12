@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/roberto-cantero/dink-data/contracts/foot_labels.schema.json",
+  "title": "DinkData foot clicks (foot_labels.parquet rows)",
+  "$comment": "Generated from src/dinkdata/contracts/ by `uv run dink contracts export`. Don't edit by hand. Rules JSON Schema can't express, such as ordering, ids and the gold score, are checked by the pydantic models.",
+  "$defs": {
+    "FootLabelRow": {
+      "additionalProperties": false,
+      "description": "One player on one frame of foot_labels.parquet.",
+      "properties": {
+        "frame": {
+          "description": "0-based index of a decoded frame.",
+          "minimum": 0,
+          "title": "Frame",
+          "type": "integer"
+        },
+        "t": {
+          "description": "Seconds from the first frame's timestamp.",
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels at full resolution, the floor point midway between the feet. null unless status is visible.",
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pixels at full resolution. null unless status is visible.",
+          "title": "Y"
+        },
+        "status": {
+          "description": "visible: clicked. hidden: blocked by another player or the net. out_of_frame: the feet are outside the picture. Only visible rows have a click.",
+          "enum": [
+            "visible",
+            "hidden",
+            "out_of_frame"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "dev",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        }
+      },
+      "required": [
+        "frame",
+        "t",
+        "x",
+        "y",
+        "status",
+        "split"
+      ],
+      "title": "FootLabelRow",
+      "type": "object"
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/FootLabelRow"
+  },
+  "type": "array"
+}
