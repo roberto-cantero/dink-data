@@ -44,13 +44,13 @@ NEARBY_FT = 3.0
 
 REVIEW_THRESHOLD_PX = 6.0
 """The review error over which a calibration is flagged, in pixels at 1080p. It is the 95th
-percentile of the 105 train and dev calibrations Robby approved in #50 (5.92 px), rounded up
-to the next 0.5 px. Test cameras never set it (docs/COURT.md)."""
+percentile of the 105 train and dev calibrations Robby approved in #50 (5.92 px), rounded to
+the nearest 0.5 px. Test cameras never set it (docs/COURT.md)."""
 
-KEYPOINT_THRESHOLD_PX = 12.5
+KEYPOINT_THRESHOLD_PX = 12.0
 """The held-back error of one keypoint over which a calibration is flagged, in pixels at 1080p.
 It is the 95th percentile of the worst keypoint of each of those 105 train and dev calibrations
-(12.10 px), rounded up to the next 0.5 px. Test cameras never set it (docs/COURT.md)."""
+(12.10 px), rounded to the nearest 0.5 px. Test cameras never set it (docs/COURT.md)."""
 
 THRESHOLD_HEIGHT = 1080
 """The image height both thresholds are measured at."""

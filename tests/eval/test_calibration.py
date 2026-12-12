@@ -99,7 +99,7 @@ def reviewed_camera(
         error_px=error_px,
         threshold_px=6.0,
         keypoint_px={"far_left_corner": keypoint_px},
-        keypoint_threshold_px=12.5,
+        keypoint_threshold_px=12.0,
     )
     return Reviewed(camera(camera_id, 1, setup, 1.0), result)
 
@@ -129,10 +129,10 @@ def test_one_keypoint_over_its_threshold_counts_as_flagged():
     _, flagged = review_rows(
         [
             reviewed_camera(C1, "dtl_low", 2.0, keypoint_px=13.0),
-            reviewed_camera(C2, "dtl_low", 2.0, keypoint_px=12.5),
+            reviewed_camera(C2, "dtl_low", 2.0, keypoint_px=12.0),
         ]
     )
-    # 12.5 px is at the keypoint threshold, not over it.
+    # 12.0 px is at the keypoint threshold, not over it.
     assert [(m.setup, m.value) for m in flagged] == [("all", 0.5), ("dtl_low", 0.5)]
 
 

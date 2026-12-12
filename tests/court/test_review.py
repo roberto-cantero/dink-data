@@ -63,16 +63,16 @@ def test_one_keypoint_far_off_flags_a_calibration_whose_mean_is_under_the_thresh
     assert result.flagged
     assert result.reasons == [
         f"far_kitchen_centre's held-back error is "
-        f"{result.keypoint_px['far_kitchen_centre']:.2f} px, over 12.50 px"
+        f"{result.keypoint_px['far_kitchen_centre']:.2f} px, over 12.00 px"
     ]
 
 
-def test_the_thresholds_are_6_and_12_5_px_at_1080p_and_scale_with_the_height():
+def test_the_thresholds_are_6_and_12_px_at_1080p_and_scale_with_the_height():
     assert REVIEW_THRESHOLD_PX == 6.0
-    assert KEYPOINT_THRESHOLD_PX == 12.5
+    assert KEYPOINT_THRESHOLD_PX == 12.0
     assert review_threshold_px(1080) == pytest.approx(6.0)
     assert review_threshold_px(720) == pytest.approx(4.0)
-    assert review_threshold_px(720, KEYPOINT_THRESHOLD_PX) == pytest.approx(12.5 * 720 / 1080)
+    assert review_threshold_px(720, KEYPOINT_THRESHOLD_PX) == pytest.approx(12.0 * 720 / 1080)
 
 
 def test_a_camera_from_other_clicks_is_refused():
