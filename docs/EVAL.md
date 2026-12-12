@@ -22,8 +22,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
-  GPU time, the marker check, or foot error before anyone has clicked feet on the split, has the
-  status `not measured` and a reason.
+  GPU time, foot error before anyone has clicked feet on the split, or the marker check before
+  anyone has named feet on it, has the status `not measured` and a reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
   metric's change and the verdict per camera setup (see Comparing two runs). The flag is
   `--against`, not `--baseline`, because baseline already means the median-count prediction.
@@ -104,7 +104,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
 | Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share with the marker on the right player |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 | GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
 
@@ -255,7 +255,46 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - A video with gold games but no `highlights.json` has no clips to score, so it adds nothing to
   the share, and the notes list it. With no `highlights.json` on any video of the split, the
   rows say `not run`.
-- `marker_on_right_player` stays `not measured`, because the marker has no gold reference yet.
+
+## Marker rows
+
+- Named foot clicks (`named_foot_labels`) mark the 4 players p1 to p4 on about 25 frames per
+  video, spread evenly through the gold rally time. Only frames with all 4 marked and inside a
+  gold game count. Finished frames outside every gold game are left out, and the notes count
+  them.
+- The marker for a run id on a frame is where the renderer draws it: the last foot pixel of
+  that id at or before the frame, from `players.parquet`. The rows read neither
+  `highlights.json` nor the reel MP4, so they score every labelled frame as if its rally were a
+  clip, and the selector can't change what they measure.
+- The marker and the clicks are floor points, so both become court feet with the calibration
+  the run's `events.json` names. A clicked video with `players.parquet` whose run names no
+  calibration is left out of `marker_on_right_player`, and the notes list it.
+- The marker is on a person when that person's click is the nearest visible click and at most
+  3 ft away: about a body width plus the foot error pose estimation gives, and well under the
+  gap between partners.
+- Event gold and rally gold can mark one game with slightly different edges, so overlapping
+  gold spans count as one game. For each game, the run's p1 to p4 pair one to one with the gold
+  people: the pairing that puts the most finished frames on their paired person wins. When
+  pairings tie, the run's own names win if they are among the tied ones. So a naming swap that
+  lasts the whole game counts in the partner identity rows, not here, because the reel still
+  shows one person throughout. An id switch in the middle of a game fails the frames after it.
+  An id that is never on anyone still pairs with the person left over, so its frames fail
+  wherever that person is visible.
+- `marker_on_right_player` is the share of judged player-frames where the marker is on the
+  paired person. A frame for an id is judged when its paired person is visible. It fails when
+  the marker is on someone else or on no one, including a marker left behind when its track
+  ended, an id the run never names, and a marker the floor mapping can't place. A click the
+  calibration can't place is left out, and the notes count it.
+- `marker_player_not_visible` is the share of marked people on finished frames who are hidden
+  or out of frame, as information. It needs only the clicks, so it has a value even when the
+  run has no `players.parquet`.
+- A clicked video with no `players.parquet` counts as all failed, and the notes list it. Its
+  visible clicks are placed with the run's calibration, or else the camera's latest, and
+  counted all when the camera has none, so a run never scores better by skipping a video. With
+  no `players.parquet` on any video of the split, `marker_on_right_player` says `not run`.
+  With no named foot clicks on the split, both rows say `not measured`.
+- The intervals resample whole videos. There is no target yet. One is agreed after the first
+  real measurement, as for partner identity.
 
 ## Comparing two runs
 

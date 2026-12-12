@@ -1,16 +1,16 @@
 """The studio's local server. The page shows the video and sends marks; Python does the rest.
 
 Start it with `dink studio --rallies <video_id>` for rally mode, `dink studio --label
-<video_id>` for events mode or `dink studio --feet <video_id>` for foot mode, each with
-`--labeller <handle>`. It listens on 127.0.0.1 only, and the video's file name never reaches
-the page or a label file.
+<video_id>` for events mode, `dink studio --feet <video_id>` for foot mode or `dink studio
+--named-feet <video_id>` for named foot mode, each with `--labeller <handle>`. It listens on
+127.0.0.1 only, and the video's file name never reaches the page or a label file.
 
 `dink calibrate <camera_id>` starts Calibrate mode, which `create_calibrate_app` builds. It
 shows a median picture of one of the camera's videos, fits the clicks and saves a versioned
 calibration (`dinkdata.studio.calibrate`).
 
-Rally mode plays the video in the browser, which needs no exact frames. Events mode and foot
-mode serve each frame exactly, by index, from the video reader, and every `t` they save comes
+Rally mode plays the video in the browser, which needs no exact frames. Events mode and both
+foot modes serve each frame exactly, by index, from the video reader, and every `t` they save comes
 from the frame's timestamp (`dinkdata.studio.frames`). Saves are validated against the contracts,
 written locally as a new version (`dinkdata.studio.store`), then uploaded to R2
 (`dinkdata.studio.sync`).
@@ -45,10 +45,11 @@ from dinkdata.contracts.common import (
 from dinkdata.contracts.feet import FOOT_LABELS, PLAYERS_PER_FRAME
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
 from dinkdata.data.r2 import ListingStore, RcloneError
-from dinkdata.studio import calibrate, events, feet, rally, store, sync
+from dinkdata.studio import calibrate, events, feet, named_feet, rally, store, sync
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 _PLAYERS: tuple[PlayerId, ...] = ("p1", "p2", "p3", "p4")
 _HANDLE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
-Mode = Literal["rally", "events", "feet"]
+Mode = Literal["rally", "events", "feet", "named_feet"]
 T = TypeVar("T")
 
 
@@ -126,10 +127,11 @@ def create_app(
 ) -> FastAPI:
     """The studio app for one video, one labeller and one mode.
 
-    `frames` is the video's frames.parquet, which events and foot mode need. `store` is R2,
-    or None to keep labels local. `rallies_from` is whose rally gold events and foot mode
-    build on, by default the labeller's own. Foot mode also needs the video's `split`, which
-    every foot click carries, and clicks up to `count` serve frames.
+    `frames` is the video's frames.parquet, which events and both foot modes need. `store` is
+    R2, or None to keep labels local. `rallies_from` is whose rally gold events and both foot
+    modes build on, by default the labeller's own. Both foot modes also need the video's
+    `split`, which every click carries. Foot mode clicks up to `count` serve frames, and named
+    foot mode up to `count` frames spread through the rallies.
     """
     if not re.fullmatch(VIDEO_ID_PATTERN, video_id):
         raise ValueError(f"not a video id: {video_id!r}. Make one with `dink id video`.")
@@ -140,11 +142,20 @@ def create_app(
         raise ValueError(f"no video at {video}. Save it there, named by its id.")
     if mode == "rally":
         return _rally_app(video, video_id, labeller, labels, store)
-    if mode == "feet":
+    if mode in ("feet", "named_feet"):
         if split is None:
             raise ValueError("foot mode needs the video's split, from the catalog")
         return _feet_app(
-            video, video_id, labeller, labels, frames, store, rallies_from, split, count
+            video,
+            video_id,
+            labeller,
+            labels,
+            frames,
+            store,
+            rallies_from,
+            split,
+            count,
+            named=mode == "named_feet",
         )
     return _events_app(video, video_id, labeller, labels, frames, store, rallies_from)
 
@@ -425,6 +436,9 @@ def _load_gold(
 
 
 FEET_HELP = "The latest saved foot clicks aren't valid, so the studio won't build on them: "
+NAMED_FEET_HELP = (
+    "The latest saved named foot clicks aren't valid, so the studio won't build on them: "
+)
 
 
 def _feet_app(
@@ -437,14 +451,20 @@ def _feet_app(
     rallies_from: str | None,
     split: Split,
     count: int,
+    *,
+    named: bool = False,
 ) -> FastAPI:
+    """Foot mode, or with `named` named foot mode. Both click 4 players on frames planned from
+    rally gold. Named foot mode plans frames through the rallies, names each player, tells the
+    page each frame's game and gold server, and serves the video for the play-around button."""
     from dinkdata.studio.frames import FrameSource  # needs the cv extra, which rally mode doesn't
 
     if frames is None or not frames.is_file():
         raise ValueError(f"foot mode needs the video's frames.parquet, not {frames}")
     source_handle = rallies_from or labeller
     gold_folder = store.rally_folder(labels, video_id, source_handle)
-    feet_folder = labels / store.FEET / video_id / labeller
+    kind = store.NAMED_FEET if named else store.FEET
+    feet_folder = labels / kind / video_id / labeller
     gold_r2 = R2(labels_store, labels, str(gold_folder.relative_to(labels)))
     gold_r2.pull()
     gold_refreshed = gold_r2.store is not None and gold_r2.error is None
@@ -453,7 +473,7 @@ def _feet_app(
     gold, gold_version = _load_gold(gold_folder, labels_store, labels, video_id, source_handle)
     table = FRAMES.read(frames)
     source = FrameSource(video, table)
-    planned = feet.plan(gold, source.times, count)
+    planned = (named_feet.plan if named else feet.plan)(gold, source.times, count)
     r2.push()
 
     @asynccontextmanager
@@ -461,17 +481,37 @@ def _feet_app(
         yield
         source.close()
 
-    app = _base_app("feet.html", lifespan)
+    app = _base_app("named_feet.html" if named else "feet.html", lifespan)
     _frame_route(app, video_id, source)
+    if named:
+        _video_route(app, video)
+
+    def saved_frames() -> list[feet.FrameMarks] | list[named_feet.FrameMarks]:
+        path = store.latest(feet_folder, ".parquet")
+        try:
+            if named:
+                marks = (
+                    named_feet.from_table(NAMED_FOOT_LABELS.read(path))
+                    if path
+                    else named_feet.Marks(frames=[])
+                )
+                return named_feet.session_frames(planned, marks)
+            saved = feet.from_table(FOOT_LABELS.read(path)) if path else feet.Marks(frames=[])
+            return feet.session_frames(planned, saved)
+        except ValueError as error:
+            raise HTTPException(422, f"{NAMED_FEET_HELP if named else FEET_HELP}{error}") from None
+
+    def frame_info(frame: int) -> dict[str, Any]:
+        t = source.times[frame]
+        info: dict[str, Any] = {"t": t, "planned": frame in planned}
+        if named:
+            info.update(named_feet.context(gold, t)._asdict())
+        return info
 
     @app.get("/api/session")
     def session() -> dict[str, Any]:
-        path = store.latest(feet_folder, ".parquet")
-        try:
-            saved = feet.from_table(FOOT_LABELS.read(path)) if path else feet.Marks(frames=[])
-        except ValueError as error:
-            raise HTTPException(422, f"{FEET_HELP}{error}") from None
         return {
+            "mode": "named_feet" if named else "feet",
             "video_id": video_id,
             "labeller": labeller,
             "split": split,
@@ -484,21 +524,32 @@ def _feet_app(
             "height": source.height,
             "version": len(store.versions(feet_folder, ".parquet")),
             "r2": r2.status(),
+            "video_url": "/video" if named else None,
             "frames": [
-                {
-                    **f.model_dump(mode="json"),
-                    "t": source.times[f.frame],
-                    "planned": f.frame in planned,
-                }
-                for f in feet.session_frames(planned, saved)
+                {**f.model_dump(mode="json"), **frame_info(f.frame)}
+                for f in saved_frames()
                 if f.frame < len(source)
             ],
         }
 
-    @app.post("/api/save")
-    def save(marks: feet.Marks) -> JSONResponse:
+    if named:
+
+        @app.post("/api/save")
+        def save_named(marks: named_feet.Marks) -> JSONResponse:
+            return save(marks)
+
+    else:
+
+        @app.post("/api/save")
+        def save_feet(marks: feet.Marks) -> JSONResponse:
+            return save(marks)
+
+    def save(marks: feet.Marks | named_feet.Marks) -> JSONResponse:
         try:
-            labels_table = feet.to_table(marks, source.times, split)
+            if isinstance(marks, named_feet.Marks):
+                labels_table = named_feet.to_table(marks, source.times, split)
+            else:
+                labels_table = feet.to_table(marks, source.times, split)
         except ValueError as error:
             return JSONResponse({"errors": [str(error)]}, status_code=422)
         buffer = io.BytesIO()
