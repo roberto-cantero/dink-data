@@ -104,20 +104,22 @@ along y and never along x.
    `clicks.json`, so `camera.json` v1 is unchanged. A calibration whose review error is over
    6.0 px is flagged for review, never rejected, and `dink eval` names it in its notes.
    The threshold is the 95th percentile of the review errors of the calibrations Robby
-   approved, rounded up to the next 0.5 px. On #50's 131 approved calibrations that
-   percentile is 5.86 px, so the threshold is 6.0 px, and 6 of the 131 are over it. Recompute
-   it the same way when more approved calibrations change that percentile.
+   approved, rounded up to the next 0.5 px. It comes from train and dev cameras only, because
+   nothing is tuned on test data. On #50's 105 approved train and dev calibrations that
+   percentile is 5.92 px, so the threshold is 6.0 px, and 5 of the 105 are over it. Recompute
+   it the same way when more approved train and dev calibrations change that percentile.
    The mean hides one bad keypoint among a dozen good ones. So a calibration is also flagged
-   when one keypoint's held-back error, refit without that keypoint alone, is over 11.5 px.
-   That threshold is the 95th percentile of each approved calibration's worst keypoint, 11.04
-   px, rounded up to the next 0.5 px. It uses the held-back error, not the review error,
-   because a near-baseline corner often reaches 20 to 60 px in the review error even when it
-   is clicked well. Against Robby's hand clicks on 5 cameras, the one draft keypoint 13.7 px
-   off had a held-back error of 12.3 px, and no other keypoint was over 8 px. On the 131
-   approved, 6 calibrations have a keypoint over 11.5 px, 5 of them under the mean threshold,
-   so 11 of the 131 are flagged in all. Both thresholds are in pixels at full 1080p
-   resolution, the only size PickleCam records today, and scale with the image height for
-   another size.
+   when one keypoint's held-back error, refit without that keypoint alone, is over 12.5 px.
+   That threshold is the 95th percentile of the worst keypoint of each of the same 105
+   calibrations, 12.10 px, rounded up to the next 0.5 px. It uses the held-back error, not
+   the review error, because the refit extrapolates near the camera once a keypoint's nearby
+   points are dropped. On 4 of the 105 the review error of a near-baseline keypoint is 24 to
+   63 px. 5 of the 105 have a keypoint over 12.5 px, 4 of them under the review threshold, so
+   9 of the 105 are flagged in all. Neither threshold used the 26 approved test calibrations,
+   and 1 of them is flagged. The flag doesn't catch every bad click. Against Robby's hand
+   clicks on 5 cameras, one draft keypoint was 13.7 px off, and its held-back error of 12.3 px
+   is just under the threshold. Both thresholds are in pixels at full 1080p resolution, the
+   only size PickleCam records today, and scale with the image height for another size.
 5. The solver refuses a fit that puts the camera below the floor or on the far side of the
    net, which usually means swapped names, a lens whose undistortion folds inside the
    farthest click from the image centre, or a fit that didn't converge. The clicks don't fix

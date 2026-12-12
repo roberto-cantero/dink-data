@@ -10,8 +10,9 @@ others.
 
 The mean review error misses one bad keypoint among a dozen good ones, so a keypoint whose own
 held-back error (refit without it alone, as `solve` does) is over KEYPOINT_THRESHOLD_PX flags
-the calibration too. The review error isn't used for that, because a near-baseline corner
-often reaches 20 to 60 px with its nearby points dropped, even when it is clicked well.
+the calibration too. The review error isn't used for that, because the refit extrapolates near
+the camera once a keypoint's nearby points are dropped. On 4 of the 105 approved train and dev
+calibrations it puts a near-baseline keypoint 24 to 63 px off.
 
 It is computed from `clicks.json`, so `camera.json` v1 and its `reprojection_error_px` keep
 their meaning. A calibration over either threshold is flagged for review, never rejected
@@ -43,13 +44,13 @@ NEARBY_FT = 3.0
 
 REVIEW_THRESHOLD_PX = 6.0
 """The review error over which a calibration is flagged, in pixels at 1080p. It is the 95th
-percentile of the 131 calibrations Robby approved in #50 (5.86 px), rounded up to the next
-0.5 px (docs/COURT.md)."""
+percentile of the 105 train and dev calibrations Robby approved in #50 (5.92 px), rounded up
+to the next 0.5 px. Test cameras never set it (docs/COURT.md)."""
 
-KEYPOINT_THRESHOLD_PX = 11.5
+KEYPOINT_THRESHOLD_PX = 12.5
 """The held-back error of one keypoint over which a calibration is flagged, in pixels at 1080p.
-It is the 95th percentile of the worst keypoint of each of the 131 approved calibrations
-(11.04 px), rounded up to the next 0.5 px (docs/COURT.md)."""
+It is the 95th percentile of the worst keypoint of each of those 105 train and dev calibrations
+(12.10 px), rounded up to the next 0.5 px. Test cameras never set it (docs/COURT.md)."""
 
 THRESHOLD_HEIGHT = 1080
 """The image height both thresholds are measured at."""
