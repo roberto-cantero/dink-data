@@ -36,7 +36,6 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Regenerate `contracts/*.schema.json` after changing a contract model | `uv run dink contracts export` |
 | Opaque id for a hand-downloaded game | `uv run --env-file .env dink id video` |
 | Prepare a hand-downloaded game and upload it to R2 (needs `brew install ffmpeg`) | `uv run --env-file .env dink ingest game.mp4 --split train` |
-| Give a game the id of the camera that filmed it, when its court was entered or labelled wrong | `uv run --env-file .env dink assign-camera <video_id> <camera_id>` |
 | Upgrade saved v1 rally labels to v2 | `uv run dink contracts upgrade-rallies` |
 | Label rallies in the browser (video in `data/videos/<video_id>.mp4`) | `uv run --env-file .env dink studio --rallies <video_id> --labeller <handle>` |
 | Label hits, bounces and net frame by frame, on top of rally gold | `uv run --env-file .env dink studio --label <video_id> --labeller <handle>` |

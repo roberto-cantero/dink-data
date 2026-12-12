@@ -217,7 +217,8 @@ def assign_camera(
         typer.echo(f"{video_id} already has camera {camera_id}. Nothing to do.")
         return
     typer.echo(f"{video_id}: camera {before.camera_id} is now {after.camera_id}.")
-    typer.echo(f"Setup {before.setup} is now {after.setup}. The split is still {after.split}.")
+    old, new = before.setup or "not calibrated", after.setup or "not calibrated"
+    typer.echo(f"Setup {old} is now {new}. The split is still {after.split}.")
 
 
 @app.command()

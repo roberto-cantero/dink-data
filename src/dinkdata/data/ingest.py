@@ -229,31 +229,32 @@ def assign_camera(store: Store, video_id: str, camera_id: str) -> tuple[CatalogR
     """Give one game the id and setup of another camera at its facility, with the conditional
     write, and return its row before and after. Writes nothing when the game already has that
     camera. The private id map keeps the court entered at ingest."""
-    change: list[CatalogRow] = []
+    found: tuple[CatalogRow, CatalogRow] | None = None
 
     def put_camera(latest: pa.Table) -> pa.Table | None:
+        nonlocal found
         rows = CATALOG.rows(latest)
         before = next((r for r in rows if r.video_id == video_id), None)
         if before is None:
             raise ValueError(f"{CATALOG_PATH} has no {video_id}")
         if before.camera_id == camera_id:
-            change[:] = [before, before]
+            found = before, before
             return None
         if (before.facility_id, camera_id) not in {(r.facility_id, r.camera_id) for r in rows}:
             raise ValueError(f"no other game at {video_id}'s facility has camera {camera_id}")
         setup = _camera_setup(latest, camera_id)
         after = before.model_copy(update={"camera_id": camera_id, "setup": setup})
-        change[:] = [before, after]
+        found = before, after
         return CATALOG.table([after if r is before else r for r in rows])
 
     with tempfile.TemporaryDirectory() as tmp:
         local = Path(tmp) / "catalog.parquet"
         _update_table(store, CATALOG_PATH, local, _read_catalog, put_camera, CATALOG.write)
-    before, after = change
-    return before, after
+    assert found is not None  # put_camera sets it or raises
+    return found
 
 
-def _entered_before(store: Store, made: Ids, local: Path) -> bool:
+def _id_map_has(store: Store, made: Ids, local: Path) -> bool:
     """Whether the id map has this game with this court, so a different camera in the catalog
     came from `assign_camera` and not from a wrong facility or court at the prompt."""
     etag = store.get_versioned(ID_MAP_PATH, local)
@@ -290,7 +291,7 @@ def ingest(
         if (
             row is not None
             and row.camera_id != made.camera_id
-            and not _entered_before(store, made, work / "id_map.parquet")
+            and not _id_map_has(store, made, work / "id_map.parquet")
         ):
             raise ValueError(
                 "This game is in the catalog with another camera. Check the facility and court."

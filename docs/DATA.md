@@ -202,8 +202,11 @@ already have a game at the same facility, so a mistyped id is an error.
 
 `catalog/id_map.parquet` keeps the court that was typed and its camera id, so the original id
 isn't lost. Ingesting the same game again with the same court keeps the assigned camera. A later
-game on that court still gets the court's own id, so check its picture too. There is no command
-yet for a camera that really moved and needs an id of its own.
+game on that court still gets the court's own id, so check its picture too.
+
+If the game was its old camera's only one, that camera leaves the catalog. The command can't give
+the game back to it, and a later game on that court has no `setup` until the camera is calibrated
+again. There is no command yet for a camera that really moved and needs an id of its own.
 
 ## After the prototype: the read-only endpoint
 
