@@ -192,6 +192,35 @@ def ingest(
     typer.echo(report.video_id)
 
 
+@app.command("assign-camera")
+def assign_camera(
+    video_id: Annotated[str, typer.Argument(help="The game to change, such as v_ and 16 hex.")],
+    camera_id: Annotated[
+        str, typer.Argument(help="The camera that filmed it, already in the catalog.")
+    ],
+) -> None:
+    """Give one game the id of another camera at its facility, in the catalog in R2.
+
+    Use it when the game's picture shows another camera's view. Run with
+    `uv run --env-file .env dink assign-camera <video_id> <camera_id>`. The game takes that
+    camera's setup too, and no other row changes.
+    """
+    from dinkdata.data import ingest as intake
+    from dinkdata.data import r2
+
+    try:
+        before, after = intake.assign_camera(r2.RcloneStore(), video_id, camera_id)
+    except (ValueError, r2.RcloneError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    if before == after:
+        typer.echo(f"{video_id} already has camera {camera_id}. Nothing to do.")
+        return
+    typer.echo(f"{video_id}: camera {before.camera_id} is now {after.camera_id}.")
+    old, new = before.setup or "not calibrated", after.setup or "not calibrated"
+    typer.echo(f"Setup {old} is now {new}. The split is still {after.split}.")
+
+
 @app.command()
 def studio(
     rallies: Annotated[
