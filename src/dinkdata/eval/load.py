@@ -30,6 +30,7 @@ from pydantic import ValidationError
 
 from dinkdata.contracts.ball import BALL, BALL_LABELS
 from dinkdata.contracts.camera import CameraCalibration, check_log_camera
+from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import CameraSetup, load
@@ -127,6 +128,9 @@ class VideoInputs:
     gold_feet: GoldFile[pa.Table] | None = None
     """Foot clicks (`foot_labels`). The foot rows map their pixels with `camera`, the run's.
     `dink eval agreement` has no run, so it maps them with `fallback_camera`."""
+    camera_clicks: CameraClicks | None = None
+    """The `clicks.json` saved beside `camera`, for the review rows. None without `camera`,
+    or when the bucket has no clicks.json for it."""
     gold_named_feet: GoldFile[pa.Table] | None = None
     """Named foot clicks (`named_foot_labels`), the gold for the marker rows. They map with
     `camera`, the run's, or with `best_camera` when the run skipped the video."""
@@ -390,6 +394,7 @@ class _Reader:
             camera=camera,
             fallback_camera=self.latest_camera(row.camera_id) if needs_fallback else None,
             gold_feet=feet,
+            camera_clicks=self.camera_clicks(camera),
             gold_named_feet=named,
         )
 
@@ -521,6 +526,18 @@ class _Reader:
         if problems:
             raise EvalInputError(path, "; ".join(problems))
         return camera
+
+    def camera_clicks(self, camera: CameraCalibration | None) -> CameraClicks | None:
+        """The clicks.json beside `camera`, or None when there is none."""
+        if camera is None:
+            return None
+        path = f"cameras/{camera.camera_id}/v{camera.version}/clicks.json"
+        if not self.store.exists(path):
+            return None
+        clicks = self.read(path, lambda p: load(CameraClicks, p))
+        if (clicks.camera_id, clicks.version) != (camera.camera_id, camera.version):
+            raise EvalInputError(path, f"is {clicks.camera_id} v{clicks.version}")
+        return clicks
 
     def latest_camera(self, camera_id: str) -> CameraCalibration | None:
         if camera_id not in self.latest_cameras:
