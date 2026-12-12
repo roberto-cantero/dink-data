@@ -5,18 +5,23 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import numpy as np
 import pytest
 
+from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.players.stage import run_players
-from dinkdata.run.pipeline import run_stages
-from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
+from dinkdata.run import stages
+from dinkdata.run.pipeline import Stage, run_stages
+from dinkdata.run.stages import STAGES, RunInputError, check_camera, default_run_id, open_run
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
+from tests.court.test_moved import camera as drawn_camera
+from tests.court.test_moved import draw, shifted
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 from tests.players.test_stage import CAMERA, Detector, pose, quiet, to_court
 
@@ -123,6 +128,56 @@ def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_pa
     assert result.exit_code == 0, result.output
     assert (out / "events.json").exists() and (out / "highlights.json").exists()
     assert f"Run r1 is in {out}" in result.output
+
+
+def court_video(root: Path, camera: CameraCalibration, picture: np.ndarray) -> dict:
+    """`write_inputs` with a still video of `picture` and `camera` as its calibration."""
+    import cv2
+
+    clip = root / "court.mp4"
+    height, width = picture.shape[:2]
+    writer = cv2.VideoWriter(str(clip), cv2.VideoWriter.fourcc(*"mp4v"), 30, (width, height))
+    for _ in range(5):
+        writer.write(picture[:, :, ::-1])
+    writer.release()
+    paths = write_inputs(root, clip)
+    (paths["cameras"] / CAMERA_ID / "v1" / "camera.json").write_text(
+        camera.model_dump_json(by_alias=True)
+    )
+    return paths
+
+
+def test_the_camera_check_flags_a_moved_camera_and_passes_one_that_fits(tmp_path):
+    camera, picture = drawn_camera("dtl_high"), draw("dtl_high")
+    for name, seen, flagged in (("fits", picture, False), ("moved", shifted(picture, 6, 0), True)):
+        (tmp_path / name).mkdir()
+        lines: list[str] = []
+        flag = check_camera(opened(court_video(tmp_path / name, camera, seen), log=lines.append))
+        assert (flag is not None) == flagged
+        assert len(lines) == 1 and ("CAMERA MOVED?" in lines[0]) == flagged
+
+
+def test_the_camera_check_says_when_the_video_has_another_size(synthetic_clip, tmp_path):
+    lines: list[str] = []
+    assert check_camera(opened(write_inputs(tmp_path, synthetic_clip), log=lines.append)) is None
+    assert len(lines) == 1 and "can't check" in lines[0] and "1920x1080" in lines[0]
+
+
+def test_dink_run_reports_a_moved_camera_and_still_finishes(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), shifted(draw("dtl_high"), 6, 0))
+    ran: list[str] = []
+    monkeypatch.setattr(stages, "STAGES", [Stage("fake", "Robby", (), lambda _: ran.append("x"),
+                                                 complete=lambda _: False)])  # fmt: skip
+    args = ["run", VIDEO_ID, "--run-id", "r1", *(f"--{k}={v}" for k, v in paths.items())]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert ran == ["x"]
+    assert "CAMERA MOVED?" in result.output.split("fake: running")[0]
+    assert "CAMERA MOVED?" in result.output.split("Run r1 is in")[1]
 
 
 def test_dink_run_says_what_is_missing_and_fails(tmp_path):
