@@ -218,7 +218,7 @@ Why the selector picked a clip: `long_rally`, `serve_won`, `final_rally`, `winne
 ## Labels and evaluation
 
 **Gold set**:
-Hand-made labels used only to measure accuracy, never to train. It has a full-event tier and a rally-level tier.
+Labels a person made, or drafted by Claude and checked by a person, used only to measure accuracy, never to train. It has a full-event tier and a rally-level tier.
 _Avoid_: ground truth, test data
 
 **Full-event gold**:
@@ -239,7 +239,7 @@ _Avoid_: identity labels, marker labels
 Model output corrected by a person, used for training.
 
 **Agreement game**:
-A game both owners label separately, to measure how well two people agree.
+A game both owners label separately by hand, to measure how well two people agree.
 
 **Settled rally**:
 A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, the serve sequence alone can't say who won.

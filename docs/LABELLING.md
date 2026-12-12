@@ -8,13 +8,13 @@ record the decisions.
 
 | Set | Purpose | Size | Tool |
 |---|---|---|---|
-| Full-event gold | Measure events and per-player stats. Never trains | 12 games: 4 dev, 8 test from held-out facilities, split 6 each | Studio events mode, from M1 |
+| Full-event gold | Measure events and per-player stats. Never trains | 12 games: 4 dev, 8 test from held-out facilities. Claude drafts 11 and Robby reviews them (ADR 0022) | Studio events mode, from M1 |
 | Rally-level gold | Measure rally winners, serve states, game boundaries and reel clip edges, and how often players break the serving rules | About 50 more games: 20 dev, 30 test | Minimal rally labeller, from M0 |
 | Ball clicks | Train the ball tracker (about 4,000 frames) and measure it (about 1,000 test frames) | 2-second clips | CVAT, from M0 |
 | Foot clicks | Measure foot position error | About 200 test serve frames | Studio |
 | Named foot clicks | Measure whether the reel marker is on the right person | About 200 test rally frames | Studio |
 | Silver | Train the event spotter | About 10 corrected training games in M3, then beta corrections | Studio |
-| Agreement game | Measure how well two people agree | One of the 4 dev games, labelled by both owners | Studio |
+| Agreement game | Measure how well two people agree | One of the 4 dev games, labelled by both owners by hand | Studio |
 
 Every save goes to a versioned path with the labeller's name, such as
 `labels/gold-events/<video_id>/<name>/v<n>.json`. Nothing is overwritten.
@@ -189,9 +189,12 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
    writes `camera.json` and `clicks.json` as a new version, uploads both, and sets the setup on
    the camera's catalog rows. With `--local` the catalog isn't touched.
 
-## Full-event gold, 3 to 5 hours a game
+## Full-event gold, 3 to 5 hours a game by hand
 
-Use the studio's events mode.
+In M1, Claude drafts every full-event game except the agreement game, and Robby reviews every
+rally in events mode (ADR 0022). The draft stays on Robby's Mac until then. The reviewed file is
+saved under Robby's name, because eval takes the first labeller in alphabetical order. To label
+a game by hand, use the studio's events mode.
 
 1. Calibrate the camera first if needed.
 2. Rally pass at 2× speed: press R at each serve contact and again when the ball is dead.
@@ -208,5 +211,6 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 
 ## Agreement
 
-Both owners label the same dev game separately. `dink eval agreement` compares the two labels.
+Both owners label the same dev game by hand, without a Claude draft and without seeing each
+other's labels. `dink eval agreement` compares the two labels.
 The hit and bounce targets come from it.

@@ -1,4 +1,4 @@
-# Claude drafts calibrations and Robby reviews each one
+# Claude drafts calibrations and full-event gold, and Robby reviews each one
 
 DESIGN 6.3 has a person click each camera in the studio's Calibrate mode, at about 5 minutes a camera. The catalog has 133 cameras, so that is about 11 hours, and in M1 Robby's time goes to reviewing full-event gold. #50 therefore has Claude draft every calibration, in all three splits, and Robby review each one.
 
@@ -14,10 +14,17 @@ A draft's held-back error tests less than a hand calibration's. The draft places
 
 Calibrations and full-event gold follow the same rule when Claude drafts them:
 
-- The draft is saved under the labeller `claude`.
-- Robby reviews every draft, and the reviewer, the result and the date are recorded.
+- Robby reviews every draft, and the reviewer, the result and the date are recorded, on #50 for calibrations and on #52 for gold.
 - A draft counts as gold, or as an approved calibration, only after Robby approves it.
-- A rejection gives a new version, and every run that used the old one is rerun.
+- A correction gives a new version. Every run that used a rejected calibration is rerun, and every eval that used corrected gold is scored again.
+
+They differ in where a draft lives. A calibration draft goes to R2 under the labeller `claude`, because runs need it before the review. A gold draft stays on Robby's Mac, and only the reviewed file goes to R2, under `robby`. Eval takes the first labeller in alphabetical order, so an unreviewed `claude` file in R2 would be scored in place of Robby's.
+
+## Full-event gold
+
+DESIGN 9 had the two owners label 12 full-event games by hand, 6 each, at 3 to 5 hours a game. Claude now drafts 11 of them, including Marti's share. Robby watches every rally, fixes the marks and confirms each winner. In the first game Robby changed 1 of 258 marks, and the review of one 28-rally game took about 20 minutes.
+
+The trade-off is that a reviewer can miss what the draft missed, so this gold is weaker evidence than labels made from nothing. The twelfth game is the agreement game. Both owners label it by hand, without a draft or each other's labels, so human agreement and the hit and bounce targets still come from two people.
 
 ## Where the pictures go and where the tooling lives
 

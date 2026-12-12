@@ -936,13 +936,13 @@ side. Frame rate, resolution and size come from the file at fetch time.
 
 | Label set | Purpose | Size |
 |---|---|---|
-| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups, split 6 each between the owners. They also give rally-level labels |
+| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups. In M1, Claude drafts 11 and Robby reviews every rally, and both owners label the agreement game by hand. They also give rally-level labels |
 | Gold, rally level | The answer key for rally winners, serve states, game boundaries and highlight clip edges. It also records the score as played and rule deviations, to measure how often players get the score wrong | About 50 more games, 20 dev and 30 test, about 10 minutes each |
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
 | Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
 | Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
-| Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners |
+| Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners by hand, without a Claude draft or each other's labels |
 
 Labels are files that point into the unchanged video by frame and timestamp. That's why exact
 frame access matters.
@@ -962,8 +962,16 @@ calibrated, each bounce keeps the pixel you clicked.
 5. Save. The file goes to `labels/gold-events/<video_id>/<your name>/v<n>.json` and then to
    R2, and nothing is overwritten.
 
-A full-event game realistically takes 3 to 5 hours, so the 12 games take each owner 18 to 30
-hours during M1. Start with 2 dev and 2 test games, so the eval command has data early.
+A full-event game realistically takes 3 to 5 hours by hand, so 12 games would take each owner
+18 to 30 hours. In M1, Claude instead drafts every full-event game except the agreement game, and
+Robby reviews every rally against the video and fixes what is wrong (ADR 0022). Robby's review
+of one 28-rally game took about 20 minutes. A draft stays on Robby's Mac, and only the reviewed
+file goes to R2, under Robby's name. Start with 2 dev and 2 test games, so the eval command has
+data early.
+
+A reviewer who starts from a draft can miss what the draft missed, so reviewed drafts can't
+measure how well two people agree. Both owners label the agreement game by hand, without a draft
+and without seeing each other's labels. The hit and bounce targets still come from that game.
 
 A rally-level game takes about 10 minutes in the minimal tool, available from M0. Play the
 video, press a key at each serve, pick the server and side, pick the winner after each rally,
@@ -1395,7 +1403,7 @@ The M2 to M4 issues are written when those milestones start.
 These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
-3. How well do two people agree on hits and bounces? We'll measure it in M1.
+3. How well do two people agree on hits and bounces? We'll measure it in M1 on the agreement game, which both owners label by hand.
 4. What held-back error can we reach? Robby's 131 approved calibrations have a median of 2.04 px, and #165 sets the threshold.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
@@ -1473,6 +1481,7 @@ review.
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
+| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Both owners label the agreement game by hand | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
