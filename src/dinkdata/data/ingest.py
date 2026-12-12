@@ -9,7 +9,8 @@ conditional write: ingest reads the file and its ETag, adds its row to what it r
 only if no one changed the file since. Otherwise it reads again and retries. The split check
 runs again on every retry, so two first ingests from a new facility can't give it two splits.
 `set_setup` uses the same write to put a calibrated camera's setup on its catalog rows, and a
-new row takes the setup of its camera's rows.
+new row takes the setup of its camera's rows. `assign_camera` uses it to give one game the id of
+the camera that filmed it, when the court entered at ingest names another one (issue #166).
 
 The session id, facility and court come from a hidden prompt as a `Game`. They go only into
 `catalog/id_map.parquet`, which stays in R2, and never into output, logs or errors.
@@ -224,6 +225,46 @@ def set_setup(store: Store, camera_id: str, setup: CameraSetup) -> int:
     return changed if wrote else 0
 
 
+def assign_camera(store: Store, video_id: str, camera_id: str) -> tuple[CatalogRow, CatalogRow]:
+    """Give one game the id and setup of another camera at its facility, with the conditional
+    write, and return its row before and after. Writes nothing when the game already has that
+    camera. The private id map keeps the court entered at ingest."""
+    found: tuple[CatalogRow, CatalogRow] | None = None
+
+    def put_camera(latest: pa.Table) -> pa.Table | None:
+        nonlocal found
+        rows = CATALOG.rows(latest)
+        before = next((r for r in rows if r.video_id == video_id), None)
+        if before is None:
+            raise ValueError(f"{CATALOG_PATH} has no {video_id}")
+        if before.camera_id == camera_id:
+            found = before, before
+            return None
+        if (before.facility_id, camera_id) not in {(r.facility_id, r.camera_id) for r in rows}:
+            raise ValueError(f"no other game at {video_id}'s facility has camera {camera_id}")
+        setup = _camera_setup(latest, camera_id)
+        after = before.model_copy(update={"camera_id": camera_id, "setup": setup})
+        found = before, after
+        return CATALOG.table([after if r is before else r for r in rows])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "catalog.parquet"
+        _update_table(store, CATALOG_PATH, local, _read_catalog, put_camera, CATALOG.write)
+    assert found is not None  # put_camera sets it or raises
+    return found
+
+
+def _id_map_has(store: Store, made: Ids, local: Path) -> bool:
+    """Whether the id map has this game with this court, so a different camera in the catalog
+    came from `assign_camera` and not from a wrong facility or court at the prompt."""
+    etag = store.get_versioned(ID_MAP_PATH, local)
+    id_map = _read_id_map(local if etag is not None else None)
+    entered = zip(
+        id_map.column("video_id").to_pylist(), id_map.column("camera_id").to_pylist(), strict=True
+    )
+    return (made.video_id, made.camera_id) in set(entered)
+
+
 def ingest(
     source: Path,
     game: Game,
@@ -247,7 +288,11 @@ def ingest(
 
         rows = {r.video_id: r for r in CATALOG.rows(catalog)}
         row = rows.get(made.video_id)
-        if row is not None and row.camera_id != made.camera_id:
+        if (
+            row is not None
+            and row.camera_id != made.camera_id
+            and not _id_map_has(store, made, work / "id_map.parquet")
+        ):
             raise ValueError(
                 "This game is in the catalog with another camera. Check the facility and court."
             )
@@ -257,7 +302,7 @@ def ingest(
         report = Report(
             video_id=made.video_id,
             facility_id=made.facility_id,
-            camera_id=made.camera_id,
+            camera_id=row.camera_id if row is not None else made.camera_id,
             split=chosen,
             new_facility=new_facility,
             already_ingested=row is not None and have_video and have_frames,
