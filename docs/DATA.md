@@ -185,6 +185,26 @@ Running ingest again on the same game uploads only the files missing from R2, an
 once the game is complete. It prints only opaque ids and frame counts, and removes the session
 id, facility and file path from any error.
 
+### A game filmed by another camera
+
+`camera_id` comes from the court typed at ingest, and that court isn't always the one in the
+picture. In #166, 4 games showed the view of another camera at their facility, so their own
+camera's calibration missed the paint by 7 to 8.5 px. To give such a game the id of the camera
+that filmed it, run:
+
+```bash
+uv run --env-file .env dink assign-camera <video_id> <camera_id>
+```
+
+It changes `camera_id` and `setup` on that one catalog row, with the same conditional write as
+ingest. The game takes the setup and the calibration of the camera it is given. That camera must
+already have a game at the same facility, so a mistyped id is an error.
+
+`catalog/id_map.parquet` keeps the court that was typed and its camera id, so the original id
+isn't lost. Ingesting the same game again with the same court keeps the assigned camera. A later
+game on that court still gets the court's own id, so check its picture too. There is no command
+yet for a camera that really moved and needs an id of its own.
+
 ## After the prototype: the read-only endpoint
 
 Every Bunny Stream library key can also delete videos, so no Bunny key leaves PickleCam. Once

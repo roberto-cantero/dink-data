@@ -21,6 +21,7 @@ def test_help_lists_every_command():
         "calibrate",
         "id",
         "ingest",
+        "assign-camera",
         "highlights",
         "stats",
     ]:
