@@ -6,9 +6,9 @@ Claude marks rough points on each visible court line, the net tops and the overl
 
 Drafts go to R2 as soon as Claude has checked their overlay, because #54's baseline and the serve-detector tuning need dev calibrations. Robby reviews every camera on a local page that shows the fitted lines on each of the camera's videos. A rejected camera gets a new version, and no version is overwritten. Runs and eval read a camera's latest version, so a rejected version means rerunning every run whose `events.json` names it. Tuning uses only cameras Robby has approved. Calibrating isn't training, so drafting the test cameras doesn't touch the held-out data's labels. M4's automatic calibration trains only on the train cameras' approved calibrations.
 
-Each approval is recorded on #50 as the camera, the version, the reviewer and the date. A new version needs a new approval. This needs no contract change, because `camera.json` already names the labeller.
+Each approval is recorded on #50 as the camera, the version, the reviewer and the date. A new version needs a new approval. By 12 December 2026 Robby had approved 131 of the 133 cameras. Robby clicks the other 2 by hand, both train cameras with one game each. This needs no contract change, because `camera.json` already names the labeller.
 
-A draft's held-back error tests less than a hand calibration's. The draft places each corner where its two snapped lines cross, and the leave-one-out refit keeps those line points, so it mostly predicts a corner from the lines that placed it. #165 compares drafts with Robby's hand clicks on a few cameras and then sets the threshold from the approved calibrations of train and dev cameras. Test cameras don't count, because we never tune on test data.
+A draft's held-back error tests less than a hand calibration's. The draft places each corner where its two snapped lines cross, and the leave-one-out refit keeps those line points, so it mostly predicts a corner from the lines that placed it. So #165 judges a calibration by the review error, which also drops the line points near the keypoint it predicts. Its thresholds come from the approved calibrations of train and dev cameras and are in `docs/COURT.md`. Test cameras don't count, because we never tune on test data.
 
 ## One rule for Claude's drafts
 

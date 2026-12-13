@@ -63,6 +63,24 @@ def test_the_run_files_and_the_calibration_load(bucket):
     assert v1.camera is not None and (v1.camera.camera_id, v1.camera.version) == (C1, 2)
 
 
+def test_the_calibrations_clicks_load_beside_it(bucket):
+    bucket.write_json(f"cameras/{C1}/v2/clicks.json", clicks_json(C1, 2))
+    v1, v2 = load(bucket).videos
+    assert v1.camera_clicks is not None
+    assert (v1.camera_clicks.camera_id, v1.camera_clicks.version) == (C1, 2)
+    assert v2.camera_clicks is None
+
+
+def test_clicks_of_another_version_stop(bucket):
+    bucket.write_json(f"cameras/{C1}/v2/clicks.json", clicks_json(C1, 3))
+    with pytest.raises(EvalInputError, match=f"is {C1} v3"):
+        load(bucket)
+
+
+def clicks_json(camera_id: str, version: int) -> dict:
+    return example("camera_clicks") | {"camera_id": camera_id, "version": version}
+
+
 def test_the_latest_gold_version_is_used_and_listed(bucket):
     bucket.gold_events(V1, "robby", 1)
     bucket.gold_events(V1, "robby", 3)
@@ -271,3 +289,16 @@ def test_videos_on_one_camera_read_its_fallback_once(bucket, monkeypatch):
     es = load(bucket)
     assert [v.fallback_camera is not None for v in es.videos] == [True, False, True]
     assert listed.count(f"cameras/{C1}") == 1
+
+
+def test_the_fallback_comes_from_the_court_lookup(bucket, monkeypatch):
+    import dinkdata.eval.load as eval_load
+
+    bucket.run_events(V1, None)
+    bucket.ball_labels(V1, "robby", 1, "dev")
+    asked, lookup = [], eval_load.latest_calibration
+    monkeypatch.setattr(
+        eval_load, "latest_calibration", lambda s, c: asked.append(c) or lookup(s, c)
+    )
+    assert load(bucket).videos[0].fallback_camera is not None
+    assert asked == [C1]
