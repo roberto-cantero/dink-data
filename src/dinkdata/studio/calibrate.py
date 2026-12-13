@@ -30,7 +30,6 @@ from pathlib import Path
 from typing import get_args
 
 import numpy as np
-import pyarrow as pa
 from pydantic import Field, ValidationError
 
 from dinkdata.contracts.camera import CameraCalibration
@@ -70,8 +69,6 @@ from dinkdata.court.solver import (
 from dinkdata.court.zones import CENTRE_X, NET_Y, WIDTH
 from dinkdata.data import ingest, r2
 
-SAMPLES = 25
-"""Frames in the median picture, spread evenly across the video."""
 WORST = 3
 """The keypoints with the largest held-back error that the page lists."""
 LINE_SAMPLES = 64
@@ -154,28 +151,6 @@ class Refusal:
     message: str
     status: int = 422
     version: int | None = None
-
-
-def sample_frames(count: int, samples: int = SAMPLES) -> list[int]:
-    """`samples` frame indexes spread evenly from the first frame to the last, or every frame
-    of a shorter video."""
-    if count <= 0:
-        raise ValueError("the video has no frames")
-    return sorted({round(i) for i in np.linspace(0, count - 1, min(samples, count))})
-
-
-def median_picture(video: Path, frames: pa.Table, indexes: Sequence[int]) -> np.ndarray:
-    """The per-pixel median of the frames at `indexes`, as height x width x 3 RGB uint8.
-
-    With an even count it takes the lower of the two middle values, so it stays uint8 and
-    never needs a float copy of every frame.
-    """
-    from dinkdata.video.reader import VideoReader  # needs the cv extra
-
-    with VideoReader(video, frames) as reader:
-        stack = np.stack([reader[i].image for i in indexes])
-    middle = (len(stack) - 1) // 2
-    return np.partition(stack, middle, axis=0)[middle]
 
 
 SETUPS: tuple[CameraSetup, ...] = get_args(CameraSetup)
