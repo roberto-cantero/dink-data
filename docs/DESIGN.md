@@ -434,18 +434,20 @@ therefore be built and tested alone, using the saved outputs of earlier stages.
 
 `dink run <video_id>` runs the stages in the order players, background, ball, rallies, events,
 stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the
-layout `dink eval` reads. The calibration comes from the same folder, through the lookup
-`dink eval` uses, and a camera with no calibration stops the run. The rallies stage writes `events.json` with games, rallies, serves and
-winners and no events. The events stage fills in events and end reasons, and may move a
-rally's `end_frame` and `conf`, and from M3 set its winner from the ball when the ball winner
-passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
-A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it
-or an earlier stage has run since, in this command or an earlier one, because it may read what
-changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It records
-each stage's status, device, seconds and the time it finished, and those times give the order
-the stages last finished in. A stage that fails is recorded as failed with its error type, so
-it runs again. Files copied in from another run aren't made again. Their stages are
-recorded as skipped, so their seconds aren't counted twice. A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
+layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
+eval` uses, and a camera with no calibration stops the run. The rallies stage writes
+`events.json` with games, rallies, serves and winners and no events. The events stage fills in
+events and end reasons, and may move a rally's `end_frame` and `conf`, and from M3 set its
+winner from the ball when the ball winner passes its threshold (section 6.8). Highlights runs
+last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
+resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
+earlier one, because it may read what changed. `run.json` in the video's folder replaces the
+earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
+finished, and those times give the order the stages last finished in. A stage that fails is
+recorded as failed with its error type, so it runs again. Files copied in from another run
+aren't made again. Their stages are recorded as skipped, so their seconds aren't counted twice.
+A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files,
+never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the

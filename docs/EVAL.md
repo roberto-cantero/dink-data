@@ -314,8 +314,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   stages this run ran, so compare the stage rows instead.
 - No gold is needed, so every video of the split in the run counts. A video whose run folder has
   no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
-  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on any video, the rows are
-  `not measured`.
+  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on
+  any video, the rows are `not measured`.
 - Every row is information, and its interval resamples videos.
 
 ## Comparing two runs
