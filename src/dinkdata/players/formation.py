@@ -8,8 +8,9 @@ run that lasts long enough is a serve.
 
 The formation lasts past the serve hit: the serving team waits for the return to bounce, and
 the receiver only runs to the kitchen after the return. So the serve is put `lead` seconds
-before the run's last frame. The constants below are first guesses. They get tuned on dev
-once its cameras are calibrated, and test stays the held-out check (K6).
+before the run's last frame. The constants below were tuned on dev rally gold (K6, #160): a
+small grid, picked by how many detected serves pair with gold serves within 0.5 s, on two
+thirds of the dev cameras, and checked on the other third. Test stays the held-out check.
 
 Court coordinates follow docs/COURT.md, and sides follow `serve_check.split_server`: each
 player's own left and right. Every threshold is in feet or seconds of frame time, never pixels.
@@ -22,17 +23,26 @@ from dinkdata.contracts.common import Side
 from dinkdata.court.zones import CENTRE_X, NET_Y, Half, Point, other_half
 from dinkdata.players.serve_check import halves, split_server
 
-DEEP_FT = 14.0
+DEEP_FT = 19.0
 """A player this far from the net or farther stands back for the serve. The baseline is 22 ft
-from the net, and the kitchen line 7 ft."""
-KITCHEN_FT = 11.0
-"""The receiver's partner waits this close to the net or closer."""
-MIN_FORMATION_S = 1.0
-"""A formation must hold this long to count as a serve, from its first frame to its last."""
-MAX_GAP_S = 0.5
-"""A formation run survives frames without it for up to this long, such as a missed detection."""
-SERVE_LEAD_S = 1.5
-"""Seconds from the serve hit to the formation's last frame. A first guess, not tuned yet (K6)."""
+from the net, and the kitchen line 7 ft. Tuned on dev (K6) from 14, the first guess. Values
+from 12 to 20 were tried, and 19 did best."""
+KITCHEN_FT = 17.0
+"""The receiver's partner waits this close to the net or closer. Tuned on dev (K6) from 11, the
+first guess. Values from 9 to 17 were tried, and 17 did best: the partner stands anywhere in
+front of the back players, not only at the kitchen line."""
+MIN_FORMATION_S = 1.25
+"""A formation must hold this long to count as a serve, from its first frame to its last.
+Tuned on dev (K6) from 1.0, the first guess. Values from 0.5 to 2.0 were tried."""
+MAX_GAP_S = 2.0
+"""A formation run survives frames without it for up to this long, such as a missed detection.
+Tuned on dev (K6) from 0.5, the first guess. Values from 0.25 to 2.0 were tried, and the
+results changed little."""
+SERVE_LEAD_S = 2.25
+"""Seconds from the serve hit to the formation's last frame. Tuned on dev (K6) from 1.5, the
+first guess. Values from 0.5 to 3.0 were tried. On dev the formation's last frame comes 0.9 to
+4.3 s after the serve (10th to 90th percentile), so no single lead puts most serves within
+0.5 s."""
 
 
 @dataclass(frozen=True)
