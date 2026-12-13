@@ -37,18 +37,29 @@ UNFINISHED_NOTE = (
     f"{V1} g3 has unfinished event gold. "
     "The event, attribution, bounce, stat, baseline and coverage rows leave it out."
 )
+REVIEW_REASON = "no calibration the run names has a clicks.json the solver can refit"
+REVIEW_REASONS = (
+    f"- calibration review_error_px: {REVIEW_REASON}\n"
+    f"- calibration flagged_for_review: {REVIEW_REASON}\n"
+)
+REVIEW_NOTES = (
+    f"- {C1} v2 has no clicks.json, so the review rows leave it out.\n"
+    f"- {C2} v1 has no clicks.json, so the review rows leave it out.\n"
+)
 TABLE = f"""\
 ### Eval of run {RUN} on dev
 
 | Stage | Metric | all | dtl_low | diagonal |
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
+| calibration | review_error_px | not measured |  |  |
+| calibration | flagged_for_review | not measured |  |  |
 {smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
 {PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}{MARKER_TABLE}\
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
-{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
+{REVIEW_REASONS}{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
 Gold versions:
@@ -67,7 +78,7 @@ Notes:
 - {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
-{smoke_ball.NOTES}- {RALLY_NOTE}
+{REVIEW_NOTES}{smoke_ball.NOTES}- {RALLY_NOTE}
 - {BASELINE_NOTE}
 """
 
@@ -86,6 +97,18 @@ CSV_ROWS = [
     ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
     ("diagonal", "calibration", "held_back_error_px", 3.0, 3.0, 3.0, 1, "ok", None),
+    ("all", "calibration", "review_error_px", None, None, None, 0, "not_measured", REVIEW_REASON),
+    (
+        "all",
+        "calibration",
+        "flagged_for_review",
+        None,
+        None,
+        None,
+        0,
+        "not_measured",
+        REVIEW_REASON,
+    ),
     *smoke_ball.CSV_ROWS,
     *EVENT_ROWS,
     *STAT_ROWS,

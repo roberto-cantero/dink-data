@@ -22,10 +22,11 @@ from dinkdata.contracts.camera_clicks import (
 from dinkdata.court.floor import court_to_image
 from dinkdata.court.keypoints import COURT_LINE_ENDS, KEYPOINTS
 from dinkdata.court.solver import line_centre
-from tests.court.cameras import CAMERA_ID, HEIGHT, WIDTH
+from tests.court.cameras import BARREL, CAMERA_ID, HEIGHT, SETUPS, WIDTH, looking_at
 
 VIDEO = (WIDTH, HEIGHT)
 POINTS_PER_LINE = 5
+DRAFTED_CORNER: FloorKeypoint = "far_left_corner"
 
 
 def make_clicks(
@@ -96,3 +97,30 @@ def make_clicks(
         "saved_at": "2026-11-26T12:00:00Z",
     }
     return CameraClicks.model_validate(record)
+
+
+def drafted_truth() -> CameraCalibration:
+    """The dtl_high camera with barrel distortion that `drafted` clicks on."""
+    return looking_at(**SETUPS["dtl_high"], **BARREL)
+
+
+def drafted(shift: tuple[float, float]) -> CameraClicks:
+    """Exact clicks, but with the far-left corner placed where two snapped lines cross in the
+    wrong place: the corner and the snapped points within 2 ft of it on both lines move together.
+    """
+    camera = drafted_truth()
+    clicks = make_clicks(camera)
+    moved = clicks.model_copy(deep=True)
+    x, y = moved.keypoints[DRAFTED_CORNER]
+    moved.keypoints[DRAFTED_CORNER] = (x + shift[0], y + shift[1])
+    near_corner: dict[CourtLine, list[tuple[float, float]]] = {
+        "far_baseline": [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)],
+        "left_sideline": [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0)],
+    }
+    for line, near in near_corner.items():
+        floor = np.array([line_centre(p) for p in near])
+        pixels = court_to_image(camera, floor, video_size=VIDEO) + np.array(shift)
+        # The first click on each of these lines is at the corner, so the moved points replace it.
+        rest = moved.line_points[line][1:]
+        moved.line_points[line] = [(float(px), float(py)) for px, py in pixels] + rest
+    return moved
