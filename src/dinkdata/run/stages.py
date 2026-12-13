@@ -14,6 +14,9 @@ A stage not built yet has `run=None`. Robby's stages fill their slots with funct
 the same `RunContext`. The events stage may also move a rally's end and confidence, and from M3
 set its winner from the ball. Highlights runs last, so the reels cut the final rallies.
 
+Before the first stage that runs, `check_camera` compares the calibration with the video's
+paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
+
 `open_run` gathers the inputs from local folders only. The prototype's `dink run` never reads
 R2 (docs/DATA.md).
 """
@@ -33,6 +36,7 @@ from dinkdata.contracts.common import RunId, load
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.court.floor import load_camera
+from dinkdata.court.moved import check_lines
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
     BALL_FILE,
@@ -114,6 +118,38 @@ STAGES: list[Stage[RunContext]] = [
     Stage("report", "Robby", ("report.html",), None),
     Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights, complete=_reels_done),
 ]
+
+
+def check_camera(ctx: RunContext) -> str | None:
+    """Log whether the calibration's court lines sit on this video's paint (docs/COURT.md).
+
+    Returns the message when the camera seems to have moved or the check can't tell, so the run
+    can repeat it at the end. It never stops a run: a person decides what the video needs.
+    """
+    from dinkdata.studio.calibrate import median_picture, sample_frames
+
+    name = f"{ctx.camera.camera_id} v{ctx.camera.version}"
+    try:
+        picture = median_picture(ctx.video, ctx.frames, sample_frames(ctx.frames.num_rows))
+    except (OSError, RuntimeError, ValueError) as error:  # a stage that needs the video raises
+        ctx.log(f"camera check: can't check {name}, can't read the video: {error}")
+        return None
+    height, width = picture.shape[:2]
+    size = ctx.camera.image_size
+    if (width, height) != (size.width, size.height):
+        ctx.log(
+            f"camera check: can't check {name}, the video is "
+            f"{width}x{height} and the calibration {size.width}x{size.height}"
+        )
+        return None
+    try:
+        check = check_lines(ctx.camera, picture)
+    except Exception as error:  # the check only reports, so a fault in it must not stop a run
+        ctx.log(f"camera check: can't check {name}: {type(error).__name__}: {error}")
+        return None
+    message = check.message(ctx.camera)
+    ctx.log(message)
+    return None if check.verdict == "ok" else message
 
 
 class RunInputError(ValueError):

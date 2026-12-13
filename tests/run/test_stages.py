@@ -5,18 +5,23 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import numpy as np
 import pytest
 
+from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.players.stage import run_players
-from dinkdata.run.pipeline import run_stages
-from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
+from dinkdata.run import stages
+from dinkdata.run.pipeline import Stage, StageError, run_stages
+from dinkdata.run.stages import STAGES, RunInputError, check_camera, default_run_id, open_run
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
+from tests.court.drawn import camera as drawn_camera
+from tests.court.drawn import draw, mostly_hidden, shifted
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 from tests.players.test_stage import CAMERA, Detector, pose, quiet, to_court
 
@@ -123,6 +128,118 @@ def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_pa
     assert result.exit_code == 0, result.output
     assert (out / "events.json").exists() and (out / "highlights.json").exists()
     assert f"Run r1 is in {out}" in result.output
+
+
+def court_video(root: Path, camera: CameraCalibration, picture: np.ndarray) -> dict:
+    """`write_inputs` with a still video of `picture` and `camera` as its calibration."""
+    import cv2
+
+    clip = root / "court.mp4"
+    height, width = picture.shape[:2]
+    writer = cv2.VideoWriter(str(clip), cv2.VideoWriter.fourcc(*"mp4v"), 30, (width, height))
+    for _ in range(5):
+        writer.write(picture[:, :, ::-1])
+    writer.release()
+    paths = write_inputs(root, clip)
+    (paths["cameras"] / CAMERA_ID / "v1" / "camera.json").write_text(
+        camera.model_dump_json(by_alias=True)
+    )
+    return paths
+
+
+def test_the_camera_check_flags_a_moved_camera_and_passes_one_that_fits(tmp_path):
+    camera, picture = drawn_camera("dtl_high"), draw("dtl_high")
+    for name, seen, flagged in (("fits", picture, False), ("moved", shifted(picture, 6, 0), True)):
+        (tmp_path / name).mkdir()
+        lines: list[str] = []
+        flag = check_camera(opened(court_video(tmp_path / name, camera, seen), log=lines.append))
+        assert (flag is not None) == flagged
+        assert len(lines) == 1 and ("CAMERA MOVED?" in lines[0]) == flagged
+
+
+def test_the_camera_check_says_when_the_video_has_another_size(synthetic_clip, tmp_path):
+    lines: list[str] = []
+    assert check_camera(opened(write_inputs(tmp_path, synthetic_clip), log=lines.append)) is None
+    assert len(lines) == 1 and "can't check" in lines[0] and "1920x1080" in lines[0]
+
+
+def test_the_camera_check_leaves_an_unreadable_video_to_the_stages(synthetic_clip, tmp_path):
+    """A run of stages that don't read the video must not fail on it."""
+    paths = write_inputs(tmp_path, synthetic_clip)
+    for broken in (synthetic_clip.read_bytes()[:2000], b"not a video"):
+        (paths["videos"] / f"{VIDEO_ID}.mp4").write_bytes(broken)
+        lines: list[str] = []
+        assert check_camera(opened(paths, log=lines.append)) is None
+        assert len(lines) == 1 and "can't read the video" in lines[0]
+
+
+@pytest.mark.parametrize("error", [ValueError, np.linalg.LinAlgError, IndexError])
+def test_an_error_in_the_camera_check_is_logged_and_never_raised(tmp_path, monkeypatch, error):
+    def fail(*_: object) -> None:
+        raise error("no fit")
+
+    monkeypatch.setattr(stages, "check_lines", fail)
+    lines: list[str] = []
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), draw("dtl_high"))
+    assert check_camera(opened(paths, log=lines.append)) is None
+    assert len(lines) == 1 and "can't check" in lines[0] and "no fit" in lines[0]
+
+
+def test_dink_run_skips_the_camera_check_when_no_stage_runs(tmp_path, monkeypatch):
+    """The check reads the whole video, so a run that is already done doesn't pay for it."""
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), shifted(draw("dtl_high"), 6, 0))
+
+    def write(ctx: stages.RunContext) -> None:
+        (ctx.out / "x").write_text("done")
+
+    fake = Stage("fake", "Robby", ("x",), write)
+    monkeypatch.setattr(stages, "STAGES", [fake, Stage("later", "Robby", ("y",), None)])
+    args = ["run", VIDEO_ID, "--run-id", "r1", *(f"--{k}={v}" for k, v in paths.items())]
+    outputs = [CliRunner().invoke(app, [*args, *more]).output
+               for more in ([], [], ["--stages", "later"], ["--force"])]  # fmt: skip
+    assert [("CAMERA MOVED?" in o) for o in outputs] == [True, False, False, True]
+
+
+def test_a_failing_run_still_ends_with_the_moved_camera(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    def fail(_: object) -> None:
+        raise StageError("the stage broke")
+
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), shifted(draw("dtl_high"), 6, 0))
+    monkeypatch.setattr(stages, "STAGES", [Stage("fake", "Robby", ("x",), fail)])
+    args = ["run", VIDEO_ID, "--run-id", "r1", *(f"--{k}={v}" for k, v in paths.items())]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert "CAMERA MOVED?" in result.output.split("the stage broke")[1]
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [(lambda p: shifted(p, 6, 0), "CAMERA MOVED?"), (mostly_hidden, "may have moved")],
+    ids=["moved", "can't tell"],
+)
+def test_dink_run_repeats_the_camera_report_and_still_finishes(tmp_path, monkeypatch, change, said):
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), change(draw("dtl_high")))
+    ran: list[str] = []
+    monkeypatch.setattr(stages, "STAGES", [Stage("fake", "Robby", (), lambda _: ran.append("x"),
+                                                 complete=lambda _: False)])  # fmt: skip
+    args = ["run", VIDEO_ID, "--run-id", "r1", *(f"--{k}={v}" for k, v in paths.items())]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert ran == ["x"]
+    assert said in result.output.split("fake: running")[0]
+    assert said in result.output.split("Run r1 is in")[1]
 
 
 def test_dink_run_says_what_is_missing_and_fails(tmp_path):

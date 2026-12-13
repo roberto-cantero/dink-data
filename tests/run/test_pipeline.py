@@ -177,3 +177,13 @@ def test_a_copied_file_left_out_by_stages_still_counts_as_done_next_time(tmp_pat
     run_stages(stages, tmp_path, out=tmp_path, only=["c"], log=rec.lines.append)
     run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["c"]
+
+
+def test_before_first_is_called_once_and_only_when_a_stage_runs(tmp_path):
+    rec = Recorder()
+    calls: list[str] = []
+    stages = [rec.stage("a", "a.json"), rec.stage("b", "b.json")]
+    for _ in range(2):
+        run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append,
+                   before_first=lambda: calls.append("called"))  # fmt: skip
+    assert calls == ["called"]

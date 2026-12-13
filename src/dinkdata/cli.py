@@ -556,15 +556,23 @@ def run_pipeline(
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
     It reads only local files, never R2. Stages whose files exist are skipped, so a stopped run
-    resumes. Stages not built yet are skipped with a note.
+    resumes. Stages not built yet are skipped with a note. Before the first stage that runs, it
+    checks that the camera's calibration fits this video, and reports a camera that may have moved.
     """
     from dinkdata.run.pipeline import StageError, run_stages
-    from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
+    from dinkdata.run.stages import (
+        STAGES,
+        RunInputError,
+        check_camera,
+        default_run_id,
+        open_run,
+    )
 
     if rally_end not in ("ball", "serve"):
         typer.echo("--rally-end must be ball or serve.", err=True)
         raise typer.Exit(code=1)
     run_id = run_id or default_run_id() + ("-serve" if rally_end == "serve" else "")
+    flags: list[str] = []
     try:
         ctx = open_run(
             video_id,
@@ -578,11 +586,28 @@ def run_pipeline(
             log=typer.echo,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
-        run_stages(STAGES, ctx, out=ctx.out, only=only, force=force, log=typer.echo)
+
+        def check() -> None:
+            if flag := check_camera(ctx):
+                flags.append(flag)
+
+        run_stages(
+            STAGES,
+            ctx,
+            out=ctx.out,
+            only=only,
+            force=force,
+            log=typer.echo,
+            before_first=check,
+        )
     except (RunInputError, StageError, ValueError) as error:
         typer.echo(str(error), err=True)
+        for flag in flags:
+            typer.echo(flag)
         raise typer.Exit(code=1) from None
     typer.echo(f"Run {run_id} is in {ctx.out}")
+    for flag in flags:
+        typer.echo(flag)
 
 
 eval_app = typer.Typer()

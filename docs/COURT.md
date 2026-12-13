@@ -140,12 +140,57 @@ along y and never along x.
 8. The result is saved as `cameras/{camera_id}/v{n}/camera.json`, with the raw clicks in
    `clicks.json` beside it. A new calibration is a new version, and old versions are never
    overwritten.
-9. From M1, every video's background is compared with the projected court lines. A
-   mismatch flags the camera as moved.
+9. `dink run` first checks that the calibration fits the video, and reports a camera that
+   seems to have moved. See "The camera-moved check" below.
 
 `image_to_court` takes raw video pixels, with the lens distortion still in them, and gives
 NaN for a pixel at or above the horizon. `court_to_image` takes floor points, or points with a
 height such as the net tops. Both need only numpy.
+
+## The camera-moved check
+
+A calibration is wrong for a video when the camera was knocked since, or when the game is
+listed under another camera (#166). `dinkdata.court.moved` compares the projected lines with
+the paint in the video's median picture, at points every 10 px along the lines. Pixel numbers
+here are at 1080p, and the code scales them with the image height.
+
+1. It uses only the lines on the camera's side of the net. The far lines are seen through the
+   net, and the white net tape passes for a line. It skips points near a logo or another line.
+2. At each point it looks up to 24 px either side for a stripe as wide as a 2 in line is there.
+   The stripe can be any colour that differs from the floor on both sides in the same way.
+3. It fits the one shift and roll of the picture that best explains the offsets.
+
+| Result | When |
+|---|---|
+| Moved | The shift is over 4.5 px, or under 60% of the paint found is within 4.5 px of the lines, or paint is found at under 20% of the points |
+| Can't tell | The picture shows under 20 points, or paint is found at under 20 of them, or at under 50% with nothing else wrong |
+| OK | Anything else |
+
+"Moved" and "can't tell" are both printed before the first stage and again at the end of the
+run, and the run goes on. The check is skipped when no stage has to run. A person then
+looks at the picture. Either another camera filmed the game (`docs/DATA.md`), or this camera
+needs a new calibration. The shift is a real distance only for a small move. With a wrong
+camera it only says that the lines don't fit.
+
+The limits come from the 110 games on the 105 approved train and dev cameras, where the largest
+shift is 3.8 px, the smallest share on the lines is 67% and paint is found at 52% of the points
+or more. Part of that 3.8 px is the calibration's own error. Shifting those 110 pictures in 8
+directions gives the share flagged:
+
+| Shift at 1080p | 3 px | 4 px | 5 px | 6 px | 7 px | 8 px |
+|---|---|---|---|---|---|---|
+| Flagged | 7% | 32% | 75% | 96% | 99.8% | 100% |
+
+So 7 px is the smallest shift caught reliably. A roll of 0.75° is flagged 98% of the time.
+
+A move past the 24 px search leaves little paint near the lines, so the check measures no shift
+and flags the missing paint instead. Every shift of 8 to 30 px in that test is flagged, and
+about 99% of those of 40 to 120 px. The rest come out as "can't tell" about 1% of the time and
+as OK 0.1% of the time, when other lines land on the projected ones. Lines that are hidden or
+badly worn are flagged too.
+
+The check doesn't see a move much smaller than 7 px, and it can miss a wrong camera whose lines
+happen to land near the paint.
 
 ## What the mapping can be trusted for
 
