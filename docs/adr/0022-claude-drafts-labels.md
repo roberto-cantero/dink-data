@@ -6,7 +6,7 @@ Claude marks rough points on each visible court line, the net tops and the overl
 
 Drafts go to R2 as soon as Claude has checked their overlay, because #54's baseline and the serve-detector tuning need dev calibrations. Robby reviews every camera on a local page that shows the fitted lines on each of the camera's videos. A rejected camera gets a new version, and no version is overwritten. A run uses a camera's latest version and names it in `events.json`. Eval scores with the version the run names, or the latest when the run names none. So a rejected version means rerunning every run whose `events.json` names it. Tuning uses only cameras Robby has approved. Calibrating isn't training, so drafting the test cameras doesn't touch the held-out data's labels. M4's automatic calibration trains only on the train cameras' approved calibrations.
 
-Each approval is recorded on #50 as the camera, the version, the reviewer and the date. A new version needs a new approval. By 12 December 2026 Robby had approved 131 of the 133 cameras. Robby clicks the other 2 by hand, both train cameras with one game each. This needs no contract change, because `camera.json` already names the labeller.
+Each approval is recorded on #50 as the camera, the version, the reviewer and the date. A new version needs a new approval. By 13 December 2026 Robby had approved 132 of the 133 cameras, one of them clicked by hand. #50 leaves out the last one, `c_20e72e442116f3ef`, a train camera with one game, because the lens model can't fit it (K9 in `docs/KNOWN-ISSUES.md`). This needs no contract change, because `camera.json` already names the labeller.
 
 A draft's held-back error tests less than a hand calibration's. The draft places each corner where its two snapped lines cross, and the leave-one-out refit keeps those line points, so it mostly predicts a corner from the lines that placed it. So #165 judges a calibration by the review error, which also drops the line points near the keypoint it predicts. Its thresholds come from the approved calibrations of train and dev cameras and are in `docs/COURT.md`. Test cameras don't count, because we never tune on test data.
 
@@ -22,7 +22,7 @@ Robby reviews the calibrations and the full-event gold. Marti reviews the rally-
 
 They differ in where a draft lives. A calibration draft goes to R2 under the labeller `claude`, because runs need it before the review. A full-event draft goes to `labels/gold-drafts/<video_id>/claude/v<n>.json`, which eval never reads. Robby's reviewed file goes to `labels/gold-events/` under `robby`. Eval takes the first labeller in alphabetical order, so a `claude` file in `labels/gold-events/` would be scored in place of Robby's. Both files are kept and neither is overwritten, so comparing them shows every correction Robby made.
 
-The rally-level gold that Claude drafted and Marti reviewed before this rule is saved under `claude` in `labels/gold-rallies/`. It stays there and counts as gold, because Marti reviewed it.
+Rally-level drafts follow a third path. Claude's drafts stay on Marti's Mac, with every version kept, and were never uploaded. Marti's review saves the corrected version as a new file under `marti` in `labels/gold-rallies/`, and only that file goes to R2. So the labeller on the R2 file names the reviewer, and nothing was overwritten. One game, `v_f4e1fdd7f6e97da4`, has only Claude's draft. Marti hasn't reviewed it, so it isn't gold.
 
 ## Full-event gold
 

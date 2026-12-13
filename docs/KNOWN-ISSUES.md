@@ -16,6 +16,7 @@ The prototype's problems are summarised in ADR 0001.
 | K6 | Players | The serve detector finds 19 of 44 gold serves on the first real dev run, and places them 1.5 s late | High | Open |
 | K7 | Players | A false or missed first serve swaps player ids | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
+| K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -110,6 +111,19 @@ The prototype's problems are summarised in ADR 0001.
   within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
   partner identity, clips with the whole rally) is scored on that one rally.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
+
+## K9 · The lens model can't fit one camera
+
+- Where: `src/dinkdata/court/solver.py` and the lens fields of `camera.json`
+- What: the solver fits one focal length, k1 and k2, with the principal point at the image
+  centre. On `c_20e72e442116f3ef` (dtl_high, train, one game) the fitted lines miss the near
+  baseline. The review error is 8.15 px against the 6.0 px limit, and the near corners are 29
+  to 31 px off when held back. Claude's draft and Robby's hand clicks fail in the same place, so
+  new clicks won't fix it. In a one-off test, freeing the lens centre, k3 and lens tilt cut the
+  mean keypoint error from 4.14 to 0.78 px, so the lens is probably tilted.
+- Fix: none yet. The camera is left out of #50. Its v1 is in R2 but isn't approved, so don't use
+  it for tuning or training. A richer lens model changes `camera.json`, a contract change that
+  needs both owners. Consider it if more cameras fail this way.
 
 ## Entry format
 
