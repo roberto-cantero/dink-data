@@ -23,7 +23,9 @@ PCs aren't part of the plan.
 - Never save money on input resolution, model size, labelled data or the accuracy gates.
 - Training saves a checkpoint at least every 30 minutes and resumes after an interruption, so
   cheap interruptible GPUs are fine.
-- Every eval run records its GPU cost, and accuracy PRs show it.
+- `dink run` writes `run.json` next to each video's outputs, with each stage's device and
+  seconds. `dink eval` turns the CUDA seconds into GPU time rows (`docs/EVAL.md`), and accuracy
+  PRs show them.
 
 ## Who pays
 
@@ -66,6 +68,9 @@ Every pod runs `ghcr.io/roberto-cantero/dink-data`. The `Image` workflow
 (`.github/workflows/image.yml`) builds it on GitHub whenever a push to `main` changes the
 `Dockerfile`, the code or the lockfile, and tags it `main` and `sha-<commit>`. A pull request that
 changes the image gets the tag `pr-<number>`, so it can be tried on a pod before it merges.
+
+The build passes the `sha-<commit>` or `pr-<number>` tag to the image as `DINK_IMAGE_TAG`, and
+`dink run` records it in `run.json`. Outside the image it records null.
 
 The image holds the NVIDIA CUDA 12.6 base, Python 3.12, every library from `uv.lock` with the
 `cv`, `cu126` and `studio` extras and the dev tools, the repo with its git history in

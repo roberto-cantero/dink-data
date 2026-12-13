@@ -67,11 +67,20 @@ jobs:
             type=raw,value=main,enable={{is_default_branch}}
             type=sha,prefix=sha-,enable={{is_default_branch}}
             type=ref,event=pr
+      - id: tag
+        # The tag that names this build alone, unlike `main`, which moves. run.json records it.
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ -n "$PR_NUMBER" ]]; then tag="pr-$PR_NUMBER"; else tag="sha-${GITHUB_SHA::7}"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           # The checkout folder, with .git, so the image can run the pre-commit hooks.
           context: .
           platforms: linux/amd64
+          build-args: DINK_IMAGE_TAG=${{ steps.tag.outputs.tag }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

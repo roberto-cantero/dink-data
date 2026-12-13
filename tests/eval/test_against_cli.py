@@ -7,8 +7,8 @@ from typer.testing import CliRunner
 
 from dinkdata.cli import app
 from dinkdata.contracts.eval_rows import EvalRow
+from dinkdata.contracts.run import STAGE_NAMES
 from dinkdata.eval.load import EvalSet
-from dinkdata.eval.pending import NOT_MEASURED
 from dinkdata.eval.report import write_csv
 from dinkdata.eval.score import METRICS, score
 from tests.eval.bucket import C1, C2, V1, V2, Bucket
@@ -174,11 +174,11 @@ def test_scoring_a_run_still_needs_a_split(bucket):
 
 
 def test_every_scored_metric_declares_its_direction():
-    """An empty eval set still names every metric. Those waiting for inputs may declare later."""
+    """An empty eval set still names every metric, except GPU seconds for each stage, which have
+    a row only when the stage ran on a GPU."""
     empty = EvalSet(run_id=NEW, split="dev", videos=[])
     scored = {(r.stage, r.metric) for r in score(empty)}
-    waiting = {(stage, metric) for stage, metric, _ in NOT_MEASURED}
     declared = [(m.stage, m.name) for m in METRICS]
     assert len(declared) == len(set(declared))
-    assert set(declared) <= scored
-    assert scored - set(declared) <= waiting
+    assert scored <= set(declared)
+    assert set(declared) - scored == {("gpu_time", f"gpu_seconds_{name}") for name in STAGE_NAMES}

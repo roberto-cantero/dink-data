@@ -432,17 +432,20 @@ therefore be built and tested alone, using the saved outputs of earlier stages.
 | 12 | Highlights | `highlights.json` with a clip list per player, and a reel MP4 per player | Marti |
 | | Studio and eval | Labels, calibrations, patches, metrics | Both |
 
-`dink run <video_id>` runs the stages in the order players, ball, rallies, events, stats,
-report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the layout
-`dink eval` reads. The rallies stage writes `events.json` with games, rallies, serves and
+`dink run <video_id>` runs the stages in the order players, background, ball, rallies, events,
+stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the
+layout `dink eval` reads. The calibration comes from the same folder, through the lookup
+`dink eval` uses, and a camera with no calibration stops the run. The rallies stage writes `events.json` with games, rallies, serves and
 winners and no events. The events stage fills in events and end reasons, and may move a
 rally's `end_frame` and `conf`, and from M3 set its winner from the ball when the ball winner
 passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
 A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it
 or an earlier stage has run since, in this command or an earlier one, because it may read what
-changed. A counter per stage in `.stages/` records the order the stages last finished in,
-and a stage that fails loses its counter, so it runs again. A stage not built yet is skipped
-with a note. The prototype's `dink run` reads only local files, never R2.
+changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It records
+each stage's status, device, seconds and the time it finished, and those times give the order
+the stages last finished in. A stage that fails is recorded as failed with its error type, so
+it runs again. Files copied in from another run count as done but as skipped, so their seconds
+aren't counted twice. A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -821,6 +824,7 @@ personal data.
 | `candidates.parquet` | For each candidate, `frame`, `t`, `conf`, the hit, bounce and net probabilities, and the hitter probabilities for p1 to p4 |
 | `events.json` | The game log, shown below |
 | `stats.json` | For each game, subject (player or team) and stat: value, num, den, conf, shipped and reason. Depth stats hold bucket counts and the landing map holds court points |
+| `run.json` | One run of one video: run id, video id, code commit, Docker image tag and start time, and for each stage its status (`ok`, `skipped` or `failed`), finish time, device type and name, seconds and error type |
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
 | `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
@@ -883,7 +887,7 @@ labels/gold-drafts/{video_id}/claude/v{n}.json
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
-runs/{run_id}/{video_id}/  backgrounds, ball, players, candidates, events, stats, report, highlights
+runs/{run_id}/{video_id}/  run.json, backgrounds, ball, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv
 ```
@@ -1044,7 +1048,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
-| GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
+| GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
 | Gate | Requirement | Milestone |

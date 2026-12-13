@@ -1,32 +1,46 @@
 """Running stages in order (DESIGN 5). Shared by both owners.
 
 A stage names the files it writes in the run's video folder. After a stage runs, the pipeline
-writes a stamp for it in `.stages/`: a counter one higher than any stamp there. A stage is
-skipped when its files all exist, its stamp is no lower than every earlier stage's, and its
-`complete` check, if it has one, passes. So a run that stopped resumes where it stopped, and
-once an earlier stage runs, in this command or an earlier one, every later stage runs again:
-rallies made before ball.parquet existed are made again once it does. Counters decide this,
-not file times, because the events stage rewrites events.json, which the rallies stage writes
-first, and because a coarse file clock can give two stamps the same time.
+records it in run.json (`dinkdata.contracts.run`) with its status, device, seconds and the time
+it finished. A stage is skipped when its files all exist, it finished no earlier than every
+stage before it, and its `complete` check, if it has one, passes. So a run that stopped resumes
+where it stopped, and once an earlier stage runs, in this command or an earlier one, every later
+stage runs again: rallies made before ball.parquet existed are made again once it does. The
+recorded times decide this, not file times, because the events stage rewrites events.json, which
+the rallies stage writes first. Each new time is later than every time in run.json, even when
+the clock isn't, so two stages never tie.
 
-A stage's stamp is removed before it runs, so a stage that fails has none and runs again next
-time, with every stage after it. Only in a folder that `.stages/` has never been made in do
-files that are already there count as done, such as a copied players.parquet. They get a stamp
-of 0. Once `.stages/` exists, a file with no stamp may be half written, so its stage runs.
+A stage's entry is removed before it runs, and a stage that fails is recorded as failed, so it
+runs again next time, with every stage after it. Only in a folder that has never had a run.json
+do files that are already there count as done, such as a copied players.parquet. They are
+recorded as skipped. Once run.json exists, a file whose stage has no entry may be half written,
+so its stage runs. A folder copied from another run keeps that run's order, and its finished
+stages become skipped, so their seconds aren't counted again.
 
 `force` runs every stage again, and so does naming it in `only`. A stage that isn't built yet
 has no `run` and is skipped with a note, so the stages that are built still run. A stage that
 finishes without writing every file it names stops the run.
 """
 
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Generic, TypeVar
 
-C = TypeVar("C")
+from dinkdata.contracts.run import DeviceType, RunRecord, StageRun, StageStatus
+from dinkdata.run.device import device_name
+from dinkdata.run.record import (
+    UNKNOWN_TIME,
+    RecordError,
+    copied,
+    next_time,
+    read_record,
+    write_record,
+)
 
-STAMPS = ".stages"
+C = TypeVar("C")
 
 
 class StageError(RuntimeError):
@@ -43,29 +57,105 @@ class Stage(Generic[C]):
     """None until the stage is built."""
     complete: Callable[[C], bool] | None = None
     """Whether work beyond `outputs` is there, such as reels a run asked for."""
+    uses_gpu: bool = False
+    """Whether it runs on the machine's GPU when there is one. run.json records the others as
+    cpu, so a CPU stage on a GPU pod never counts as GPU time."""
 
 
-def _stamps(out: Path) -> dict[str, int] | None:
-    """The stamps in `.stages/`, or None when the folder has never been made."""
-    folder = out / STAMPS
-    if not folder.is_dir():
-        return None
-    return {p.name: int(p.read_text()) for p in folder.iterdir() if p.is_file()}
+@dataclass(frozen=True)
+class RunInfo:
+    """What run.json says about the run itself."""
+
+    run_id: str
+    video_id: str
+    device: DeviceType
+    """Where a stage with `uses_gpu` runs."""
+    code_commit: str
+    image_tag: str | None
+    device_name: Callable[[DeviceType], str] = device_name
 
 
-def _stamp(out: Path, name: str, value: int) -> None:
-    (out / STAMPS).mkdir(exist_ok=True)
-    (out / STAMPS / name).write_text(str(value))
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
-def _done_at(stage: Stage[C], out: Path, stamps: dict[str, int], legacy: bool) -> int | None:
-    """The stage's stamp, 0 for files from before `.stages/` existed, or None when it must
-    run."""
-    if not all((out / o).exists() for o in stage.outputs):
-        return None
-    if stage.name in stamps:
-        return stamps[stage.name]
-    return 0 if legacy else None
+class _Record:
+    """The run's run.json, kept on disk as it changes."""
+
+    def __init__(self, out: Path, info: RunInfo, names: Sequence[str]) -> None:
+        self.out, self.info, self.names = out, info, names
+        fresh = RunRecord(
+            schema="dinkdata.run/v1",
+            run_id=info.run_id,
+            video_id=info.video_id,
+            code_commit=info.code_commit,
+            image_tag=info.image_tag,
+            started_at=_now(),
+            stages=[],
+        )
+        self.command = fresh
+        try:
+            found = read_record(out)
+        except RecordError as error:
+            raise StageError(str(error)) from None
+        if found is not None and found.video_id != info.video_id:
+            raise StageError(f"{out}/run.json is for {found.video_id}, not {info.video_id}")
+        self.first_run = found is None
+        """Whether the files already here predate any record, so they count as done."""
+        if found is None or found.run_id != info.run_id:
+            self.data = fresh if found is None else copied(found, fresh)
+            write_record(self.data, out)
+        else:
+            self.data = found
+
+    def done_at(self, stage: Stage[C]) -> datetime | None:
+        """When the stage's files were made, or None when it must run."""
+        if not all((self.out / o).exists() for o in stage.outputs):
+            return None
+        entry = next((s for s in self.data.stages if s.name == stage.name), None)
+        if entry is None:
+            return UNKNOWN_TIME if self.first_run else None
+        return None if entry.status == "failed" else entry.finished_at or UNKNOWN_TIME
+
+    def keep(self, stage: Stage[C]) -> None:
+        """Record files that were already here as skipped, unless the stage has an entry."""
+        if all(s.name != stage.name for s in self.data.stages):
+            self._put(StageRun(name=stage.name, status="skipped", finished_at=None,
+                               device_type=None, device_name=None, wall_s=None,
+                               error_type=None))  # fmt: skip
+
+    def begin(self, stage: Stage[C]) -> None:
+        """Remove the stage's entry, and say that this command ran a stage."""
+        stages = [s for s in self.data.stages if s.name != stage.name]
+        self._save(self.command.model_copy(update={"stages": stages}))
+
+    def finish(self, stage: Stage[C], wall_s: float, error: Exception | None) -> datetime:
+        """Record a stage that ran or failed, and return its time."""
+        device: DeviceType = self.info.device if stage.uses_gpu else "cpu"
+        status: StageStatus = "ok" if error is None else "failed"
+        finished_at = next_time(self.data, _now())
+        self._put(
+            StageRun(
+                name=stage.name,
+                status=status,
+                finished_at=finished_at,
+                device_type=device,
+                device_name=self.info.device_name(device),
+                wall_s=round(wall_s, 3),
+                error_type=None if error is None else type(error).__name__,
+            )
+        )
+        return finished_at
+
+    def _put(self, entry: StageRun) -> None:
+        order = {name: i for i, name in enumerate(self.names)}
+        stages = [*self.data.stages, entry]
+        stages.sort(key=lambda s: order.get(s.name, len(order)))
+        self._save(self.data.model_copy(update={"stages": stages}))
+
+    def _save(self, data: RunRecord) -> None:
+        self.data = data
+        write_record(data, self.out)
 
 
 def run_stages(
@@ -73,6 +163,7 @@ def run_stages(
     ctx: C,
     *,
     out: Path,
+    info: RunInfo,
     only: Sequence[str] | None = None,
     force: bool = False,
     log: Callable[[str], None] = print,
@@ -86,41 +177,37 @@ def run_stages(
         if name not in names:
             raise StageError(f"no stage named {name}. The stages are {', '.join(names)}")
     out.mkdir(parents=True, exist_ok=True)
-    found = _stamps(out)
-    legacy = found is None
-    stamps = found or {}
-    (out / STAMPS).mkdir(exist_ok=True)
-    upstream = 0
+    record = _Record(out, info, names)
+    upstream = UNKNOWN_TIME
     for stage in stages:
-        done = _done_at(stage, out, stamps, legacy)
+        done = record.done_at(stage)
         if stage.run is None or (only is not None and stage.name not in only):
             if stage.run is None:
                 log(f"{stage.name}: not built yet ({stage.owner}), skipped")
-            if done is not None and stage.name not in stamps:
-                stamps[stage.name] = done
-                _stamp(out, stage.name, done)
-            upstream = max(upstream, done or 0)
+            if done is not None:
+                record.keep(stage)
+                upstream = max(upstream, done)
             continue
         fresh = done is not None and done >= upstream
         if fresh and stage.complete is not None:
             fresh = stage.complete(ctx)
         if fresh and done is not None and not force and only is None:
             log(f"{stage.name}: {', '.join(stage.outputs)} already there, skipped")
-            if stage.name not in stamps:
-                stamps[stage.name] = done
-                _stamp(out, stage.name, done)
+            record.keep(stage)
             upstream = max(upstream, done)
             continue
         if before_first is not None:
             before_first()
             before_first = None
         log(f"{stage.name}: running")
-        stamps.pop(stage.name, None)
-        (out / STAMPS / stage.name).unlink(missing_ok=True)
-        stage.run(ctx)
-        missing = [o for o in stage.outputs if not (out / o).exists()]
-        if missing:
-            raise StageError(f"{stage.name} didn't write {', '.join(missing)}")
-        upstream = max([upstream, *stamps.values()]) + 1
-        stamps[stage.name] = upstream
-        _stamp(out, stage.name, upstream)
+        record.begin(stage)
+        start = time.perf_counter()
+        try:
+            stage.run(ctx)
+            missing = [o for o in stage.outputs if not (out / o).exists()]
+            if missing:
+                raise StageError(f"{stage.name} didn't write {', '.join(missing)}")
+        except Exception as error:
+            record.finish(stage, time.perf_counter() - start, error)
+            raise
+        upstream = record.finish(stage, time.perf_counter() - start, None)
