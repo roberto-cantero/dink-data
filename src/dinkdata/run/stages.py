@@ -14,8 +14,8 @@ A stage not built yet has `run=None`. Robby's stages fill their slots with funct
 the same `RunContext`. The events stage may also move a rally's end and confidence, and from M3
 set its winner from the ball. Highlights runs last, so the reels cut the final rallies.
 
-Before the stages, `check_camera` compares the calibration with the video's paint. It reports a
-camera that seems to have moved and never stops the run.
+Before the first stage that runs, `check_camera` compares the calibration with the video's
+paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
 
 `open_run` gathers the inputs from local folders only. The prototype's `dink run` never reads
 R2 (docs/DATA.md).
@@ -123,8 +123,8 @@ STAGES: list[Stage[RunContext]] = [
 def check_camera(ctx: RunContext) -> str | None:
     """Log whether the calibration's court lines sit on this video's paint (docs/COURT.md).
 
-    Returns the message when the camera seems to have moved, so the run can repeat it at the
-    end. It never stops a run: a person decides what a flagged video needs.
+    Returns the message when the camera seems to have moved or the check can't tell, so the run
+    can repeat it at the end. It never stops a run: a person decides what the video needs.
     """
     from dinkdata.studio.calibrate import median_picture, sample_frames
 
@@ -142,10 +142,14 @@ def check_camera(ctx: RunContext) -> str | None:
             f"{width}x{height} and the calibration {size.width}x{size.height}"
         )
         return None
-    check = check_lines(ctx.camera, picture)
+    try:
+        check = check_lines(ctx.camera, picture)
+    except Exception as error:  # the check only reports, so a fault in it must not stop a run
+        ctx.log(f"camera check: can't check {name}: {type(error).__name__}: {error}")
+        return None
     message = check.message(ctx.camera)
     ctx.log(message)
-    return message if check.verdict == "moved" else None
+    return None if check.verdict == "ok" else message
 
 
 class RunInputError(ValueError):

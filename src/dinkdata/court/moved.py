@@ -12,8 +12,10 @@ lists the game under another camera (#166). Both put the projected lines beside 
    shows even though it leaves the lines that run sideways on their paint.
 
 The camera moved when that shift is over the limit, or when too little of the paint found lies
-on the lines. When little paint is found the check can't tell, and says so. docs/COURT.md has
-how the limits were set and what the check catches.
+on the lines. It also counts as moved when almost no paint is found, because a move past the
+search distance leaves none near the lines. With some paint, but less than a good calibration
+finds, the check can't tell and says so. docs/COURT.md has how the limits were set and what the
+check catches.
 
 It needs only numpy. Lengths named `*_PX` are for a picture 1080 px high and scale with the
 height, so nothing depends on the resolution.
@@ -39,8 +41,9 @@ MIN_ON_LINES = 0.6
 """The smallest share of the paint found that must be on the lines."""
 MIN_FOUND_TO_PASS = 0.5
 """The smallest share of samples with paint for an "ok". A wrong camera can match a few lines."""
-MIN_FOUND_TO_FLAG = 0.2
-"""Below this share of samples with paint, the stripes found may all be noise."""
+MIN_FOUND = 0.2
+"""Below this share of samples with paint, the stripes found may all be noise. No shift is
+fitted to them, and the camera counts as moved: the fewest found on a good game is 0.52."""
 
 STEP_PX = 10.0
 """Distance between samples along a line."""
@@ -59,7 +62,8 @@ MIN_AGREEMENT = 0.5
 """The least cosine between the two sides' colour differences. A step between two floor
 colours differs in opposite ways, so it isn't a stripe."""
 MIN_SAMPLES = 20
-"""The fewest samples with paint that a shift is fitted to."""
+"""The fewest samples with paint that a shift is fitted to, and the fewest samples on the lines
+for a verdict other than "cant_tell"."""
 FIT_SCALE_PX = 2.0
 """Offsets further than this from the fitted shift count for less and less."""
 FIT_STEPS = 30
@@ -92,11 +96,21 @@ class LineCheck:
         if self.verdict == "ok":
             return f"camera check: {name} sits on the painted lines {numbers}"
         if self.verdict == "cant_tell":
-            return f"camera check: can't tell if {name} fits, too little paint is visible {numbers}"
+            return (
+                f"camera check: can't tell if {name} fits, too little paint is visible near its "
+                f"lines {numbers}. The camera may have moved, so compare the lines with the video"
+            )
+        if self.shift_px is None:
+            fault = (
+                f"finds almost no paint near its lines {numbers}. A large move does this, and so "
+                "do hidden or worn lines"
+            )
+        else:
+            fault = f"misses the painted lines {numbers}"
         return (
-            f"camera check: CAMERA MOVED? {name} misses the painted lines {numbers}. Positions "
-            "in this run may be wrong. If another camera filmed the game, give the game that "
-            "camera with `dink assign-camera`. If this one moved, it needs a new calibration"
+            f"camera check: CAMERA MOVED? {name} {fault}. Positions in this run may be wrong. If "
+            "another camera filmed the game, give the game that camera with `dink assign-camera`. "
+            "If this one moved, it needs a new calibration"
         )
 
 
@@ -133,13 +147,18 @@ def check_lines(camera: CameraCalibration, picture: np.ndarray) -> LineCheck:
     found = float(hit.mean())
     on_lines = float((np.abs(offsets[hit]) <= LIMIT_PX * px).mean()) if hit.any() else 0.0
     shift = None
-    if hit.sum() >= MIN_SAMPLES:
+    if hit.sum() >= MIN_SAMPLES and found >= MIN_FOUND:
         shift = _fit_shift(samples.keep(hit), offsets[hit], px, height)
-    return LineCheck(_verdict(found, on_lines, shift, px), len(samples), found, on_lines, shift)
+    verdict = _verdict(len(samples), found, on_lines, shift, px)
+    return LineCheck(verdict, len(samples), found, on_lines, shift)
 
 
-def _verdict(found: float, on_lines: float, shift: float | None, px: float) -> Verdict:
-    if shift is None or found < MIN_FOUND_TO_FLAG:
+def _verdict(
+    samples: int, found: float, on_lines: float, shift: float | None, px: float
+) -> Verdict:
+    if samples >= MIN_SAMPLES and found < MIN_FOUND:
+        return "moved"
+    if shift is None:
         return "cant_tell"
     if shift > LIMIT_PX * px or on_lines < MIN_ON_LINES:
         return "moved"

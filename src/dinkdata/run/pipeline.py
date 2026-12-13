@@ -76,9 +76,11 @@ def run_stages(
     only: Sequence[str] | None = None,
     force: bool = False,
     log: Callable[[str], None] = print,
+    before_first: Callable[[], None] | None = None,
 ) -> None:
     """Run `stages` in their order with `ctx`, writing into `out`. `only` limits the run to the
-    stages it names, still in pipeline order."""
+    stages it names, still in pipeline order. `before_first` is called once, just before the
+    first stage that runs, and never when every stage is skipped."""
     names = [s.name for s in stages]
     for name in only or ():
         if name not in names:
@@ -109,6 +111,9 @@ def run_stages(
                 _stamp(out, stage.name, done)
             upstream = max(upstream, done)
             continue
+        if before_first is not None:
+            before_first()
+            before_first = None
         log(f"{stage.name}: running")
         stamps.pop(stage.name, None)
         (out / STAMPS / stage.name).unlink(missing_ok=True)

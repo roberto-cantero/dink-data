@@ -161,11 +161,12 @@ here are at 1080p, and the code scales them with the image height.
 
 | Result | When |
 |---|---|
-| Moved | The shift is over 4.5 px, or under 60% of the paint found is within 4.5 px of the lines |
-| Can't tell | Paint is found at under 20 points or under 20% of them, or at under 50% with nothing else wrong |
+| Moved | The shift is over 4.5 px, or under 60% of the paint found is within 4.5 px of the lines, or paint is found at under 20% of the points |
+| Can't tell | The picture shows under 20 points, or paint is found at under 20 of them, or at under 50% with nothing else wrong |
 | OK | Anything else |
 
-A moved camera is reported at the start and end of the run, and the run goes on. A person then
+"Moved" and "can't tell" are both printed before the first stage and again at the end of the
+run, and the run goes on. The check is skipped when no stage has to run. A person then
 looks at the picture. Either another camera filmed the game (`docs/DATA.md`), or this camera
 needs a new calibration. The shift is a real distance only for a small move. With a wrong
 camera it only says that the lines don't fit.
@@ -179,9 +180,16 @@ directions gives the share flagged:
 |---|---|---|---|---|---|---|
 | Flagged | 7% | 32% | 75% | 96% | 99.8% | 100% |
 
-So 7 px is the smallest shift caught reliably. A roll of 0.75° is flagged 98% of the time. The
-check doesn't see a much smaller move, and it can miss a wrong camera whose lines happen to land
-near the paint.
+So 7 px is the smallest shift caught reliably. A roll of 0.75° is flagged 98% of the time.
+
+A move past the 24 px search leaves little paint near the lines, so the check measures no shift
+and flags the missing paint instead. Every shift of 8 to 30 px in that test is flagged, and
+about 99% of those of 40 to 120 px. The rest come out as "can't tell" about 1% of the time and
+as OK 0.1% of the time, when other lines land on the projected ones. Lines that are hidden or
+badly worn are flagged too.
+
+The check doesn't see a move much smaller than 7 px, and it can miss a wrong camera whose lines
+happen to land near the paint.
 
 ## What the mapping can be trusted for
 
