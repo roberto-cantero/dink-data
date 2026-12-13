@@ -37,6 +37,6 @@ The trade-off is that a reviewer can miss what the draft missed, so this gold is
 
 ## Where the pictures go and where the tooling lives
 
-Drafting a calibration sends the camera's median picture, which shows the facility's logo, to Anthropic. PickleCam's go-ahead for the prototype covers this. The median pictures go nowhere else. Drafting gold also sends Anthropic video frames that show the players. Robby's review pages stay on Robby's Mac.
+Drafting a calibration sends the camera's median picture, which shows the facility's logo, to Anthropic. PickleCam's go-ahead for the prototype covers this. The median pictures go nowhere else. Drafting gold also sends Anthropic video frames that show the players. This covers full-event gold and rally-level gold. Robby confirmed on 13 December 2026 that PickleCam's go-ahead covers these frames too. Robby's review pages stay on Robby's Mac.
 
 The marking scripts for calibrations and full-event gold, and the review page builders, live in a local folder on Robby's Mac, outside the repo, and only Robby's Claude sessions run them. Saved calibrations refit without them, because `clicks.json` keeps the clicks. A new or moved camera can get a new draft from that script, or a hand calibration in the studio's Calibrate mode by anyone.
