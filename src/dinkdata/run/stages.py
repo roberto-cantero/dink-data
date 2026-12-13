@@ -25,8 +25,6 @@ run.json says about the run itself.
 """
 
 import os
-import re
-import subprocess
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -86,7 +84,8 @@ class RunContext:
     use_ball: bool
     """Whether rallies end at the ball, or always at the next serve formation."""
     device: DeviceType
-    """The machine's best device. A stage that runs a model uses it."""
+    """The machine's best device, for a stage that runs a model. The player models pick the
+    same one themselves."""
     log: Log
 
     @property
@@ -121,12 +120,15 @@ def _highlights(ctx: RunContext) -> None:
 
 
 def _reels_done(ctx: RunContext) -> bool:
-    """With `render`, every reel in highlights.json has its MP4 in reels/."""
-    if not ctx.render:
-        return True
+    """Every MP4 highlights.json names belongs to this run, not one it was copied from. With
+    `render`, every reel has its MP4 in reels/."""
     reels = load(Highlights, ctx.out / HIGHLIGHTS_FILE).reels
-    return all(r.mp4 is not None and (ctx.out / REELS / Path(r.mp4.path).name).exists()
-               for r in reels)  # fmt: skip
+    paths = [None if r.mp4 is None else r.mp4.path for r in reels]
+    if any(p is not None and not p.startswith(f"{ctx.bucket_prefix}/") for p in paths):
+        return False
+    return not ctx.render or all(
+        p is not None and (ctx.out / REELS / Path(p).name).exists() for p in paths
+    )
 
 
 STAGES: list[Stage[RunContext]] = [
@@ -179,14 +181,8 @@ class RunInputError(ValueError):
 def default_run_id(today: date | None = None) -> str:
     """`{YYYYMMDD}-{short commit}`, or `{YYYYMMDD}-local` outside a git checkout."""
     day = (today or datetime.now(UTC).date()).strftime("%Y%m%d")
-    try:
-        head = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
-        )
-        commit = head.stdout.strip() if head.returncode == 0 else ""
-    except OSError:
-        commit = ""
-    return f"{day}-{commit if re.fullmatch(r'[0-9a-f]{7,40}', commit) else 'local'}"
+    commit = git_commit().removesuffix("-dirty")
+    return f"{day}-{'local' if commit == 'unknown' else commit}"
 
 
 def catalog_row(folder: Path, video_id: str) -> CatalogRow | None:
@@ -226,8 +222,8 @@ def _calibration(
     if camera is None:
         missing = camera_id or (row.camera_id if row else None)
         raise RunInputError(
-            f"{missing} has no calibration in {folder}/cameras. Copy the calibrations from R2 as "
-            "docs/DATA.md says, or calibrate the camera with dink calibrate"
+            f"{missing} has no calibration in {folder}/cameras. Calibrate the camera with dink "
+            "calibrate if it's new, then copy the calibrations from R2 as docs/DATA.md says"
         )
     return camera
 

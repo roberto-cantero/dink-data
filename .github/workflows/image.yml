@@ -68,7 +68,7 @@ jobs:
             type=sha,prefix=sha-,enable={{is_default_branch}}
             type=ref,event=pr
       - id: tag
-        # The tag that names this build alone, unlike `main`, which moves. run.json records it.
+        # run.json records it. `main` moves, so a main build gets its commit's tag.
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |

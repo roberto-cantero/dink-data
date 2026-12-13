@@ -108,7 +108,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "One run of one video. `code_commit`, `image_tag` and `started_at` describe the last\ncommand that ran a stage, so a stage that finished before `started_at` may come from older\ncode.",
+  "description": "One run of one video. `code_commit`, `image_tag` and `started_at` describe the last\ncommand that ran a stage, or the one that made the file when none has. So a stage that\nfinished before `started_at` may come from older code.",
   "properties": {
     "schema": {
       "const": "dinkdata.run/v1",

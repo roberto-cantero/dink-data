@@ -4,7 +4,8 @@ A video's GPU time is the sum of `wall_s` over the stages that finished (`ok`) o
 rows are its mean per video, and the mean per video of each stage. Seconds on a CPU or on MPS
 are summed apart, in one row, so a run on a Mac never passes for GPU time. A stage that failed,
 or whose files came from another run, adds nothing. A video with no such stage is left out of
-the row, so a mean is never lowered by work the run didn't do.
+the row. A resumed video's total holds only the stages this run ran, so compare stages rather
+than totals when some files were copied.
 """
 
 from collections.abc import Callable
@@ -46,7 +47,7 @@ def score_gpu_time(eval_set: EvalSet) -> list[EvalRow]:
     on_gpu = {s.name for _, stages in finished for s in stages if _on_gpu(s)}
     per_stage = [
         row
-        for name in (*STAGE_NAMES, *sorted(on_gpu - set(STAGE_NAMES)))
+        for name in STAGE_NAMES
         if name in on_gpu
         for row in rows(f"{PER_STAGE}{name}", lambda s, n=name: _on_gpu(s) and s.name == n, no_gpu)
     ]

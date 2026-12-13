@@ -71,8 +71,8 @@ class StageRun(StrictModel):
 
 class RunRecord(StrictModel):
     """One run of one video. `code_commit`, `image_tag` and `started_at` describe the last
-    command that ran a stage, so a stage that finished before `started_at` may come from older
-    code."""
+    command that ran a stage, or the one that made the file when none has. So a stage that
+    finished before `started_at` may come from older code."""
 
     schema_: Literal["dinkdata.run/v1"] = Field(alias="schema")
     run_id: RunId

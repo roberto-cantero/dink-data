@@ -444,8 +444,8 @@ or an earlier stage has run since, in this command or an earlier one, because it
 changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It records
 each stage's status, device, seconds and the time it finished, and those times give the order
 the stages last finished in. A stage that fails is recorded as failed with its error type, so
-it runs again. Files copied in from another run count as done but as skipped, so their seconds
-aren't counted twice. A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
+it runs again. Files copied in from another run aren't made again. Their stages are
+recorded as skipped, so their seconds aren't counted twice. A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the

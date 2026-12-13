@@ -384,3 +384,23 @@ def test_a_run_json_that_cant_be_trusted_stops_the_run(tmp_path, change, message
     with pytest.raises(StageError, match=message):
         run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append)
     assert rec.ran == ["a"]
+
+
+def test_a_device_whose_name_is_gone_after_a_failure_doesnt_hide_the_error(tmp_path):
+    """Such as a CUDA device lost while the stage ran."""
+    lost: list[bool] = []
+
+    def lose(_: object) -> None:
+        lost.append(True)
+        raise ZeroDivisionError
+
+    def name(device: str) -> str:
+        if lost:
+            raise RuntimeError("no device")
+        return f"test {device}"
+
+    stage = Stage("a", "Marti", ("a.json",), lose, uses_gpu=True)
+    with pytest.raises(ZeroDivisionError):
+        run_stages([stage], tmp_path, out=tmp_path, log=lambda _: None,
+                   info=replace(INFO, device_name=name))  # fmt: skip
+    assert entries(tmp_path)["a"].error_type == "ZeroDivisionError"

@@ -309,10 +309,12 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   only when that stage ran on CUDA.
 - `cpu_and_mps_seconds_per_video` does the same for every stage that ran on a CPU or on MPS, so
   a run on a Mac never passes for GPU time.
-- A video with no such stage is left out of a row rather than counted as 0, so a run that
-  resumed from copied files doesn't lower the mean. `n` is the videos counted.
+- A video with no such stage is left out of a row rather than counted as 0. `n` is the videos
+  counted. When some of a video's files were copied from another run, its total holds only the
+  stages this run ran, so compare the stage rows instead.
 - No gold is needed, so every video of the split in the run counts. A video whose run folder has
-  no `run.json` is left out, and the notes list it. With no `run.json` on any video, the rows are
+  no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
+  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on any video, the rows are
   `not measured`.
 - Every row is information, and its interval resamples videos.
 

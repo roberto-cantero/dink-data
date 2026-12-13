@@ -37,6 +37,7 @@ from dinkdata.run.record import (
     copied,
     next_time,
     read_record,
+    skipped,
     write_record,
 )
 
@@ -84,6 +85,8 @@ class _Record:
 
     def __init__(self, out: Path, info: RunInfo, names: Sequence[str]) -> None:
         self.out, self.info, self.names = out, info, names
+        self.device: DeviceType = "cpu"
+        self.device_name = ""
         fresh = RunRecord(
             schema="dinkdata.run/v1",
             run_id=info.run_id,
@@ -120,18 +123,18 @@ class _Record:
     def keep(self, stage: Stage[C]) -> None:
         """Record files that were already here as skipped, unless the stage has an entry."""
         if all(s.name != stage.name for s in self.data.stages):
-            self._put(StageRun(name=stage.name, status="skipped", finished_at=None,
-                               device_type=None, device_name=None, wall_s=None,
-                               error_type=None))  # fmt: skip
+            self._put(skipped(stage.name, None))
 
     def begin(self, stage: Stage[C]) -> None:
-        """Remove the stage's entry, and say that this command ran a stage."""
+        """Remove the stage's entry, and say that this command ran a stage. The device is named
+        here, because a stage that fails can lose it."""
+        self.device = self.info.device if stage.uses_gpu else "cpu"
+        self.device_name = self.info.device_name(self.device)
         stages = [s for s in self.data.stages if s.name != stage.name]
         self._save(self.command.model_copy(update={"stages": stages}))
 
     def finish(self, stage: Stage[C], wall_s: float, error: Exception | None) -> datetime:
         """Record a stage that ran or failed, and return its time."""
-        device: DeviceType = self.info.device if stage.uses_gpu else "cpu"
         status: StageStatus = "ok" if error is None else "failed"
         finished_at = next_time(self.data, _now())
         self._put(
@@ -139,8 +142,8 @@ class _Record:
                 name=stage.name,
                 status=status,
                 finished_at=finished_at,
-                device_type=device,
-                device_name=self.info.device_name(device),
+                device_type=self.device,
+                device_name=self.device_name,
                 wall_s=round(wall_s, 3),
                 error_type=None if error is None else type(error).__name__,
             )

@@ -1,6 +1,7 @@
 """`open_run` finds a run's local inputs, and the stage list runs Marti's stages end to end."""
 
 import json
+import shutil
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -360,3 +361,18 @@ def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_cli
     reels = load(Highlights, ctx.out / "highlights.json").reels
     assert all(r.mp4 is not None for r in reels)
     assert len(list((ctx.out / "reels").glob("*.mp4"))) == len(reels)
+
+
+@needs_ffmpeg
+def test_reels_copied_from_another_run_are_made_again_under_this_run(synthetic_clip, tmp_path):
+    """highlights.json holds bucket paths, so a copied one points at the old run's reels."""
+    paths = write_inputs(tmp_path, synthetic_clip)
+    ctx = opened(paths, render=True)
+    run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    run_stages(STAGES, ctx, out=ctx.out, info=run_info(ctx), log=quiet)
+    copy = replace(ctx, run_id="r2", out=paths["folder"] / "runs" / "r2" / VIDEO_ID)
+    shutil.copytree(ctx.out, copy.out)
+    run_stages(STAGES, copy, out=copy.out, info=run_info(copy), log=quiet)
+    reels = load(Highlights, copy.out / "highlights.json").reels
+    assert reels and all(r.mp4 and r.mp4.path.startswith("runs/r2/") for r in reels)

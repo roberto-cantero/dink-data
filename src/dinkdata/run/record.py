@@ -49,22 +49,23 @@ def write_record(record: RunRecord, out: Path) -> None:
     part.replace(out / RUN_FILE)
 
 
+def skipped(name: str, finished_at: datetime | None) -> StageRun:
+    """The entry of a stage whose files this run didn't make."""
+    return StageRun(
+        name=name,
+        status="skipped",
+        finished_at=finished_at,
+        device_type=None,
+        device_name=None,
+        wall_s=None,
+        error_type=None,
+    )
+
+
 def copied(record: RunRecord, to: RunRecord) -> RunRecord:
     """`to` with the stages another run finished, as skipped. They keep their times, so their
     order holds. A stage that failed there gets no entry, so it runs."""
-    stages = [
-        StageRun(
-            name=s.name,
-            status="skipped",
-            finished_at=s.finished_at,
-            device_type=None,
-            device_name=None,
-            wall_s=None,
-            error_type=None,
-        )
-        for s in record.stages
-        if s.status != "failed"
-    ]
+    stages = [skipped(s.name, s.finished_at) for s in record.stages if s.status != "failed"]
     return to.model_copy(update={"stages": stages})
 
 
