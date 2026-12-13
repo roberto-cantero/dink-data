@@ -47,6 +47,7 @@ from dinkdata.players.stage import (
     run_rallies,
 )
 from dinkdata.run.pipeline import Stage
+from dinkdata.video.median import median_picture, sample_frames
 
 
 @dataclass(frozen=True)
@@ -126,13 +127,12 @@ def check_camera(ctx: RunContext) -> str | None:
     Returns the message when the camera seems to have moved or the check can't tell, so the run
     can repeat it at the end. It never stops a run: a person decides what the video needs.
     """
-    from dinkdata.studio.calibrate import median_picture, sample_frames
-
     name = f"{ctx.camera.camera_id} v{ctx.camera.version}"
     try:
         picture = median_picture(ctx.video, ctx.frames, sample_frames(ctx.frames.num_rows))
-    except (OSError, RuntimeError, ValueError) as error:  # a stage that needs the video raises
-        ctx.log(f"camera check: can't check {name}, can't read the video: {error}")
+    except Exception as error:  # a stage that needs the video raises
+        problem = f"{type(error).__name__}: {error}"
+        ctx.log(f"camera check: can't check {name}, can't read the video: {problem}")
         return None
     height, width = picture.shape[:2]
     size = ctx.camera.image_size

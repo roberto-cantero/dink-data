@@ -23,6 +23,7 @@ from dinkdata.data.ingest import CATALOG_PATH
 from dinkdata.data.r2 import RcloneError
 from dinkdata.studio import calibrate
 from dinkdata.studio.server import create_calibrate_app
+from dinkdata.video.median import SAMPLES, sample_frames
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import BARREL, SETUPS, camera_json, looking_at
 from tests.fixtures.folder_store import FolderStore
@@ -151,8 +152,8 @@ def test_the_session_names_the_camera_video_and_sampled_frames(client):
     assert session["camera_id"] == CAMERA
     assert session["video_id"] == VIDEO_ID
     assert (session["width"], session["height"]) == (WIDTH, HEIGHT)
-    assert session["frames"] == calibrate.sample_frames(60)
-    assert len(session["frames"]) == calibrate.SAMPLES
+    assert session["frames"] == sample_frames(60)
+    assert len(session["frames"]) == SAMPLES
     assert session["frames"][0] == 0 and session["frames"][-1] == 59
     assert session["median_url"] == f"/api/picture/{CAMERA}/{VIDEO_ID}/median"
     assert session["frame_url"] == f"/api/picture/{CAMERA}/{VIDEO_ID}/frame"
@@ -341,7 +342,7 @@ def test_saves_write_valid_versions_locally_and_in_r2_and_never_overwrite(client
     assert camera.reprojection_error_px > 0
     clicks = load(CameraClicks, cameras / CAMERA / "v2" / "clicks.json")
     assert (clicks.version, clicks.video_id, clicks.labeller) == (2, VIDEO_ID, "robby")
-    assert clicks.frames == calibrate.sample_frames(60)
+    assert clicks.frames == sample_frames(60)
     first_clicks = load(CameraClicks, cameras / CAMERA / "v1" / "clicks.json")
     assert first_clicks.single_frame == 30
     assert set(first_clicks.keypoints) == set(KEYPOINT_NAMES)
@@ -545,13 +546,6 @@ def test_the_camera_s_first_catalog_video_is_picked_unless_another_is_asked_for(
         calibrate.pick_video(rows, CAMERA, "v_5eed00000000ca31")
     with pytest.raises(ValueError, match="no video of camera"):
         calibrate.pick_video(rows, "c_5eed00000000ca03")
-
-
-@pytest.mark.parametrize(
-    ("count", "expected"), [(1, [0]), (3, [0, 1, 2]), (49, list(range(0, 49, 2)))]
-)
-def test_sampled_frames_spread_from_first_to_last(count, expected):
-    assert calibrate.sample_frames(count) == expected
 
 
 # ---- overlay rectangles and editing a saved version (#96) ----

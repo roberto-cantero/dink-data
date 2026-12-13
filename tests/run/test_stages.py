@@ -185,6 +185,20 @@ def test_an_error_in_the_camera_check_is_logged_and_never_raised(tmp_path, monke
     assert len(lines) == 1 and "can't check" in lines[0] and "no fit" in lines[0]
 
 
+def test_any_error_from_reading_the_video_is_logged_and_never_raised(
+    synthetic_clip, tmp_path, monkeypatch
+):
+    def fail(*_: object) -> None:
+        raise IndexError("no such frame")
+
+    monkeypatch.setattr(stages, "median_picture", fail)
+    lines: list[str] = []
+    paths = write_inputs(tmp_path, synthetic_clip)
+    assert check_camera(opened(paths, log=lines.append)) is None
+    assert len(lines) == 1 and "can't read the video" in lines[0]
+    assert "IndexError: no such frame" in lines[0]
+
+
 def test_dink_run_skips_the_camera_check_when_no_stage_runs(tmp_path, monkeypatch):
     """The check reads the whole video, so a run that is already done doesn't pay for it."""
     from typer.testing import CliRunner
