@@ -157,7 +157,8 @@ directions gives the share flagged:
 | Flagged | 7% | 32% | 75% | 96% | 99.8% | 100% |
 
 So 7 px is the smallest shift caught reliably. A roll of 0.75° is flagged 98% of the time. The
-check doesn't see a smaller move, and it can miss a wrong camera whose view is nearly the same.
+check doesn't see a much smaller move, and it can miss a wrong camera whose lines happen to land
+near the paint.
 
 ## What the mapping can be trusted for
 
