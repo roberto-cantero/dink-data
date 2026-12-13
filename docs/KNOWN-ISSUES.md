@@ -14,7 +14,7 @@ The prototype's problems are summarised in ADR 0001.
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
 | K6 | Players | After tuning on dev, the serve detector puts 70% of gold serves within 3 s but only 29% within 0.5 s | High | Open |
-| K7 | Players | A false or missed first serve swaps player ids | High | Open |
+| K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 
@@ -76,7 +76,7 @@ The prototype's problems are summarised in ADR 0001.
   because the robust pass then runs to its own 2000 cap. An analytic Jacobian, or stopping a
   start whose cost stays far above the other start's, are the next things to try (#95).
 
-## K6 · The serve detector misses many serves and places most of them late
+## K6 · The serve detector misses many serves and places most more than 0.5 s off
 
 - Where: `src/dinkdata/players/formation.py`, `find_serves` and its constants
 - What: on the one calibrated dev video, the first real run found 40 serves against 44 gold
@@ -93,8 +93,8 @@ The prototype's problems are summarised in ADR 0001.
   28% within 0.5 s, and from 59% to 78% within 3 s.
 - What is left: with the tuned constants, the formation's last frame comes 0.9 to 4.3 s after
   the serve (10th to 90th percentile), so no `SERVE_LEAD_S` puts most serves within 0.5 s. That
-  needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are no longer an unbiased
-  report, so the test split is the held-out check.
+  needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are
+  no longer an unbiased report, so the test split is the held-out check.
 
 ## K7 · A false or missed first serve swaps ids
 

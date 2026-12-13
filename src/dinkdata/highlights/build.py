@@ -78,9 +78,9 @@ def build_highlights(
 ) -> Highlights:
     """Build and validate `highlights.json` from hand-picked rallies and their boundaries.
 
-    A clip whose padded start falls inside the reel's clip before it starts where that clip
-    ends instead, so the earlier rally keeps its end and the later one still starts before its
-    serve.
+    Padding can start a clip inside the reel's clip before it. Then the clip starts where the
+    earlier clip ends. The earlier rally keeps its end, and the later clip still starts before
+    its serve.
 
     Raises ValueError if a pick names a rally that isn't in `timeline`, if padding would make
     a clip empty or backwards, or if the result breaks a cross-file rule from `check_highlights`.
