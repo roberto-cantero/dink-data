@@ -128,13 +128,18 @@ def check_camera(ctx: RunContext) -> str | None:
     """
     from dinkdata.studio.calibrate import median_picture, sample_frames
 
-    picture = median_picture(ctx.video, ctx.frames, sample_frames(ctx.frames.num_rows))
+    name = f"{ctx.camera.camera_id} v{ctx.camera.version}"
+    try:
+        picture = median_picture(ctx.video, ctx.frames, sample_frames(ctx.frames.num_rows))
+    except (OSError, RuntimeError, ValueError) as error:  # a stage that needs the video raises
+        ctx.log(f"camera check: can't check {name}, can't read the video: {error}")
+        return None
     height, width = picture.shape[:2]
     size = ctx.camera.image_size
     if (width, height) != (size.width, size.height):
         ctx.log(
-            f"camera check: can't check {ctx.camera.camera_id} v{ctx.camera.version}, the video "
-            f"is {width}x{height} and the calibration {size.width}x{size.height}"
+            f"camera check: can't check {name}, the video is "
+            f"{width}x{height} and the calibration {size.width}x{size.height}"
         )
         return None
     check = check_lines(ctx.camera, picture)

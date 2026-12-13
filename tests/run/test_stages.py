@@ -16,7 +16,7 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
-from dinkdata.run.pipeline import Stage, run_stages
+from dinkdata.run.pipeline import Stage, StageError, run_stages
 from dinkdata.run.stages import STAGES, RunInputError, check_camera, default_run_id, open_run
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
@@ -161,6 +161,32 @@ def test_the_camera_check_says_when_the_video_has_another_size(synthetic_clip, t
     lines: list[str] = []
     assert check_camera(opened(write_inputs(tmp_path, synthetic_clip), log=lines.append)) is None
     assert len(lines) == 1 and "can't check" in lines[0] and "1920x1080" in lines[0]
+
+
+def test_the_camera_check_leaves_an_unreadable_video_to_the_stages(synthetic_clip, tmp_path):
+    """A run of stages that don't read the video must not fail on it."""
+    paths = write_inputs(tmp_path, synthetic_clip)
+    for broken in (synthetic_clip.read_bytes()[:2000], b"not a video"):
+        (paths["videos"] / f"{VIDEO_ID}.mp4").write_bytes(broken)
+        lines: list[str] = []
+        assert check_camera(opened(paths, log=lines.append)) is None
+        assert len(lines) == 1 and "can't read the video" in lines[0]
+
+
+def test_a_failing_run_still_ends_with_the_moved_camera(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    def fail(_: object) -> None:
+        raise StageError("the stage broke")
+
+    paths = court_video(tmp_path, drawn_camera("dtl_high"), shifted(draw("dtl_high"), 6, 0))
+    monkeypatch.setattr(stages, "STAGES", [Stage("fake", "Robby", ("x",), fail)])
+    args = ["run", VIDEO_ID, "--run-id", "r1", *(f"--{k}={v}" for k, v in paths.items())]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert "CAMERA MOVED?" in result.output.split("the stage broke")[1]
 
 
 def test_dink_run_reports_a_moved_camera_and_still_finishes(tmp_path, monkeypatch):

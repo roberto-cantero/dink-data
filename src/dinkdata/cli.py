@@ -572,6 +572,7 @@ def run_pipeline(
         typer.echo("--rally-end must be ball or serve.", err=True)
         raise typer.Exit(code=1)
     run_id = run_id or default_run_id() + ("-serve" if rally_end == "serve" else "")
+    moved: str | None = None
     try:
         ctx = open_run(
             video_id,
@@ -589,6 +590,8 @@ def run_pipeline(
         run_stages(STAGES, ctx, out=ctx.out, only=only, force=force, log=typer.echo)
     except (RunInputError, StageError, ValueError) as error:
         typer.echo(str(error), err=True)
+        if moved:
+            typer.echo(moved)
         raise typer.Exit(code=1) from None
     typer.echo(f"Run {run_id} is in {ctx.out}")
     if moved:
