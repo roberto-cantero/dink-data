@@ -30,8 +30,10 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1. When both labellers clicked feet on the video, it adds
-  `foot_click_agreement_ft` (see Foot rows), and then it needs no full-event gold.
+  the events gate reads its F1 from the agreement game only, never from the test game that
+  checks Claude's drafts against hand labels (ADR 0022). When both labellers clicked feet on
+  the video, it adds `foot_click_agreement_ft` (see Foot rows), and then it needs no
+  full-event gold.
 
 ## Matching
 

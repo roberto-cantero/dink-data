@@ -80,7 +80,8 @@ along y and never along x.
 ## Calibration
 
 1. A person runs `dink calibrate <camera_id>` and clicks the visible keypoints, 3 to 5
-   points along each visible court line, and the net tops (`docs/LABELLING.md`). The tool
+   points along each visible court line, and the net tops (`docs/LABELLING.md`). In M1,
+   Claude drafts these clicks for every camera and Robby reviews each one (ADR 0022). The tool
    needs at least 4 named floor keypoints, no 3 of them on one court line.
 2. The solver fits a pinhole camera with one focal length, the principal point at the image
    centre and radial distortion (k1, k2), using `scipy.optimize.least_squares` with a robust

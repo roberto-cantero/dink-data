@@ -17,6 +17,7 @@ videos/{video_id}.frames.parquet                     frame timestamps
 cameras/{camera_id}/v{n}/camera.json                 calibrations
 cameras/{camera_id}/v{n}/clicks.json                 the clicks each calibration was fitted from
 labels/gold-events/{video_id}/{labeller}/v{n}.json   full-event gold
+labels/gold-drafts/{video_id}/claude/v{n}.json       Claude's drafts of full-event gold, never read by eval (ADR 0022)
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json  rally-level gold
 labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
