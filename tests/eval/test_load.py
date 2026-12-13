@@ -271,3 +271,16 @@ def test_videos_on_one_camera_read_its_fallback_once(bucket, monkeypatch):
     es = load(bucket)
     assert [v.fallback_camera is not None for v in es.videos] == [True, False, True]
     assert listed.count(f"cameras/{C1}") == 1
+
+
+def test_the_fallback_comes_from_the_court_lookup(bucket, monkeypatch):
+    import dinkdata.eval.load as eval_load
+
+    bucket.run_events(V1, None)
+    bucket.ball_labels(V1, "robby", 1, "dev")
+    asked, lookup = [], eval_load.latest_calibration
+    monkeypatch.setattr(
+        eval_load, "latest_calibration", lambda s, c: asked.append(c) or lookup(s, c)
+    )
+    assert load(bucket).videos[0].fallback_camera is not None
+    assert asked == [C1]

@@ -1,9 +1,10 @@
 """`dink eval` end to end over a synthetic bucket in a temp folder. Runs in `make test`.
 
 Two dev videos on two camera setups, a test video in the run that eval skips, ball labels from
-the wrong split, two rally labellers for one video, an unfinished gold game, and foot clicks. Later
-metric tickets add their faults to this bucket and their rows to the expected table. The run
-has players.parquet and highlights.json on both dev videos, and the not-run test removes them.
+the wrong split, two rally labellers for one video, an unfinished gold game, foot clicks and
+named foot clicks. Later metric tickets add their faults to this bucket and their rows to the
+expected table. The run has players.parquet and highlights.json on both dev videos, and the
+not-run test removes them.
 """
 
 import re
@@ -20,6 +21,7 @@ from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, event
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.foot_faults import FOOT_REASONS, FOOT_ROWS, FOOT_TABLE, add_foot_faults
 from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
+from tests.eval.marker_faults import MARKER_ROWS, MARKER_TABLE, add_marker_faults
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
@@ -42,22 +44,22 @@ TABLE = f"""\
 |---|---|---|---|---|
 | calibration | held_back_error_px | 2.5 (2 to 3), n=2 | 2 (2 to 2), n=1 | 3 (3 to 3), n=1 |
 {smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
-{PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}\
-| highlights | marker_on_right_player | not measured |  |  |
+{PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}{MARKER_TABLE}\
 | gpu_time | gpu_seconds_per_video | not measured |  |  |
 
 Not measured or not run:
 {smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
-- highlights marker_on_right_player: the marker has no gold reference yet
 - gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
 
 Gold versions:
 - {V1} gold-events robby v2
 - {V1} feet marti v1
+- {V1} named_feet marti v1
 - {V2} gold-events robby v1
 - {V2} gold-rallies marti v1
 - {V2} ball robby v1
 - {V2} feet marti v1
+- {V2} named_feet marti v1
 - {V4} ball robby v1
 
 Notes:
@@ -70,14 +72,16 @@ Notes:
 """
 
 GOLD = (
-    f"{V1} gold-events robby v2; {V1} feet marti v1; {V2} gold-events robby v1; "
-    f"{V2} gold-rallies marti v1; {V2} ball robby v1; {V2} feet marti v1; {V4} ball robby v1"
+    f"{V1} gold-events robby v2; {V1} feet marti v1; {V1} named_feet marti v1; "
+    f"{V2} gold-events robby v1; {V2} gold-rallies marti v1; {V2} ball robby v1; "
+    f"{V2} feet marti v1; {V2} named_feet marti v1; {V4} ball robby v1"
 )
 ROBBY_GOLD = (
     f"{V1} gold-events robby v2; {V2} gold-events robby v1; {V2} gold-rallies robby v1; "
     f"{V2} ball robby v1; {V4} ball robby v1"
 )
-"""With --gold-labeller robby: his rally gold, and no foot clicks, which only Marti made."""
+"""With --gold-labeller robby: his rally gold, and no foot clicks or named foot clicks, which
+only Marti made."""
 CSV_ROWS = [
     ("all", "calibration", "held_back_error_px", 2.5, 2.0, 3.0, 2, "ok", None),
     ("dtl_low", "calibration", "held_back_error_px", 2.0, 2.0, 2.0, 1, "ok", None),
@@ -90,17 +94,7 @@ CSV_ROWS = [
     *PLAYER_ROWS,
     *FOOT_ROWS,
     *HIGHLIGHT_ROWS,
-    (
-        "all",
-        "highlights",
-        "marker_on_right_player",
-        None,
-        None,
-        None,
-        0,
-        "not_measured",
-        "the marker has no gold reference yet",
-    ),
+    *MARKER_ROWS,
     (
         "all",
         "gpu_time",
@@ -138,6 +132,7 @@ def bucket(tmp_path) -> Bucket:
     add_player_faults(b)
     add_foot_faults(b)
     add_highlight_faults(b)
+    add_marker_faults(b)
     return b
 
 
@@ -168,10 +163,13 @@ def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
     rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
     second = rows[len(CSV_ROWS) :]
-    # Robby has no foot clicks, so the 18 foot rows become 6 not-measured ones.
-    assert len(second) == len(CSV_ROWS) - len(FOOT_ROWS) + 6
+    # Robby has no foot clicks, so the 18 foot rows become 6 not-measured ones, and no named
+    # foot clicks, so the 6 marker rows become 2.
+    assert len(second) == len(CSV_ROWS) - len(FOOT_ROWS) + 6 - len(MARKER_ROWS) + 2
     foot = [(r.setup, r.status, r.reason) for r in second if r.metric.startswith("foot_")]
     assert foot == [("all", "not_measured", "no video of the split has foot clicks")] * 6
+    marker = [(r.setup, r.status, r.reason) for r in second if r.metric.startswith("marker_")]
+    assert marker == [("all", "not_measured", "no video of the split has named foot clicks")] * 2
     assert rows[-1].gold_versions == ROBBY_GOLD
 
 
@@ -203,8 +201,10 @@ def test_a_run_without_players_or_highlights_gives_not_run(bucket):
         ("players", "partner_identity_far"),
         ("highlights", "clips_with_whole_rally"),
         ("highlights", "outside_gold_games"),
+        ("highlights", "marker_on_right_player"),
     ]:
         assert f"| {stage} | {metric} | not run |  |  |" in result.output
+    assert "- highlights marker_on_right_player: the run has no players.parquet" in result.output
     assert "- players partner_identity_far: the run has no players.parquet" in result.output
     assert "- highlights outside_gold_games: the run has no highlights.json" in result.output
     assert "players.parquet in the run" not in result.output

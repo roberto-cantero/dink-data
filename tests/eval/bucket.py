@@ -12,6 +12,7 @@ from dinkdata.contracts.ball import BALL, BALL_LABELS, BallLabelRow, BallRow
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.feet import FOOT_LABELS, FootLabelRow
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS, NamedFootLabelRow
 from tests.contracts.examples import example
 from tests.eval.event_logs import reviewed
 from tests.fixtures.folder_store import FolderStore
@@ -100,6 +101,22 @@ class Bucket:
         path = self.store.root / f"labels/feet/{video_id}/{labeller}/v{version}.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         FOOT_LABELS.write(FOOT_LABELS.table(rows), path)
+
+    def named_foot_labels(
+        self,
+        video_id: str,
+        labeller: str,
+        version: int,
+        split: str,
+        rows: list[NamedFootLabelRow] | None = None,
+    ) -> None:
+        """`rows`, or the committed example's rows with `split`."""
+        if rows is None:
+            examples = example("named_foot_labels")
+            rows = [NamedFootLabelRow.model_validate(r | {"split": split}) for r in examples]
+        path = self.store.root / f"labels/named_feet/{video_id}/{labeller}/v{version}.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        NAMED_FOOT_LABELS.write(NAMED_FOOT_LABELS.table(rows), path)
 
     def run_ball(self, video_id: str, rows: list[BallRow], run: str = RUN) -> None:
         path = self.store.root / f"runs/{run}/{video_id}/ball.parquet"

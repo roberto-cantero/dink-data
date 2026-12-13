@@ -20,6 +20,7 @@ labels/gold-events/{video_id}/{labeller}/v{n}.json   full-event gold
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json  rally-level gold
 labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
+labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
 runs/{run_id}/{video_id}/                            pipeline outputs
 models/{name}/{version}/                             checkpoint, config, eval results
@@ -80,12 +81,19 @@ uv run --env-file .env rclone copy labels r2:dinkdata/labels --immutable --exclu
 
 `--immutable` never overwrites a file and stops if a file in R2 differs from yours.
 
-`dink calibrate` uploads its own saves. `dink run` reads calibrations from `data/cameras/`, and
-this command downloads every calibration there:
+`dink calibrate` uploads its own saves and keeps a copy in `data/cameras/`. `load_camera` reads
+that folder, and this command downloads every calibration there:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/cameras data/cameras --immutable
 ```
+
+`camera_for_video` in `dinkdata.court.calibration` finds a video's calibration, and `dink run`
+switches to it in #154. It reads the video's `camera_id` from the catalog and returns the
+highest version under `cameras/{camera_id}/`, or none when the camera has no calibration. It
+reads through the same store as `dink eval`: `data/r2/` by default, or R2. A video missing from
+the catalog stops with an error. `dink eval` already has the catalog row, so it calls
+`latest_calibration` from the same module with the row's `camera_id`.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
 offline. Fill it with the catalog, the calibrations, the gold labels without the reference
@@ -176,6 +184,29 @@ the one that writes second fails with the split error. Run it again with the spl
 Running ingest again on the same game uploads only the files missing from R2, and does nothing
 once the game is complete. It prints only opaque ids and frame counts, and removes the session
 id, facility and file path from any error.
+
+### A game filmed by another camera
+
+`camera_id` comes from the court typed at ingest, and that court isn't always the one in the
+picture. In #166, 4 games showed the view of another camera at their facility, so their own
+camera's calibration missed the paint by 7 to 8.5 px. To give such a game the id of the camera
+that filmed it, run:
+
+```bash
+uv run --env-file .env dink assign-camera <video_id> <camera_id>
+```
+
+It changes `camera_id` and `setup` on that one catalog row, with the same conditional write as
+ingest. The game takes the setup and the calibration of the camera it is given. That camera must
+already have a game at the same facility, so a mistyped id is an error.
+
+`catalog/id_map.parquet` keeps the court that was typed and its camera id, so the original id
+isn't lost. Ingesting the same game again with the same court keeps the assigned camera. A later
+game on that court still gets the court's own id, so check its picture too.
+
+If the game was its old camera's only one, that camera leaves the catalog. The command can't give
+the game back to it, and a later game on that court has no `setup` until the camera is calibrated
+again. There is no command yet for a camera that really moved and needs an id of its own.
 
 ## After the prototype: the read-only endpoint
 

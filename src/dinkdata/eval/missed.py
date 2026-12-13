@@ -56,7 +56,13 @@ FEET_STAGE = Stage(
     lambda v: v.run.players is not None,
     lambda v: v.gold_feet is not None,
 )
-STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE, RALLIES_STAGE, FEET_STAGE]
+MARKER_STAGE = Stage(
+    "players.parquet",
+    "named foot clicks",
+    lambda v: v.run.players is not None,
+    lambda v: v.gold_named_feet is not None,
+)
+STAGES = [BALL_STAGE, EVENTS_STAGE, STATS_STAGE, RALLIES_STAGE, FEET_STAGE, MARKER_STAGE]
 
 
 def stage_has_run(eval_set: EvalSet, stage: Stage) -> bool:

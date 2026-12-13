@@ -20,6 +20,7 @@ from dinkdata.contracts.feet import FootLabelRow
 from dinkdata.contracts.frames import FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
+from dinkdata.contracts.named_feet import NamedFootLabelRow
 from dinkdata.contracts.patch import Patch
 from dinkdata.contracts.players import PlayerRow
 from dinkdata.contracts.rallies import RallyLabels
@@ -45,6 +46,10 @@ SOURCES: dict[str, tuple[Any, str]] = {
     "candidates": (list[CandidateRow], "DinkData event candidates (candidates.parquet rows)"),
     "ball_labels": (list[BallLabelRow], "DinkData ball clicks (ball_labels.parquet rows)"),
     "foot_labels": (list[FootLabelRow], "DinkData foot clicks (foot_labels.parquet rows)"),
+    "named_foot_labels": (
+        list[NamedFootLabelRow],
+        "DinkData named foot clicks (named_foot_labels.parquet rows)",
+    ),
     "stats": (Stats, "DinkData per-player stats (stats.json)"),
     "patch": (Patch, "DinkData corrections to a run (patch.json)"),
     "eval_rows": (list[EvalRow], "DinkData eval results (eval/{run_id}.csv rows)"),

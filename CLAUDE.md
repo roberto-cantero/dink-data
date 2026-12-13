@@ -40,6 +40,7 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Label rallies in the browser (video in `data/videos/<video_id>.mp4`) | `uv run --env-file .env dink studio --rallies <video_id> --labeller <handle>` |
 | Label hits, bounces and net frame by frame, on top of rally gold | `uv run --env-file .env dink studio --label <video_id> --labeller <handle>` |
 | Click feet on 25 serve frames, on top of rally gold | `uv run --env-file .env dink studio --feet <video_id> --labeller <handle>` |
+| Name and click the 4 players on 25 rally frames, the marker gold | `uv run --env-file .env dink studio --named-feet <video_id> --labeller <handle>` |
 | Make a 2-second clip folder for a CVAT ball task | `uv run dink ball clip <video_id> --start <frame> --split <split>` |
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Rebuild the design PDF after editing `docs/DESIGN.md` | `make design-pdf` |

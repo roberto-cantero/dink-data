@@ -37,9 +37,11 @@ from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
 from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights, check_highlights
+from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.stats import Stats, check_stats
+from dinkdata.court.calibration import CalibrationFileError, latest_calibration
 from dinkdata.data import r2
 from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.unfinished import unfinished_games
@@ -51,8 +53,15 @@ GOLD_EVENTS = "gold-events"
 GOLD_RALLIES = "gold-rallies"
 BALL_KIND = "ball"
 FEET_KIND = "feet"
-GoldKind = Literal["gold-events", "gold-rallies", "ball", "feet"]
-GOLD_KINDS: tuple[GoldKind, ...] = (GOLD_EVENTS, GOLD_RALLIES, BALL_KIND, FEET_KIND)
+NAMED_FEET_KIND = "named_feet"
+GoldKind = Literal["gold-events", "gold-rallies", "ball", "feet", "named_feet"]
+GOLD_KINDS: tuple[GoldKind, ...] = (
+    GOLD_EVENTS,
+    GOLD_RALLIES,
+    BALL_KIND,
+    FEET_KIND,
+    NAMED_FEET_KIND,
+)
 EvalSplit = Literal["dev", "test"]
 Listing = dict[str, dict[str, set[str]]]
 """A gold kind's files: video_id, then labeller, then the file names in that folder."""
@@ -115,10 +124,13 @@ class VideoInputs:
     """The calibration the run's events.json names. None without one."""
     fallback_camera: CameraCalibration | None = None
     """The latest calibration of the video's catalog camera. Loaded only when `camera` is None
-    and the video has ball, event or foot gold."""
+    and the video has ball, event, foot or named foot gold."""
     gold_feet: GoldFile[pa.Table] | None = None
     """Foot clicks (`foot_labels`). The foot rows map their pixels with `camera`, the run's.
     `dink eval agreement` has no run, so it maps them with `fallback_camera`."""
+    gold_named_feet: GoldFile[pa.Table] | None = None
+    """Named foot clicks (`named_foot_labels`), the gold for the marker rows. They map with
+    `camera`, the run's, or with `best_camera` when the run skipped the video."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -170,7 +182,7 @@ class EvalSet:
         for use, v in scored + [("baseline-", v) for v in self.baseline_videos]:
             events = use if v.event_gold_spans else f"{use}unfinished-"
             files += [(events, v.gold_events), (use, v.gold_rallies), (use, v.gold_ball)]
-            files += [(use, v.gold_feet)]
+            files += [(use, v.gold_feet), (use, v.gold_named_feet)]
         files += [("run-", f) for f in self.run_gold]
         return "; ".join(f.label(prefix) for prefix, f in files if f is not None)
 
@@ -357,6 +369,7 @@ class _Reader:
         rallies = self.gold(GOLD_RALLIES, video_id, gold, ".json", lambda p: load(RallyLabels, p))
         ball = self.clicks(BALL_KIND, video_id, gold, BALL_LABELS.read)
         feet = self.clicks(FEET_KIND, video_id, gold, FOOT_LABELS.read)
+        named = self.clicks(NAMED_FEET_KIND, video_id, gold, NAMED_FOOT_LABELS.read)
         if rallies is not None and (rallies.data.video_id, rallies.data.labeller) != (
             video_id,
             rallies.labeller,
@@ -366,7 +379,7 @@ class _Reader:
                 f"is for {rallies.data.video_id} by {rallies.data.labeller}",
             )
         camera = self.camera(run.events, f"runs/{run_id}/{video_id}/events.json")
-        needs_fallback = camera is None and any(g is not None for g in (ball, events, feet))
+        needs_fallback = camera is None and any(g is not None for g in (ball, events, feet, named))
         return VideoInputs(
             video_id=video_id,
             camera_id=row.camera_id,
@@ -378,6 +391,7 @@ class _Reader:
             camera=camera,
             fallback_camera=self.latest_camera(row.camera_id) if needs_fallback else None,
             gold_feet=feet,
+            gold_named_feet=named,
         )
 
     def clicks(
@@ -387,8 +401,8 @@ class _Reader:
         listing: dict[str, Listing],
         reader: Callable[[Path], pa.Table],
     ) -> GoldFile[pa.Table] | None:
-        """Ball or foot clicks. A file with no rows, or rows from another split, is skipped
-        with a note."""
+        """Ball, foot or named foot clicks. A file with no rows, or rows from another split, is
+        skipped with a note."""
         found = self.gold(kind, video_id, listing, ".parquet", reader)
         if found is None:
             return None
@@ -515,17 +529,10 @@ class _Reader:
         return self.latest_cameras[camera_id]
 
     def read_latest_camera(self, camera_id: str) -> CameraCalibration | None:
-        names = self.store.files(f"cameras/{camera_id}")
-        matches = (re.fullmatch(r"v([1-9][0-9]*)/camera\.json", name) for name in names)
-        versions = [int(m.group(1)) for m in matches if m]
-        if not versions:
-            return None
-        version = max(versions)
-        path = f"cameras/{camera_id}/v{version}/camera.json"
-        camera = self.read(path, lambda p: load(CameraCalibration, p))
-        if (camera.camera_id, camera.version) != (camera_id, version):
-            raise EvalInputError(path, f"is {camera.camera_id} v{camera.version}")
-        return camera
+        try:
+            return latest_calibration(self.store, camera_id)
+        except CalibrationFileError as error:
+            raise EvalInputError(error.path, error.problem) from None
 
 
 def _first_parts(names: list[str]) -> set[str]:
