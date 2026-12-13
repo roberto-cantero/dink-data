@@ -215,3 +215,8 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 Both owners label the same dev game by hand, without a Claude draft and without seeing each
 other's labels. `dink eval agreement` compares the two labels.
 The hit and bounce targets come from it.
+
+Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's
+reviewed version. `dink eval agreement` compares it with Robby's version, which shows how far a
+reviewed draft is from a hand label. No test number from the full-event gold is reported before
+that (ADR 0022).

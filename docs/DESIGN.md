@@ -976,6 +976,9 @@ with 2 dev and 2 test games, so the eval command has data early.
 A reviewer who starts from a draft can miss what the draft missed, so reviewed drafts can't
 measure how well two people agree. Both owners label the agreement game by hand, without a draft
 and without seeing each other's labels. The hit and bounce targets still come from that game.
+Marti also labels one test game by hand, without seeing the draft or Robby's version, and
+`dink eval agreement` compares it with Robby's version. No test number from this gold is
+reported before that comparison.
 
 A rally-level game takes about 10 minutes in the minimal tool, available from M0. Play the
 video, press a key at each serve, pick the server and side, pick the winner after each rally,
@@ -1485,7 +1488,7 @@ review.
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
-| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Both owners label the agreement game by hand | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
+| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Both owners label the agreement game by hand, and Marti labels one drafted test game by hand as a check | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
