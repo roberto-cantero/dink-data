@@ -290,15 +290,9 @@ def test_run_games_outside_gold_games_dont_count_and_games_pair_by_time():
     assert values(rows, "coverage")["all", "net_errors"] == (1, 4)
 
 
-def test_a_count_gold_couldnt_judge_at_all_has_no_value():
-    # p1's last shot won the rally, but nobody saw it land, so p1's winners are unknown.
-    log = game_log([rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), hit("p1", 3), unseen_bounce())])
-    rows = score_stats(eval_set(scored(1, log, log)))
-    assert values(rows, "coverage")["all", "winners"] == (1, 3)
-
-
 def test_a_count_gold_couldnt_judge_has_no_value_however_many_other_rallies_it_judged():
-    # The stat code's confidence stays high, because it takes the share of the game's rallies.
+    # p1's last shot won the rally, but nobody saw it land, so p1's winners are unknown. The stat
+    # code's confidence stays high, because it takes the share of the game's rallies.
     unseen = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), hit("p1", 3), unseen_bounce())
     log = game_log([unseen, *[FILLER] * 9])
     assert stat(compute_stats(log, "r_synthetic"), "winners", "p1").shipped

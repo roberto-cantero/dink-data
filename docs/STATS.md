@@ -107,7 +107,13 @@ starts from the mean `conf` of the game's rallies instead.
 
 The stat ships if its confidence is at least 0.5 (provisional) and it has something to show. A
 percentage needs a denominator, a depth needs a serve or return that landed in, and a landing
-map needs a point. Otherwise the reason is one of these.
+map needs a point.
+
+None of the four counts ships for any player in a game where more than 15% of the rallies were
+left out (provisional). A rally is left out when it is left out of any of the four counts for
+any player. All 4 players then get the same reason, the most common one among those rallies.
+
+A stat that doesn't ship has one of these reasons.
 
 | Reason | Meaning |
 |---|---|
@@ -123,7 +129,8 @@ map needs a point. Otherwise the reason is one of these.
 | `end_unknown` | The rally has hits, but how it ended is `null` or `unexplained` |
 | `low_conf` | The confidence is below the threshold, and no item was left out |
 
-When items were left out, the reason is the most common left-out reason.
+When items were left out, the reason is the most common left-out reason. Past the 15% limit, a
+count's reason is the most common one in the game.
 
 ## Shipping rules
 

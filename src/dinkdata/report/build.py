@@ -64,6 +64,16 @@ REASONS = {
 OTHER_REASON = "We couldn't measure this from the video."
 """For a reason the contract allows and docs/STATS.md doesn't list."""
 
+HELD_REASONS = (
+    "events_missing",
+    "end_unknown",
+    "low_attribution_conf",
+    "winner_unknown",
+    "bounces_not_visible",
+    "close_call_review",
+)
+"""Why a count is hidden for everyone, broadest first. The page shows the first that applies."""
+
 MAP_MARGIN_FT = 3.0
 """Floor shown around the court. The map grows to fit a ball that bounced farther out."""
 
@@ -162,7 +172,10 @@ def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
     for s in stats.stats:
         if s.stat in COUNT_STATS and s.reason not in (None, "low_conf"):
             reasons.setdefault((s.game, s.stat), set()).add(s.reason)
-    return {key: min(found) for key, found in reasons.items()}
+    rank = {reason: n for n, reason in enumerate(HELD_REASONS)}
+    return {
+        key: min(found, key=lambda r: (rank.get(r, len(rank)), r)) for key, found in reasons.items()
+    }
 
 
 def _row(stat: Stat, held: str | None) -> Row:

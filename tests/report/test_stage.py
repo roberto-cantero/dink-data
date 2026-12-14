@@ -240,8 +240,8 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
 @pytest.mark.parametrize("winner", ["A", "B"])
 @pytest.mark.parametrize("reason", ["end_unknown", "close_call_review"])
 def test_an_outnumbered_unknown_hitter_doesnt_show_who_won(tmp_path, reason, winner):
-    """An unknown hitter in 3 of 12 rallies is what stops one team's errors shipping. Another
-    reason left out 4 more, so it is the one `stats.json` gives."""
+    """Few enough rallies are left out to ship counts, but the game's confidence is low. One
+    unknown hitter stops one team's errors shipping, and another reason is more common."""
     if reason == "end_unknown":
         other = rally(hit("p1", 1), bounce(5, 3), winner=None)
         unknown = net_by_nobody_known(winner)
@@ -253,7 +253,7 @@ def test_an_outnumbered_unknown_hitter_doesnt_show_who_won(tmp_path, reason, win
         unknown = rally(hit("p1", 1), hit(None, 2), end="out", winner=winner)
         count, label = "out_errors", "Out errors"
     known = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), end="unreturned")
-    log = game_log([*[other] * 4, *[unknown] * 3, *[known] * 5])
+    log = game_log([r | {"conf": 0.58} for r in [*[other] * 2, unknown, *[known] * 17]])
     stats = compute_stats(log, "r1")
     counts = [s for s in stats.stats if s.stat == count]
     assert {s.reason for s in counts} == {None, reason}

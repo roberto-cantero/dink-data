@@ -16,6 +16,9 @@ mean `conf` of the game's rallies in place of its items' mean, because a count o
 sure as the rallies are. The stat ships if its confidence reaches SHIP_THRESHOLD and, for a
 percentage, depth or landing map, it has something to show. Otherwise its reason is the most
 common reason its items were left out, or `low_conf`.
+
+No count ships for anyone in a game where more than MAX_LEFT_OUT of the rallies were left out of
+any count, because too many errors and winners could be missing.
 """
 
 from collections import Counter
@@ -57,11 +60,16 @@ from dinkdata.stats.shots import (
     team_half,
 )
 
+UNKNOWN_END = (None, "unexplained")
 PLAYERS: tuple[PlayerId, ...] = get_args(PlayerId)
 STAT_NAMES: tuple[StatName, ...] = get_args(StatName)
 
 SHIP_THRESHOLD: dict[StatName, float] = dict.fromkeys(STAT_NAMES, 0.5)
 """Provisional. Beta-review corrections set the real values (docs/DESIGN.md 3.4)."""
+
+MAX_LEFT_OUT = 0.15
+"""The share of a game's rallies that can be left out of its counts. Past it, none of the four
+counts ships. Provisional until real games set it."""
 
 NO_ATTRIBUTION: set[Reason] = {"low_attribution_conf", "winner_unknown", "events_missing"}
 """Reasons that mean the item isn't known to be this player's, so no landing map point."""
@@ -125,8 +133,10 @@ def game_stats(game: Game) -> list[Stat]:
     no_end = [
         Item(PLAYERS, r.conf, left_out="end_unknown")
         for r in rallies
-        if last_hit(r) is not None and r.end_reason in (None, "unexplained")
+        if last_hit(r) is not None and r.end_reason in UNKNOWN_END
     ]
+
+    blocked = _too_many_left_out(rallies)
 
     out: list[Stat] = []
     for p in PLAYERS:
@@ -141,12 +151,24 @@ def game_stats(game: Game) -> list[Stat]:
             _depth(game.id, p, "return_depth", mine(returns), fallback, "no_returns"),
             *(
                 _count(
-                    game.id, p, name, mine(counts[name]) + no_hits + no_end, fallback, len(rallies)
+                    game.id,
+                    p,
+                    name,
+                    mine(counts[name]) + no_hits + no_end,
+                    fallback,
+                    len(rallies),
+                    blocked,
                 )
                 for name in ("net_errors", "out_errors", "serve_faults")
             ),
             _count(
-                game.id, p, "winners", mine(counts["winners"]) + no_hits, fallback, len(rallies)
+                game.id,
+                p,
+                "winners",
+                mine(counts["winners"]) + no_hits,
+                fallback,
+                len(rallies),
+                blocked,
             ),
             _landing_map(
                 game.id,
@@ -188,6 +210,28 @@ def judge_counts(rallies: list[Rally]) -> dict[StatName, list[Item]]:
         if (winner := judge_winner(r)) is not None:
             items["winners"].append(winner)
     return items
+
+
+def _too_many_left_out(rallies: list[Rally]) -> Reason | None:
+    """Why no count ships in this game, or None when few enough rallies were left out.
+
+    It is the most common reason in the game. The limit and the reason are the same for all 4
+    players, so they don't show who won.
+    """
+    reasons = [reason for r in rallies if (reason := _left_out_of_counts(r)) is not None]
+    if len(reasons) / len(rallies) <= MAX_LEFT_OUT:
+        return None
+    return Counter(reasons).most_common(1)[0][0]
+
+
+def _left_out_of_counts(rally: Rally) -> Reason | None:
+    """Why the rally was left out of any of the four counts for any player, if it was."""
+    if last_hit(rally) is None:
+        return "events_missing"
+    if rally.end_reason in UNKNOWN_END:
+        return "end_unknown"
+    items = [i for found in judge_counts([rally]).values() for i in found]
+    return next((i.left_out for i in items if i.left_out is not None), None)
 
 
 # Judging one rally
@@ -431,13 +475,19 @@ def _depth(
 
 
 def _count(
-    game: str, player: PlayerId, name: StatName, items: list[Item], fallback: float, rallies: int
+    game: str,
+    player: PlayerId,
+    name: StatName,
+    items: list[Item],
+    fallback: float,
+    rallies: int,
+    blocked: Reason | None,
 ) -> Stat:
     """A count. A rally gives a player at most one item, so `left` counts rallies left out."""
     counted, left = _split(items)
     sure = mean(i.conf for i in counted) if counted else fallback
     conf = round(sure * (rallies - len(left)) / rallies, 3)
-    return _stat(game, player, name, len(counted), conf, left)
+    return _stat(game, player, name, len(counted), conf, left, blocked)
 
 
 def _landing_map(
