@@ -41,10 +41,11 @@ REASONS = {
     "no_serves_in": "None of the serves we saw landed in.",
     "no_returns_in": "None of the returns we saw landed in.",
     "no_bounces": "We saw no bounces to put on the map.",
+    "near_court_not_visible": "The camera can't see the near side of the court.",
     "bounces_not_visible": "The camera couldn't see where the ball bounced.",
     "close_call_review": "A person still has to check a close line call.",
     "low_attribution_conf": "We couldn't tell which player hit the ball.",
-    "winner_unknown": "We couldn't tell how some rallies ended.",
+    "winner_unknown": "We couldn't tell which team took some rallies.",
     "events_missing": "We couldn't follow the shots in some rallies.",
     "low_conf": "We weren't sure enough to show this.",
 }
@@ -138,6 +139,8 @@ def _row(stat: Stat) -> Row:
     if not stat.shipped:
         return Row(label, None, REASONS.get(stat.reason or "", OTHER_REASON))
     value = stat.value
+    if isinstance(value, LandingMap):  # drawn as a map, so a row means it has no points
+        return Row(label, None, REASONS["no_bounces"])
     if isinstance(value, Depth):
         counts = (("deep", value.deep), ("medium", value.medium), ("short", value.short))
         # A no-break space keeps each count with its word on a narrow phone.

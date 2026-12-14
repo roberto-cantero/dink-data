@@ -1,8 +1,9 @@
 """The stats stage of `dink run` (DESIGN 5, stage 10). Owner: Robby.
 
 It reads the final events.json, after the events stage, and writes stats.json. Until the events
-stage is built, the game log has rallies and no events, so most stats don't ship. It takes paths, so
-it needs no import from the player stages, which need the `cv` extra.
+stage is built, the game log has rallies and no events, so the percentages, depths and landing maps
+don't ship, and the counts can ship a 0 nobody measured (K10). It takes paths, so it needs no
+import from the player stages, which need the `cv` extra.
 """
 
 from collections.abc import Callable

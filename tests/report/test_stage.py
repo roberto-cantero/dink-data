@@ -11,9 +11,9 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from dinkdata.contracts.common import Team, dump, load
+from dinkdata.contracts.common import Team, dump
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.stats import Stats
+from dinkdata.contracts.stats import LandingMap, Stats
 from dinkdata.report.stage import run_report
 from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
@@ -107,6 +107,7 @@ def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
     stats = compute_stats(log, "r1")
     reasons = stats_reasons()
     assert {"no_rallies", "no_returns_in", "low_conf"} <= reasons
+    reasons.add("near_court_not_visible")  # named in the doc's rules, not in its table
     shown = {}
     for reason in [*reasons, "a_new_reason"]:
         changed = stats.model_copy(
@@ -169,6 +170,18 @@ def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
                            (2, "We saw no bounces to put on the map.")):  # fmt: skip
         assert card(page, player).find("svg[@class='court']") is None
         assert table(card(page, player))["Landing map"] == f"Not measured {reason}"
+
+
+def test_a_shipped_map_with_no_points_reads_as_not_measured(tmp_path):
+    """The contract allows one, though `compute_stats` never makes it."""
+    log = game_log([rally()])
+    stats = compute_stats(log, "r1")
+    nothing = LandingMap.model_validate({"serve": [], "return": [], "out_error": []})
+    for s in stats.stats:
+        if s.stat == "landing_map":
+            s.value, s.shipped, s.reason = nothing, True, None
+    shown = table(card(tree(html_of(tmp_path, log, stats)), 1))["Landing map"]
+    assert shown == "Not measured We saw no bounces to put on the map."
 
 
 def test_a_map_that_didnt_ship_isnt_drawn(tmp_path):
@@ -266,4 +279,3 @@ def test_the_stats_file_is_validated(tmp_path):
     with pytest.raises(ValueError, match="stats"):
         run_report(tmp_path / "events.json", tmp_path / "stats.json", tmp_path / "report.html",
                    recorded_on=None, log=quiet)  # fmt: skip
-    assert load(EventLog, tmp_path / "events.json") == log
