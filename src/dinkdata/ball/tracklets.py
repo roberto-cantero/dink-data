@@ -21,15 +21,18 @@ from dinkdata.ball.view import BALL_FT, BallView
 
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
-MIN_SPEED_FT_S = 4.0
+MIN_SPEED_FT_S = 2.0
 """A tracklet whose average speed is under this is a person, a paddle at rest or a rolling
-ball."""
-MIN_TRAVEL = 4.0
+ball. It is low because a ball that comes straight at the camera hardly moves in the picture."""
+MIN_TRAVEL = 2.5
 """Ball widths a tracklet must cover from end to end of its box."""
 GATE = 1.0
 """Ball widths a blob may lie from the predicted point, plus GATE_SPEED of the predicted step,
 because a fast ball's streak has a less certain centre."""
 GATE_SPEED = 0.15
+SIZE_CHANGE = 2.5
+"""How many times wider or narrower a blob may be than the flight's last points. A ball that
+reaches a player joins a larger blob, and the flight ends there."""
 MAX_MISS_S = 0.12
 """A tracklet ends when no blob has fitted it for this long."""
 MIN_POINTS = 4
@@ -127,6 +130,8 @@ def _extend(track: Tracklet, k: int, t: float, blobs: Blobs) -> int | None:
     ahead = track.predict(t)
     off = np.linalg.norm(blobs.xy - ahead, axis=1)
     step = float(np.linalg.norm(ahead - track.xy[-1]))
+    width = float(np.median(track.size[-CURVE_POINTS:]))
+    off[np.maximum(blobs.size / width, width / blobs.size) > SIZE_CHANGE] = np.inf
     best = int(np.argmin(off))
     if off[best] > GATE * track.size[-1] + GATE_SPEED * step:
         return None

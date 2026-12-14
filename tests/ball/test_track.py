@@ -209,3 +209,16 @@ def test_a_lob_that_leaves_the_picture_is_not_filled_in_above_it(tmp_path):
     assert 3 <= len(above) <= 10
     assert not any(r.visible for r in above)
     assert all(r.y >= 0 for r in rows if r.y is not None)
+
+
+def test_a_soft_dink_that_stays_in_one_part_of_the_picture_is_found(tmp_path):
+    """Seen along the court, a dink covers only about 3 ball widths, at under 3 ft/s."""
+    dink = Shot(start=1.0, end=1.6, x=300.0, y=150.0, vx=-4.0, vy=-180.0, g=600.0, radius=4.0)
+
+    def draw(image: np.ndarray, t: float) -> None:
+        if at := dink.at(t):
+            dot(image, *at, dink.radius, BALL_COLOUR)
+
+    rows = ball_rows(tmp_path, draw)
+    flying, real = in_flight(rows, dink), detected(rows)
+    assert (real & flying).sum() >= 0.8 * flying.sum()
