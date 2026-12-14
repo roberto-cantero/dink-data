@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/roberto-cantero/dink-data/contracts/run.schema.json",
+  "title": "DinkData run record (run.json)",
+  "$comment": "Generated from src/dinkdata/contracts/ by `uv run dink contracts export`. Don't edit by hand. Rules JSON Schema can't express, such as ordering, ids and the gold score, are checked by the pydantic models.",
+  "$defs": {
+    "StageRun": {
+      "additionalProperties": false,
+      "description": "The last time one stage finished, failed or was skipped.",
+      "properties": {
+        "name": {
+          "description": "Such as players.",
+          "pattern": "^[a-z][a-z_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "skipped",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it finished or failed. For a skipped stage, when the run its files were copied from made them, or null when nothing says.",
+          "title": "Finished At"
+        },
+        "device_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "cuda",
+                "mps",
+                "cpu"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when skipped.",
+          "title": "Device Type"
+        },
+        "device_name": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Such as NVIDIA GeForce RTX 4090. null when skipped.",
+          "title": "Device Name"
+        },
+        "wall_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Seconds the stage took. null when skipped.",
+          "title": "Wall S"
+        },
+        "error_type": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The error's class name, set only when failed. Never its message, which can hold a file path.",
+          "title": "Error Type"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "finished_at",
+        "device_type",
+        "device_name",
+        "wall_s",
+        "error_type"
+      ],
+      "title": "StageRun",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One run of one video. `code_commit`, `image_tag` and `started_at` describe the last\ncommand that ran a stage, or the one that made the file when none has. So a stage that\nfinished before `started_at` may come from older code.",
+  "properties": {
+    "schema": {
+      "const": "dinkdata.run/v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "run_id": {
+      "description": "A pipeline run, as in runs/.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "video_id": {
+      "description": "Opaque video id (dinkdata.contracts.ids).",
+      "pattern": "^v_[0-9a-f]{16}$",
+      "title": "Video Id",
+      "type": "string"
+    },
+    "code_commit": {
+      "description": "With -dirty when the tree had uncommitted changes.",
+      "pattern": "^([0-9a-f]{7,40}(-dirty)?|unknown)$",
+      "title": "Code Commit",
+      "type": "string"
+    },
+    "image_tag": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The Docker image's tag. null outside the image.",
+      "title": "Image Tag"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "stages": {
+      "description": "In pipeline order.",
+      "items": {
+        "$ref": "#/$defs/StageRun"
+      },
+      "title": "Stages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema",
+    "run_id",
+    "video_id",
+    "code_commit",
+    "image_tag",
+    "started_at",
+    "stages"
+  ],
+  "type": "object"
+}

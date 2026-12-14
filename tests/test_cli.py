@@ -213,8 +213,13 @@ def test_calibrate_with_r2_off_says_where_the_video_goes(tmp_path):
     assert "v_5eed00000000ca11.mp4" in result.output
 
 
-def test_calibrate_local_never_saves_into_the_folder_load_camera_reads():
-    for cameras in ("data/cameras", "./data/cameras/", str(Path("data/cameras").resolve())):
+def test_calibrate_local_never_saves_into_a_copy_of_r2():
+    for cameras in (
+        "data/cameras",
+        "./data/cameras/",
+        str(Path("data/cameras").resolve()),
+        "data/r2/cameras",
+    ):
         result = runner.invoke(
             app,
             [

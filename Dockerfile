@@ -58,6 +58,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY docker/start.sh /usr/local/bin/dink-start
 
+# The image's own tag, which dink run records in run.json. Last, because it changes every build.
+ARG DINK_IMAGE_TAG=""
+ENV DINK_IMAGE_TAG=$DINK_IMAGE_TAG
+
 LABEL org.opencontainers.image.source="https://github.com/roberto-cantero/dink-data" \
       org.opencontainers.image.description="DinkData GPU image" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
