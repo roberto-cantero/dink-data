@@ -65,7 +65,7 @@ def score_gpu_time(eval_set: EvalSet) -> list[EvalRow]:
 
 def gpu_time_notes(eval_set: EvalSet) -> list[str]:
     """The run's videos with no run.json, unless none of them has one. The loader already
-    notes a run.json that names another run or video."""
+    notes a run.json that names another run."""
     if not any(v.run.run is not None or v.run.run_is_for_other for v in eval_set.videos):
         return []
     return [

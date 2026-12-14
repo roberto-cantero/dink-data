@@ -4,7 +4,7 @@ All reading and validation happens here, so the scorers stay pure functions of t
 Each video's split comes from the catalog, and `train` is refused. A run file that is missing
 is None, and its stage's rows say `not_run`. A run, gold or calibration file that is present
 but invalid raises `EvalInputError` with its path, so bad data never becomes a number. A
-run.json that names another run or video isn't used, and a note says so.
+run.json that names another run of the same video isn't used, and a note says so.
 
 Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
 first handle in alphabetical order is used and a note says so.
@@ -112,7 +112,7 @@ class RunFiles:
     run: RunRecord | None = None
     """run.json: each stage's status, device and seconds. None too when `run_is_for_other`."""
     run_is_for_other: bool = False
-    """Whether the folder has a run.json that names another run or video, which isn't used."""
+    """Whether the folder has a run.json that names another run, which isn't used."""
 
 
 @dataclass(frozen=True)
@@ -477,8 +477,18 @@ class _Reader:
             if problems := check_highlights(highlights, events):
                 raise EvalInputError(path, "; ".join(problems))
         record: RunRecord | None = found.get("run")
-        if record is not None and (record.run_id, record.video_id) != (run_id, video_id):
-            self.notes.append(_other_record_note(record, video_id))
+        if record is not None and record.video_id != video_id:
+            # The parquet files hold no video id, so only this shows they may be another video's.
+            raise EvalInputError(
+                f"runs/{run_id}/{video_id}/run.json",
+                f"is for {record.video_id}, so the folder's other files may be too. Copy the "
+                "right files into a new run id",
+            )
+        if record is not None and record.run_id != run_id:
+            self.notes.append(
+                f"{video_id}'s run.json is for run {record.run_id}, so the GPU time rows leave it "
+                "out. Run dink run on the copied folder to update it."
+            )
             found["run"] = None
             found["run_is_for_other"] = True
         return RunFiles(**found)
@@ -563,22 +573,6 @@ class _Reader:
             return latest_calibration(self.store, camera_id)
         except CalibrationFileError as error:
             raise EvalInputError(error.path, error.problem) from None
-
-
-def _other_record_note(record: RunRecord, video_id: str) -> str:
-    """Why `video_id` has no GPU time, when its run.json names another run or video."""
-    left_out = "so the GPU time rows leave it out."
-    other = record.video_id
-    if other == video_id:
-        return (
-            f"{video_id}'s run.json is for run {record.run_id}, {left_out} Run dink run on the "
-            "copied folder to update it."
-        )
-    return (
-        f"{video_id}'s run.json is for {other} in run {record.run_id}, {left_out} dink run "
-        f"refuses this folder, and its other files may be {other}'s too. Copy the right files "
-        "into a new run id."
-    )
 
 
 def _first_parts(names: list[str]) -> set[str]:
