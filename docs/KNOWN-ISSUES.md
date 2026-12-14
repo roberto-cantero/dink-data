@@ -141,11 +141,11 @@ The prototype's problems are summarised in ADR 0001.
   between them 71 to 81% of the time, and over 10 such frames 23 to 34% of the time. So a hit's
   exact frame and place are usually a guess from the curves on both sides. These shares come from
   the tracker's own output, not from labels.
-- What else: a ball that is held, rolling or resting is not found. When our ball and something
-  else both look like a ball in flight, the longer and clearer flight wins, and it can be the wrong
-  one. A ball on a court behind ours is kept, because the picture doesn't give its depth.
-  Overlay masks also cover logos painted on the floor of some courts, so a ball crossing one is
-  lost there and only a short gap is filled.
+  A ball that is held, rolling or resting is not found. When our ball and something else both look
+  like a ball in flight, the longer and clearer flight wins, and it can be the wrong one. A ball on
+  a court behind ours is kept, because the picture doesn't give its depth. Overlay masks also cover
+  logos painted on the floor of some courts, so a ball crossing one is lost there and only a short
+  gap is filled.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Masking only
   what is drawn over the video, and not the floor, would fix the logos.
 

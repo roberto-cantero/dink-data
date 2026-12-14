@@ -2,8 +2,9 @@
 
 A ball between two contacts follows a smooth curve: gravity and drag pull on it, and nothing
 else does. So a tracklet grows by the blob nearest to where the curve through its last points
-leads, and it ends at a hit or a bounce, where the curve breaks. The next flight is a new
-tracklet.
+leads, and it ends at a hit or a bounce, where the curve breaks, or at a player, where the
+blob's size jumps. The next flight is a new tracklet. A slow tracklet that doesn't fall the way
+a ball does is dropped.
 
 Lengths are in ball widths and speeds in feet a second, through the ball's width at that place
 in the picture, so nothing depends on the video's size. Times are frame timestamps. The ball's
@@ -27,11 +28,15 @@ ball. It is low because a ball that comes straight at the camera hardly moves in
 MIN_TRAVEL = 2.0
 """Ball widths a tracklet must cover from end to end of its box."""
 MIN_FALL_FT_S2 = 8.0
-"""A flight must bend down the picture at least this fast, where free fall is 32 ft/s2. The rest
-of it is allowed for a ball whose size or depth changes. People, arms and paddles don't fall."""
+"""A flight no faster than a person must bend down the picture at least this fast, where free
+fall is 32 ft/s2. The rest is allowed for a ball whose size or depth changes. People, arms and
+paddles don't fall."""
 FALL_NOISE = 0.25
 """Ball widths a blob's centre may be off, at least. A flight that is too short to show a fall
 through this is kept."""
+MAX_PERSON_FT_S = 15.0
+"""A fast run. A faster flight isn't a person, so it needn't bend down: a smash that flies away
+from a low camera bends up the picture."""
 GATE = 1.0
 """Ball widths a blob may lie from the predicted point, plus GATE_SPEED of the predicted step,
 because a fast ball's streak has a less certain centre."""
@@ -43,7 +48,7 @@ MAX_MISS_S = 0.12
 """A tracklet ends when no blob has fitted it for this long."""
 MIN_POINTS = 4
 CURVE_POINTS = 6
-"""The points a prediction is fitted to."""
+"""The last points of a flight that its next place and its width are taken from."""
 CHAIN_GAP_S = 0.5
 """Two tracklets can be the same ball when one starts within this time of the other's end."""
 CHAIN_SPEED = 1.25
@@ -84,7 +89,8 @@ class Tracklet:
         return self
 
     def is_flight(self) -> bool:
-        """Long enough, far enough and fast enough to be a ball in play."""
+        """Long enough, far enough and fast enough to be a ball in play, and falling like one
+        unless it is too fast to be a person."""
         if len(self.frames) < MIN_POINTS:
             return False
         points, size = np.array(self.xy), float(np.median(self.size))
@@ -92,17 +98,23 @@ class Tracklet:
         speed = path / size * BALL_FT / (self.t[-1] - self.t[0])
         travel = float(np.linalg.norm(np.ptp(points, axis=0)))
         far_and_fast = travel >= MIN_TRAVEL * size and speed >= MIN_SPEED_FT_S
-        return far_and_fast and self._can_fall(points[:, 1] / size)
+        return far_and_fast and (speed > MAX_PERSON_FT_S or self._can_fall(points[:, 1] / size))
 
-    def _can_fall(self, height: np.ndarray) -> bool:
-        """Whether gravity can be acting, from the heights in ball widths: the fitted fall plus 2
-        standard errors reaches MIN_FALL_FT_S2. A flight that still holds a bounce fits its curve
-        badly, so its error is large and it stays."""
-        powers = np.vander(np.array(self.t) - self.t[0], 3)
-        weights, *_ = np.linalg.lstsq(powers, height, rcond=None)
-        misfit = float(np.sqrt(np.mean((powers @ weights - height) ** 2)))
-        error = max(misfit, FALL_NOISE) * np.sqrt(np.linalg.inv(powers.T @ powers)[0, 0])
-        return 2 * (weights[0] + 2 * error) * BALL_FT >= MIN_FALL_FT_S2
+    def _can_fall(self, down: np.ndarray) -> bool:
+        """Whether gravity can be acting, from how far down the picture each point is, in ball
+        widths. The fitted fall plus 2 standard errors must reach MIN_FALL_FT_S2, so a short
+        flight always passes. A flight with a soft bounce inside it bends up as a whole, so it
+        also passes when a curve with a kick upward fits it and falls on both sides."""
+        t = np.array(self.t) - self.t[0]
+        curve = np.vander(t, 3)
+        fall, error = _fall(curve, down)
+        if fall + 2 * error >= MIN_FALL_FT_S2:
+            return True
+        for bounce in t[2:-2]:
+            kicked = np.column_stack([curve, np.maximum(t - bounce, 0)])
+            if _fall(kicked, down)[0] >= MIN_FALL_FT_S2:
+                return True
+        return False
 
     def confidence(self) -> np.ndarray:
         """One value from 0 to 1 for each point: how well the curve fits, how long the flight
@@ -110,6 +122,16 @@ class Tracklet:
         fit = np.exp(-(float(np.mean(self.misfit)) ** 2))
         length = 1 - np.exp(-len(self.frames) / LENGTH_SCALE)
         return fit * length * np.minimum(1.0, np.array(self.contrast) / FULL_CONTRAST)
+
+
+def _fall(powers: np.ndarray, down: np.ndarray) -> tuple[float, float]:
+    """The downward acceleration of a fit whose first column is time squared, and its standard
+    error, in ft/s2."""
+    weights, *_ = np.linalg.lstsq(powers, down, rcond=None)
+    free = max(len(down) - powers.shape[1], 1)
+    misfit = np.sqrt(np.sum((powers @ weights - down) ** 2) / free)
+    error = max(float(misfit), FALL_NOISE) * np.sqrt(np.linalg.pinv(powers.T @ powers)[0, 0])
+    return 2 * BALL_FT * float(weights[0]), 2 * BALL_FT * float(error)
 
 
 def curve_at(t: Sequence[float], xy: Sequence[np.ndarray], at: float | np.ndarray) -> np.ndarray:
