@@ -751,8 +751,8 @@ the gap would show which team won. Percentages and depths show shares to the nea
 never how many shots they count, because a team's serve total can show which team lost. Serve
 faults stay in `stats.json` and off the page, because with serve in % they give that total. The
 landing map shades court zones by their share of the player's serves, and of their returns, and
-draws a mark only for an out error. K12 has what the rounding still gives away. The report shows
-no score and no rule deviations.
+draws a mark only for an out error, and only when the table shows the out error count. K12 has
+what the rounding still gives away. The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",

@@ -143,12 +143,18 @@ def render_report(
 
     def card(game: Game, player: PlayerId, label: str) -> Card:
         try:
-            mine = [by_key[game.id, player, name] for name in LABELS]
+            mine = {name: by_key[game.id, player, name] for name in LABELS}
         except KeyError as error:
             raise ValueError(f"stats.json has no entry for {error}. Run stats again") from None
-        points = next(s for s in mine if s.stat == "landing_map")
-        courts = _landing_map(points)
-        rows = [_row(s, held.get((game.id, s.stat))) for s in mine if s is not points or not courts]
+        hidden = {name: held.get((game.id, name)) for name in LABELS}
+        no_count = hidden["out_errors"] or mine["out_errors"].reason
+        points = mine["landing_map"]
+        courts = _landing_map(points, out_errors=no_count is None)
+        if courts:
+            del mine["landing_map"]
+        elif points.shipped and isinstance(points.value, LandingMap) and points.value.out_error:
+            hidden["landing_map"] = no_count  # its only bounces are the out errors left out
+        rows = [_row(s, hidden[name]) for name, s in mine.items()]
         return Card(label, images.get(player), rows, courts)
 
     sections = [
@@ -221,12 +227,12 @@ def _share(part: int, total: int) -> str:
     return f"{(20 * part + total) // (2 * total) * 10}%"
 
 
-def _landing_map(stat: Stat) -> list[CourtMap]:
+def _landing_map(stat: Stat, *, out_errors: bool) -> list[CourtMap]:
     """The player's landing map, a court for each kind of shot. Empty when it didn't ship or has
     no points.
 
     Serves and returns are shaded by share, because their marks could be counted (see `_row`).
-    Out errors are marks, because the page shows how many there were.
+    Out errors are marks, drawn only when the table shows their count, which `out_errors` says.
     """
     points = stat.value
     if not stat.shipped or not isinstance(points, LandingMap):
@@ -236,7 +242,7 @@ def _landing_map(stat: Stat) -> list[CourtMap]:
         CourtMap("return", "Returns", _view_box([]), _shades(points.return_), []),
         CourtMap("out_error", "Out errors", _view_box(points.out_error), {}, points.out_error),
     ]
-    return [c for c in courts if c.shades or c.marks]
+    return [c for c in courts if c.shades or (c.marks and out_errors)]
 
 
 def _view_box(points: Sequence[zones.Point]) -> str:

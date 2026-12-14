@@ -209,6 +209,38 @@ def test_the_landing_map_marks_each_out_error_in_court_feet(tmp_path):
     assert floor is not None and (floor.attrib["width"], floor.attrib["height"]) == ("20.0", "44.0")
 
 
+def without_out_errors(stats: Stats, player: str) -> Stats:
+    """`player`'s out errors didn't ship, because nobody knows who hit some balls out."""
+    changed = stats.model_copy(deep=True)
+    for s in changed.stats:
+        if s.stat == "out_errors" and s.subject == player:
+            s.shipped, s.reason = False, "low_attribution_conf"
+    return changed
+
+
+@pytest.mark.parametrize("unknown", ["p1", "p3"])  # p1's own count, or held back because of p3's
+def test_out_errors_arent_marked_when_their_count_isnt_shown(tmp_path, unknown):
+    log = game_log(
+        [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
+               bounce(22, 8), end="out", winner="B")]
+    )  # fmt: skip
+    stats = compute_stats(log, "r1")
+    assert list(courts(card(tree(html_of(tmp_path, log, stats)), 1))) == ["Serves", "Out errors"]
+    p1 = card(tree(html_of(tmp_path, log, without_out_errors(stats, unknown))), 1)
+    assert table(p1)["Out errors"].startswith("Not measured")
+    assert list(courts(p1)) == ["Serves"]
+
+
+def test_a_map_of_only_hidden_out_errors_gives_their_reason(tmp_path):
+    """The camera saw p1's bounce, so "no bounces" would be wrong."""
+    log = game_log([rally(hit("p2", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
+                          bounce(22, 8), end="out", winner="B", server="p2")])  # fmt: skip
+    stats = without_out_errors(compute_stats(log, "r1"), "p1")
+    p1 = card(tree(html_of(tmp_path, log, stats)), 1)
+    assert courts(p1) == {}
+    assert table(p1)["Landing map"] == "Not measured We couldn't tell which player hit the ball."
+
+
 def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
     log = game_log([rally(hit("p1", 1), unseen_bounce(), end="double_bounce")])
     page = tree(html_of(tmp_path, log))
