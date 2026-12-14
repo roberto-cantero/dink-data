@@ -17,7 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
-| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (PRLINK) |
+| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
