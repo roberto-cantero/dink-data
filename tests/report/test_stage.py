@@ -72,12 +72,12 @@ def test_shipped_stats_show_their_values(tmp_path):
     )  # fmt: skip
     page = tree(html_of(tmp_path, log))
     p1 = table(card(page, 1))
-    assert p1["Serves in"] == "67% 2 of 3"
+    assert p1["Serves in"] == "67%"
     assert p1["Serve depth"] == "1 deep, 1 medium, 0 short"
     assert (p1["Out errors"], p1["Net errors"], p1["Serve faults"]) == ("1", "0", "1")
     assert p1["Winners"] == "1"
     p3 = table(card(page, 3))
-    assert p3["Returns in"] == "100% 1 of 1"
+    assert p3["Returns in"] == "100%"
     assert p3["Return depth"] == "1 deep, 0 medium, 0 short"
 
 
@@ -235,6 +235,36 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
     cards = [table(card(tree(ours), n)) for n in (1, 2, 3, 4)]
     for name in ("Winners", "Net errors", "Out errors"):
         assert len({c[name] for c in cards}) == 1, name
+
+
+def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
+    """The same percentages, from 4 times as many serves and returns by `players`."""
+    return Stats.model_validate(
+        stats.model_dump(by_alias=True)
+        | {
+            "stats": [
+                s.model_dump(by_alias=True)
+                | ({"num": s.num * 4, "den": s.den * 4}
+                   if s.subject in players and s.num is not None and s.den is not None else {})
+                for s in stats.stats
+            ]
+        }
+    )  # fmt: skip
+
+
+def test_a_percentage_doesnt_show_how_many_shots_it_counts(tmp_path):
+    """Partners' serve counts add up to about the rallies their team served. Only the serving
+    team scores, so a low total can show which team lost."""
+    ours = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))
+    theirs = rally(hit("p3", 1), bounce(15, 41), hit("p1", 2), bounce(5, 3),
+                   server="p3", receiver="p1")  # fmt: skip
+    log = game_log([ours, theirs])
+    stats = compute_stats(log, "r1")
+    page = html_of(tmp_path, log, with_more_shots(stats, ("p1", "p2")))
+    assert page == html_of(tmp_path, log, with_more_shots(stats, ("p3", "p4")))
+    for player in (1, 3):
+        shown = table(card(tree(page), player))
+        assert (shown["Serves in"], shown["Returns in"]) == ("100%", "100%")
 
 
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):

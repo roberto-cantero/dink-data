@@ -76,7 +76,7 @@ class Row:
     value: str | None
     """None when the stat didn't ship."""
     note: str | None
-    """How many shots a percentage counts, or why a stat wasn't measured."""
+    """Why a stat wasn't measured."""
 
 
 @dataclass(frozen=True)
@@ -178,8 +178,8 @@ def _row(stat: Stat, held: str | None) -> Row:
         counts = (("deep", value.deep), ("medium", value.medium), ("short", value.short))
         # A no-break space keeps each count with its word on a narrow phone.
         return Row(label, ", ".join(f"{n}\u00a0{bucket}" for bucket, n in counts), None)
-    if stat.den is not None:
-        return Row(label, f"{value:.0%}", f"{stat.num} of {stat.den}")
+    if stat.den is not None:  # no "2 of 3": partners' serves add up to their team's (ADR 0019)
+        return Row(label, f"{value:.0%}", None)
     return Row(label, str(value), None)
 
 
