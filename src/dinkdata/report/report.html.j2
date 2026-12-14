@@ -28,7 +28,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.2; }
 .game + .game { margin-top: 40px; }
 h2 { margin: 0; font-size: 22px; line-height: 1.2; }
 .quiet { margin: 4px 0 0; color: var(--quiet); }
-.game { margin-top: 24px; }
+.game, footer.quiet { margin-top: 24px; }
 .cards {
   display: grid; gap: 16px; margin-top: 14px; align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -134,6 +134,9 @@ figcaption { margin-top: auto; padding-top: 4px; font-size: 14px; }
 {% else %}
 <p class="quiet">We found no games in this recording.</p>
 {% endfor %}
+{% if games %}
+<footer class="quiet">Percentages are rounded to the nearest 10%.</footer>
+{% endif %}
 </main>
 </body>
 </html>

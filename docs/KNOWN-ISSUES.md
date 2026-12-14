@@ -18,7 +18,7 @@ The prototype's problems are summarised in ADR 0001.
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
-| K12 | Report | Whole percentages of a few serves can give away how many a player hit, which can show who lost | High | Open |
+| K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -159,19 +159,20 @@ The prototype's problems are summarised in ADR 0001.
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.
 
-## K12 · Whole percentages can give away how many serves a player hit
+## K12 · The report's rounded percentages can still narrow down a player's serves
 
-- Where: `_row` in `src/dinkdata/report/build.py`
+- Where: `_row` and `_share` in `src/dinkdata/report/build.py`
 - What: partners' serves add up to about the rallies their team served. Only the serving team
   scores, so a low total can show which team lost, which ADR 0019 doesn't allow. The report shows
   no count of serves or returns, shades the landing map by share and leaves serve faults out. But
-  a whole percentage of a small number narrows down the number. Serves in 87% with serve depth
-  54% deep, 31% medium and 15% short can only be 13 of 15, if the player hit at most 20 serves.
-  Over every possible result with 6 to 15 serves, 63% leave one possible total. Returns work the
-  same way.
-- Fix: none yet, and both owners decide on #54. Rounding the percentages and depth shares on the
-  page to the nearest 10% leaves no case with one possible total, and to the nearest 5% leaves 9%.
-  `stats.json` would keep the exact values. Don't send a report to players before this is settled.
+  a share of a few shots narrows down how many there were. Returns work the same way.
+- Size: the report rounds shares to the nearest 10% for this reason (#175). We counted every
+  possible result with 6 to 15 serves, for a reader who knows nobody hits more than 20. With the
+  table and the map's shading, 1.7% of results leave one possible total, and the median result
+  leaves 8. With whole percentages, 63% left one. 87% in with 54% deep, 31% medium and 15% short
+  could only be 13 of 15.
+- Fix: none planned. Coarser steps or a minimum number of shots would hide more. `stats.json`
+  keeps the exact values.
 
 ## Entry format
 

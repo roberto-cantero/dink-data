@@ -13,7 +13,7 @@ import pytest
 
 from dinkdata.contracts.common import Team, dump
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.stats import DEPTH_STATS, Depth, LandingMap, Stats
+from dinkdata.contracts.stats import DEPTH_STATS, RATIO_STATS, Depth, LandingMap, Stats
 from dinkdata.report.stage import run_report
 from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
@@ -72,7 +72,7 @@ def test_shipped_stats_show_their_values(tmp_path):
     )  # fmt: skip
     page = tree(html_of(tmp_path, log))
     p1 = table(card(page, 1))
-    assert p1["Serves in"] == "67%"
+    assert p1["Serves in"] == "70%"
     assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
     assert (p1["Out errors"], p1["Net errors"]) == ("1", "0")
     assert p1["Winners"] == "1"
@@ -320,6 +320,29 @@ def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path)
         shown = table(card(tree(page), player))
         assert (shown["Serves in"], shown["Returns in"]) == ("50%", "100%")
         assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
+
+
+def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
+    """Whole percentages would show 87% with 54%, 31% and 15%, which only 13 of 15 gives for up to
+    20 serves. Rounded to the nearest 10%, it looks the same as 6 of 7 (K12)."""
+    log = game_log([rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))])
+    stats = compute_stats(log, "r1")
+
+    def page(num: int, den: int, depth: Depth) -> str:
+        changed = stats.model_copy(deep=True)
+        for s in changed.stats:
+            if s.shipped and s.stat in RATIO_STATS:
+                s.num, s.den, s.value = num, den, num / den
+            if s.shipped and s.stat in DEPTH_STATS:
+                s.value = depth
+        return html_of(tmp_path, log, changed)
+
+    many = page(13, 15, Depth(deep=7, medium=4, short=2))
+    assert many == page(6, 7, Depth(deep=3, medium=2, short=1))
+    p1, p3 = (table(card(tree(many), n)) for n in (1, 3))
+    assert p1["Serves in"] == p3["Returns in"] == "90%"
+    assert p1["Serve depth"] == p3["Return depth"] == "50% deep, 30% medium, 20% short"
+    assert "Percentages are rounded to the nearest 10%." in text(tree(many))
 
 
 def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):

@@ -747,11 +747,12 @@ phones, with a section per game, a card per player and inline SVG landing maps. 
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
 reason in plain words, and never its value. When a count can't ship for one player because nobody
 knows who hit a rally's last shot, the report hides it for all 4 players of that game, because
-the gap would show which team won. Percentages and depths show shares and never how many shots
-they count, because a team's serve total can show which team lost. Serve faults stay in
-`stats.json` and off the page, because with serve in % they give that total. The landing map
-shades court zones by their share of the player's serves, and of their returns, and draws a mark
-only for an out error. Small whole percentages can still give the total away (K12). The report shows no score and no rule deviations.
+the gap would show which team won. Percentages and depths show shares to the nearest 10% and
+never how many shots they count, because a team's serve total can show which team lost. Serve
+faults stay in `stats.json` and off the page, because with serve in % they give that total. The
+landing map shades court zones by their share of the player's serves, and of their returns, and
+draws a mark only for an out error. K12 has what the rounding still gives away. The report shows
+no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",

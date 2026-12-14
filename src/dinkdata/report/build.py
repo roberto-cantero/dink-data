@@ -190,8 +190,8 @@ def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
 def _row(stat: Stat, held: str | None) -> Row:
     """One stat's line. `held` is the reason it is hidden for every player, if it is.
 
-    Percentages and depths are shares, with no count of shots. Partners' serve counts add up to
-    about the rallies their team served, which can show which team lost (ADR 0019).
+    Percentages and depths are rounded shares, with no count of shots. Partners' serve counts add
+    up to about the rallies their team served, which can show which team lost (ADR 0019).
     """
     label = LABELS[stat.stat]
     reason = held or stat.reason
@@ -207,10 +207,18 @@ def _row(stat: Stat, held: str | None) -> Row:
             none_in = "no_serves_in" if stat.stat == "serve_depth" else "no_returns_in"
             return Row(label, None, REASONS[none_in])
         # A no-break space keeps each share with its word on a narrow phone.
-        return Row(label, ", ".join(f"{n / total:.0%}\u00a0{bucket}" for bucket, n in counts), None)
-    if stat.den is not None:
-        return Row(label, f"{value:.0%}", None)
+        return Row(
+            label, ", ".join(f"{_share(n, total)}\u00a0{bucket}" for bucket, n in counts), None
+        )
+    if stat.num is not None and stat.den:
+        return Row(label, _share(stat.num, stat.den), None)
     return Row(label, str(value), None)
+
+
+def _share(part: int, total: int) -> str:
+    """A share to the nearest 10%, halves up. A whole percentage of a few shots often fits only
+    one total (K12)."""
+    return f"{(20 * part + total) // (2 * total) * 10}%"
 
 
 def _landing_map(stat: Stat) -> list[CourtMap]:
