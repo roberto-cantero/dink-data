@@ -316,6 +316,9 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
   stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on
   any video, the rows are `not measured`.
+- These rows aren't the cost per video. They count the clock time of each stage that ran on
+  CUDA, with its decoding and file writes. They leave out the CPU stages, setup and idle time
+  on the same pod, which the pod still bills.
 - Every row is information, and its interval resamples videos.
 
 ## Comparing two runs

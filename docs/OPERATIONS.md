@@ -70,7 +70,8 @@ Every pod runs `ghcr.io/roberto-cantero/dink-data`. The `Image` workflow
 changes the image gets the tag `pr-<number>`, so it can be tried on a pod before it merges.
 
 The build passes the `sha-<commit>` or `pr-<number>` tag to the image as `DINK_IMAGE_TAG`, and
-`dink run` records it in `run.json`. Outside the image it records null.
+`dink run` records it in `run.json`. Outside the image it records null. A `pr-<number>` tag moves
+with every push to the PR, so read it together with `code_commit`, which says which push ran.
 
 The image holds the NVIDIA CUDA 12.6 base, Python 3.12, every library from `uv.lock` with the
 `cv`, `cu126` and `studio` extras and the dev tools, the repo with its git history in
