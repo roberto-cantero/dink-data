@@ -313,9 +313,11 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   counted. When some of a video's files were copied from another run, its total holds only the
   stages this run ran, so compare the stage rows instead.
 - No gold is needed, so every video of the split in the run counts. A video whose run folder has
-  no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
-  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on
-  any video, the rows are `not measured`.
+  no `run.json` is left out, and the notes list it. So is one whose `run.json` names another run
+  or video, as in a folder copied by hand. `dink run` updates a `run.json` that names another
+  run. It refuses one that names another video, whose other files may be wrong too. An invalid
+  `run.json` stops the command. When no video has a `run.json` of its own, the rows are
+  `not measured`.
 - These rows aren't the cost per video. They count the clock time of each stage that ran on
   CUDA, with its decoding and file writes. They leave out the CPU stages, setup and idle time
   on the same pod, which the pod still bills.

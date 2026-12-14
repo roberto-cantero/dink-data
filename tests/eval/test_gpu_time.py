@@ -5,6 +5,7 @@ import pytest
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
 from dinkdata.eval.gpu_time import METRICS, gpu_time_notes, score_gpu_time
 from dinkdata.eval.load import EvalInputError, EvalSet, RunFiles, VideoInputs, load_eval_set
+from dinkdata.eval.score import notes
 from tests.eval.bucket import C1, C2, RUN, V1, V2, V3, Bucket
 from tests.eval.gpu_seconds import record, stage
 
@@ -103,10 +104,50 @@ def test_eval_reads_run_json_and_notes_a_run_video_without_one(bucket):
     ]
 
 
-@pytest.mark.parametrize(
-    "change", [{"run_id": "r_other"}, {"video_id": V2}], ids=["another run's", "another video's"]
+OTHER_RUN_NOTE = (
+    f"{V1}'s run.json is for run r_other, so the GPU time rows leave it out. Run dink run on the "
+    "copied folder to update it."
 )
-def test_a_run_json_for_something_else_stops_the_eval(bucket, change):
+OTHER_VIDEO_NOTE = (
+    f"{V1}'s run.json is for {V2} in run {RUN}, so the GPU time rows leave it out. dink run "
+    f"refuses this folder, and its other files may be {V2}'s too. Copy the right files into a new "
+    "run id."
+)
+ELSEWHERE = pytest.mark.parametrize(
+    ("change", "note"),
+    [({"run_id": "r_other"}, OTHER_RUN_NOTE), ({"video_id": V2}, OTHER_VIDEO_NOTE)],
+    ids=["another run's", "another video's"],
+)
+
+
+@ELSEWHERE
+def test_a_run_json_for_something_else_is_left_out_with_a_note(bucket, change, note):
+    copied = record(V1, stage("players", "cuda", 900.0)) | change
+    bucket.write_json(f"runs/{RUN}/{V1}/run.json", copied)
+    bucket.run_events(V1, None)
+    bucket.write_json(f"runs/{RUN}/{V2}/run.json", record(V2, stage("players", "cuda", 70.0)))
+    eval_set = load_eval_set(bucket.store, RUN, "dev", None)
+    (total, *_) = score_gpu_time(eval_set)
+    assert (total.value, total.n) == (70.0, 1)
+    assert [n for n in notes(eval_set) if "run.json" in n] == [note]
+    (first, *_) = eval_set.videos
+    assert first.video_id == V1
+    assert first.run.events is not None
+
+
+@ELSEWHERE
+def test_no_run_json_of_its_own_on_any_video_is_not_measured(bucket, change, note):
     bucket.write_json(f"runs/{RUN}/{V1}/run.json", record(V1) | change)
-    with pytest.raises(EvalInputError, match=f"runs/{RUN}/{V1}/run.json: is for"):
+    eval_set = load_eval_set(bucket.store, RUN, "dev", None)
+    reason = "no video of the run has a run.json of its own"
+    assert {(r.status, r.reason) for r in score_gpu_time(eval_set)} == {("not_measured", reason)}
+    assert [n for n in notes(eval_set) if "run.json" in n] == [
+        note,
+        f"{V2} has no run.json in the run, so the GPU time rows leave it out.",
+    ]
+
+
+def test_an_invalid_run_json_stops_the_eval(bucket):
+    bucket.write_json(f"runs/{RUN}/{V1}/run.json", record(V1) | {"run_id": "r_other", "extra": 1})
+    with pytest.raises(EvalInputError, match=f"runs/{RUN}/{V1}/run.json"):
         load_eval_set(bucket.store, RUN, "dev", None)
