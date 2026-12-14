@@ -24,13 +24,19 @@ MAX_SPEED_FT_S = 100.0
 MIN_SPEED_FT_S = 2.0
 """A tracklet whose average speed is under this is a person, a paddle at rest or a rolling
 ball. It is low because a ball that comes straight at the camera hardly moves in the picture."""
-MIN_TRAVEL = 2.5
+MIN_TRAVEL = 2.0
 """Ball widths a tracklet must cover from end to end of its box."""
+MIN_FALL_FT_S2 = 8.0
+"""A flight must bend down the picture at least this fast, where free fall is 32 ft/s2. The rest
+of it is allowed for a ball whose size or depth changes. People, arms and paddles don't fall."""
+FALL_NOISE = 0.25
+"""Ball widths a blob's centre may be off, at least. A flight that is too short to show a fall
+through this is kept."""
 GATE = 1.0
 """Ball widths a blob may lie from the predicted point, plus GATE_SPEED of the predicted step,
 because a fast ball's streak has a less certain centre."""
 GATE_SPEED = 0.15
-SIZE_CHANGE = 2.5
+SIZE_CHANGE = 2.0
 """How many times wider or narrower a blob may be than the flight's last points. A ball that
 reaches a player joins a larger blob, and the flight ends there."""
 MAX_MISS_S = 0.12
@@ -85,7 +91,18 @@ class Tracklet:
         path = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         speed = path / size * BALL_FT / (self.t[-1] - self.t[0])
         travel = float(np.linalg.norm(np.ptp(points, axis=0)))
-        return travel >= MIN_TRAVEL * size and speed >= MIN_SPEED_FT_S
+        far_and_fast = travel >= MIN_TRAVEL * size and speed >= MIN_SPEED_FT_S
+        return far_and_fast and self._can_fall(points[:, 1] / size)
+
+    def _can_fall(self, height: np.ndarray) -> bool:
+        """Whether gravity can be acting, from the heights in ball widths: the fitted fall plus 2
+        standard errors reaches MIN_FALL_FT_S2. A flight that still holds a bounce fits its curve
+        badly, so its error is large and it stays."""
+        powers = np.vander(np.array(self.t) - self.t[0], 3)
+        weights, *_ = np.linalg.lstsq(powers, height, rcond=None)
+        misfit = float(np.sqrt(np.mean((powers @ weights - height) ** 2)))
+        error = max(misfit, FALL_NOISE) * np.sqrt(np.linalg.inv(powers.T @ powers)[0, 0])
+        return 2 * (weights[0] + 2 * error) * BALL_FT >= MIN_FALL_FT_S2
 
     def confidence(self) -> np.ndarray:
         """One value from 0 to 1 for each point: how well the curve fits, how long the flight

@@ -4,6 +4,7 @@ import numpy as np
 
 from dinkdata.ball.blobs import Blobs
 from dinkdata.ball.tracklets import link
+from dinkdata.ball.view import BALL_FT
 
 BALL_PX, ARM_PX = 20.0, 70.0
 
@@ -20,3 +21,16 @@ def test_a_flight_ends_at_a_player_instead_of_joining_their_arm():
     arm = [one_blob(1122 + (k % 3), 184, ARM_PX) for k in range(31)]
     (flight,) = link([*ball, *arm], t)
     assert flight.frames == list(range(9))
+
+
+def test_a_head_that_crosses_the_picture_is_not_a_flight_because_it_does_not_fall():
+    """As fast, as long and as smooth as a ball, but level. A ball's path bends down."""
+    t = np.arange(20) / 30
+    head = [one_blob(300 + 12 * k, 200 + (k % 2), BALL_PX) for k in range(20)]
+    gravity_px = 32.2 / BALL_FT * BALL_PX
+    ball = [
+        one_blob(300 + 12 * k, 200 + gravity_px * s * (s - 0.6) / 2, BALL_PX)
+        for k, s in enumerate(t)
+    ]
+    assert link(head, t) == []
+    assert len(link(ball, t)) == 1
