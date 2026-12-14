@@ -149,6 +149,11 @@ The prototype's problems are summarised in ADR 0001.
   as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
   all 4 players when this happens to one of them (`_held_back` in
   `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
+- Limit of that guard: it reads each stat's one reason, which is its most common left-out reason.
+  Once #156 adds hits, a rally with an unknown hitter can be outnumbered by another reason, such
+  as `close_call_review`, and the count isn't hidden for the other team. Whoever fixes K10 or
+  builds #156 first adds that case to
+  `test_a_game_one_team_won_outright_doesnt_show_which_team`.
 - Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.

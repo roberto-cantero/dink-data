@@ -1,4 +1,4 @@
-"""Build report.html, the one page a game's players read (DESIGN 3.1, 6.11). Owner: Robby.
+"""Build report.html, the one page a recording's players read (DESIGN 3.1, 6.11). Owner: Robby.
 
 The page has a section per game and a card per player, with the player's photo, their stats and
 their landing map. A stat that didn't ship shows "Not measured" and a plain reason, and never its
