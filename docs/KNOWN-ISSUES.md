@@ -13,8 +13,8 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | The serve detector finds 19 of 44 gold serves on the first real dev run, and places them 1.5 s late | High | Open |
-| K7 | Players | A false or missed first serve swaps player ids | High | Open |
+| K6 | Players | After tuning on dev, the serve detector puts 70% of gold serves within 3 s but only 29% within 0.5 s | High | Open |
+| K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 
@@ -76,18 +76,25 @@ The prototype's problems are summarised in ADR 0001.
   because the robust pass then runs to its own 2000 cap. An analytic Jacobian, or stopping a
   start whose cost stays far above the other start's, are the next things to try (#95).
 
-## K6 · The serve detector misses most serves
+## K6 · The serve detector misses many serves and places most more than 0.5 s off
 
 - Where: `src/dinkdata/players/formation.py`, `find_serves` and its constants
 - What: on the one calibrated dev video, the first real run found 40 serves against 44 gold
   rallies. Only 19 lie within 3 s of a gold serve, and 25 gold serves have none. Of those 19,
   the median start is 1.53 s after the gold start, and only 3 are within 0.5 s. The server and
   side are right at 17 of 19, once K7's swap is undone. `DEEP_FT`, `KITCHEN_FT`,
-  `MIN_FORMATION_S` and `SERVE_LEAD_S` are first guesses that no real video has tuned.
-- Fix: tune them on dev, once #50 has calibrated the dev cameras (#160). No train game has
-  rally gold, since all 47 games with rally gold are dev or test. DESIGN allows tuning on dev,
-  and only test is off limits. After the tuning, dev numbers are no longer an unbiased report,
-  so the test split is the held-out check.
+  `MIN_FORMATION_S` and `SERVE_LEAD_S` were first guesses that no real video had tuned.
+- Tuned (#160): all five constants, on the 23 dev videos with rally gold from 19 calibrated
+  cameras, which hold 819 gold serves. The pick came from a small grid on 14 of the cameras and
+  was checked on the other 5. Detected and gold serves pair one to one. The share of gold
+  serves with a detected serve within 0.5 s went from 11% to 29%, and within 3 s from 52% to
+  70%. The share of detected serves with a gold serve went from 10% to 29% within 0.5 s, and
+  from 47% to 70% within 3 s. On the 5 held-out cameras, gold serves found went from 16% to
+  28% within 0.5 s, and from 59% to 78% within 3 s.
+- What is left: with the tuned constants, the formation's last frame comes 0.9 to 4.3 s after
+  the serve (10th to 90th percentile), so no `SERVE_LEAD_S` puts most serves within 0.5 s. That
+  needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are
+  no longer an unbiased report, so the test split is the held-out check.
 
 ## K7 · A false or missed first serve swaps ids
 
