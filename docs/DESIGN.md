@@ -587,13 +587,13 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
 from the calibration, and links them into flights with constant acceleration. A flight ends at a
-hit or a bounce. Flights that can be one ball are grouped, and a group never seen over our net
+hit, at a bounce, or where the blob's size jumps because the ball reached a player. Flights that can be one ball are grouped, and a group never seen over our net
 is dropped as a neighbour's. A ball on a court behind ours can look like it is over our net, so
 it stays, and the second half of rule 4, bounces outside our court, waits for the event spotter.
 `conf` combines how well the flight fits a curve, its length and the blob's contrast.
 `dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection. It
-is provisional until train ball labels exist. The tracker loses a ball that touches a player in
-the picture, so most hits fall in a gap.
+and the flight limits are tuned on 12 train clips that Claude labelled (ADR 0022). The tracker
+loses a ball that touches a player in the picture, so most hits fall in a gap.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
 
