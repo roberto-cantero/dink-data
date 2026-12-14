@@ -133,16 +133,6 @@ The prototype's problems are summarised in ADR 0001.
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
 
-## Entry format
-
-```
-## K1 · Short title
-
-- Where: file and line
-- What: what goes wrong, and when
-- Fix: the fix, or the plan for it
-```
-
 ## K10 · Error counts ship as 0 when the game log has no events
 
 - Where: `src/dinkdata/stats/compute.py`, `judge_error` and `_confidence`, which follow
@@ -156,3 +146,13 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
   rally with an unknown end out of the three error counts, with a reason, as winners already
   do for an unknown winner.
+
+## Entry format
+
+```
+## K1 · Short title
+
+- Where: file and line
+- What: what goes wrong, and when
+- Fix: the fix, or the plan for it
+```
