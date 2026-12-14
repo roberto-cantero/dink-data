@@ -54,7 +54,7 @@ def find_blobs(
     difference = cv2.bitwise_and(_most_changed(image, background), view.mask)
     _, found = cv2.threshold(difference, DIFFERENCE, 255, cv2.THRESH_BINARY)
     _, labels, stats, centres = cv2.connectedComponentsWithStats(found, connectivity=8)
-    smallest, largest = view.sizes(centres)
+    smallest, largest = view.sizes(np.nan_to_num(centres))
     area = stats[:, cv2.CC_STAT_AREA]
     side = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
     with np.errstate(invalid="ignore"):

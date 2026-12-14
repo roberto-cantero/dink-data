@@ -162,20 +162,22 @@ def flight(start: tuple[float, ...], end: tuple[float, ...], t0: float, t1: floa
     return at
 
 
-def test_a_ball_that_never_crosses_our_net_is_dropped_and_ours_is_kept(tmp_path):
+@pytest.mark.parametrize("wait", [0.2, 1.0])
+def test_a_ball_that_never_crosses_our_net_is_dropped_and_ours_is_kept(tmp_path, wait):
+    """Even when it starts right after our ball is gone."""
     ours = flight((14, 40, 3), (6, 6, 3), 0.5, 1.6, bounce=5)
-    beside = flight((26, 43, 3), (26, 30, 3), 2.6, 3.5, bounce=2)
+    beside = flight((26, 43, 3), (26, 30, 3), 1.6 + wait, 2.5 + wait, bounce=2)
 
     def draw(image: np.ndarray, t: float) -> None:
         if at := ours(t) or beside(t):
-            dot(image, *at, 2.5, BALL_COLOUR)
+            dot(image, *at, 2.0, BALL_COLOUR)
 
     for camera, kept in ((None, True), (CAMERA, False)):
         (folder := tmp_path / str(kept)).mkdir()
         rows = ball_rows(folder, draw, camera=camera)
         t, seen = column(rows, "t"), column(rows, "visible")
         assert seen[(t >= 0.5) & (t < 1.6)].mean() >= 0.9
-        assert seen[t > 2.5].any() == kept
+        assert seen[t >= 1.65].any() == kept
 
 
 def test_a_ball_shaped_thing_on_an_overlay_is_ignored(tmp_path):
@@ -193,3 +195,17 @@ def test_a_ball_shaped_thing_on_an_overlay_is_ignored(tmp_path):
 def test_a_calibration_for_another_video_size_is_refused(tmp_path):
     with pytest.raises(ValueError, match="calibrated at 960x540"):
         ball_rows(tmp_path, lambda image, t: None, seconds=0.5, camera=drawn_camera("dtl_high"))
+
+
+def test_a_lob_that_leaves_the_picture_is_not_filled_in_above_it(tmp_path):
+    lob = Shot(start=0.5, end=1.25, x=60.0, y=150.0, vx=250.0, vy=-903.0, g=2400.0)
+
+    def draw(image: np.ndarray, t: float) -> None:
+        if at := lob.at(t):
+            dot(image, *at, lob.radius, BALL_COLOUR)
+
+    rows = BALL.rows(ball_rows(tmp_path, draw))
+    above = [r for r in rows if (at := lob.at(r.t)) and at[1] < -lob.radius]
+    assert 3 <= len(above) <= 10
+    assert not any(r.visible for r in above)
+    assert all(r.y >= 0 for r in rows if r.y is not None)

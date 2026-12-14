@@ -1,14 +1,14 @@
 """The ball stage of `dink run`: a rule-based tracker that writes ball.parquet (DESIGN 6.5).
 
 Each frame is compared with its window's empty court and with the frame before, which gives
-ball-sized blobs (`blobs`). Blobs link into smooth flights (`tracklets`), flights that never
-cross our net are dropped, and the best flight gives each frame's ball. A gap of up to 10 frames
-is filled with the curves on its two sides and marked `interpolated`.
+ball-sized blobs (`blobs`). Blobs link into smooth flights (`tracklets`), a ball never seen over
+our net is dropped, and the best flight gives each frame's ball. A gap of up to 10 frames is
+filled with the curves on its two sides and marked `interpolated`, but not outside the picture.
 
 `conf` is how well the flight fits a curve, how long it is and how clear the blob is, each from
 0 to 1, multiplied. A filled frame gets half the lower `conf` beside its gap. A frame with no
 ball gets at most 0.5, because this tracker often misses a ball near a player. `peaks` holds the
-best 3 blobs. One outside every flight scores under 0.1.
+best 3 blobs. One outside every flight scores at most 0.1.
 """
 
 from collections.abc import Callable, Sequence
@@ -27,9 +27,9 @@ from dinkdata.ball.tracklets import (
     curve_at,
     follows,
     link,
-    our_flights,
+    our_tracklets,
 )
-from dinkdata.ball.view import BallView, ball_view
+from dinkdata.ball.view import BallView, VideoSize, ball_view
 from dinkdata.contracts.ball import BALL, MAX_PEAKS, BallRow
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
@@ -59,8 +59,8 @@ def run_ball(
     view, blobs = _find(video, frames, camera, backgrounds)
     times = column(frames, "t")
     tracks = link(blobs, times)
-    ours = our_flights(tracks, view.net)
-    table = BALL.table(_rows(blobs, ours, times))
+    ours = our_tracklets(tracks, view)
+    table = BALL.table(_rows(blobs, ours, times, view.video_size))
     BALL.write(table, out)
     seen = column(table, "visible")
     log(
@@ -90,10 +90,12 @@ def _find(
     return view, found
 
 
-def _rows(blobs: Sequence[Blobs], tracks: Sequence[Tracklet], times: np.ndarray) -> list[BallRow]:
+def _rows(
+    blobs: Sequence[Blobs], tracks: Sequence[Tracklet], times: np.ndarray, size: VideoSize
+) -> list[BallRow]:
     chosen = choose(tracks, len(blobs))
     conf = {id(a): a.confidence() for a in tracks}
-    filled = _fill(chosen, conf, times)
+    filled = _fill(chosen, conf, times, size)
     scores = [LOOSE_SCORE * np.minimum(1.0, b.contrast / FULL_CONTRAST) for b in blobs]
     for track in tracks:
         for frame, blob, score in zip(track.frames, track.blobs, conf[id(track)], strict=True):
@@ -125,9 +127,13 @@ def _rows(blobs: Sequence[Blobs], tracks: Sequence[Tracklet], times: np.ndarray)
 
 
 def _fill(
-    chosen: Sequence[tuple[Tracklet, int] | None], conf: dict[int, np.ndarray], times: np.ndarray
+    chosen: Sequence[tuple[Tracklet, int] | None],
+    conf: dict[int, np.ndarray],
+    times: np.ndarray,
+    size: VideoSize,
 ) -> dict[int, Filled]:
-    """A position for each frame of every short gap whose two sides are one ball."""
+    """A position for each frame of every short gap whose two sides are one ball. A ball whose
+    curve leaves the picture, such as a lob, stays not visible there."""
     filled: dict[int, Filled] = {}
     seen = [k for k, pick in enumerate(chosen) if pick is not None]
     for left, right in zip(seen, seen[1:], strict=False):
@@ -138,7 +144,9 @@ def _fill(
         curve = _bridge(before, after, times[gap])
         if curve is not None:
             sure = min(conf[id(a)][i] for a, i in (before, after)) / 2
-            filled.update((int(k), (x, y, sure)) for k, (x, y) in zip(gap, curve, strict=True))
+            inside = ((curve >= 0) & (curve <= size)).all(axis=1)
+            places = zip(gap[inside], curve[inside], strict=True)
+            filled.update((int(k), (x, y, sure)) for k, (x, y) in places)
     return filled
 
 

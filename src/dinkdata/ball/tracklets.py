@@ -14,11 +14,10 @@ wide.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-import cv2
 import numpy as np
 
 from dinkdata.ball.blobs import Blobs
-from dinkdata.ball.view import BALL_FT
+from dinkdata.ball.view import BALL_FT, BallView
 
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
@@ -38,6 +37,9 @@ CURVE_POINTS = 6
 """The points a prediction is fitted to."""
 CHAIN_GAP_S = 0.5
 """Two tracklets can be the same ball when one starts within this time of the other's end."""
+CHAIN_SPEED = 1.25
+"""How much faster than its flights a ball can cross the gap between them. Nearer the camera
+the same speed covers more pixels."""
 CHAIN_REACH = 3.0
 """Extra ball widths allowed between such tracklets."""
 FULL_CONTRAST = 40.0
@@ -50,13 +52,13 @@ LENGTH_SCALE = 6.0
 class Tracklet:
     """One smooth flight. `frames` are places in the blob list, which are frame indexes."""
 
-    frames: list[int]
-    t: list[float]
-    blobs: list[int]
+    frames: list[int] = field(default_factory=list)
+    t: list[float] = field(default_factory=list)
+    blobs: list[int] = field(default_factory=list)
     """Which blob of each frame."""
-    xy: list[np.ndarray]
-    size: list[float]
-    contrast: list[float]
+    xy: list[np.ndarray] = field(default_factory=list)
+    size: list[float] = field(default_factory=list)
+    contrast: list[float] = field(default_factory=list)
     misfit: list[float] = field(default_factory=list)
     """How far each added blob was from its predicted place, in ball widths."""
 
@@ -153,7 +155,7 @@ def _seeds(k: int, times: np.ndarray, frames: Sequence[Blobs], taken: set[int]) 
             continue
         reach = _reach(float(now.size[b]), end - start)
         for a in np.flatnonzero(np.linalg.norm(before.xy - now.xy[b], axis=1) <= reach):
-            track = Tracklet([], [], [], [], [], [])
+            track = Tracklet()
             seeds.append(track.add(k - 1, start, int(a), before).add(k, end, b, now))
     return seeds
 
@@ -163,14 +165,13 @@ def _reach(size: float, seconds: float) -> float:
     return MAX_SPEED_FT_S * seconds / BALL_FT * size
 
 
-def our_flights(tracks: Sequence[Tracklet], net: np.ndarray | None) -> list[Tracklet]:
+def our_tracklets(tracks: Sequence[Tracklet], view: BallView) -> list[Tracklet]:
     """Drop the flights of a ball that never crosses our net, such as a neighbour's.
 
-    Flights that can be one ball are grouped, and a group stays when any of its flights is
-    seen over our net. With no `net`, every flight stays.
+    Flights that can be one ball are grouped, and a group stays when any of it is seen over our
+    net. Without a calibration every flight stays. The picture doesn't give the ball's depth, so
+    a ball on a court behind ours also looks like it is over our net, and it stays too.
     """
-    if net is None:
-        return list(tracks)
     order = sorted(tracks, key=lambda a: a.t[0])
     group = list(range(len(order)))
 
@@ -186,22 +187,24 @@ def our_flights(tracks: Sequence[Tracklet], net: np.ndarray | None) -> list[Trac
                 break
             if follows(a, order[j]):
                 group[root(j)] = root(i)
-    polygon = net.astype(np.float32).reshape(-1, 1, 2)
-    over = {root(i) for i, a in enumerate(order) if _crosses(a, polygon)}
+    over = {root(i) for i, a in enumerate(order) if view.over_net(np.array(a.xy))}
     return [a for i, a in enumerate(order) if root(i) in over]
 
 
 def follows(a: Tracklet, b: Tracklet) -> bool:
-    """Whether the ball of `a` could have reached the start of `b` in time."""
+    """Whether the ball of `a` could have reached the start of `b` in time, no faster than it
+    flew before or after."""
     wait = b.t[0] - a.t[-1]
     if not 0 <= wait <= CHAIN_GAP_S:
         return False
-    size = max(a.size[-1], b.size[0])
-    return bool(np.linalg.norm(b.xy[0] - a.xy[-1]) <= _reach(size, wait) + CHAIN_REACH * size)
+    speed = max(_speed(a.t[-2:], a.xy[-2:]), _speed(b.t[:2], b.xy[:2]))
+    reach = CHAIN_SPEED * speed * wait + CHAIN_REACH * max(a.size[-1], b.size[0])
+    return bool(np.linalg.norm(b.xy[0] - a.xy[-1]) <= reach)
 
 
-def _crosses(track: Tracklet, polygon: np.ndarray) -> bool:
-    return any(cv2.pointPolygonTest(polygon, (float(x), float(y)), False) >= 0 for x, y in track.xy)
+def _speed(t: Sequence[float], xy: Sequence[np.ndarray]) -> float:
+    """Pixels a second between two points."""
+    return float(np.linalg.norm(xy[1] - xy[0])) / (t[1] - t[0])
 
 
 def choose(tracks: Sequence[Tracklet], count: int) -> list[tuple[Tracklet, int] | None]:

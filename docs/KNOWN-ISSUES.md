@@ -17,6 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
+| K10 | Ball | The rule-based tracker misses the ball at most hits, and its thresholds are not tuned on labels | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -131,6 +132,20 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. The camera is left out of #50. Its v1 is in R2 but isn't approved, so don't use
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
+
+## K10 · The rule-based ball tracker misses the ball at most hits
+
+- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `REAL_DETECTION_CONF`
+- What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
+  train games, two flights less than 1 s apart have at least one frame with no sure ball
+  between them 66 to 78% of the time, and over 10 such frames 23 to 34% of the time. So a hit's exact
+  frame and place are usually a guess from the curves on both sides. A head or a paddle sometimes
+  passes as a ball. A ball on a court behind ours is kept, because the picture doesn't give its
+  depth.
+- What is left: no ball labels exist yet, so no threshold is tuned and no ball row is measured.
+  The numbers above come from the tracker's own output, not from labels.
+- Fix: tune on train ball labels (#155). The trained tracker (DESIGN 6.5) should find the ball
+  in front of a player.
 
 ## Entry format
 

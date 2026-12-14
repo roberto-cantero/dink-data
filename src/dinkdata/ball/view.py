@@ -47,11 +47,22 @@ class BallView:
     net: np.ndarray | None
     """The polygon above our net that a ball crossing it passes through. None when unknown."""
 
+    @property
+    def video_size(self) -> VideoSize:
+        return self.mask.shape[1], self.mask.shape[0]
+
     def sizes(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The smallest and largest ball width at each (x, y), in pixels."""
         rows = (xy[:, 1] // STEP_PX).astype(int).clip(0, self.smallest.shape[0] - 1)
         columns = (xy[:, 0] // STEP_PX).astype(int).clip(0, self.smallest.shape[1] - 1)
         return self.smallest[rows, columns], self.largest[rows, columns]
+
+    def over_net(self, xy: np.ndarray) -> bool:
+        """Whether any (x, y) is in the picture of the space above our net."""
+        if self.net is None:
+            return True
+        outline = self.net.astype(np.float32)
+        return any(cv2.pointPolygonTest(outline, (float(x), float(y)), False) >= 0 for x, y in xy)
 
 
 def ball_view(camera: CameraCalibration | None, video_size: VideoSize) -> BallView:
