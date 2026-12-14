@@ -45,6 +45,12 @@ definition means updating this file, its tests and its code in one PR that both 
 - A rally where the players broke the serving rules still counts. Its winner comes from what
   happened on court, never from the score.
 - A replayed rally doesn't count toward any stat.
+- A rally with no hits in the game log is left out of net errors, out errors, serve faults and
+  winners for all 4 players.
+- A rally with hits whose end is `null` or `unexplained` is left out of net errors, out errors
+  and serve faults for all 4 players. It can still have a winner.
+- Those two rules never depend on who won the rally. Leaving a rally out for one team only would
+  show which team won it (ADR 0019).
 
 ## How the code reads these rules
 
@@ -92,11 +98,16 @@ rally's `conf` and the `conf` of each event it used. A left-out item might belon
 but couldn't be judged, and it has a reason. When the hitter is unknown, the item is left out
 for every player who might have hit it.
 
-A stat's confidence is the mean confidence of its counted items times the share of items that
-were counted. A stat with no items takes the mean `conf` of the game's rallies. The stat ships
-if its confidence is at least 0.5 (provisional) and it has something to show. A percentage
-needs a denominator, a depth needs a serve or return that landed in, and a landing map needs
-a point. Otherwise the reason is one of these.
+A stat's confidence is the mean confidence of its counted items times the share of its evidence
+that was counted. For a percentage, a depth or the landing map, that is the share of its items.
+For net errors, out errors, serve faults and winners, it is the share of the game's rallies that
+weren't left out of that count for the player. Every judged rally is evidence for a count, even
+when the error or winner wasn't the player's. A count of 0, or a stat with no items at all,
+starts from the mean `conf` of the game's rallies instead.
+
+The stat ships if its confidence is at least 0.5 (provisional) and it has something to show. A
+percentage needs a denominator, a depth needs a serve or return that landed in, and a landing
+map needs a point. Otherwise the reason is one of these.
 
 | Reason | Meaning |
 |---|---|
@@ -109,6 +120,7 @@ a point. Otherwise the reason is one of these.
 | `low_attribution_conf` | The hitter is unknown |
 | `winner_unknown` | The rally's winner is unknown |
 | `events_missing` | The rally has no hits in the game log |
+| `end_unknown` | The rally has hits, but how it ended is `null` or `unexplained` |
 | `low_conf` | The confidence is below the threshold, and no item was left out |
 
 When items were left out, the reason is the most common left-out reason.

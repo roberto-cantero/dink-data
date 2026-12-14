@@ -237,11 +237,46 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
         assert len({c[name] for c in cards}) == 1, name
 
 
+@pytest.mark.parametrize("winner", ["A", "B"])
+@pytest.mark.parametrize("reason", ["end_unknown", "close_call_review"])
+def test_an_outnumbered_unknown_hitter_doesnt_show_who_won(tmp_path, reason, winner):
+    """An unknown hitter in 3 of 12 rallies is what stops one team's errors shipping. Another
+    reason left out 4 more, so it is the one `stats.json` gives."""
+    if reason == "end_unknown":
+        other = rally(hit("p1", 1), bounce(5, 3), winner=None)
+        unknown = net_by_nobody_known(winner)
+        count, label = "net_errors", "Net errors"
+    else:
+        loser = "p3" if winner == "A" else "p1"
+        wide = bounce(20.05, 40, close_call=True)
+        other = rally(hit("p2", 1), hit(loser, 2), wide, end="out", winner=winner)
+        unknown = rally(hit("p1", 1), hit(None, 2), end="out", winner=winner)
+        count, label = "out_errors", "Out errors"
+    known = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), end="unreturned")
+    log = game_log([*[other] * 4, *[unknown] * 3, *[known] * 5])
+    stats = compute_stats(log, "r1")
+    counts = [s for s in stats.stats if s.stat == count]
+    assert {s.reason for s in counts} == {None, reason}
+    page = tree(html_of(tmp_path, log, stats))
+    cells = {table(card(page, n))[label] for n in (1, 2, 3, 4)}
+    assert len(cells) == 1 and cells.pop().startswith("Not measured")
+
+
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     won = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
     page = tree(html_of(tmp_path, game_log([no_hits("A")], [won])))
     assert table(card(page, 3, game=1))["Winners"].startswith("Not measured")
     assert table(card(page, 1, game=2))["Winners"] == "1"
+
+
+def test_a_game_with_no_events_doesnt_show_who_won(tmp_path):
+    """Every run is like this until the events stage exists (K10)."""
+    ours = html_of(tmp_path, game_log([rally(winner="A")] * 3))
+    theirs = html_of(tmp_path, game_log([rally(winner="B")] * 3))
+    assert ours == theirs
+    for player in (1, 2, 3, 4):
+        shown = table(card(tree(ours), player))
+        assert all(cell.startswith("Not measured") for cell in shown.values()), shown
 
 
 def test_each_game_has_its_number_length_and_four_players(tmp_path):

@@ -249,7 +249,9 @@ def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
 
 def test_scoring_test_takes_the_baseline_from_dev_gold(bucket):
     bucket.gold_events(V3, "robby", 1)
-    log = EventLog.model_validate(events(V3, (C1, 2)))
+    data = events(V3, (C1, 2))
+    data["games"][0]["rallies"][0]["end_reason"] = "fault"  # with it unknown, no count ships
+    log = EventLog.model_validate(data)
     stats = compute_stats(log, RUN).model_dump(mode="json", by_alias=True)
     bucket.write_json(f"runs/{RUN}/{V3}/stats.json", stats)
     result = run_eval(bucket, "--split", "test")

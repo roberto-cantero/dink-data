@@ -17,7 +17,8 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
-| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
+| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (PRLINK) |
+| K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -146,17 +147,28 @@ The prototype's problems are summarised in ADR 0001.
 - Winners: a rally with no hits adds a left-out item only for the team that won it. So a player
   whose team won no recorded rally, or a game with no known winners, ships winners as 0. When
   one team won every recorded rally, its players' winners don't ship and the other team's ship
-  as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
-  all 4 players when this happens to one of them (`_held_back` in
-  `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
-- Limit of that guard: it reads each stat's one reason, which is its most common left-out reason.
-  Once #156 adds hits, a rally with an unknown hitter can be outnumbered by another reason, such
-  as `close_call_review`, and the count isn't hidden for the other team. Whoever fixes K10 or
-  builds #156 first adds that case to
-  `test_a_game_one_team_won_outright_doesnt_show_which_team`.
-- Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
-  rally out of the three error counts when its end is unknown, and out of all 4 players' winners
-  when it has no hits, each with a reason. Don't send a report to players before this is fixed.
+  as 0, which reveals the winner. ADR 0019 doesn't allow that.
+- Fixed: a rally with no hits is left out of the three error counts and winners for all 4
+  players, with the reason `events_missing`. A rally with hits and an unknown end is left out of
+  the three error counts for all 4 players, with the reason `end_unknown`. Those four counts
+  lose confidence by the share of the game's rallies left out.
+- What is left: in made-up games, a count still ships with up to about 44% of rallies left out,
+  and from about 20% fewer than 90% of net and out error counts are off by at most 1. The
+  shipping threshold of 0.5 is provisional, and real games set it.
+
+## K11 · Counts by unknown hitters show who won in stats.json
+
+- Where: `src/dinkdata/stats/compute.py`, `judge_error` and `judge_winner`
+- What: when the hitter of a rally's last shot is unknown, an error is left out for the losing
+  team only and a winner for the winning team only. If that happens in about half of a game's
+  rallies or more, one team's count doesn't ship and the other team's does. With 3 rallies that
+  all ended in the net by unknown hitters, the winners' net errors ship as 0 and the losers'
+  don't.
+- Players don't see it. The report hides a count from all 4 players of a game when any of them
+  has one that didn't ship because rallies were left out (`_held_back` in
+  `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
+- Fix: none yet. Leaving these rallies out for all 4 players would fix it. That changes a stat
+  definition, so both owners decide.
 
 ## Entry format
 
