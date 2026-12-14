@@ -46,9 +46,10 @@ td .note { color: var(--quiet); font-size: 14px; }
 td .missing { color: var(--quiet); }
 td .missing + .note { display: block; }
 h4 { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 16px; }
-.court { display: block; width: 100%; max-width: 240px; max-height: 480px; margin: 0 auto; }
-.key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; }
-.key svg { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+.courts { display: flex; justify-content: center; gap: 10px; }
+figure { display: flex; flex: 0 1 130px; flex-direction: column; min-width: 0; margin: 0; text-align: center; }
+figure svg { display: block; width: 100%; max-height: 300px; }
+figcaption { margin-top: auto; padding-top: 4px; font-size: 14px; }
 .caption { margin: 6px 0 0; color: var(--quiet); font-size: 14px; text-align: center; }
 .floor { fill: var(--floor); }
 .kitchen { fill: var(--kitchen); }
@@ -56,15 +57,16 @@ h4 { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); f
 .net { stroke: var(--net); stroke-width: 0.35; }
 .serve { fill: var(--serve); }
 .return { fill: var(--return); }
-.out_error { fill: none; stroke: var(--out); stroke-width: 0.4; stroke-linecap: round; }
+.out_error use { stroke: var(--out); stroke-width: 0.6; stroke-linecap: round; }
+.share1 { fill-opacity: 0.25; }
+.share2 { fill-opacity: 0.45; }
+.share3 { fill-opacity: 0.7; }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position: absolute" aria-hidden="true">
   <defs>
-    <circle id="mark-serve" r="0.65" />
-    <rect id="mark-return" x="-0.6" y="-0.6" width="1.2" height="1.2" />
-    <path id="mark-out_error" d="M-0.6 -0.6L0.6 0.6M-0.6 0.6L0.6 -0.6" />
+    <path id="mark" d="M-0.6 -0.6L0.6 0.6M-0.6 0.6L0.6 -0.6" />
   </defs>
 </svg>
 <main>
@@ -99,24 +101,30 @@ h4 { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); f
 </td></tr>
 {% endfor %}
 </table>
-{% if card.map %}
+{% if card.courts %}
 <h4>Landing map</h4>
-<svg class="court" viewBox="{{ card.map.view_box }}" role="img" aria-label="Where {{ card.label }}'s shots bounced">
+<div class="courts">
+{% for map in card.courts %}
+<figure class="{{ map.kind }}">
+<svg viewBox="{{ map.view_box }}" role="img" aria-label="Where {{ card.label }}'s {{ map.name | lower }} bounced">
 <rect class="floor" width="{{ court.WIDTH }}" height="{{ court.LENGTH }}" />
 <rect class="kitchen" y="{{ court.FAR_KITCHEN_Y }}" width="{{ court.WIDTH }}" height="{{ court.NEAR_KITCHEN_Y - court.FAR_KITCHEN_Y }}" />
+{% for zone, step in map.shades.items() %}
+<rect class="share{{ step }}" x="{{ zone.x }}" y="{{ zone.y }}" width="{{ zone.width }}" height="{{ zone.height }}" />
+{% endfor %}
 <path class="lines" d="M0 0H{{ court.WIDTH }}V{{ court.LENGTH }}H0Z M0 {{ court.FAR_KITCHEN_Y }}H{{ court.WIDTH }} M0 {{ court.NEAR_KITCHEN_Y }}H{{ court.WIDTH }} M{{ court.CENTRE_X }} 0V{{ court.FAR_KITCHEN_Y }} M{{ court.CENTRE_X }} {{ court.NEAR_KITCHEN_Y }}V{{ court.LENGTH }}" />
 <path class="net" d="M-1 {{ court.NET_Y }}H{{ court.WIDTH + 1 }}" />
-{% for kind, points in (("serve", card.map.points.serve), ("return", card.map.points.return_), ("out_error", card.map.points.out_error)) %}
-{% for x, y in points %}
-<use class="{{ kind }}" href="#mark-{{ kind }}" x="{{ x }}" y="{{ y }}" />
-{% endfor %}
+{% for x, y in map.marks %}
+<use href="#mark" x="{{ x }}" y="{{ y }}" />
 {% endfor %}
 </svg>
-<ul class="key">
-{% for kind, name in (("serve", "Serves"), ("return", "Returns"), ("out_error", "Out errors")) %}
-<li><svg viewBox="-1 -1 2 2" aria-hidden="true"><g class="{{ kind }}"><use href="#mark-{{ kind }}" /></g></svg>{{ name }}</li>
+<figcaption>{{ map.name }}</figcaption>
+</figure>
 {% endfor %}
-</ul>
+</div>
+{% if card.courts | selectattr("shades") | list %}
+<p class="caption">A stronger colour means more of the shots landed there.</p>
+{% endif %}
 <p class="caption">The camera is at the bottom.</p>
 {% endif %}
 </article>

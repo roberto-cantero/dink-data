@@ -134,33 +134,79 @@ def test_a_stat_that_didnt_ship_shows_its_reason_and_never_its_value(tmp_path):
     assert shown == "Not measured We couldn't tell which player hit the ball."
 
 
-def marks(court: ET.Element) -> dict[str, list[tuple[float, float]]]:
-    """The map's marks by kind, at the position the SVG draws them."""
-    out: dict[str, list[tuple[float, float]]] = {}
-    for use in court.findall("use"):
-        out.setdefault(use.attrib["class"], []).append(
-            (float(use.attrib["x"]), float(use.attrib["y"]))
-        )
-    return out
+def courts(card: ET.Element) -> dict[str, ET.Element]:
+    """The map's courts by the name under each."""
+    return {text(f.findall("figcaption")[0]): f.findall("svg")[0] for f in card.iter("figure")}
 
 
-def test_the_landing_map_draws_the_players_bounces_in_court_feet(tmp_path):
-    """p1 serves in at (5, 3), and hits a third shot out at (31.5, 8), far past the sideline."""
+def shading(court: ET.Element) -> dict[tuple[float, ...], str]:
+    """Each shaded zone's x, y, width and height in court feet, and how strong its colour is."""
+    return {
+        tuple(float(r.attrib[k]) for k in ("x", "y", "width", "height")): r.attrib["class"]
+        for r in court.findall("rect")
+        if r.attrib["class"].startswith("share")
+    }
+
+
+def test_the_landing_map_shades_zones_by_their_share_of_serves_and_returns(tmp_path):
+    """Of p1's 8 serves 5 land deep left, 2 medium left and 1 wide. p3 returns one deep."""
+    deep = rally(hit("p1", 1), bounce(5, 3))
+    log = game_log(
+        [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(15, 41)), *[deep] * 4,
+         *[rally(hit("p1", 1), bounce(4, 8))] * 2,
+         rally(hit("p1", 1), bounce(-9, 8), end="out", winner="B")]
+    )  # fmt: skip
+    page = tree(html_of(tmp_path, log))
+    mine = courts(card(page, 1))
+    assert list(mine) == ["Serves"]
+    assert shading(mine["Serves"]) == {
+        (0, 0, 10, 5): "share4",
+        (0, 5, 10, 5): "share2",
+        (-3, 5, 3, 5): "share2",
+    }
+    theirs = courts(card(page, 3))
+    assert list(theirs) == ["Returns"]
+    assert shading(theirs["Returns"]) == {(10, 39, 10, 5): "share4"}
+
+
+@pytest.mark.parametrize(
+    ("spot", "zone"),
+    [
+        ((0, 0), (0, 0, 10, 5)),  # the lines are in
+        ((20, 44), (10, 39, 10, 5)),
+        ((5, 5), (0, 0, 10, 5)),  # 5 ft from the baseline is deep
+        ((5, 39), (0, 39, 10, 5)),
+        ((5, 10), (0, 5, 10, 5)),
+        ((5, 14.9), (0, 10, 10, 5)),
+        ((5, 15), (0, 15, 10, 7)),  # the kitchen line is kitchen
+        ((15, 29), (10, 22, 10, 7)),
+        ((15, 29.1), (10, 29, 10, 5)),
+        ((25, 50), (20, 44, 3, 3)),  # out past the corner
+        ((5, -8), (0, -3, 10, 3)),
+    ],
+)
+def test_a_bounce_shades_the_zone_it_landed_in(tmp_path, spot, zone):
+    page = tree(html_of(tmp_path, game_log([rally(hit("p1", 1), bounce(*spot))])))
+    assert list(shading(courts(card(page, 1))["Serves"])) == [zone]
+
+
+def test_the_landing_map_marks_each_out_error_in_court_feet(tmp_path):
+    """The page already counts out errors, so these can be marks. p1's third shot goes out at
+    (31.5, 8), far past the sideline."""
     log = game_log(
         [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
                bounce(31.5, 8), end="out", winner="B")]
     )  # fmt: skip
-    page = tree(html_of(tmp_path, log))
-    court = card(page, 1).find("svg[@class='court']")
-    assert court is not None
-    assert marks(court) == {"serve": [(5, 3)], "out_error": [(31.5, 8)]}
+    court = courts(card(tree(html_of(tmp_path, log)), 1))["Out errors"]
+    assert [(float(u.attrib["x"]), float(u.attrib["y"])) for u in court.findall("use")] == [
+        (31.5, 8)
+    ]
+    assert shading(court) == {}
     left, top, width, height = map(float, court.attrib["viewBox"].split())
     assert left < 0 and top < 0 and top + height > 44
     assert left + width > 31.5
     floor = court.find("rect[@class='floor']")
     assert floor is not None and (floor.attrib["width"], floor.attrib["height"]) == ("20.0", "44.0")
-    returner = card(page, 3).find("svg[@class='court']")
-    assert returner is not None and marks(returner) == {"return": [(5, 41)]}
 
 
 def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
@@ -168,7 +214,7 @@ def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
     page = tree(html_of(tmp_path, log))
     for player, reason in ((1, "The camera couldn't see where the ball bounced."),
                            (2, "We saw no bounces to put on the map.")):  # fmt: skip
-        assert card(page, player).find("svg[@class='court']") is None
+        assert courts(card(page, player)) == {}
         assert table(card(page, player))["Landing map"] == f"Not measured {reason}"
 
 
@@ -189,7 +235,7 @@ def test_a_map_that_didnt_ship_isnt_drawn(tmp_path):
     unseen = rally(hit("p1", 1), unseen_bounce())
     log = game_log([rally(hit("p1", 1), bounce(5, 8)), unseen, unseen])
     page = tree(html_of(tmp_path, log))
-    assert card(page, 1).find("svg[@class='court']") is None
+    assert courts(card(page, 1)) == {}
     assert table(card(page, 1))["Landing map"].startswith("Not measured")
 
 
@@ -249,16 +295,18 @@ def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
             s.value = Depth(
                 deep=s.value.deep * 4, medium=s.value.medium * 4, short=s.value.short * 4
             )
+        if isinstance(s.value, LandingMap):
+            s.value.serve *= 4
+            s.value.return_ *= 4
         if s.stat == "serve_faults":
             assert isinstance(s.value, int) and s.value > 0
             s.value *= 4
     return more
 
 
-def test_the_table_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
+def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
     """Partners' serve counts add up to about the rallies their team served. Only the serving
-    team scores, so a low total can show which team lost. The landing map still has one mark
-    per bounce (K12), so this changes the stats and leaves the maps alone."""
+    team scores, so a low total can show which team lost."""
     ours = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))
     theirs = rally(hit("p3", 1), bounce(15, 41), hit("p1", 2), bounce(5, 3),
                    server="p3", receiver="p1")  # fmt: skip

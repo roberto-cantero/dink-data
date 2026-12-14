@@ -226,7 +226,7 @@ Every stat is a pure function of `events.json`, with unit tests built from hand-
 | Return depth | Feet from the return's bounce to the serving team's baseline, with the same buckets |
 | Net and out errors | The player hit the shot that ended the rally, and it didn't cross the net or first bounced outside the court. Serve faults are counted separately |
 | Winners | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
-| Landing map | A top-down court showing the player's serve and return bounces and the bounce spots of their out-errors |
+| Landing map | A top-down court showing where the player's serves and returns bounced, as zones shaded by share, and the bounce spots of their out-errors |
 
 Serve faults come free from the same events. DinkData shows no number that players could
 check against the score they remember: no final score, games won, points scored or rallies
@@ -743,14 +743,15 @@ Each stat is a pure function that returns a value, numerator, denominator, confi
 flag and reason. Unit tests cover every rule. A serve on the kitchen line is a fault, a winner
 requires that no opponent returned the ball, and a serve into an area the camera can't see is
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
-phones, with a section per game, a card per player and an inline SVG landing map. The file holds
+phones, with a section per game, a card per player and inline SVG landing maps. The file holds
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
 reason in plain words, and never its value. When a count can't ship for one player because nobody
 knows who hit a rally's last shot, the report hides it for all 4 players of that game, because
 the gap would show which team won. Percentages and depths show shares and never how many shots
 they count, because a team's serve total can show which team lost. Serve faults stay in
 `stats.json` and off the page, because with serve in % they give that total. The landing map
-still gives it away (K12). The report shows no score and no rule deviations.
+shades court zones by their share of the player's serves, and of their returns, and draws a mark
+only for an out error. Small whole percentages can still give the total away (K12). The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",

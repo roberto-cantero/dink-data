@@ -8,7 +8,9 @@ won. The photos are inside the file, so it opens anywhere.
 """
 
 from base64 import b64encode
-from collections.abc import Mapping
+from bisect import bisect_left
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -70,7 +72,12 @@ UNKNOWN_HITTER = ("events_missing", "low_attribution_conf", "winner_unknown")
 """Reasons that mean nobody knows whose shot a rally's last one was."""
 
 MAP_MARGIN_FT = 3.0
-"""Floor shown around the court. The map grows to fit a ball that bounced farther out."""
+"""Floor shown around the court. A serve or return that bounced farther out shades this strip, and
+the out-error court grows to fit its marks."""
+
+SHARE_STEPS = (0.10, 0.25, 0.50)
+"""The largest share of shots in each step of shading but the last. The map has steps, not exact
+shares, so it can't be used to work out how many shots there were."""
 
 
 @dataclass(frozen=True)
@@ -83,11 +90,25 @@ class Row:
 
 
 @dataclass(frozen=True)
-class CourtMap:
-    """A landing map. Every number is in court feet (docs/COURT.md)."""
+class Zone:
+    """A shaded rectangle of floor, in court feet (docs/COURT.md)."""
 
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+@dataclass(frozen=True)
+class CourtMap:
+    """One court of a landing map. Every number is in court feet (docs/COURT.md)."""
+
+    kind: str
+    name: str
     view_box: str
-    points: LandingMap
+    shades: dict[Zone, int]
+    """How strong each zone's colour is, from 1 to 4."""
+    marks: Sequence[zones.Point]
 
 
 @dataclass(frozen=True)
@@ -95,7 +116,7 @@ class Card:
     label: str
     photo: str | None
     rows: list[Row]
-    map: CourtMap | None
+    courts: list[CourtMap]
 
 
 @dataclass(frozen=True)
@@ -126,11 +147,9 @@ def render_report(
         except KeyError as error:
             raise ValueError(f"stats.json has no entry for {error}. Run stats again") from None
         points = next(s for s in mine if s.stat == "landing_map")
-        shown = _court_map(points)
-        rows = [
-            _row(s, held.get((game.id, s.stat))) for s in mine if s is not points or shown is None
-        ]
-        return Card(label, images.get(player), rows, shown)
+        courts = _landing_map(points)
+        rows = [_row(s, held.get((game.id, s.stat))) for s in mine if s is not points or not courts]
+        return Card(label, images.get(player), rows, courts)
 
     sections = [
         GameSection(
@@ -194,17 +213,64 @@ def _row(stat: Stat, held: str | None) -> Row:
     return Row(label, str(value), None)
 
 
-def _court_map(stat: Stat) -> CourtMap | None:
-    """The player's landing map, or None when it didn't ship or has no points."""
+def _landing_map(stat: Stat) -> list[CourtMap]:
+    """The player's landing map, a court for each kind of shot. Empty when it didn't ship or has
+    no points.
+
+    Serves and returns are shaded by share, because their marks could be counted (see `_row`).
+    Out errors are marks, because the page shows how many there were.
+    """
     points = stat.value
     if not stat.shipped or not isinstance(points, LandingMap):
-        return None
-    every = [*points.serve, *points.return_, *points.out_error]
-    if not every:
-        return None
-    xs, ys = zip(*every, strict=True)
-    left = min(0.0, *xs) - MAP_MARGIN_FT
-    top = min(0.0, *ys) - MAP_MARGIN_FT
-    right = max(zones.WIDTH, *xs) + MAP_MARGIN_FT
-    bottom = max(zones.LENGTH, *ys) + MAP_MARGIN_FT
-    return CourtMap(f"{left:g} {top:g} {right - left:g} {bottom - top:g}", points)
+        return []
+    courts = [
+        CourtMap("serve", "Serves", _view_box([]), _shades(points.serve), []),
+        CourtMap("return", "Returns", _view_box([]), _shades(points.return_), []),
+        CourtMap("out_error", "Out errors", _view_box(points.out_error), {}, points.out_error),
+    ]
+    return [c for c in courts if c.shades or c.marks]
+
+
+def _view_box(points: Sequence[zones.Point]) -> str:
+    """The floor to draw: the court, its margin and every point."""
+    left = min([0.0, *(x for x, _ in points)]) - MAP_MARGIN_FT
+    top = min([0.0, *(y for _, y in points)]) - MAP_MARGIN_FT
+    right = max([zones.WIDTH, *(x for x, _ in points)]) + MAP_MARGIN_FT
+    bottom = max([zones.LENGTH, *(y for _, y in points)]) + MAP_MARGIN_FT
+    return f"{left:g} {top:g} {right - left:g} {bottom - top:g}"
+
+
+def _shades(points: Sequence[zones.Point]) -> dict[Zone, int]:
+    """Each zone with a bounce, and its step of shading by the share of the bounces in it."""
+    found = Counter(_zone(p) for p in points)
+    return {
+        zone: bisect_left(SHARE_STEPS, n / len(points)) + 1
+        for zone, n in sorted(found.items(), key=lambda item: (item[0].y, item[0].x))
+    }
+
+
+def _zone(point: zones.Point) -> Zone:
+    """The zone a bounce is in. Zones split each half at the centre line, at the depth buckets in
+    docs/STATS.md and at the kitchen line, and a strip around the court holds the balls out."""
+    x = point[0]
+    if x < 0:
+        left, right = -MAP_MARGIN_FT, 0.0
+    elif x <= zones.CENTRE_X:
+        left, right = 0.0, zones.CENTRE_X
+    elif x <= zones.WIDTH:
+        left, right = zones.CENTRE_X, zones.WIDTH
+    else:
+        left, right = zones.WIDTH, zones.WIDTH + MAP_MARGIN_FT
+    feet = zones.feet_to_baseline(point)
+    if feet < 0:
+        start, end = -MAP_MARGIN_FT, 0.0
+    elif feet <= zones.DEEP_FT:
+        start, end = 0.0, zones.DEEP_FT
+    elif feet <= zones.MEDIUM_FT:
+        start, end = zones.DEEP_FT, zones.MEDIUM_FT
+    elif feet < zones.FAR_KITCHEN_Y:
+        start, end = zones.MEDIUM_FT, zones.FAR_KITCHEN_Y
+    else:
+        start, end = zones.FAR_KITCHEN_Y, zones.NET_Y
+    top = zones.LENGTH - end if zones.half(point) == "near" else start
+    return Zone(left, top, right - left, end - start)

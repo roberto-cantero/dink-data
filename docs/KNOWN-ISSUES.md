@@ -18,7 +18,7 @@ The prototype's problems are summarised in ADR 0001.
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
-| K12 | Report | The landing map shows about how many serves a player hit, which can show who lost | High | Open |
+| K12 | Report | Whole percentages of a few serves can give away how many a player hit, which can show who lost | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -159,16 +159,19 @@ The prototype's problems are summarised in ADR 0001.
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.
 
-## K12 · The landing map shows about how many serves a player hit
+## K12 · Whole percentages can give away how many serves a player hit
 
-- Where: `_court_map` in `src/dinkdata/report/build.py`
-- What: the map draws one mark for each serve and return bounce the camera saw, so a reader can
-  count them. Partners' serves add up to about the rallies their team served. Only the serving
-  team scores, so a low total can show which team lost, which ADR 0019 doesn't allow. For the
-  same reason the report shows percentages and depths as shares and leaves serve faults out.
-- Fix: none yet. The map is a v1 stat in `docs/STATS.md`, and #157 asks for it to show the
-  player's points, so both owners decide on #54 whether to change it or accept the leak. One
-  option is to shade court zones by share. Don't send a report to players before this is settled.
+- Where: `_row` in `src/dinkdata/report/build.py`
+- What: partners' serves add up to about the rallies their team served. Only the serving team
+  scores, so a low total can show which team lost, which ADR 0019 doesn't allow. The report shows
+  no count of serves or returns, shades the landing map by share and leaves serve faults out. But
+  a whole percentage of a small number narrows down the number. Serves in 87% with serve depth
+  54% deep, 31% medium and 15% short can only be 13 of 15, if the player hit at most 20 serves.
+  Over every possible result with 6 to 15 serves, 63% leave one possible total. Returns work the
+  same way.
+- Fix: none yet, and both owners decide on #54. Rounding the percentages and depth shares on the
+  page to the nearest 10% leaves no case with one possible total, and to the nearest 5% leaves 9%.
+  `stats.json` would keep the exact values. Don't send a report to players before this is settled.
 
 ## Entry format
 
