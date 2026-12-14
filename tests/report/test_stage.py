@@ -13,7 +13,7 @@ import pytest
 
 from dinkdata.contracts.common import Team, dump
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.stats import LandingMap, Stats
+from dinkdata.contracts.stats import DEPTH_STATS, Depth, LandingMap, Stats
 from dinkdata.report.stage import run_report
 from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
@@ -73,12 +73,12 @@ def test_shipped_stats_show_their_values(tmp_path):
     page = tree(html_of(tmp_path, log))
     p1 = table(card(page, 1))
     assert p1["Serves in"] == "67%"
-    assert p1["Serve depth"] == "1 deep, 1 medium, 0 short"
+    assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
     assert (p1["Out errors"], p1["Net errors"], p1["Serve faults"]) == ("1", "0", "1")
     assert p1["Winners"] == "1"
     p3 = table(card(page, 3))
     assert p3["Returns in"] == "100%"
-    assert p3["Return depth"] == "1 deep, 0 medium, 0 short"
+    assert p3["Return depth"] == "100% deep, 0% medium, 0% short"
 
 
 SCORE_WORDS = re.compile(
@@ -238,23 +238,24 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
 
 
 def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
-    """The same percentages, from 4 times as many serves and returns by `players`."""
-    return Stats.model_validate(
-        stats.model_dump(by_alias=True)
-        | {
-            "stats": [
-                s.model_dump(by_alias=True)
-                | ({"num": s.num * 4, "den": s.den * 4}
-                   if s.subject in players and s.num is not None and s.den is not None else {})
-                for s in stats.stats
-            ]
-        }
-    )  # fmt: skip
+    """The same percentages and depths, from 4 times as many serves and returns by `players`."""
+    more = stats.model_copy(deep=True)
+    for s in more.stats:
+        if s.subject not in players:
+            continue
+        if s.num is not None and s.den is not None:
+            s.num, s.den = s.num * 4, s.den * 4
+        if isinstance(s.value, Depth):
+            s.value = Depth(
+                deep=s.value.deep * 4, medium=s.value.medium * 4, short=s.value.short * 4
+            )
+    return more
 
 
-def test_a_percentage_doesnt_show_how_many_shots_it_counts(tmp_path):
+def test_percentages_and_depths_dont_show_how_many_shots_they_count(tmp_path):
     """Partners' serve counts add up to about the rallies their team served. Only the serving
-    team scores, so a low total can show which team lost."""
+    team scores, so a low total can show which team lost. The landing map still has one mark
+    per bounce (K12), so this changes the stats and leaves the maps alone."""
     ours = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))
     theirs = rally(hit("p3", 1), bounce(15, 41), hit("p1", 2), bounce(5, 3),
                    server="p3", receiver="p1")  # fmt: skip
@@ -265,6 +266,19 @@ def test_a_percentage_doesnt_show_how_many_shots_it_counts(tmp_path):
     for player in (1, 3):
         shown = table(card(tree(page), player))
         assert (shown["Serves in"], shown["Returns in"]) == ("100%", "100%")
+        assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
+
+
+def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
+    """The contract allows one, though `compute_stats` never makes it."""
+    log = game_log([rally()])
+    stats = compute_stats(log, "r1")
+    for s in stats.stats:
+        if s.stat in DEPTH_STATS:
+            s.value, s.shipped, s.reason = Depth(deep=0, medium=0, short=0), True, None
+    shown = table(card(tree(html_of(tmp_path, log, stats)), 1))
+    assert shown["Serve depth"] == "Not measured None of the serves we saw landed in."
+    assert shown["Return depth"] == "Not measured None of the returns we saw landed in."
 
 
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):

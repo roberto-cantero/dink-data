@@ -166,7 +166,11 @@ def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
 
 
 def _row(stat: Stat, held: str | None) -> Row:
-    """One stat's line. `held` is the reason it is hidden for every player, if it is."""
+    """One stat's line. `held` is the reason it is hidden for every player, if it is.
+
+    Percentages and depths are shares, with no count of shots. Partners' serve counts add up to
+    about the rallies their team served, which can show which team lost (ADR 0019).
+    """
     label = LABELS[stat.stat]
     reason = held or stat.reason
     if reason is not None:
@@ -176,9 +180,13 @@ def _row(stat: Stat, held: str | None) -> Row:
         return Row(label, None, REASONS["no_bounces"])
     if isinstance(value, Depth):
         counts = (("deep", value.deep), ("medium", value.medium), ("short", value.short))
-        # A no-break space keeps each count with its word on a narrow phone.
-        return Row(label, ", ".join(f"{n}\u00a0{bucket}" for bucket, n in counts), None)
-    if stat.den is not None:  # no "2 of 3": partners' serves add up to their team's (ADR 0019)
+        total = sum(n for _, n in counts)
+        if total == 0:
+            none_in = "no_serves_in" if stat.stat == "serve_depth" else "no_returns_in"
+            return Row(label, None, REASONS[none_in])
+        # A no-break space keeps each share with its word on a narrow phone.
+        return Row(label, ", ".join(f"{n / total:.0%}\u00a0{bucket}" for bucket, n in counts), None)
+    if stat.den is not None:
         return Row(label, f"{value:.0%}", None)
     return Row(label, str(value), None)
 

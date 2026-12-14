@@ -747,7 +747,9 @@ phones, with a section per game, a card per player and an inline SVG landing map
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
 reason in plain words, and never its value. When a count can't ship for one player because nobody
 knows who hit a rally's last shot, the report hides it for all 4 players of that game, because
-the gap would show which team won. The report shows no score and no rule deviations.
+the gap would show which team won. Percentages and depths show shares and never how many shots
+they count, because a team's serve total can show which team lost. The landing map and the
+serve fault count can still give that total away (K12). The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",
