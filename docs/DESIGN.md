@@ -742,7 +742,9 @@ Each stat is a pure function that returns a value, numerator, denominator, confi
 flag and reason. Unit tests cover every rule. A serve on the kitchen line is a fault, a winner
 requires that no opponent returned the ball, and a serve into an area the camera can't see is
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
-phones, with an inline SVG landing map. It shows no score and no rule deviations.
+phones, with a section per game, a card per player and an inline SVG landing map. The file holds
+the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
+reason in plain words, and never its value. The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",
@@ -1236,10 +1238,10 @@ owners' approval: contracts, eval, `docs/STATS.md`, `docs/EVAL.md`, `docs/DESIGN
 pre-commit config, `.github`, `.claude` and `CLAUDE.md` (ADR 0021). Either owner can change the
 other docs, such as `docs/DATA.md` and `docs/OPERATIONS.md`, alone.
 
-The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx and boto3, enough for
-stats, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
+The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx, boto3 and jinja2,
+enough for stats, the report, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
 supervision, av, opencv-headless, scipy and scikit-learn. The `cpu` and `cu126` extras pick the PyTorch build,
-and the `studio` extra adds fastapi, uvicorn and jinja2. This list is the target. Each
+and the `studio` extra adds fastapi and uvicorn. This list is the target. Each
 library joins `pyproject.toml` with the ticket that first uses it, and new dependencies need the
 other owner's approval.
 

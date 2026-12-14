@@ -55,9 +55,11 @@ from dinkdata.players.stage import (
     run_players,
     run_rallies,
 )
+from dinkdata.report.stage import REPORT_FILE, run_report
 from dinkdata.run.commit import git_commit
 from dinkdata.run.device import pick_device
 from dinkdata.run.pipeline import RunInfo, Stage
+from dinkdata.stats.stage import STATS_FILE, run_stats
 from dinkdata.video.median import median_picture, sample_frames
 
 BACKGROUNDS = "backgrounds"
@@ -109,6 +111,20 @@ def _rallies(ctx: RunContext) -> None:
     )
 
 
+def _stats(ctx: RunContext) -> None:
+    run_stats(ctx.out / EVENTS_FILE, ctx.out / STATS_FILE, run_id=ctx.run_id, log=ctx.log)
+
+
+def _report(ctx: RunContext) -> None:
+    run_report(
+        ctx.out / EVENTS_FILE,
+        ctx.out / STATS_FILE,
+        ctx.out / REPORT_FILE,
+        recorded_on=ctx.recorded_on,
+        log=ctx.log,
+    )
+
+
 def _highlights(ctx: RunContext) -> None:
     run_highlights(
         ctx.out,
@@ -137,8 +153,8 @@ STAGES: list[Stage[RunContext]] = [
     Stage("ball", "Robby", (BALL_FILE,), None),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
     Stage("events", "Robby", ("candidates.parquet", EVENTS_FILE), None),
-    Stage("stats", "Robby", ("stats.json",), None),
-    Stage("report", "Robby", ("report.html",), None),
+    Stage("stats", "Robby", (STATS_FILE,), _stats),
+    Stage("report", "Robby", (REPORT_FILE,), _report),
     Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights, complete=_reels_done),
 ]
 

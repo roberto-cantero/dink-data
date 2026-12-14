@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Your pickleball report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f3f5f4; --card: #ffffff; --ink: #17211d; --quiet: #56635d; --rule: #dfe5e2;
+  --floor: #dcebe4; --kitchen: #c3dcd0; --line: #ffffff; --net: #17211d;
+  --serve: #1f5fbf; --return: #8a4b00; --out: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111614; --card: #1b2220; --ink: #eef3f0; --quiet: #a5b2ac; --rule: #313b37;
+    --floor: #24473a; --kitchen: #1c382e; --line: #a9c4b8; --net: #eef3f0;
+    --serve: #8ab8ff; --return: #ffc46b; --out: #ff9b92;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 20px 16px 40px; background: var(--page); color: var(--ink);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 960px; margin: 0 auto; }
+h1 { margin: 0; font-size: 26px; line-height: 1.2; }
+.game + .game { margin-top: 40px; }
+h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+.quiet { margin: 4px 0 0; color: var(--quiet); }
+.game { margin-top: 24px; }
+.cards {
+  display: grid; gap: 16px; margin-top: 14px; align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+article { padding: 16px; border-radius: 12px; background: var(--card); }
+.who { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.who img { width: 72px; height: 96px; object-fit: cover; object-position: top; border-radius: 8px; }
+h3 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 0; border-top: 1px solid var(--rule); vertical-align: baseline; }
+th { padding-right: 12px; white-space: nowrap; text-align: left; font-weight: 400; }
+td { text-align: right; }
+td b { font-variant-numeric: tabular-nums; }
+td .note { color: var(--quiet); font-size: 14px; }
+td .missing { color: var(--quiet); }
+td .missing + .note { display: block; }
+h4 { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 16px; }
+.court { display: block; width: 100%; max-width: 240px; max-height: 480px; margin: 0 auto; }
+.key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.key svg { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+.caption { margin: 6px 0 0; color: var(--quiet); font-size: 14px; text-align: center; }
+.floor { fill: var(--floor); }
+.kitchen { fill: var(--kitchen); }
+.lines { fill: none; stroke: var(--line); stroke-width: 0.25; }
+.net { stroke: var(--net); stroke-width: 0.35; }
+.serve { fill: var(--serve); }
+.return { fill: var(--return); }
+.out_error { fill: none; stroke: var(--out); stroke-width: 0.4; stroke-linecap: round; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <defs>
+    <circle id="mark-serve" r="0.65" />
+    <rect id="mark-return" x="-0.6" y="-0.6" width="1.2" height="1.2" />
+    <path id="mark-out_error" d="M-0.6 -0.6L0.6 0.6M-0.6 0.6L0.6 -0.6" />
+  </defs>
+</svg>
+<main>
+<h1>Your pickleball report</h1>
+{% if recorded_on %}
+<p class="quiet">{{ recorded_on }}</p>
+{% endif %}
+{% for game in games %}
+<section class="game">
+<h2>Game {{ game.number }}</h2>
+<p class="quiet">{{ game.minutes }} min</p>
+<div class="cards">
+{% for card in game.cards %}
+<article>
+<div class="who">
+{% if card.photo %}
+<img src="{{ card.photo }}" alt="Photo of {{ card.label }}" />
+{% endif %}
+<h3>{{ card.label }}</h3>
+</div>
+<table>
+{% for row in card.rows %}
+<tr><th scope="row">{{ row.label }}</th><td>
+{%- if row.value is none %}
+<span class="missing">Not measured</span>
+{%- else %}
+<b>{{ row.value }}</b>
+{%- endif %}
+{%- if row.note %}
+ <span class="note">{{ row.note }}</span>
+{%- endif %}
+</td></tr>
+{% endfor %}
+</table>
+{% if card.map %}
+<h4>Landing map</h4>
+<svg class="court" viewBox="{{ card.map.view_box }}" role="img" aria-label="Where {{ card.label }}'s shots bounced">
+<rect class="floor" width="{{ court.WIDTH }}" height="{{ court.LENGTH }}" />
+<rect class="kitchen" y="{{ court.FAR_KITCHEN_Y }}" width="{{ court.WIDTH }}" height="{{ court.NEAR_KITCHEN_Y - court.FAR_KITCHEN_Y }}" />
+<path class="lines" d="M0 0H{{ court.WIDTH }}V{{ court.LENGTH }}H0Z M0 {{ court.FAR_KITCHEN_Y }}H{{ court.WIDTH }} M0 {{ court.NEAR_KITCHEN_Y }}H{{ court.WIDTH }} M{{ court.CENTRE_X }} 0V{{ court.FAR_KITCHEN_Y }} M{{ court.CENTRE_X }} {{ court.NEAR_KITCHEN_Y }}V{{ court.LENGTH }}" />
+<path class="net" d="M-1 {{ court.NET_Y }}H{{ court.WIDTH + 1 }}" />
+{% for kind, points in (("serve", card.map.points.serve), ("return", card.map.points.return_), ("out_error", card.map.points.out_error)) %}
+{% for x, y in points %}
+<use class="{{ kind }}" href="#mark-{{ kind }}" x="{{ x }}" y="{{ y }}" />
+{% endfor %}
+{% endfor %}
+</svg>
+<ul class="key">
+{% for kind, name in (("serve", "Serves"), ("return", "Returns"), ("out_error", "Out errors")) %}
+<li><svg viewBox="-1 -1 2 2" aria-hidden="true"><g class="{{ kind }}"><use href="#mark-{{ kind }}" /></g></svg>{{ name }}</li>
+{% endfor %}
+</ul>
+<p class="caption">The camera is at the bottom.</p>
+{% endif %}
+</article>
+{% endfor %}
+</div>
+</section>
+{% else %}
+<p class="quiet">We found no games in this recording.</p>
+{% endfor %}
+</main>
+</body>
+</html>

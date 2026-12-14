@@ -17,6 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
+| K10 | Stats | A game with no detected events ships net errors, out errors and serve faults as 0 | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -141,3 +142,17 @@ The prototype's problems are summarised in ADR 0001.
 - What: what goes wrong, and when
 - Fix: the fix, or the plan for it
 ```
+
+## K10 · Error counts ship as 0 when the game log has no events
+
+- Where: `src/dinkdata/stats/compute.py`, `judge_error` and `_confidence`, which follow
+  "Confidence and shipping" in `docs/STATS.md`
+- What: an error count collects only rallies that ended `net` or `out`. A rally whose
+  `end_reason` is `null` adds no item, counted or left out. A stat with no items takes the mean
+  `conf` of the game's rallies, so it ships as 0. Until the events stage (#156) is built, every
+  `end_reason` is `null`, and any game whose rallies average 0.5 `conf` or more tells all 4
+  players they made 0 net errors, 0 out errors and 0 serve faults. Once events exist, rallies
+  that still end `null` or `unexplained` lower these counts without lowering their confidence.
+- Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
+  rally with an unknown end out of the three error counts, with a reason, as winners already
+  do for an unknown winner.
