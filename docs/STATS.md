@@ -112,6 +112,8 @@ map needs a point.
 None of the four counts ships for any player in a game where more than 15% of the rallies were
 left out (provisional). A rally is left out when it is left out of any of the four counts for
 any player. All 4 players then get the same reason, the most common one among those rallies.
+The 15% stands until real games set it. In made-up games at the limit, net and out errors meet
+the 90% target at up to 50 rallies and miss it at 60, with about 85% off by at most 1.
 
 A stat that doesn't ship has one of these reasons.
 
