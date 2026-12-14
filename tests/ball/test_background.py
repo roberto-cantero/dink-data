@@ -56,3 +56,9 @@ def test_running_again_leaves_no_image_of_an_earlier_run(tmp_path):
 def test_a_folder_without_backgrounds_is_an_error(tmp_path):
     with pytest.raises(ValueError, match="no background"):
         read_backgrounds(tmp_path)
+
+
+def test_a_video_without_frames_is_an_error_that_names_it(tmp_path):
+    video = write_video(tmp_path / "v.mp4", 2)
+    with pytest.raises(ValueError, match=r"v\.mp4 has no frames"):
+        run_background(video, frame_table(video).slice(0, 0), tmp_path / "out", log=quiet)

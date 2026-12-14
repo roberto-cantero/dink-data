@@ -46,10 +46,12 @@ def run_background(
     video: Path, frames: pa.Table, folder: Path, *, log: Callable[[str], None] = print
 ) -> None:
     """Write one image per window of `video` into `folder`, replacing any that are there."""
+    times = column(frames, "t")
+    if not len(times):
+        raise ValueError(f"{video.name} has no frames")
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("*.png"):
         old.unlink()
-    times = column(frames, "t")
     windows = _windows(float(times[-1]))
     for start, end in windows:
         wanted = np.arange(start, end, SAMPLE_S) if end > start else np.array([start])
