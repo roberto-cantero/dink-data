@@ -74,7 +74,7 @@ def test_shipped_stats_show_their_values(tmp_path):
     p1 = table(card(page, 1))
     assert p1["Serves in"] == "67%"
     assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
-    assert (p1["Out errors"], p1["Net errors"], p1["Serve faults"]) == ("1", "0", "1")
+    assert (p1["Out errors"], p1["Net errors"]) == ("1", "0")
     assert p1["Winners"] == "1"
     p3 = table(card(page, 3))
     assert p3["Returns in"] == "100%"
@@ -238,7 +238,7 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
 
 
 def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
-    """The same percentages and depths, from 4 times as many serves and returns by `players`."""
+    """Every serve and return by `players` happens 4 times, so their shares stay the same."""
     more = stats.model_copy(deep=True)
     for s in more.stats:
         if s.subject not in players:
@@ -249,23 +249,28 @@ def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
             s.value = Depth(
                 deep=s.value.deep * 4, medium=s.value.medium * 4, short=s.value.short * 4
             )
+        if s.stat == "serve_faults":
+            assert isinstance(s.value, int) and s.value > 0
+            s.value *= 4
     return more
 
 
-def test_percentages_and_depths_dont_show_how_many_shots_they_count(tmp_path):
+def test_the_table_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
     """Partners' serve counts add up to about the rallies their team served. Only the serving
     team scores, so a low total can show which team lost. The landing map still has one mark
     per bounce (K12), so this changes the stats and leaves the maps alone."""
     ours = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))
     theirs = rally(hit("p3", 1), bounce(15, 41), hit("p1", 2), bounce(5, 3),
                    server="p3", receiver="p1")  # fmt: skip
-    log = game_log([ours, theirs])
+    faults = [rally(hit(p, 1), bounce(-2, 8), end="out", server=p, receiver=r, winner=None)
+              for p, r in (("p1", "p3"), ("p2", "p4"), ("p3", "p1"), ("p4", "p2"))]  # fmt: skip
+    log = game_log([ours, theirs, *faults])
     stats = compute_stats(log, "r1")
     page = html_of(tmp_path, log, with_more_shots(stats, ("p1", "p2")))
     assert page == html_of(tmp_path, log, with_more_shots(stats, ("p3", "p4")))
     for player in (1, 3):
         shown = table(card(tree(page), player))
-        assert (shown["Serves in"], shown["Returns in"]) == ("100%", "100%")
+        assert (shown["Serves in"], shown["Returns in"]) == ("50%", "100%")
         assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
 
 

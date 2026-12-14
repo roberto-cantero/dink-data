@@ -18,7 +18,7 @@ The prototype's problems are summarised in ADR 0001.
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
-| K12 | Report | The landing map and serve faults still show about how many serves a player hit, which can show who lost | High | Open |
+| K12 | Report | The landing map shows about how many serves a player hit, which can show who lost | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -159,19 +159,16 @@ The prototype's problems are summarised in ADR 0001.
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.
 
-## K12 · The report still shows about how many serves a player hit
+## K12 · The landing map shows about how many serves a player hit
 
-- Where: `_court_map` and `_row` in `src/dinkdata/report/build.py`
-- What: partners' serves add up to about the rallies their team served. Only the serving team
-  scores, so a low total can show which team lost, which ADR 0019 doesn't allow. The report's
-  percentages and depths show shares for this reason, but two ways to the total are left.
-- Map: it draws one mark for each serve and return bounce the camera saw, so a reader can count
-  them.
-- Serve faults: the count divided by the share of serves that weren't in gives about the number
-  of serves. With 4 serve faults and 86% of serves in, that is about 28.
-- Fix: none yet. Both are v1 stats in `docs/STATS.md`, so both owners decide on #54 whether to
-  change them or accept the leak. The map could shade court zones by share, and serve faults
-  could be left off the page. Don't send a report to players before this is settled.
+- Where: `_court_map` in `src/dinkdata/report/build.py`
+- What: the map draws one mark for each serve and return bounce the camera saw, so a reader can
+  count them. Partners' serves add up to about the rallies their team served. Only the serving
+  team scores, so a low total can show which team lost, which ADR 0019 doesn't allow. For the
+  same reason the report shows percentages and depths as shares and leaves serve faults out.
+- Fix: none yet. The map is a v1 stat in `docs/STATS.md`, and #157 asks for it to show the
+  player's points, so both owners decide on #54 whether to change it or accept the leak. One
+  option is to shade court zones by share. Don't send a report to players before this is settled.
 
 ## Entry format
 

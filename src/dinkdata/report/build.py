@@ -38,10 +38,13 @@ LABELS: dict[StatName, str] = {
     "winners": "Winners",
     "net_errors": "Net errors",
     "out_errors": "Out errors",
-    "serve_faults": "Serve faults",
     "landing_map": "Landing map",
 }
-"""Every stat's name on the page, in the order the page shows them."""
+"""Each stat's name on the page, in the order the page shows them.
+
+`serve_faults` is left out. Divided by the share of serves that weren't in, it gives the player's
+serve total (see `_row`).
+"""
 
 REASONS = {
     "no_rallies": "We found no rallies in this game.",
