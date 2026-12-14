@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pyarrow as pa
+import pytest
 
 from dinkdata.ball import REAL_DETECTION_CONF
 from dinkdata.ball.background import run_background
@@ -13,7 +14,9 @@ from dinkdata.ball.track import run_ball
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
-from tests.ball.clips import Shot, dot, frame_table, quiet, write_clip
+from dinkdata.court.floor import court_to_image
+from tests.ball.clips import HEIGHT, WIDTH, Shot, dot, frame_table, quiet, write_clip
+from tests.court.drawn import camera as drawn_camera
 
 BALL_COLOUR = (215, 240, 40)
 PERSON = (150, 40, 40)
@@ -138,3 +141,55 @@ def test_a_frame_lists_its_best_candidates_with_the_ball_first(tmp_path):
     for r in full:
         assert (r.x, r.y) == r.peaks[0][:2]
         assert r.peaks[0][2] > r.peaks[1][2]
+
+
+CAMERA = drawn_camera("dtl_high", 1 / 3)
+"""A synthetic camera for this clip's 640x360."""
+
+
+def flight(start: tuple[float, ...], end: tuple[float, ...], t0: float, t1: float, bounce=0.0):
+    """A court-feet path (x, y, height) from `start` at t0 to `end` at t1, in image pixels."""
+
+    def at(t: float) -> tuple[float, float] | None:
+        if not t0 <= t < t1:
+            return None
+        s = (t - t0) / (t1 - t0)
+        x, y, h = (a + (b - a) * s for a, b in zip(start, end, strict=True))
+        point = np.array([[x, y, h + 4 * bounce * s * (1 - s)]])
+        px, py = court_to_image(CAMERA, point, video_size=(WIDTH, HEIGHT))[0]
+        return float(px), float(py)
+
+    return at
+
+
+def test_a_ball_that_never_crosses_our_net_is_dropped_and_ours_is_kept(tmp_path):
+    ours = flight((14, 40, 3), (6, 6, 3), 0.5, 1.6, bounce=5)
+    beside = flight((26, 43, 3), (26, 30, 3), 2.6, 3.5, bounce=2)
+
+    def draw(image: np.ndarray, t: float) -> None:
+        if at := ours(t) or beside(t):
+            dot(image, *at, 2.5, BALL_COLOUR)
+
+    for camera, kept in ((None, True), (CAMERA, False)):
+        (folder := tmp_path / str(kept)).mkdir()
+        rows = ball_rows(folder, draw, camera=camera)
+        t, seen = column(rows, "t"), column(rows, "visible")
+        assert seen[(t >= 0.5) & (t < 1.6)].mean() >= 0.9
+        assert seen[t > 2.5].any() == kept
+
+
+def test_a_ball_shaped_thing_on_an_overlay_is_ignored(tmp_path):
+    path = flight((14, 40, 3), (6, 6, 3), 0.5, 1.6, bounce=5)
+
+    def draw(image: np.ndarray, t: float) -> None:
+        if at := path(t):
+            dot(image, *at, 2.5, BALL_COLOUR)
+
+    logo = [(0.0, 0.0), (640.0, 0.0), (640.0, 360.0), (0.0, 360.0)]
+    covered = CAMERA.model_copy(update={"overlay_masks": [logo]})
+    assert not column(ball_rows(tmp_path, draw, camera=covered), "visible").any()
+
+
+def test_a_calibration_for_another_video_size_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="calibrated at 960x540"):
+        ball_rows(tmp_path, lambda image, t: None, seconds=0.5, camera=drawn_camera("dtl_high"))

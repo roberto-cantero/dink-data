@@ -72,24 +72,21 @@ def run_ball(
 def _find(
     video: Path, frames: pa.Table, camera: CameraCalibration | None, folder: Path
 ) -> tuple[BallView, list[Blobs]]:
-    """Each frame's blobs. A repeated picture is compared with the last different one."""
+    """Each frame's blobs, and the view they were found with."""
     windows = read_backgrounds(folder)
     window = windows[0]
     empty = window.image()
     view = ball_view(camera, (empty.shape[1], empty.shape[0]))
-    repeated = column(frames, "duplicate")
     found: list[Blobs] = []
-    previous = last = None
+    previous = None
     with VideoReader(video, frames) as reader:
         for frame in reader:
             if background_at(windows, frame.t) is not window:
                 window = background_at(windows, frame.t)
                 empty = window.image()
-            if last is not None and not repeated[frame.index]:
-                previous = last
             before = frame.image if previous is None else previous
             found.append(find_blobs(frame.image, empty, before, view))
-            last = frame.image
+            previous = frame.image
     return view, found
 
 

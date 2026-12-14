@@ -560,7 +560,8 @@ an automatic calibration model on the train cameras' approved calibrations.
 
 The background step samples one frame per second and takes the pixel median of each
 2-minute window. It stores the images in `runs/{run_id}/{video_id}/backgrounds/`. Separate
-windows handle changes in lighting and camera exposure.
+windows handle changes in lighting and camera exposure. An image's file name holds its window's
+start and end in milliseconds. A last window shorter than 1 minute joins the one before it.
 
 ### 6.5 Ball tracker (`dinkdata.ball`, Robby)
 
@@ -583,6 +584,13 @@ This is the best recipe in the 2025 benchmark, and fixed cameras suit it. The WA
 and self-training wait until v1 stops improving. On low cameras the far ball is tiny, which
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
+
+The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
+from the calibration. It links them into flights with constant acceleration, and drops a ball that
+never crosses our net. A flight ends at a hit or a bounce. Its `conf` combines how well the
+flight fits a curve, its length and the blob's contrast. `dinkdata.ball.REAL_DETECTION_CONF` is
+the `conf` from which a row counts as a real detection. The tracker loses a ball that touches a
+player in the picture, so most hits fall in a short gap.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
 
