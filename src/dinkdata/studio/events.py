@@ -189,9 +189,12 @@ class Basis:
         )
 
 
-def boundary_near(marks: Marks, basis: Basis, frame: int) -> tuple[int, Boundary]:
-    """The rally and boundary that R moves: the start or end nearest `frame`. A boundary the
-    labeller rejected counts at its suggestion."""
+def boundary_near(
+    marks: Marks, basis: Basis, frame: int, only: Boundary | None = None
+) -> tuple[int, Boundary]:
+    """The rally and boundary that R moves: the start or end nearest `frame`. S and D pass
+    `only`, so they move the nearest start or the nearest end. A boundary the labeller rejected
+    counts at its suggestion."""
     best: tuple[int, int, Boundary] | None = None
     for i, r in enumerate(marks.rallies):
         g = basis.rally(r.id)
@@ -200,6 +203,8 @@ def boundary_near(marks: Marks, basis: Basis, frame: int) -> tuple[int, Boundary
             ("end", r.end_frame, g.end if g else None),
         )
         for name, value, fallback in candidates:
+            if only is not None and name != only:
+                continue
             at = value if value is not None else fallback
             if at is None:
                 continue

@@ -202,6 +202,13 @@ def test_r_picks_the_nearest_boundary_from_a_browser_time(client, times):
     assert picked == {"rally": 0, "field": "end", "frame": KEPT.index(19)}
 
 
+def test_s_picks_the_nearest_start_even_beside_an_end(client, times):
+    marks = client.get("/api/session").json()["marks"]
+    picked = client.post("/api/boundary", json={"marks": marks, "t": 0.63, "field": "start"}).json()
+    assert picked["field"] == "start"
+    assert picked["rally"] == 1
+
+
 def test_check_proposes_and_derives(client):
     marks = client.get("/api/session").json()["marks"]
     start = marks["rallies"][1]["start_frame"]

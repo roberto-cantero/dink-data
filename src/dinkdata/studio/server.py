@@ -71,11 +71,13 @@ class Crop(BaseModel):
 
 
 class BoundaryRequest(BaseModel):
-    """R: the playhead as a frame when paused, or as the browser's time while playing."""
+    """R, S or D: the playhead as a frame when paused, or as the browser's time while playing.
+    S and D send `field`, so only the nearest start or the nearest end moves."""
 
     marks: events.Marks
     frame: Frame | None = None
     t: Seconds | None = None
+    field: events.Boundary | None = None
 
 
 class R2:
@@ -385,7 +387,7 @@ def _events_app(
         else:
             raise HTTPException(422, "send the playhead's frame or t")
         try:
-            index, field = events.boundary_near(request.marks, basis, at)
+            index, field = events.boundary_near(request.marks, basis, at, request.field)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
         return {"rally": index, "field": field, "frame": at}
