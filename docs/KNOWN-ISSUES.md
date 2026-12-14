@@ -17,7 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
-| K11 | Ball | The rule-based tracker misses the ball at most hits, and its thresholds are not tuned on labels | High | Open |
+| K13 | Ball | The rule-based tracker misses the ball at most hits, and its thresholds are not tuned on labels | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -133,7 +133,7 @@ The prototype's problems are summarised in ADR 0001.
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
 
-## K11 · The rule-based ball tracker misses the ball at most hits
+## K13 · The rule-based ball tracker misses the ball at most hits
 
 - Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `REAL_DETECTION_CONF`
 - What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
