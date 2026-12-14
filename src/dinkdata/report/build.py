@@ -3,7 +3,8 @@
 The page has a section per game and a card per player, with the player's photo, their stats and
 their landing map. A stat that didn't ship shows "Not measured" and a plain reason, and never its
 value. The page shows no score and no number derived from it (ADR 0019), so nothing here reads a
-rally's winner or counts rallies. The photos are inside the file, so it opens anywhere.
+rally's winner or counts rallies, and `_held_back` hides a count whose gaps would show which team
+won. The photos are inside the file, so it opens anywhere.
 """
 
 from base64 import b64encode
@@ -16,7 +17,15 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.game_log import EventLog, Game
-from dinkdata.contracts.stats import Depth, LandingMap, Stat, StatName, Stats, check_stats
+from dinkdata.contracts.stats import (
+    COUNT_STATS,
+    Depth,
+    LandingMap,
+    Stat,
+    StatName,
+    Stats,
+    check_stats,
+)
 from dinkdata.court import zones
 
 TEMPLATE = "report.html.j2"
@@ -53,6 +62,9 @@ REASONS = {
 
 OTHER_REASON = "We couldn't measure this from the video."
 """For a reason the contract allows and docs/STATS.md doesn't list."""
+
+UNKNOWN_HITTER = ("events_missing", "low_attribution_conf", "winner_unknown")
+"""Reasons that mean nobody knows whose shot a rally's last one was."""
 
 MAP_MARGIN_FT = 3.0
 """Floor shown around the court. The map grows to fit a ball that bounced farther out."""
@@ -103,6 +115,8 @@ def render_report(
     by_key = {(s.game, s.subject, s.stat): s for s in stats.stats}
     images = {p: "data:image/jpeg;base64," + b64encode(b).decode() for p, b in photos.items()}
 
+    held = _held_back(stats)
+
     def card(game: Game, player: PlayerId, label: str) -> Card:
         try:
             mine = [by_key[game.id, player, name] for name in LABELS]
@@ -110,7 +124,9 @@ def render_report(
             raise ValueError(f"stats.json has no entry for {error}. Run stats again") from None
         points = next(s for s in mine if s.stat == "landing_map")
         shown = _court_map(points)
-        rows = [_row(s) for s in mine if s is not points or shown is None]
+        rows = [
+            _row(s, held.get((game.id, s.stat))) for s in mine if s is not points or shown is None
+        ]
         return Card(label, images.get(player), rows, shown)
 
     sections = [
@@ -134,10 +150,27 @@ def render_report(
     )
 
 
-def _row(stat: Stat) -> Row:
+def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
+    """The counts to hide for all 4 players of a game, with the one reason they all show.
+
+    When nobody knows who hit a rally's last shot, `compute_stats` leaves the rally out of a
+    count for one team only: winners for the team that won it, errors for the team that lost it.
+    If that stops the count shipping for that team while the other team's ships as 0, the page
+    shows which team won (K10). So one such player hides the count for everyone.
+    """
+    reasons: dict[tuple[str, StatName], set[str]] = {}
+    for s in stats.stats:
+        if s.stat in COUNT_STATS and s.reason in UNKNOWN_HITTER:
+            reasons.setdefault((s.game, s.stat), set()).add(s.reason)
+    return {key: min(found, key=UNKNOWN_HITTER.index) for key, found in reasons.items()}
+
+
+def _row(stat: Stat, held: str | None) -> Row:
+    """One stat's line. `held` is the reason it is hidden for every player, if it is."""
     label = LABELS[stat.stat]
-    if not stat.shipped:
-        return Row(label, None, REASONS.get(stat.reason or "", OTHER_REASON))
+    reason = held or stat.reason
+    if reason is not None:
+        return Row(label, None, REASONS.get(reason, OTHER_REASON))
     value = stat.value
     if isinstance(value, LandingMap):  # drawn as a map, so a row means it has no points
         return Row(label, None, REASONS["no_bounces"])

@@ -214,6 +214,36 @@ def test_the_page_has_no_score_or_anything_derived_from_it(tmp_path):
         assert SCORE_WORDS.search(" ".join(labels)) is None
 
 
+def no_hits(winner: Team) -> dict:
+    return rally(winner=winner)
+
+
+def nobody_known(winner: Team) -> dict:
+    """The last shot beat the other team, and the camera couldn't tell who hit it."""
+    return rally(hit("p1", 1), bounce(5, 3), hit(None, 2), end="double_bounce", winner=winner)
+
+
+def net_by_nobody_known(winner: Team) -> dict:
+    return rally(hit("p1", 1), bounce(5, 3), hit(None, 2), end="net", winner=winner)
+
+
+@pytest.mark.parametrize("point", [no_hits, nobody_known, net_by_nobody_known])
+def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
+    """The stats leave these rallies out for one team only (K10), and the page must not."""
+    ours = html_of(tmp_path, game_log([point("A")] * 5))
+    assert ours == html_of(tmp_path, game_log([point("B")] * 5))
+    cards = [table(card(tree(ours), n)) for n in (1, 2, 3, 4)]
+    for name in ("Winners", "Net errors", "Out errors"):
+        assert len({c[name] for c in cards}) == 1, name
+
+
+def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
+    won = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
+    page = tree(html_of(tmp_path, game_log([no_hits("A")], [won])))
+    assert table(card(page, 3, game=1))["Winners"].startswith("Not measured")
+    assert table(card(page, 1, game=2))["Winners"] == "1"
+
+
 def test_each_game_has_its_number_length_and_four_players(tmp_path):
     """Game 1 is 13 rallies of 10 seconds, and game 2 is one."""
     page = tree(

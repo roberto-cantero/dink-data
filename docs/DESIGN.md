@@ -195,14 +195,15 @@ owners, who need tools to label, review and measure. Facilities, coaches and the
 integration come later.
 
 The input is one PickleCam recording, identified by an opaque `video_id`, with its camera id.
-For each game in the recording, DinkData writes these files.
+For each recording, DinkData writes these files.
 
 - `events.json`, the game log. It stays internal, because its rally winners and servers
   would let anyone rebuild the score.
 - `stats.json`, every stat for every player, with a confidence and a shipped flag. It stays
   internal too, and the report shows its shipped stats.
-- `report.html`, a one-page report headed by the game number, date and length, with a card
-  per player with a photo and their numbers, and the landing map. It shows no score.
+- `report.html`, one page per recording headed by the date, with a section per game. A section
+  is headed by the game number and length, with a card per player with a photo, their numbers
+  and their landing map. It shows no score.
 - `highlights.json`, a reel for each player as a list of clips, and one reel MP4 per player
   rendered from it. In M4 a web player can play the clips from PickleCam's video instead, and
   MP4s are rendered only on request (ADR 0012).
@@ -744,7 +745,9 @@ requires that no opponent returned the ball, and a serve into an area the camera
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
 phones, with a section per game, a card per player and an inline SVG landing map. The file holds
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
-reason in plain words, and never its value. The report shows no score and no rule deviations.
+reason in plain words, and never its value. When a count can't ship for one player because nobody
+knows who hit a rally's last shot, the report hides it for all 4 players of that game, because
+the gap would show which team won. The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",

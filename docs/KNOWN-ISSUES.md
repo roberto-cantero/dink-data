@@ -145,8 +145,10 @@ The prototype's problems are summarised in ADR 0001.
   that still end `null` or `unexplained` lower these counts without lowering their confidence.
 - Winners: a rally with no hits adds a left-out item only for the team that won it. So a player
   whose team won no recorded rally, or a game with no known winners, ships winners as 0. When
-  one team won every recorded rally, its players show "Not measured" and the other team's show
-  0, so the report reveals the winner. ADR 0019 doesn't allow that.
+  one team won every recorded rally, its players' winners don't ship and the other team's ship
+  as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
+  all 4 players when this happens to one of them (`_held_back` in
+  `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
 - Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.
