@@ -138,7 +138,7 @@ The prototype's problems are summarised in ADR 0001.
 - Where: `src/dinkdata/ball/blobs.py`, `find_blobs`
 - What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
   train games, two flights less than 1 s apart have at least one frame with no sure ball
-  between them 71 to 81% of the time, and over 10 such frames 23 to 34% of the time. So a hit's
+  between them 65 to 81% of the time, and over 10 such frames 22 to 34% of the time. So a hit's
   exact frame and place are usually a guess from the curves on both sides. These shares come from
   the tracker's own output, not from labels.
   A ball that is held, rolling or resting is not found. When our ball and something else both look
