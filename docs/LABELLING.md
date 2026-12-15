@@ -212,8 +212,8 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 
 ### End reasons
 
-The end reason says what happened after the last paddle touch. Both owners agreed these rules,
-the last one on 15 December 2026.
+The end reason says what happened after the last paddle touch. Robby agreed these rules, the
+last one on 15 December 2026, and Marti labels by them.
 
 - `net`: the ball touched the net before the floor and didn't get over.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
