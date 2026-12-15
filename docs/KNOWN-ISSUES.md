@@ -143,7 +143,9 @@ The prototype's problems are summarised in ADR 0001.
   it also drops the rally-level gold that only Marti labelled. Eval's notes name the labeller it
   used, but a gate result can hide that.
   The reconciled files, Marti v15 and Robby v3, match on every event within 2 frames, so today
-  the gap affects only bounce positions, about 0.7 ft apart, and about 3% of in or out calls.
+  the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
+  rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
+  rally rows for this game can depend on the labeller too.
 - Fix: let eval pick the labeller per kind of gold, or per video, so test eval can score this
   game against Robby's version. Decide which file the game should use before any test number is
   reported.
