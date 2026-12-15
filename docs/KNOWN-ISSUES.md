@@ -188,8 +188,7 @@ The prototype's problems are summarised in ADR 0001.
   player's own shots. It can't happen until #156 adds bounces to the game log.
 - Fix: fixed in #175 for #157. `_landing_map` leaves the out error of an unreviewed close call off
   the map, as `judge_error` leaves it out of the count, and a unit test checks it.
-  `docs/STATS.md` now says the close-call rule covers the map's out errors. This changes a stat
-  definition, so it waits for both owners' agreement on #175.
+  `docs/STATS.md` now says the close-call rule covers the map's out errors.
 
 ## K14 · The rule-based ball tracker misses the ball at most hits
 
