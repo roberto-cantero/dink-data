@@ -28,7 +28,7 @@ definition means updating this file, its tests and its code in one PR that both 
 | Return depth | Player | Feet from the return's first bounce to the serving team's baseline, with the same buckets |
 | Net errors | Player | Rally-ending shots by the player that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the player's own side first is `unreturned`, not a net error |
 | Out errors | Player | Rally-ending shots by the player whose first bounce was outside the court |
-| Serve faults | Player | Serves that were net or out errors. Counted separately from net and out errors. A serve that bounces on the server's own side is `unreturned`, not a serve fault |
+| Serve faults | Player | Serves that ended the rally `net`, `out` or `unreturned`, including a serve that bounces on the server's own side. Counted separately from net and out errors |
 | Winners | Player | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
 | Landing map | Player | The court positions of the player's serve bounces, return bounces and out-error bounces |
 
@@ -70,14 +70,15 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 - Depth counts only the serves and returns that landed in. It measures the distance to the
   baseline of the half where the ball landed.
 - Net errors, out errors and serve faults come from the rally's `end_reason` and its last hit.
-  A rally that ended `net` or `out` on the serve is a serve fault. It is not a net or out
-  error.
+  A rally that ended `net`, `out` or `unreturned` on the serve is a serve fault. It is not a
+  net or out error.
 - A net error needs the `net` end reason: the shot hit the net before the floor and didn't get
   over. A shot that bounces on the hitter's own side first ends the rally `unreturned` at that
   bounce, even if the ball then touches the net (docs/LABELLING.md, End reasons). It is not a
   net error. Robby decided this on 15 December 2026.
-- So a serve that bounces on the server's own side is `unreturned`, and it is not a serve
-  fault.
+- A serve that bounces on the server's own side is labelled `unreturned`, and it counts as a
+  serve fault. A serve fault from `unreturned` has no landing point. Robby decided this on 15
+  December 2026. An `unreturned` rally shot after the serve is no error.
 - A shot is a winner when the hitter's team won the rally, the shot was the rally's last hit,
   and one of these holds:
   - The rally ended `double_bounce`.

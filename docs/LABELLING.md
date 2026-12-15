@@ -219,7 +219,9 @@ last of them on 15 December 2026, and Marti labels by them.
 - `net`: the ball touched the net before the floor and didn't get over.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
   first. A bounce on the hitter's own side counts, even a short one into their own kitchen. So
-  does a ball that goes sideways, backwards or straight up. It needs a paddle touch.
+  does a ball that goes sideways, backwards or straight up. It needs a paddle touch. A serve
+  that bounces on the server's own side is labelled `unreturned`, and the stats count it as a
+  serve fault.
 - `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or in
   the wrong service court also counts.
 - `double_bounce`: the ball landed in, then bounced again before anyone hit it, including after

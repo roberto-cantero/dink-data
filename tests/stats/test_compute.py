@@ -242,8 +242,8 @@ def test_serve_faults_are_counted_apart_from_net_and_out_errors():
     assert stat(stats, "out_errors", "p1").value == 0
 
 
-def test_unreturned_end_counts_no_net_error_or_serve_fault():
-    """A shot or serve that bounces on the hitter's own side ends `unreturned` (docs/STATS.md)."""
+def test_unreturned_serve_is_a_serve_fault_and_an_unreturned_rally_shot_is_no_error():
+    """A serve or shot that bounces on the hitter's own side ends `unreturned` (docs/STATS.md)."""
     stats = run(
         rally(
             hit("p1", 1),
@@ -258,9 +258,10 @@ def test_unreturned_end_counts_no_net_error_or_serve_fault():
         ),
         rally(hit("p1", 1), bounce(5, 26), end="unreturned", winner="B"),
     )
-    assert stat(stats, "net_errors", "p4").value == 0
-    assert stat(stats, "serve_faults", "p1").value == 0
+    assert stat(stats, "serve_faults", "p1").value == 1
     assert stat(stats, "net_errors", "p1").value == 0
+    for name in ("net_errors", "out_errors", "serve_faults"):
+        assert stat(stats, name, "p4").value == 0
 
 
 def test_error_by_an_unknown_hitter_lowers_the_losing_teams_confidence():

@@ -223,7 +223,7 @@ Every stat is a pure function of `events.json`, with unit tests built from hand-
 | Serve depth | Feet from the serve's first bounce to the receiver's baseline. Deep is 5 ft or less, medium 5 to 10 ft, short over 10 ft, to be confirmed on real data |
 | Return in % | Returns whose first bounce lands in the serving team's half, divided by returns |
 | Return depth | Feet from the return's bounce to the serving team's baseline, with the same buckets |
-| Net and out errors | The player hit the shot that ended the rally, and it hit the net before the floor and didn't get over, or it crossed and first bounced outside the court. A shot that bounces on the player's own side first is `unreturned`, not a net error. Serve faults are counted separately |
+| Net and out errors | The player hit the shot that ended the rally, and it hit the net before the floor and didn't get over, or it crossed and first bounced outside the court. A shot that bounces on the player's own side first is `unreturned`, not a net error. Serve faults are counted separately, and a serve that bounces on the server's own side is one |
 | Winners | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
 | Landing map | A top-down court showing the player's serve and return bounces and the bounce spots of their out-errors |
 
