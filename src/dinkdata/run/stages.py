@@ -32,6 +32,8 @@ from pathlib import Path
 import pyarrow as pa
 from pydantic import TypeAdapter, ValidationError
 
+from dinkdata.ball.background import run_background
+from dinkdata.ball.track import run_ball
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import RunId, load
@@ -99,6 +101,21 @@ def _players(ctx: RunContext) -> None:
     run_players(ctx.video, ctx.frames, ctx.camera, ctx.out, log=ctx.log)
 
 
+def _background(ctx: RunContext) -> None:
+    run_background(ctx.video, ctx.frames, ctx.out / BACKGROUNDS, log=ctx.log)
+
+
+def _ball(ctx: RunContext) -> None:
+    run_ball(
+        ctx.video,
+        ctx.frames,
+        ctx.camera,
+        ctx.out / BACKGROUNDS,
+        ctx.out / BALL_FILE,
+        log=ctx.log,
+    )
+
+
 def _rallies(ctx: RunContext) -> None:
     run_rallies(
         ctx.video_id,
@@ -149,8 +166,8 @@ def _reels_done(ctx: RunContext) -> bool:
 
 STAGES: list[Stage[RunContext]] = [
     Stage("players", "Marti", (PLAYERS_FILE,), _players, uses_gpu=True),
-    Stage("background", "Robby", (BACKGROUNDS,), None),
-    Stage("ball", "Robby", (BALL_FILE,), None),
+    Stage("background", "Robby", (BACKGROUNDS,), _background),
+    Stage("ball", "Robby", (BALL_FILE,), _ball),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
     Stage("events", "Robby", ("candidates.parquet", EVENTS_FILE), None),
     Stage("stats", "Robby", (STATS_FILE,), _stats),

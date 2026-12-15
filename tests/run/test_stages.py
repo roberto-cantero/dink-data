@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import load
@@ -60,6 +61,22 @@ def write_inputs(root: Path, clip: Path, *, uploaded_at: datetime | None = None)
     )  # fmt: skip
     CATALOG.write(CATALOG.table([row]), folder / "catalog" / "catalog.parquet")
     return {"folder": folder, "videos": videos}
+
+
+def fit_camera(paths: dict) -> dict:
+    """Give the synthetic clip a calibration of its own size: a camera straight above the court
+    that make_clip draws at 3.5 px a foot."""
+    from tests.fixtures.make_clip import HEIGHT, ORIGIN, PX_PER_FT, WIDTH
+
+    high = 30.0
+    f = PX_PER_FT * high
+    fitted = camera_json((0.0, 0.0, 0.0), (0.0, 0.0, high)) | {
+        "image_size": {"width": WIDTH, "height": HEIGHT},
+        "intrinsics": {"fx": f, "fy": f, "cx": ORIGIN[0], "cy": ORIGIN[1]},
+    }
+    path = paths["folder"] / "cameras" / CAMERA_ID / "v1" / "camera.json"
+    path.write_text(json.dumps(fitted))
+    return paths
 
 
 def opened(paths: dict, **kwargs):
@@ -181,7 +198,7 @@ def test_the_default_run_id_is_the_date_and_a_commit_or_local():
 
 def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_clip, tmp_path):
     """The real players stage needs RF-DETR, so this writes players.parquet with fakes first."""
-    ctx = opened(write_inputs(tmp_path, synthetic_clip))
+    ctx = opened(fit_camera(write_inputs(tmp_path, synthetic_clip)))
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
     lines: list[str] = []
@@ -196,7 +213,9 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_cl
     assert "Game 1" in report
     assert {r.player_id for r in highlights.reels} == {"p1", "p2", "p3", "p4"}
     assert any(line.startswith("players: ") and "already there" in line for line in lines)
-    assert any(line.startswith("ball: not built yet") for line in lines)
+    assert any(line.startswith("events: not built yet") for line in lines)
+    assert len(BALL.read(ctx.out / "ball.parquet")) == ctx.frames.num_rows
+    assert list((ctx.out / "backgrounds").iterdir())
 
 
 def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_path):
@@ -204,7 +223,7 @@ def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_pa
 
     from dinkdata.cli import app
 
-    paths = write_inputs(tmp_path, synthetic_clip)
+    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
     out = paths["folder"] / "runs" / "r1" / VIDEO_ID
     frames = FRAMES.read(paths["videos"] / f"{VIDEO_ID}.frames.parquet")
     video = paths["videos"] / f"{VIDEO_ID}.mp4"
@@ -359,7 +378,7 @@ def test_dink_run_says_what_is_missing_and_fails(tmp_path):
 
 @needs_ffmpeg
 def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_clip, tmp_path):
-    ctx = opened(write_inputs(tmp_path, synthetic_clip))
+    ctx = opened(fit_camera(write_inputs(tmp_path, synthetic_clip)))
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
     run_stages(STAGES, ctx, out=ctx.out, info=run_info(ctx), log=quiet)
@@ -373,7 +392,7 @@ def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_cli
 @needs_ffmpeg
 def test_reels_copied_from_another_run_are_made_again_under_this_run(synthetic_clip, tmp_path):
     """highlights.json holds bucket paths, so a copied one points at the old run's reels."""
-    paths = write_inputs(tmp_path, synthetic_clip)
+    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
     ctx = opened(paths, render=True)
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
