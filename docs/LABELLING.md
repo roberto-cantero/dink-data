@@ -201,7 +201,8 @@ first labeller in alphabetical order. To label a game by hand, use the studio's 
 2. Rally pass at 2× speed: press R at each serve contact and again when the ball is dead.
 3. Event pass, frame by frame:
    - H then a player number at each contact;
-   - B then a click at each bounce, or X if the bounce is out of view;
+   - B then a click at each bounce, or X if the bounce is out of view or the ball hits a wall,
+     fence or ledge (see End reasons);
    - N for the net.
 4. Confirm the proposed end reason and winner of each rally.
 5. The studio flags any rally where the score doesn't fit the rules. Mark it as a rule
@@ -213,12 +214,12 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 ### End reasons
 
 The end reason says what happened after the last paddle touch. Robby agreed these rules, the
-last one on 15 December 2026, and Marti labels by them.
+last of them on 15 December 2026, and Marti labels by them.
 
 - `net`: the ball touched the net before the floor and didn't get over.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
-  first. This includes a bounce on the hitter's own side, even a short one into their own
-  kitchen, and a ball that goes sideways, backwards or straight up. It needs a paddle touch.
+  first. A bounce on the hitter's own side counts, even a short one into their own kitchen. So
+  does a ball that goes sideways, backwards or straight up. It needs a paddle touch.
 - `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or in
   the wrong service court also counts.
 - `double_bounce`: the ball landed in, then bounced again before anyone hit it, including after
@@ -254,4 +255,4 @@ or threshold, because the agreement game is a test game.
 `dink eval --split test` takes the first labeller in alphabetical order, so on this game it
 scores the pipeline against Marti's hand labels, not Robby's reviewed version. Its notes say so.
 `--gold-labeller robby` would also drop the gold that only Marti labelled, such as rally-level
-gold, so scoring this game against Robby's version needs a change to `dink eval`.
+gold, so scoring this game against Robby's version needs a change to `dink eval` (K15).

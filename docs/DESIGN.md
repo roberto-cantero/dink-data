@@ -983,12 +983,13 @@ A reviewer who starts from a draft can miss what the draft missed. The agreement
 this. It is the test game `v_642722c65f9a99e5`, and Marti labels it by hand without seeing the
 draft or Robby's reviewed version. `dink eval agreement` compares Marti's labels with Robby's
 version. The comparison is the blind check of the drafts, and its F1 sets the hit and bounce
-targets. The pipeline is scored against reviewed drafts, so how far a hand label lands from them
-is a fair ceiling. An error the draft and Robby share could lower agreement and make the target
-easier. If hit or bounce F1 is below 0.95, both owners go through every difference before that
-F1 becomes the target. What they learn may change the labelling rules and the gold, but
-never tunes a model or threshold, because this is a test game. No test number from this gold is
-reported before that comparison.
+targets. Every other full-event game is a reviewed draft, so how far a hand label lands from a
+reviewed draft is a fair ceiling. An error the draft and Robby share could lower agreement and
+make the target easier. If hit or bounce F1 is below 0.95, both owners go through every
+difference before that F1 becomes the target. What they learn may change the labelling rules
+and the gold, but never tunes a model or threshold, because this is a test game. No test number
+from this gold is reported before that comparison. Which of the two files test eval scores this
+game against is open (K15).
 
 A rally-level game takes about 10 minutes in the minimal tool, available from M0. Play the
 video, press a key at each serve, pick the server and side, pick the winner after each rally,
