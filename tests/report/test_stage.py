@@ -13,7 +13,7 @@ import pytest
 
 from dinkdata.contracts.common import Team, dump
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.contracts.stats import LandingMap, Stats
+from dinkdata.contracts.stats import DEPTH_STATS, RATIO_STATS, Depth, LandingMap, Stats
 from dinkdata.report.stage import run_report
 from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
@@ -72,13 +72,13 @@ def test_shipped_stats_show_their_values(tmp_path):
     )  # fmt: skip
     page = tree(html_of(tmp_path, log))
     p1 = table(card(page, 1))
-    assert p1["Serves in"] == "67% 2 of 3"
-    assert p1["Serve depth"] == "1 deep, 1 medium, 0 short"
-    assert (p1["Out errors"], p1["Net errors"], p1["Serve faults"]) == ("1", "0", "1")
+    assert p1["Serves in"] == "70%"
+    assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
+    assert (p1["Out errors"], p1["Net errors"]) == ("1", "0")
     assert p1["Winners"] == "1"
     p3 = table(card(page, 3))
-    assert p3["Returns in"] == "100% 1 of 1"
-    assert p3["Return depth"] == "1 deep, 0 medium, 0 short"
+    assert p3["Returns in"] == "100%"
+    assert p3["Return depth"] == "100% deep, 0% medium, 0% short"
 
 
 SCORE_WORDS = re.compile(
@@ -134,33 +134,111 @@ def test_a_stat_that_didnt_ship_shows_its_reason_and_never_its_value(tmp_path):
     assert shown == "Not measured We couldn't tell which player hit the ball."
 
 
-def marks(court: ET.Element) -> dict[str, list[tuple[float, float]]]:
-    """The map's marks by kind, at the position the SVG draws them."""
-    out: dict[str, list[tuple[float, float]]] = {}
-    for use in court.findall("use"):
-        out.setdefault(use.attrib["class"], []).append(
-            (float(use.attrib["x"]), float(use.attrib["y"]))
-        )
-    return out
+def courts(card: ET.Element) -> dict[str, ET.Element]:
+    """The map's courts by the name under each."""
+    return {text(f.findall("figcaption")[0]): f.findall("svg")[0] for f in card.iter("figure")}
 
 
-def test_the_landing_map_draws_the_players_bounces_in_court_feet(tmp_path):
-    """p1 serves in at (5, 3), and hits a third shot out at (31.5, 8), far past the sideline."""
+def shading(court: ET.Element) -> dict[tuple[float, ...], str]:
+    """Each shaded zone's x, y, width and height in court feet, and how strong its colour is."""
+    return {
+        tuple(float(r.attrib[k]) for k in ("x", "y", "width", "height")): r.attrib["class"]
+        for r in court.findall("rect")
+        if r.attrib["class"].startswith("share")
+    }
+
+
+def test_the_landing_map_shades_zones_by_their_share_of_serves_and_returns(tmp_path):
+    """Of p1's 8 serves 5 land deep left, 2 medium left and 1 wide. p3 returns one deep."""
+    deep = rally(hit("p1", 1), bounce(5, 3))
+    log = game_log(
+        [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(15, 41)), *[deep] * 4,
+         *[rally(hit("p1", 1), bounce(4, 8))] * 2,
+         rally(hit("p1", 1), bounce(-9, 8), end="out", winner="B")]
+    )  # fmt: skip
+    page = tree(html_of(tmp_path, log))
+    mine = courts(card(page, 1))
+    assert list(mine) == ["Serves"]
+    assert shading(mine["Serves"]) == {
+        (0, 0, 10, 5): "share4",
+        (0, 5, 10, 5): "share2",
+        (-3, 5, 3, 5): "share2",
+    }
+    theirs = courts(card(page, 3))
+    assert list(theirs) == ["Returns"]
+    assert shading(theirs["Returns"]) == {(10, 39, 10, 5): "share4"}
+
+
+@pytest.mark.parametrize(
+    ("spot", "zone"),
+    [
+        ((0, 0), (0, 0, 10, 5)),  # the lines are in
+        ((20, 44), (10, 39, 10, 5)),
+        ((5, 5), (0, 0, 10, 5)),  # 5 ft from the baseline is deep
+        ((5, 39), (0, 39, 10, 5)),
+        ((5, 10), (0, 5, 10, 5)),
+        ((5, 14.9), (0, 10, 10, 5)),
+        ((5, 15), (0, 15, 10, 7)),  # the kitchen line is kitchen
+        ((15, 29), (10, 22, 10, 7)),
+        ((15, 29.1), (10, 29, 10, 5)),
+        ((25, 50), (20, 44, 3, 3)),  # out past the corner
+        ((5, -8), (0, -3, 10, 3)),
+    ],
+)
+def test_a_bounce_shades_the_zone_it_landed_in(tmp_path, spot, zone):
+    page = tree(html_of(tmp_path, game_log([rally(hit("p1", 1), bounce(*spot))])))
+    assert list(shading(courts(card(page, 1))["Serves"])) == [zone]
+
+
+def test_the_landing_map_marks_each_out_error_in_court_feet(tmp_path):
+    """The page already counts out errors, so these can be marks. p1's third shot goes out at
+    (31.5, 8), far past the sideline."""
     log = game_log(
         [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
                bounce(31.5, 8), end="out", winner="B")]
     )  # fmt: skip
-    page = tree(html_of(tmp_path, log))
-    court = card(page, 1).find("svg[@class='court']")
-    assert court is not None
-    assert marks(court) == {"serve": [(5, 3)], "out_error": [(31.5, 8)]}
+    court = courts(card(tree(html_of(tmp_path, log)), 1))["Out errors"]
+    assert [(float(u.attrib["x"]), float(u.attrib["y"])) for u in court.findall("use")] == [
+        (31.5, 8)
+    ]
+    assert shading(court) == {}
     left, top, width, height = map(float, court.attrib["viewBox"].split())
     assert left < 0 and top < 0 and top + height > 44
     assert left + width > 31.5
     floor = court.find("rect[@class='floor']")
     assert floor is not None and (floor.attrib["width"], floor.attrib["height"]) == ("20.0", "44.0")
-    returner = card(page, 3).find("svg[@class='court']")
-    assert returner is not None and marks(returner) == {"return": [(5, 41)]}
+
+
+def without_out_errors(stats: Stats, player: str) -> Stats:
+    """`player`'s out errors didn't ship, because nobody knows who hit some balls out."""
+    changed = stats.model_copy(deep=True)
+    for s in changed.stats:
+        if s.stat == "out_errors" and s.subject == player:
+            s.shipped, s.reason = False, "low_attribution_conf"
+    return changed
+
+
+@pytest.mark.parametrize("unknown", ["p1", "p3"])  # p1's own count, or held back because of p3's
+def test_out_errors_arent_marked_when_their_count_isnt_shown(tmp_path, unknown):
+    log = game_log(
+        [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
+               bounce(22, 8), end="out", winner="B")]
+    )  # fmt: skip
+    stats = compute_stats(log, "r1")
+    assert list(courts(card(tree(html_of(tmp_path, log, stats)), 1))) == ["Serves", "Out errors"]
+    p1 = card(tree(html_of(tmp_path, log, without_out_errors(stats, unknown))), 1)
+    assert table(p1)["Out errors"].startswith("Not measured")
+    assert list(courts(p1)) == ["Serves"]
+
+
+def test_a_map_of_only_hidden_out_errors_gives_their_reason(tmp_path):
+    """The camera saw p1's bounce, so "no bounces" would be wrong."""
+    log = game_log([rally(hit("p2", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
+                          bounce(22, 8), end="out", winner="B", server="p2")])  # fmt: skip
+    stats = without_out_errors(compute_stats(log, "r1"), "p1")
+    p1 = card(tree(html_of(tmp_path, log, stats)), 1)
+    assert courts(p1) == {}
+    assert table(p1)["Landing map"] == "Not measured We couldn't tell which player hit the ball."
 
 
 def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
@@ -168,7 +246,7 @@ def test_a_player_with_no_bounces_has_no_map_and_a_reason(tmp_path):
     page = tree(html_of(tmp_path, log))
     for player, reason in ((1, "The camera couldn't see where the ball bounced."),
                            (2, "We saw no bounces to put on the map.")):  # fmt: skip
-        assert card(page, player).find("svg[@class='court']") is None
+        assert courts(card(page, player)) == {}
         assert table(card(page, player))["Landing map"] == f"Not measured {reason}"
 
 
@@ -189,7 +267,7 @@ def test_a_map_that_didnt_ship_isnt_drawn(tmp_path):
     unseen = rally(hit("p1", 1), unseen_bounce())
     log = game_log([rally(hit("p1", 1), bounce(5, 8)), unseen, unseen])
     page = tree(html_of(tmp_path, log))
-    assert card(page, 1).find("svg[@class='court']") is None
+    assert courts(card(page, 1)) == {}
     assert table(card(page, 1))["Landing map"].startswith("Not measured")
 
 
@@ -260,6 +338,80 @@ def test_an_outnumbered_unknown_hitter_doesnt_show_who_won(tmp_path, reason, win
     page = tree(html_of(tmp_path, log, stats))
     cells = {table(card(page, n))[label] for n in (1, 2, 3, 4)}
     assert len(cells) == 1 and cells.pop().startswith("Not measured")
+
+
+def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
+    """Every serve and return by `players` happens 4 times, so their shares stay the same."""
+    more = stats.model_copy(deep=True)
+    for s in more.stats:
+        if s.subject not in players:
+            continue
+        if s.num is not None and s.den is not None:
+            s.num, s.den = s.num * 4, s.den * 4
+        if isinstance(s.value, Depth):
+            s.value = Depth(
+                deep=s.value.deep * 4, medium=s.value.medium * 4, short=s.value.short * 4
+            )
+        if isinstance(s.value, LandingMap):
+            s.value.serve *= 4
+            s.value.return_ *= 4
+        if s.stat == "serve_faults":
+            assert isinstance(s.value, int) and s.value > 0
+            s.value *= 4
+    return more
+
+
+def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
+    """Partners' serve counts add up to about the rallies their team served. Only the serving
+    team scores, so a low total can show which team lost."""
+    ours = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))
+    theirs = rally(hit("p3", 1), bounce(15, 41), hit("p1", 2), bounce(5, 3),
+                   server="p3", receiver="p1")  # fmt: skip
+    faults = [rally(hit(p, 1), bounce(-2, 8), end="out", server=p, receiver=r, winner=None)
+              for p, r in (("p1", "p3"), ("p2", "p4"), ("p3", "p1"), ("p4", "p2"))]  # fmt: skip
+    log = game_log([ours, theirs, *faults])
+    stats = compute_stats(log, "r1")
+    page = html_of(tmp_path, log, with_more_shots(stats, ("p1", "p2")))
+    assert page == html_of(tmp_path, log, with_more_shots(stats, ("p3", "p4")))
+    for player in (1, 3):
+        shown = table(card(tree(page), player))
+        assert (shown["Serves in"], shown["Returns in"]) == ("50%", "100%")
+        assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
+
+
+def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
+    """Whole percentages would show 87% with 54%, 31% and 15%, which only 13 of 15 gives for up to
+    20 serves. Rounded to the nearest 10%, it looks the same as 6 of 7 (K12)."""
+    log = game_log([rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41))])
+    stats = compute_stats(log, "r1")
+
+    def page(num: int, den: int, depth: Depth) -> str:
+        changed = stats.model_copy(deep=True)
+        for s in changed.stats:
+            if s.shipped and s.stat in RATIO_STATS:
+                s.num, s.den, s.value = num, den, num / den
+            if s.shipped and s.stat in DEPTH_STATS:
+                s.value = depth
+        return html_of(tmp_path, log, changed)
+
+    many = page(13, 15, Depth(deep=7, medium=4, short=2))
+    assert many == page(6, 7, Depth(deep=3, medium=2, short=1))
+    p1, p3 = (table(card(tree(many), n)) for n in (1, 3))
+    assert p1["Serves in"] == p3["Returns in"] == "90%"
+    assert p1["Serve depth"] == p3["Return depth"] == "50% deep, 30% medium, 20% short"
+    assert "Percentages are rounded to the nearest 10%." in text(tree(many))
+
+
+def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
+    """The contract allows one, though `compute_stats` never makes it."""
+    log = game_log([rally()])
+    stats = compute_stats(log, "r1")
+    for s in stats.stats:
+        if s.stat in DEPTH_STATS:
+            s.value, s.shipped, s.reason = Depth(deep=0, medium=0, short=0), True, None
+    shown = table(card(tree(html_of(tmp_path, log, stats)), 1))
+    assert shown["Serve depth"] == "Not measured None of the serves we saw landed in."
+    assert shown["Return depth"] == "Not measured None of the returns we saw landed in."
 
 
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):

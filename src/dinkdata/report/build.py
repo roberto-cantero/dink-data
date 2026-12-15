@@ -8,7 +8,9 @@ won. The photos are inside the file, so it opens anywhere.
 """
 
 from base64 import b64encode
-from collections.abc import Mapping
+from bisect import bisect_left
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -38,10 +40,13 @@ LABELS: dict[StatName, str] = {
     "winners": "Winners",
     "net_errors": "Net errors",
     "out_errors": "Out errors",
-    "serve_faults": "Serve faults",
     "landing_map": "Landing map",
 }
-"""Every stat's name on the page, in the order the page shows them."""
+"""Each stat's name on the page, in the order the page shows them.
+
+`serve_faults` is left out. Divided by the share of serves that weren't in, it gives the player's
+serve total (see `_row`).
+"""
 
 REASONS = {
     "no_rallies": "We found no rallies in this game.",
@@ -75,7 +80,12 @@ HELD_REASONS = (
 """Why a count is hidden for everyone, broadest first. The page shows the first that applies."""
 
 MAP_MARGIN_FT = 3.0
-"""Floor shown around the court. The map grows to fit a ball that bounced farther out."""
+"""Floor shown around the court. A serve or return that bounced farther out shades this strip, and
+the out-error court grows to fit its marks."""
+
+SHARE_STEPS = (0.10, 0.25, 0.50)
+"""The largest share of shots in each step of shading but the last. The map has steps, not exact
+shares, so it can't be used to work out how many shots there were."""
 
 
 @dataclass(frozen=True)
@@ -84,15 +94,29 @@ class Row:
     value: str | None
     """None when the stat didn't ship."""
     note: str | None
-    """How many shots a percentage counts, or why a stat wasn't measured."""
+    """Why a stat wasn't measured."""
+
+
+@dataclass(frozen=True)
+class Zone:
+    """A shaded rectangle of floor, in court feet (docs/COURT.md)."""
+
+    x: float
+    y: float
+    width: float
+    height: float
 
 
 @dataclass(frozen=True)
 class CourtMap:
-    """A landing map. Every number is in court feet (docs/COURT.md)."""
+    """One court of a landing map. Every number is in court feet (docs/COURT.md)."""
 
+    kind: str
+    name: str
     view_box: str
-    points: LandingMap
+    shades: dict[Zone, int]
+    """How strong each zone's colour is, from 1 to 4."""
+    marks: Sequence[zones.Point]
 
 
 @dataclass(frozen=True)
@@ -100,7 +124,7 @@ class Card:
     label: str
     photo: str | None
     rows: list[Row]
-    map: CourtMap | None
+    courts: list[CourtMap]
 
 
 @dataclass(frozen=True)
@@ -127,15 +151,19 @@ def render_report(
 
     def card(game: Game, player: PlayerId, label: str) -> Card:
         try:
-            mine = [by_key[game.id, player, name] for name in LABELS]
+            mine = {name: by_key[game.id, player, name] for name in LABELS}
         except KeyError as error:
             raise ValueError(f"stats.json has no entry for {error}. Run stats again") from None
-        points = next(s for s in mine if s.stat == "landing_map")
-        shown = _court_map(points)
-        rows = [
-            _row(s, held.get((game.id, s.stat))) for s in mine if s is not points or shown is None
-        ]
-        return Card(label, images.get(player), rows, shown)
+        hidden = {name: held.get((game.id, name)) for name in LABELS}
+        no_count = hidden["out_errors"] or mine["out_errors"].reason
+        points = mine["landing_map"]
+        courts = _landing_map(points, out_errors=no_count is None)
+        if courts:
+            del mine["landing_map"]
+        elif points.shipped and isinstance(points.value, LandingMap) and points.value.out_error:
+            hidden["landing_map"] = no_count  # its only bounces are the out errors left out
+        rows = [_row(s, hidden[name]) for name, s in mine.items()]
+        return Card(label, images.get(player), rows, courts)
 
     sections = [
         GameSection(
@@ -179,7 +207,11 @@ def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
 
 
 def _row(stat: Stat, held: str | None) -> Row:
-    """One stat's line. `held` is the reason it is hidden for every player, if it is."""
+    """One stat's line. `held` is the reason it is hidden for every player, if it is.
+
+    Percentages and depths are rounded shares, with no count of shots. Partners' serve counts add
+    up to about the rallies their team served, which can show which team lost (ADR 0019).
+    """
     label = LABELS[stat.stat]
     reason = held or stat.reason
     if reason is not None:
@@ -189,24 +221,83 @@ def _row(stat: Stat, held: str | None) -> Row:
         return Row(label, None, REASONS["no_bounces"])
     if isinstance(value, Depth):
         counts = (("deep", value.deep), ("medium", value.medium), ("short", value.short))
-        # A no-break space keeps each count with its word on a narrow phone.
-        return Row(label, ", ".join(f"{n}\u00a0{bucket}" for bucket, n in counts), None)
-    if stat.den is not None:
-        return Row(label, f"{value:.0%}", f"{stat.num} of {stat.den}")
+        total = sum(n for _, n in counts)
+        if total == 0:
+            none_in = "no_serves_in" if stat.stat == "serve_depth" else "no_returns_in"
+            return Row(label, None, REASONS[none_in])
+        # A no-break space keeps each share with its word on a narrow phone.
+        return Row(
+            label, ", ".join(f"{_share(n, total)}\u00a0{bucket}" for bucket, n in counts), None
+        )
+    if stat.num is not None and stat.den:
+        return Row(label, _share(stat.num, stat.den), None)
     return Row(label, str(value), None)
 
 
-def _court_map(stat: Stat) -> CourtMap | None:
-    """The player's landing map, or None when it didn't ship or has no points."""
+def _share(part: int, total: int) -> str:
+    """A share to the nearest 10%, halves up. A whole percentage of a few shots often fits only
+    one total (K12)."""
+    return f"{(20 * part + total) // (2 * total) * 10}%"
+
+
+def _landing_map(stat: Stat, *, out_errors: bool) -> list[CourtMap]:
+    """The player's landing map, a court for each kind of shot. Empty when it didn't ship or has
+    no points.
+
+    Serves and returns are shaded by share, because their marks could be counted (see `_row`).
+    Out errors are marks, drawn only when the table shows their count, which `out_errors` says.
+    """
     points = stat.value
     if not stat.shipped or not isinstance(points, LandingMap):
-        return None
-    every = [*points.serve, *points.return_, *points.out_error]
-    if not every:
-        return None
-    xs, ys = zip(*every, strict=True)
-    left = min(0.0, *xs) - MAP_MARGIN_FT
-    top = min(0.0, *ys) - MAP_MARGIN_FT
-    right = max(zones.WIDTH, *xs) + MAP_MARGIN_FT
-    bottom = max(zones.LENGTH, *ys) + MAP_MARGIN_FT
-    return CourtMap(f"{left:g} {top:g} {right - left:g} {bottom - top:g}", points)
+        return []
+    courts = [
+        CourtMap("serve", "Serves", _view_box([]), _shades(points.serve), []),
+        CourtMap("return", "Returns", _view_box([]), _shades(points.return_), []),
+        CourtMap("out_error", "Out errors", _view_box(points.out_error), {}, points.out_error),
+    ]
+    return [c for c in courts if c.shades or (c.marks and out_errors)]
+
+
+def _view_box(points: Sequence[zones.Point]) -> str:
+    """The floor to draw: the court, its margin and every point."""
+    left = min([0.0, *(x for x, _ in points)]) - MAP_MARGIN_FT
+    top = min([0.0, *(y for _, y in points)]) - MAP_MARGIN_FT
+    right = max([zones.WIDTH, *(x for x, _ in points)]) + MAP_MARGIN_FT
+    bottom = max([zones.LENGTH, *(y for _, y in points)]) + MAP_MARGIN_FT
+    return f"{left:g} {top:g} {right - left:g} {bottom - top:g}"
+
+
+def _shades(points: Sequence[zones.Point]) -> dict[Zone, int]:
+    """Each zone with a bounce, and its step of shading by the share of the bounces in it."""
+    found = Counter(_zone(p) for p in points)
+    return {
+        zone: bisect_left(SHARE_STEPS, n / len(points)) + 1
+        for zone, n in sorted(found.items(), key=lambda item: (item[0].y, item[0].x))
+    }
+
+
+def _zone(point: zones.Point) -> Zone:
+    """The zone a bounce is in. Zones split each half at the centre line, at the depth buckets in
+    docs/STATS.md and at the kitchen line, and a strip around the court holds the balls out."""
+    x = point[0]
+    if x < 0:
+        left, right = -MAP_MARGIN_FT, 0.0
+    elif x <= zones.CENTRE_X:
+        left, right = 0.0, zones.CENTRE_X
+    elif x <= zones.WIDTH:
+        left, right = zones.CENTRE_X, zones.WIDTH
+    else:
+        left, right = zones.WIDTH, zones.WIDTH + MAP_MARGIN_FT
+    feet = zones.feet_to_baseline(point)
+    if feet < 0:
+        start, end = -MAP_MARGIN_FT, 0.0
+    elif feet <= zones.DEEP_FT:
+        start, end = 0.0, zones.DEEP_FT
+    elif feet <= zones.MEDIUM_FT:
+        start, end = zones.DEEP_FT, zones.MEDIUM_FT
+    elif feet < zones.FAR_KITCHEN_Y:
+        start, end = zones.MEDIUM_FT, zones.FAR_KITCHEN_Y
+    else:
+        start, end = zones.FAR_KITCHEN_Y, zones.NET_Y
+    top = zones.LENGTH - end if zones.half(point) == "near" else start
+    return Zone(left, top, right - left, end - start)

@@ -286,16 +286,20 @@ def judge_error(rally: Rally) -> tuple[StatName, Item] | None:
     """The net error, out error or serve fault that ended the rally, if it ended in one.
 
     An error belongs only to the shot that ended the rally. When the hitter is unknown, the
-    item is left out for every player who might have hit it. None when the rally has no hits or
-    an unknown end. `game_stats` leaves those out for all 4 players, because leaving them out
-    for one team would show who won.
+    item is left out for every player who might have hit it. A serve that ended the rally
+    `unreturned`, by bouncing on the server's own side, is a serve fault with no landing
+    point. An `unreturned` rally shot is no error. None when the rally has no hits or an unknown
+    end. `game_stats` leaves those out for all 4 players, because leaving them out for one team
+    would show who won.
     """
     end = rally.end_reason
-    if end not in ("net", "out"):
+    if end not in ("net", "out", "unreturned"):
         return None
     losers = PLAYERS if rally.winner_team is None else team(other_team(rally.winner_team))
     name: StatName = "net_errors" if end == "net" else "out_errors"
     final = last_hit(rally)
+    if end == "unreturned" and (final is None or final.shot_index != 1):
+        return None
     if final is None:
         return None
     is_serve = final.shot_index == 1

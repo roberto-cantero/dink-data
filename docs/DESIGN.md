@@ -224,9 +224,9 @@ Every stat is a pure function of `events.json`, with unit tests built from hand-
 | Serve depth | Feet from the serve's first bounce to the receiver's baseline. Deep is 5 ft or less, medium 5 to 10 ft, short over 10 ft, to be confirmed on real data |
 | Return in % | Returns whose first bounce lands in the serving team's half, divided by returns |
 | Return depth | Feet from the return's bounce to the serving team's baseline, with the same buckets |
-| Net and out errors | The player hit the shot that ended the rally, and it didn't cross the net or first bounced outside the court. Serve faults are counted separately |
+| Net and out errors | The player hit the shot that ended the rally, and it hit the net before the floor and didn't get over, or it crossed and first bounced outside the court. A shot that bounces on the player's own side first is `unreturned`, not a net error. Serve faults are counted separately, and a serve that bounces on the server's own side is one |
 | Winners | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
-| Landing map | A top-down court showing the player's serve and return bounces and the bounce spots of their out-errors |
+| Landing map | A top-down court showing where the player's serves and returns bounced, as zones shaded by share, and the bounce spots of their out-errors |
 
 Serve faults come free from the same events. DinkData shows no number that players could
 check against the score they remember: no final score, games won, points scored or rallies
@@ -275,7 +275,7 @@ as section 10 describes.
 | Rally winners | The winning team matches gold on at least 95% of rallies, provisionally | Rally-level gold test set, about 30 games plus the 8 full-event test games |
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
-| Hits and bounces | F1 no more than 0.03 below human agreement, provisionally | Full-event gold |
+| Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
 | Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at a high rate, set after the M0 spike, for the near and the far team separately | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
@@ -395,7 +395,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Starting positions | A team's players stand on their starting sides whenever that team's score is even, and switch only after winning a point on their own serve. Each service turn starts from the right. DinkData uses this only as an internal tiebreak |
 | Two-bounce rule | The serve and the return must bounce before being hit. Volleys are allowed after that |
 | Kitchen, service court | The 7-ft no-volley zone by the net, and the diagonal box a serve must land in |
-| Fault | A rule break that ends the rally, such as a serve out, a volleyed return, a kitchen volley, the ball hitting a player or a foot fault |
+| Fault | A rule break that ends the rally, such as a volleyed return, a kitchen volley, the ball hitting a player or a foot fault |
 | Volley, dink, lob, stacking | A shot before the bounce, a soft shot into the kitchen, a high shot, and partners lining up on non-standard sides |
 | Net-cord serve, close call | A serve that clips the net and lands in is live. A close call is a bounce near a line that we flag for review |
 | Catalog | Our list of known videos, with no personal data |
@@ -561,7 +561,8 @@ an automatic calibration model on the train cameras' approved calibrations.
 
 The background step samples one frame per second and takes the pixel median of each
 2-minute window. It stores the images in `runs/{run_id}/{video_id}/backgrounds/`. Separate
-windows handle changes in lighting and camera exposure.
+windows handle changes in lighting and camera exposure. An image's file name holds its window's
+start and end in milliseconds. A last window shorter than 1 minute joins the one before it.
 
 ### 6.5 Ball tracker (`dinkdata.ball`, Robby)
 
@@ -584,6 +585,20 @@ This is the best recipe in the 2025 benchmark, and fixed cameras suit it. The WA
 and self-training wait until v1 stops improving. On low cameras the far ball is tiny, which
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
+
+The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
+from the calibration, and links them into flights with constant acceleration. A flight ends at a
+hit or a bounce, where its curve breaks. A flight shorter than 4 ball widths or slower than
+4 ft/s, measured through the ball's width at that place, is dropped as a person, a paddle or a
+ball that rolls or is carried. Flights that can be one ball are grouped, and a group never seen over our net is
+dropped as a neighbour's. A ball on a court behind ours can look like it is over our net, so it
+stays, and the second half of rule 4, bounces outside our court, waits for the event spotter.
+`conf` combines how well the flight fits a curve, its length and the blob's contrast.
+`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection.
+Two fixed versions were scored once on 19 dev clips, one from each calibrated dev camera, and the
+better one was kept. The other, tuned on 36 train clips, added a fall rule and a size gate and
+scored lower on dev. Claude labelled the clips and Robby reviewed them (ADR 0022).
+The tracker loses a ball that touches a player in the picture, so most hits fall in a gap.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
 
@@ -743,11 +758,16 @@ Each stat is a pure function that returns a value, numerator, denominator, confi
 flag and reason. Unit tests cover every rule. A serve on the kitchen line is a fault, a winner
 requires that no opponent returned the ball, and a serve into an area the camera can't see is
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
-phones, with a section per game, a card per player and an inline SVG landing map. The file holds
+phones, with a section per game, a card per player and inline SVG landing maps. The file holds
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
-reason in plain words, and never its value. When a count can't ship for one player because
-rallies were left out of it, the report hides it for all 4 players of that game, because the gap
-could show which team won. The report shows no score and no rule deviations.
+reason in plain words, and never its value. When a count can't ship for one player because rallies
+were left out of it, the report hides it for all 4 players of that game, because the gap could
+show which team won. Percentages and depths show shares to the nearest 10% and
+never how many shots they count, because a team's serve total can show which team lost. Serve
+faults stay in `stats.json` and off the page, because with serve in % they give that total. The
+landing map shades court zones by their share of the player's serves, and of their returns, and
+draws a mark only for an out error, and only when the table shows the out error count. K12 has
+what the rounding still gives away. The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",
@@ -787,7 +807,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 
 | Mode | Milestone | Keys |
 |---|---|---|
-| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
+| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
 | Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
@@ -867,14 +887,19 @@ Before a camera is calibrated, `camera` is `null`, and every bounce has `court_x
 set to `null`. Full-event gold starts this way.
 
 The end reasons are these.
-- `net`: the shot didn't cross the net.
-- `out`: the first bounce was outside the lines.
-- `double_bounce`: the ball bounced twice on one side.
-- `unreturned`: a player touched the ball but didn't send it back over.
+- `net`: the ball touched the net before the floor and didn't get over.
+- `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or the
+  wrong service court also counts.
+- `double_bounce`: the ball landed in, then bounced again before anyone hit it, or hit a wall,
+  fence or ledge untouched.
+- `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
+  first, such as a bounce on the hitter's own side.
 - `fault`: a rule break such as a volleyed return, a kitchen volley, the ball hitting a player
   or a foot fault.
 - `unexplained`: the rally ended for a reason we can't see.
 - `null`: unknown.
+
+`docs/LABELLING.md` (End reasons) gives the full rules and says where a rally ends.
 
 ## 8. Data, storage and privacy
 
@@ -951,13 +976,13 @@ side. Frame rate, resolution and size come from the file at fetch time.
 
 | Label set | Purpose | Size |
 |---|---|---|
-| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups. In M1, Claude drafts 11 and Robby reviews every rally, and both owners label the agreement game by hand. They also give rally-level labels |
+| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups. In M1, Claude drafts all 12 and Robby reviews every rally, and Marti also labels the agreement game by hand. They also give rally-level labels |
 | Gold, rally level | The answer key for rally winners, serve states, game boundaries and highlight clip edges. It also records the score as played and rule deviations, to measure how often players get the score wrong | About 50 more games, 20 dev and 30 test, about 10 minutes each |
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
 | Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
 | Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
-| Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners by hand, without a Claude draft or each other's labels |
+| Agreement game | Checking Claude's drafts and measuring how far a hand label lands from reviewed gold, the realistic ceiling | One of the 8 test games, `v_642722c65f9a99e5`. Marti labels it by hand without seeing Claude's draft or Robby's reviewed version |
 
 Labels are files that point into the unchanged video by frame and timestamp. That's why exact
 frame access matters.
@@ -978,18 +1003,23 @@ calibrated, each bounce keeps the pixel you clicked.
    R2, and nothing is overwritten.
 
 A full-event game realistically takes 3 to 5 hours by hand, so 12 games would take each owner
-18 to 30 hours. In M1, Claude instead drafts every full-event game except the agreement game, and
+18 to 30 hours. In M1, Claude instead drafts every full-event game, and
 Robby reviews every rally against the video and fixes what is wrong (ADR 0022). Robby's review
 of one 28-rally game took about 20 minutes. Each draft is kept in `labels/gold-drafts/`, which
 eval never reads, and the reviewed file goes to `labels/gold-events/` under Robby's name. Start
 with 2 dev and 2 test games, so the eval command has data early.
 
-A reviewer who starts from a draft can miss what the draft missed, so reviewed drafts can't
-measure how well two people agree. Both owners label the agreement game by hand, without a draft
-and without seeing each other's labels. The hit and bounce targets still come from that game.
-Marti also labels one test game by hand, without seeing the draft or Robby's version, and
-`dink eval agreement` compares it with Robby's version. No test number from this gold is
-reported before that comparison.
+A reviewer who starts from a draft can miss what the draft missed. The agreement game checks
+this. It is the test game `v_642722c65f9a99e5`, and Marti labels it by hand without seeing the
+draft or Robby's reviewed version. `dink eval agreement` compares Marti's labels with Robby's
+version. The comparison is the blind check of the drafts, and its F1 sets the hit and bounce
+targets. Every other full-event game is a reviewed draft, so how far a hand label lands from a
+reviewed draft is a fair ceiling. An error the draft and Robby share could lower agreement and
+make the target easier. If hit or bounce F1 is below 0.95, both owners go through every
+difference before that F1 becomes the target. What they learn may change the labelling rules
+and the gold, but never tunes a model or threshold, because this is a test game. No test number
+from this gold is reported before that comparison. Which of the two files test eval scores this
+game against is open (K15).
 
 A rally-level game takes about 10 minutes in the minimal tool, available from M0. Play the
 video, press a key at each serve, pick the server and side, pick the winner after each rally,
@@ -998,7 +1028,7 @@ visible points, pressing S to skip one, then 3 to 5 points per line and the net 
 fitted court sits on the painted lines. Set the camera setup and save. Ball clicks happen in CVAT, run on a Mac with Docker or on CVAT's cloud plan. Click the ball
 centre in each frame, or mark it hidden. CVAT can fill frames between clicks along a smooth
 flight, which you then check. `dink eval agreement <video_id> --labellers <a> <b>` scores b's
-full-event gold against a's on the agreement video. It counts only the games both labellers
+full-event gold against a's on the agreement game. It counts only the games both labellers
 finished, and the hit and bounce targets come from it. When both labellers clicked feet on a
 video, it also gives the median distance in feet between their clicks.
 
@@ -1066,7 +1096,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
-| Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
+| Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 
@@ -1421,7 +1451,7 @@ The M2 to M4 issues are written when those milestones start.
 These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
-3. How well do two people agree on hits and bounces? We'll measure it in M1 on the agreement game, which both owners label by hand.
+3. How far does a hand label of hits and bounces land from reviewed-draft gold? We'll measure it in M1 on the agreement game, a test game that Marti labels by hand and Robby reviews from Claude's draft.
 4. What held-back error can we reach? Answered in #165: the 105 approved train and dev calibrations have a median review error of 2.56 px and a 95th percentile of 5.92 px.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
@@ -1499,7 +1529,7 @@ review.
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
-| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Both owners label the agreement game by hand, and Marti labels one drafted test game by hand as a check | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
+| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Marti labels one drafted test game by hand, and that game is the agreement game, which checks the drafts and sets the hit and bounce targets. If hit or bounce F1 is below 0.95, both owners go through every difference first | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 

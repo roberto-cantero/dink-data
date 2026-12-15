@@ -19,6 +19,10 @@ The prototype's problems are summarised in ADR 0001.
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
+| K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
+| K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Open |
+| K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
+| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -169,6 +173,72 @@ The prototype's problems are summarised in ADR 0001.
   `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
 - Fix: none yet. Leaving these rallies out for all 4 players would fix it. That changes a stat
   definition, so both owners decide.
+
+## K12 · The report's rounded percentages can still narrow down a player's serves
+
+- Where: `_row` and `_share` in `src/dinkdata/report/build.py`
+- What: partners' serves add up to about the rallies their team served. Only the serving team
+  scores, so a low total can show which team lost, which ADR 0019 doesn't allow. The report shows
+  no count of serves or returns, shades the landing map by share and leaves serve faults out. But
+  a share of a few shots narrows down how many there were. Returns work the same way.
+- Size: the report rounds shares to the nearest 10% for this reason (#175). We counted every
+  possible result with 6 to 15 serves, for a reader who knows nobody hits more than 20. With the
+  table and the map's shading, 1.7% of results leave one possible total, and the median result
+  leaves 8. With whole percentages, 63% left one. 87% in with 54% deep, 31% medium and 15% short
+  could only be 13 of 15.
+- Fix: none planned. Marti accepted this leak in a review of #175 while reports aren't sent
+  to players (https://github.com/roberto-cantero/dink-data/pull/175#pullrequestreview-6342068398).
+  Coarser steps or a minimum number of shots would hide more. `stats.json`
+  keeps the exact values.
+
+## K13 · The landing map can mark more out errors than the count shows
+
+- Where: `judge_error` and `_landing_map` in `src/dinkdata/stats/compute.py`
+- What: an unreviewed close call is left out of the out error count, but its bounce stays in the
+  landing map's out errors. If the count still ships, the report can say 1 out error and mark 2,
+  one of them for a ball that may have been in. It doesn't show who won, because the marks are the
+  player's own shots. It can't happen until #156 adds bounces to the game log.
+- Fix: none yet. Leave the bounce out of the map's out errors until the call is reviewed, with a
+  test. `docs/STATS.md` leaves a close call out until it is reviewed, but doesn't say whether that
+  covers the map, so both owners decide. Do this before #156 merges.
+
+## K14 · The rule-based ball tracker misses the ball at most hits
+
+- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `src/dinkdata/ball/tracklets.py`
+- What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
+  train games, two flights less than 1 s apart have at least one frame with no sure ball
+  between them 65 to 81% of the time, and over 10 such frames 22 to 34% of the time. So a hit's
+  exact frame and place are usually a guess from the curves on both sides. These shares come from
+  the output of a tuned version that was later dropped, not from labels.
+  A ball that is held, rolling or resting is not found. When our ball and something else both look
+  like a ball in flight, the longer and clearer flight wins, and it can be the wrong one. A ball on
+  a court behind ours is kept, because the picture doesn't give its depth. Overlay masks also cover
+  logos painted on the floor of some courts, so a ball crossing one is lost there and only a short
+  gap is filled.
+  There is no fall rule and no size gate, because the version with them scored lower on dev.
+  So a head or arm that moves fast enough can count as a flight, and a flight can run on into a
+  player's arm. A dink that covers under 4 ball widths at under 4 ft/s in the picture is missed.
+  The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
+  found the ball on at most 5% of the frames.
+- Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Masking only
+  what is drawn over the video, and not the floor, would fix the logos.
+
+## K15 · Test eval scores the agreement game against hand labels
+
+- Where: `src/dinkdata/eval/load.py`, the labeller choice in `_Reader.gold`
+- What: with two labellers on a video, eval takes the first handle in alphabetical order. The
+  agreement game `v_642722c65f9a99e5` has Marti's hand labels and Robby's reviewed Claude draft,
+  so `dink eval --split test` scores the pipeline on it against Marti's labels. Every other
+  full-event game uses reviewed drafts. `--gold-labeller robby` applies to every kind of gold, so
+  it also drops the rally-level gold that only Marti labelled. Eval's notes name the labeller it
+  used, but a gate result can hide that.
+  The reconciled files, Marti v15 and Robby v3, match on every event within 2 frames, so today
+  the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
+  rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
+  rally rows for this game can depend on the labeller too.
+- Fix: let eval pick the labeller per kind of gold, or per video, so test eval can score this
+  game against Robby's version. Decide which file the game should use before any test number is
+  reported.
 
 ## Entry format
 

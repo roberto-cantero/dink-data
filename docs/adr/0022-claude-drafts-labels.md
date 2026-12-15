@@ -24,6 +24,10 @@ They differ in where a draft lives. A calibration draft goes to R2 under the lab
 
 Rally-level drafts follow a third path. Claude's drafts stay on Marti's Mac, with every version kept, and were never uploaded. Marti's review saves the corrected version as a new file under `marti` in `labels/gold-rallies/`, and only that file goes to R2. So the labeller on the R2 file names the reviewer, and nothing was overwritten. One game, `v_f4e1fdd7f6e97da4`, has only Claude's draft. Marti hasn't reviewed it, so it isn't gold.
 
+Ball clicks follow the same rule from 14 December 2026, when Robby asked Claude to label the first clips for #155, 19 on dev and 42 on train. Claude looks at every frame of a clip and marks the ball's centre, or that it can't be seen, without opening anything the tracker wrote. The drafts stay on Robby's Mac until Robby has reviewed them, and go to `labels/ball/` in R2 after that. Until then they set the rule-based tracker's thresholds and measure it, and every number from them says they are unreviewed. Two Claude sessions labelled the first 6 dev clips without seeing each other's marks. They agreed on which of the 360 frames show the ball, and their marks were a median of 0.9 px and at most 7 px apart. That measures care, not truth, because two sessions of one model can make the same mistake.
+
+Robby reviewed all 61 clips on 15 December 2026 and approved every one. Robby moved the mark on 2 frames of one train clip, where the draft had said the ball couldn't be seen. In one other train clip, `v_f6d8761f5947fb1f` from frame 20176, the draft follows a ball that rolls in from another court while our ball is in a player's hand. Robby approved it anyway, because the clip doesn't show where our ball was before, and it is train data only. The reviewed files go to `labels/ball/<video_id>/robby/v1.parquet` in R2. Claude's drafts stay on Robby's Mac, so eval reads the reviewed files, the same path as rally-level gold. The dev scores in #155 don't change, because no dev mark moved.
+
 ## Full-event gold
 
 DESIGN 9 had the two owners label 12 full-event games by hand, 6 each, at 3 to 5 hours a game. Claude now drafts 11 of them, including Marti's share. Robby watches every rally, fixes the marks and confirms each winner. In the first game Robby changed 1 of 258 marks, and the review of one 28-rally game took about 20 minutes.
@@ -34,6 +38,30 @@ The trade-off is that a reviewer can miss what the draft missed, so this gold is
 
 - The agreement game is the twelfth game. Both owners label it by hand, without a draft or each other's labels, so human agreement and the hit and bounce targets still come from two people.
 - Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's version. `dink eval agreement` compares Marti's labels with Robby's reviewed version. No test number from this gold is reported before that comparison. Eval uses Marti's file for that game, because `marti` sorts before `robby`, unless `--gold-labeller` says otherwise.
+
+### One game does both jobs (15 December 2026)
+
+Robby decided on 15 December 2026 to merge the two games in the list above into one, so Marti labels one game by hand instead of two. The agreement game is now `v_642722c65f9a99e5`, a test game. Marti labels it by hand without seeing Claude's draft or Robby's version. Robby's version is a reviewed Claude draft, in which Robby checked every rally and changed about 4 of 198 marks. `dink eval agreement` compares Marti's hand labels with Robby's reviewed version. That one comparison is the blind check of Claude's drafts, and its F1 sets the hit and bounce targets for the events gate.
+
+The pipeline is scored against reviewed-draft gold, so the distance from an independent hand label to that gold is a fair ceiling for what the pipeline could score. The change saves each owner 3 to 5 hours of hand labelling.
+
+It gives up a measure of two people labelling from nothing. Robby started from a draft, so an error that the draft and Robby share could lower agreement, and a lower agreement makes the target easier to reach. The safeguard was fixed before anyone compared the labels: if hit or bounce F1 is below 0.95, both owners go through every difference before that F1 becomes the target. What they learn may change the labelling rules and the gold. It never tunes a model or threshold, because the game is a test game.
+
+`v_302f86d1c02f74a0` is no longer the agreement game. It becomes an ordinary dev game that Claude drafts and Robby reviews. The split stays at 4 dev and 8 test games, and Claude drafts all 12. The agreement game no longer has to be a dev game.
+
+### The result and the target (15 December 2026)
+
+`dink eval agreement v_642722c65f9a99e5 --labellers robby marti` ran on three pairs of versions.
+
+| Run | Versions | Hit F1 | Bounce F1 | Net F1 |
+|---|---|---|---|---|
+| Blind | Marti v6 against Robby v1 | 0.986 | 0.954 | 0 |
+| Rules settled | Marti v12 against Robby v2 | 0.991 | 0.962 | 1.000 |
+| Reconciled | Marti v15 against Robby v3 | 1.000 | 1.000 | 1.000 |
+
+Marti saved v1 to v6 without seeing Claude's draft or Robby's version, so v6 is Marti's last blind version. After v6, Marti saw the differences from Robby's v1. v7 added net marks and v8 changed three end reasons, and v8 against Robby v1 gives the same hit and bounce F1 with net F1 0.762. Most of the blind gap came from end-reason rules nobody had written down, which `docs/LABELLING.md` now lists. The owners then went through every difference. In the reconciled files every hit, bounce and net touch matches within 2 frames, and one rally end still differs by 26 frames.
+
+Only the blind run measures two people labelling apart. The later runs measure consensus, so they can't set a target. The events target is hit F1 0.986 and bounce F1 0.954, so with the 0.03 margin the pipeline needs at least 0.956 for hits and 0.924 for bounces. Both are above the 0.95 safeguard, so no difference review was needed before the target was set. The reconciled files are this game's gold. `dink eval agreement` reads each labeller's latest version, so a new run scores the reconciled files, and the blind run's inputs are kept as Marti v6 and Robby v1.
 
 ## Where the pictures go and where the tooling lives
 
