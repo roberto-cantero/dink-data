@@ -3,7 +3,8 @@
 All reading and validation happens here, so the scorers stay pure functions of the `EvalSet`.
 Each video's split comes from the catalog, and `train` is refused. A run file that is missing
 is None, and its stage's rows say `not_run`. A run, gold or calibration file that is present
-but invalid raises `EvalInputError` with its path, so bad data never becomes a number.
+but invalid raises `EvalInputError` with its path, so bad data never becomes a number. A
+run.json that names another run of the same video isn't used, and a note says so.
 
 Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
 first handle in alphabetical order is used and a note says so.
@@ -109,7 +110,9 @@ class RunFiles:
     players: pa.Table | None = None
     candidates: pa.Table | None = None
     run: RunRecord | None = None
-    """run.json: each stage's status, device and seconds."""
+    """run.json: each stage's status, device and seconds. None too when `run_is_for_other`."""
+    run_is_for_other: bool = False
+    """Whether the folder has a run.json that names another run, which isn't used."""
 
 
 @dataclass(frozen=True)
@@ -474,12 +477,20 @@ class _Reader:
             if problems := check_highlights(highlights, events):
                 raise EvalInputError(path, "; ".join(problems))
         record: RunRecord | None = found.get("run")
-        if record is not None and (record.run_id, record.video_id) != (run_id, video_id):
+        if record is not None and record.video_id != video_id:
+            # The parquet files hold no video id, so only this shows they may be another video's.
             raise EvalInputError(
                 f"runs/{run_id}/{video_id}/run.json",
-                f"is for {record.video_id} in run {record.run_id}. Run dink run on the copied "
-                "folder to update it",
+                f"is for {record.video_id}, so the folder's other files may be too. Copy the "
+                "right files into a new run id",
             )
+        if record is not None and record.run_id != run_id:
+            self.notes.append(
+                f"{video_id}'s run.json is for run {record.run_id}, so the GPU time rows leave it "
+                "out. Run dink run on the copied folder to update it."
+            )
+            found["run"] = None
+            found["run_is_for_other"] = True
         return RunFiles(**found)
 
     def gold_events(self, video_id: str, listing: dict[str, Listing]) -> GoldFile[EventLog] | None:
