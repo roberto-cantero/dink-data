@@ -5,14 +5,14 @@ Each subcommand is built in its own ticket (docs/DESIGN.md section 14). Until th
 """
 
 import os
-import re
-import subprocess
 from enum import StrEnum
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, cast
 
 import typer
+
+from dinkdata.run.commit import git_commit
 
 if TYPE_CHECKING:
     from dinkdata.data.r2 import ListingStore
@@ -368,6 +368,8 @@ def studio(
 
 LOCAL_CAMERAS = Path("data/cameras-local")
 """Where `dink calibrate --local` saves: a scratch folder that dink run never reads."""
+R2_CAMERAS = Path("data/r2/cameras")
+"""The calibrations dink run and dink eval read, copied from R2."""
 
 
 @app.command()
@@ -387,8 +389,8 @@ def calibrate(
     cameras: Annotated[
         Path | None,
         typer.Option(
-            help="Local folder of calibrations. Defaults to data/cameras, the folder dink run "
-            "reads, or data/cameras-local with --local.",
+            help="Local folder of calibrations. Defaults to data/cameras, or "
+            "data/cameras-local with --local.",
             show_default=False,
         ),
     ] = None,
@@ -396,7 +398,7 @@ def calibrate(
         bool,
         typer.Option(
             "--local",
-            help="Skip R2 and save to a scratch folder, never the one dink run reads.",
+            help="Skip R2 and save to a scratch folder, never one that copies R2.",
         ),
     ] = False,
     from_version: Annotated[
@@ -446,10 +448,10 @@ def calibrate(
 
     if local:
         cameras = cameras or LOCAL_CAMERAS
-        if cameras.resolve() == CAMERAS.resolve():
+        if cameras.resolve() in (CAMERAS.resolve(), R2_CAMERAS.resolve()):
             typer.echo(
-                f"--local saves never reach R2, so they can't go to {CAMERAS}, which dink run "
-                f"reads. Leave out --cameras to save to {LOCAL_CAMERAS}.",
+                f"--local saves never reach R2, so they can't go to {cameras}, which holds "
+                f"R2's calibrations. Leave out --cameras to save to {LOCAL_CAMERAS}.",
                 err=True,
             )
             raise typer.Exit(code=1)
@@ -539,9 +541,6 @@ def run_pipeline(
     videos: Annotated[
         Path, typer.Option(help="Folder with {video_id}.mp4 and {video_id}.frames.parquet.")
     ] = Path("data/videos"),
-    cameras: Annotated[Path, typer.Option(help="Local calibrations, as in R2.")] = Path(
-        "data/cameras"
-    ),
     render: Annotated[
         bool, typer.Option("--render/--no-render", help="Render a reel MP4 for every player.")
     ] = True,
@@ -555,34 +554,62 @@ def run_pipeline(
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
-    It reads only local files, never R2. Stages whose files exist are skipped, so a stopped run
-    resumes. Stages not built yet are skipped with a note.
+    It reads only local files, never R2, and the calibration comes from cameras/ in --folder.
+    run.json records each stage's status, device and seconds. Stages whose files exist are
+    skipped, so a stopped run resumes. Stages not built yet are skipped with a note. Before the
+    first stage that runs, it checks that the camera's calibration fits this video, and reports a
+    camera that may have moved.
     """
     from dinkdata.run.pipeline import StageError, run_stages
-    from dinkdata.run.stages import STAGES, RunInputError, default_run_id, open_run
+    from dinkdata.run.stages import (
+        STAGES,
+        RunInputError,
+        check_camera,
+        default_run_id,
+        open_run,
+        run_info,
+    )
 
     if rally_end not in ("ball", "serve"):
         typer.echo("--rally-end must be ball or serve.", err=True)
         raise typer.Exit(code=1)
     run_id = run_id or default_run_id() + ("-serve" if rally_end == "serve" else "")
+    flags: list[str] = []
     try:
         ctx = open_run(
             video_id,
             run_id,
             folder=folder,
             videos=videos,
-            cameras=cameras,
             camera_id=camera,
             render=render,
             use_ball=rally_end == "ball",
             log=typer.echo,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
-        run_stages(STAGES, ctx, out=ctx.out, only=only, force=force, log=typer.echo)
+
+        def check() -> None:
+            if flag := check_camera(ctx):
+                flags.append(flag)
+
+        run_stages(
+            STAGES,
+            ctx,
+            out=ctx.out,
+            info=run_info(ctx),
+            only=only,
+            force=force,
+            log=typer.echo,
+            before_first=check,
+        )
     except (RunInputError, StageError, ValueError) as error:
         typer.echo(str(error), err=True)
+        for flag in flags:
+            typer.echo(flag)
         raise typer.Exit(code=1) from None
     typer.echo(f"Run {run_id} is in {ctx.out}")
+    for flag in flags:
+        typer.echo(flag)
 
 
 eval_app = typer.Typer()
@@ -659,7 +686,7 @@ def eval_run(
             typer.echo(against_report(store, run, against, split, METRICS), nl=False)
             return
         assert split is not None
-        eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=_git_commit())
+        eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=git_commit())
         rows = score(eval_set)
         typer.echo(render_table(rows, notes(eval_set)))
         path = write_csv(store, rows)
@@ -702,7 +729,7 @@ def eval_agreement(
 
     store = _eval_store(r2, folder)
     try:
-        eval_set = load_agreement_set(store, video_id, labellers, eval_commit=_git_commit())
+        eval_set = load_agreement_set(store, video_id, labellers, eval_commit=git_commit())
         rows = score_agreement(eval_set)
         typer.echo(render_table(rows, agreement_notes(eval_set), title(eval_set)))
         path = write_csv(store, rows, path=csv_path(video_id))
@@ -730,27 +757,6 @@ def _appended(count: int, path: str, r2: bool, folder: Path) -> None:
         typer.echo(f"Appended {count} rows to {path} in R2.")
     else:
         typer.echo(f"Appended {count} rows to {folder / path} on this machine. It isn't in R2.")
-
-
-def _git_commit() -> str:
-    """The checked-out commit, so a CSV row says which eval code made it. A tree with
-    uncommitted changes to tracked files gets a -dirty suffix."""
-    try:
-        head = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
-        )
-        status = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return "unknown"
-    commit = head.stdout.strip()
-    if head.returncode != 0 or not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        return "unknown"
-    return f"{commit}-dirty" if status.returncode == 0 and status.stdout.strip() else commit
 
 
 @app.command()

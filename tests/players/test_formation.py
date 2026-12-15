@@ -3,7 +3,7 @@
 import pytest
 
 from dinkdata.court.zones import Point
-from dinkdata.players.formation import People, find_serves, stance
+from dinkdata.players.formation import DEEP_FT, KITCHEN_FT, People, find_serves, stance
 
 # Near team serves from the right: the near server stands right of centre, which is larger x for
 # the near team. The far receiver on the far team's right is at smaller x, back at its baseline,
@@ -28,6 +28,11 @@ def test_a_far_serve_from_the_left():
     assert found is not None
     assert (found.half, found.side) == ("far", "left")
     assert (found.server, found.partner, found.receiver, found.receiver_partner) == (0, 1, 2, 3)
+
+
+def test_the_kitchen_cut_stays_below_the_deep_cut():
+    """A receiver must never count as both back and in front: a retune must keep the order."""
+    assert KITCHEN_FT < DEEP_FT
 
 
 def test_everyone_at_the_kitchen_is_no_formation():

@@ -22,16 +22,19 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
-  GPU time, foot error before anyone has clicked feet on the split, or the marker check before
-  anyone has named feet on it, has the status `not measured` and a reason.
+  GPU time in a run with no `run.json`, foot error before anyone has clicked feet on the split,
+  or the marker check before anyone has named feet on it, has the status `not measured` and a
+  reason.
 - `dink eval --run <new> --against <old>` compares two runs from their CSV rows. It prints each
   metric's change and the verdict per camera setup (see Comparing two runs). The flag is
   `--against`, not `--baseline`, because baseline already means the median-count prediction.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1. When both labellers clicked feet on the video, it adds
-  `foot_click_agreement_ft` (see Foot rows), and then it needs no full-event gold.
+  the events gate reads its F1 from the agreement game only, never from the test game that
+  checks Claude's drafts against hand labels (ADR 0022). When both labellers clicked feet on
+  the video, it adds `foot_click_agreement_ft` (see Foot rows), and then it needs no
+  full-event gold.
 
 ## Matching
 
@@ -106,7 +109,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
-| GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
+| GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 
 ## Ball rows
 
@@ -295,6 +298,28 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   With no named foot clicks on the split, both rows say `not measured`.
 - The intervals resample whole videos. There is no target yet. One is agreed after the first
   real measurement, as for partner identity.
+
+## GPU time rows
+
+- The seconds come from each video's `run.json`, which `dink run` writes. Only stages with the
+  status `ok` count. A failed stage doesn't, and neither does a `skipped` one, whose files came
+  from another run.
+- `gpu_seconds_per_video` sums a video's stages that ran on CUDA and averages the videos.
+  `gpu_seconds_{stage}`, such as `gpu_seconds_players`, is the mean for one stage, and appears
+  only when that stage ran on CUDA.
+- `cpu_and_mps_seconds_per_video` does the same for every stage that ran on a CPU or on MPS, so
+  a run on a Mac never passes for GPU time.
+- A video with no such stage is left out of a row rather than counted as 0. `n` is the videos
+  counted. When some of a video's files were copied from another run, its total holds only the
+  stages this run ran, so compare the stage rows instead.
+- No gold is needed, so every video of the split in the run counts. A video whose run folder has
+  no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
+  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on
+  any video, the rows are `not measured`.
+- These rows aren't the cost per video. They count the clock time of each stage that ran on
+  CUDA, with its decoding and file writes. They leave out the CPU stages, setup and idle time
+  on the same pod, which the pod still bills.
+- Every row is information, and its interval resamples videos.
 
 ## Comparing two runs
 

@@ -369,7 +369,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Pretrained, fine-tuning | Already trained on general data, and trained further on ours |
 | Train, dev and test splits | Data to learn from, data to tune choices on, and data used only to report results |
 | Held-out facility, overfitting | A facility used only for testing, and a model that memorises its training data |
-| Gold, silver labels | The hand-made answer key, which never trains, and model output corrected by a person, which does |
+| Gold, silver labels | The answer key a person made or checked, which never trains, and model output corrected by a person, which does |
 | Self-training | A model labels new data and retrains on its confident labels |
 | Confidence | The model's certainty from 0 to 1. It decides review order and which stats ship |
 | Precision, recall, F1 | Of what we found, the share that was right. Of what was there, the share we found. F1 combines both |
@@ -432,17 +432,22 @@ therefore be built and tested alone, using the saved outputs of earlier stages.
 | 12 | Highlights | `highlights.json` with a clip list per player, and a reel MP4 per player | Marti |
 | | Studio and eval | Labels, calibrations, patches, metrics | Both |
 
-`dink run <video_id>` runs the stages in the order players, ball, rallies, events, stats,
-report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the layout
-`dink eval` reads. The rallies stage writes `events.json` with games, rallies, serves and
-winners and no events. The events stage fills in events and end reasons, and may move a
-rally's `end_frame` and `conf`, and from M3 set its winner from the ball when the ball winner
-passes its threshold (section 6.8). Highlights runs last, so the reels cut the final rallies.
-A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it
-or an earlier stage has run since, in this command or an earlier one, because it may read what
-changed. A counter per stage in `.stages/` records the order the stages last finished in,
-and a stage that fails loses its counter, so it runs again. A stage not built yet is skipped
-with a note. The prototype's `dink run` reads only local files, never R2.
+`dink run <video_id>` runs the stages in the order players, background, ball, rallies, events,
+stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the
+layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
+eval` uses, and a camera with no calibration stops the run. The rallies stage writes
+`events.json` with games, rallies, serves and winners and no events. The events stage fills in
+events and end reasons, and may move a rally's `end_frame` and `conf`, and from M3 set its
+winner from the ball when the ball winner passes its threshold (section 6.8). Highlights runs
+last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
+resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
+earlier one, because it may read what changed. `run.json` in the video's folder replaces the
+earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
+finished, and those times give the order the stages last finished in. A stage that fails is
+recorded as failed with its error type, so it runs again. Files copied in from another run
+aren't made again. Their stages are recorded as skipped, so their seconds aren't counted twice.
+A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files,
+never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -520,7 +525,9 @@ at y = 22 and the kitchen lines are at y = 15 and y = 29.*
 1. A person clicks the visible named court points, several points along each visible line,
    and the top of the net, which is 36 in high at the sidelines and 34 in at the centre. The
    click tool is a local browser page started by `dink calibrate <camera_id>`, and it is the
-   studio's Calibrate mode.
+   studio's Calibrate mode. In M1, Claude drafts the clicks for every camera in the catalog
+   and saves them with the studio's own save code under the labeller `claude`. Robby reviews
+   each camera's fitted lines, and a rejected camera gets a new version (ADR 0022).
 2. A solver fits a pinhole camera with radial lens distortion, using
    `scipy.optimize.least_squares` with a robust loss. It moves points to their places, line
    points onto their lines and the net tops to their heights. Rec nets can sag, so the net
@@ -544,9 +551,10 @@ The prototype needs this one-time calibration for each camera before `dink run` 
 games, including the held-out facilities' cameras, since calibrating isn't training.
 
 From M1, each video's background is compared with the projected court lines. A mismatch flags
-a camera that moved. A calibration takes about 5 minutes by hand (#99), so our sample of about
-100 cameras takes about 8 hours. All of PickleCam could reach 1,400 cameras, about 117 hours of
-clicking, so M4 trains an automatic calibration model on our own calibrations.
+a camera that moved. A calibration takes about 5 minutes by hand (#99), so the 133 cameras in
+our catalog would take about 11 hours. Claude's drafts cut that to about 1 minute of review per
+camera. All of PickleCam could reach 1,400 cameras, about 117 hours of clicking, so M4 trains
+an automatic calibration model on the train cameras' approved calibrations.
 
 ### 6.4 Background (`dinkdata.ball`, Robby)
 
@@ -818,6 +826,7 @@ personal data.
 | `candidates.parquet` | For each candidate, `frame`, `t`, `conf`, the hit, bounce and net probabilities, and the hitter probabilities for p1 to p4 |
 | `events.json` | The game log, shown below |
 | `stats.json` | For each game, subject (player or team) and stat: value, num, den, conf, shipped and reason. Depth stats hold bucket counts and the landing map holds court points |
+| `run.json` | One run of one video: run id, video id, code commit, Docker image tag and start time, and for each stage its status (`ok`, `skipped` or `failed`), finish time, device type and name, seconds and error type |
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
 | `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
@@ -876,10 +885,11 @@ catalog/catalog.parquet, catalog/id_map.parquet (private)
 videos/{video_id}.mp4, videos/{video_id}.frames.parquet
 cameras/{camera_id}/v{n}/camera.json and clicks.json
 labels/gold-events/{video_id}/{labeller}/v{n}.json
+labels/gold-drafts/{video_id}/claude/v{n}.json
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
-runs/{run_id}/{video_id}/  backgrounds, ball, players, candidates, events, stats, report, highlights
+runs/{run_id}/{video_id}/  run.json, backgrounds, ball, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv
 ```
@@ -936,13 +946,13 @@ side. Frame rate, resolution and size come from the file at fetch time.
 
 | Label set | Purpose | Size |
 |---|---|---|
-| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups, split 6 each between the owners. They also give rally-level labels |
+| Gold, full events | The answer key for events and per-player stats. Never trains | 12 games, 4 dev and 8 test from held-out facilities covering all setups. In M1, Claude drafts 11 and Robby reviews every rally, and both owners label the agreement game by hand. They also give rally-level labels |
 | Gold, rally level | The answer key for rally winners, serve states, game boundaries and highlight clip edges. It also records the score as played and rule deviations, to measure how often players get the score wrong | About 50 more games, 20 dev and 30 test, about 10 minutes each |
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
 | Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
 | Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
-| Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners |
+| Agreement game | Measuring how well two people agree, the realistic ceiling | One of the 4 dev games, labelled by both owners by hand, without a Claude draft or each other's labels |
 
 Labels are files that point into the unchanged video by frame and timestamp. That's why exact
 frame access matters.
@@ -962,8 +972,19 @@ calibrated, each bounce keeps the pixel you clicked.
 5. Save. The file goes to `labels/gold-events/<video_id>/<your name>/v<n>.json` and then to
    R2, and nothing is overwritten.
 
-A full-event game realistically takes 3 to 5 hours, so the 12 games take each owner 18 to 30
-hours during M1. Start with 2 dev and 2 test games, so the eval command has data early.
+A full-event game realistically takes 3 to 5 hours by hand, so 12 games would take each owner
+18 to 30 hours. In M1, Claude instead drafts every full-event game except the agreement game, and
+Robby reviews every rally against the video and fixes what is wrong (ADR 0022). Robby's review
+of one 28-rally game took about 20 minutes. Each draft is kept in `labels/gold-drafts/`, which
+eval never reads, and the reviewed file goes to `labels/gold-events/` under Robby's name. Start
+with 2 dev and 2 test games, so the eval command has data early.
+
+A reviewer who starts from a draft can miss what the draft missed, so reviewed drafts can't
+measure how well two people agree. Both owners label the agreement game by hand, without a draft
+and without seeing each other's labels. The hit and bounce targets still come from that game.
+Marti also labels one test game by hand, without seeing the draft or Robby's version, and
+`dink eval agreement` compares it with Robby's version. No test number from this gold is
+reported before that comparison.
 
 A rally-level game takes about 10 minutes in the minimal tool, available from M0. Play the
 video, press a key at each serve, pick the server and side, pick the winner after each rally,
@@ -1029,7 +1050,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
-| GPU time | GPU-seconds per video for each stage, as information. The cost-per-video target waits for M4 |
+| GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
 | Gate | Requirement | Milestone |
@@ -1395,7 +1416,7 @@ The M2 to M4 issues are written when those milestones start.
 These questions are still open.
 1. When will the read-only endpoint exist? PickleCam builds it after the prototype.
 2. How common are stacking, rule breaks and mid-game end switches? The rally-level gold set will tell.
-3. How well do two people agree on hits and bounces? We'll measure it in M1.
+3. How well do two people agree on hits and bounces? We'll measure it in M1 on the agreement game, which both owners label by hand.
 4. What held-back error can we reach? Answered in #165: the 105 approved train and dev calibrations have a median review error of 2.56 px and a 95th percentile of 5.92 px.
 5. How do beta players receive reports and reels, through PickleCam with the video or from the owners directly?
 6. Is a 70% coverage floor right?
@@ -1464,7 +1485,7 @@ review.
 | 33 | DinkData is a standalone app until PickleCam approves the prototype, and M4 becomes Integration and beta | PickleCam pays only for accurate, reliable stats. Prototype grilling, 21 October 2026 |
 | 34 | The prototype renders a reel MP4 for every player. The web player over PickleCam's video waits for M4 | The web player depends on PickleCam's systems. ADR 0012 |
 | 35 | The prototype processes every frame. Speed-ups and the cost target wait for M4, and eval reports GPU time as information | Shortcuts add code and can cost accuracy. ADR 0018 |
-| 36 | `dink run` takes an ingested game and finds its camera in the catalog. Each new camera gets a one-time hand calibration | Loose files and automatic camera matching and calibration are M4. ADR 0018 |
+| 36 | `dink run` takes an ingested game and finds its camera in the catalog. Each new camera gets a one-time calibration, drafted by Claude and reviewed by Robby in M1 | Loose files and automatic camera matching and calibration are M4. ADR 0018 |
 | 37 | R2 stays as the development store, and `dink run` reads models from a local folder | Labels and games need one shared, backed-up place. ADR 0006 |
 | 38 | A training run that measurably improves accuracy can exceed the $50 monthly budget if both owners agree first | Accuracy wins over saving money |
 | 39 | M0 uses RunPod only, with prepaid credit as the cap and a 4-hour timer on every pod. Modal waits for batch eval and Vast.ai for the M4 benchmark | One account until a ticket needs more. RunPod can't stop idle pods |
@@ -1472,6 +1493,8 @@ review.
 | 41 | The rally labeller's reference crops are uploaded with the labels to the private `labels/` folder in R2 and its backup | Labellers need them to tell partners apart, and the bucket already holds the full videos |
 | 42 | Each camera is fitted alone first, the click tool saves the raw clicks, and the held-back error is leave-one-out over the keypoints | Camera models are unknown, so lens groups wait for real residuals, and refits need the clicks. ADR 0020 |
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
+| 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
+| 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Both owners label the agreement game by hand, and Marti labels one drafted test game by hand as a check | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
 
 ## Appendix B: Questions for the PickleCam backend developer
 

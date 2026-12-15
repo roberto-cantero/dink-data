@@ -82,6 +82,17 @@ def test_padding_never_runs_into_the_next_serve(labels):
     assert clip.end_t < next_start
 
 
+def test_back_to_back_clips_never_overlap(labels):
+    # g1_r1 ends at 135.57 and g1_r2 starts at 151.28. With this padding the first clip runs to
+    # just before g1_r2's serve, and the second would start 10 s before it, inside the first.
+    highlights = build_highlights(
+        picks(pick("g1_r1"), pick("g1_r2")), labels, start_pad=10.0, end_pad=20.0
+    )
+    first, second = highlights.reels[0].clips
+    assert second.start_t == first.end_t
+    assert second.start_t < labels.games[0].rallies[1].start_t
+
+
 def test_start_padding_never_goes_negative(labels):
     # g1_r1 is this video's first rally; 1 second of padding would go below zero.
     highlights = build_highlights(picks(pick("g1_r1")), labels, start_pad=1000.0)

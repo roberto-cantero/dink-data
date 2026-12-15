@@ -50,6 +50,7 @@ from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
 from dinkdata.data.r2 import ListingStore, RcloneError
 from dinkdata.studio import calibrate, events, feet, named_feet, rally, store, sync
+from dinkdata.video import median as video_median
 
 logger = logging.getLogger(__name__)
 
@@ -627,8 +628,8 @@ def create_calibrate_app(
     table = FRAMES.read(frames)
     source = FrameSource(video, table)
     try:
-        sampled = calibrate.sample_frames(len(source))
-        median = jpeg(calibrate.median_picture(video, table, sampled))
+        sampled = video_median.sample_frames(len(source))
+        median = jpeg(video_median.median_picture(video, table, sampled))
     except BaseException:
         source.close()
         raise

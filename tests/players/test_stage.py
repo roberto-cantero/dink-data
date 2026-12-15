@@ -33,14 +33,14 @@ def boxes_at(feet: list[tuple[float, float]]) -> np.ndarray:
 
 
 class Detector:
-    """Four people in a serve formation for the first 1.2 s of sampled frames, then a rally."""
+    """Four people in a serve formation for the first 1.4 s of sampled frames, then a rally."""
 
     def __init__(self) -> None:
         self.calls = 0
 
     def __call__(self, image, region=None) -> Detections:
         self.calls += 1
-        feet = SERVE if self.calls <= 12 else RALLY
+        feet = SERVE if self.calls <= 15 else RALLY
         return Detections(boxes_at(feet), np.full(4, 0.9, dtype=np.float32))
 
 

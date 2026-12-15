@@ -20,6 +20,7 @@ from tests.eval import smoke_ball
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, events
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.foot_faults import FOOT_REASONS, FOOT_ROWS, FOOT_TABLE, add_foot_faults
+from tests.eval.gpu_seconds import GPU_ROWS, GPU_TABLE, add_gpu_seconds
 from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
 from tests.eval.marker_faults import MARKER_ROWS, MARKER_TABLE, add_marker_faults
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
@@ -56,12 +57,9 @@ TABLE = f"""\
 | calibration | flagged_for_review | not measured |  |  |
 {smoke_ball.TABLE}{EVENT_TABLE}{STAT_TABLE}{RALLY_TABLE}{WINNER_TABLE}\
 {PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}{MARKER_TABLE}\
-| gpu_time | gpu_seconds_per_video | not measured |  |  |
-
+{GPU_TABLE}
 Not measured or not run:
-{REVIEW_REASONS}{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
-- gpu_time gpu_seconds_per_video: waits for #54 to record GPU time in a run
-
+{REVIEW_REASONS}{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}
 Gold versions:
 - {V1} gold-events robby v2
 - {V1} feet marti v1
@@ -118,17 +116,7 @@ CSV_ROWS = [
     *FOOT_ROWS,
     *HIGHLIGHT_ROWS,
     *MARKER_ROWS,
-    (
-        "all",
-        "gpu_time",
-        "gpu_seconds_per_video",
-        None,
-        None,
-        None,
-        0,
-        "not_measured",
-        "waits for #54 to record GPU time in a run",
-    ),
+    *GPU_ROWS,
 ]
 
 
@@ -156,6 +144,7 @@ def bucket(tmp_path) -> Bucket:
     add_foot_faults(b)
     add_highlight_faults(b)
     add_marker_faults(b)
+    add_gpu_seconds(b)
     return b
 
 
@@ -295,7 +284,7 @@ def test_a_missing_folder_says_how_to_read_r2(tmp_path):
 
 
 def test_eval_commit_marks_a_dirty_tree(monkeypatch):
-    import dinkdata.cli as cli
+    import dinkdata.run.commit as commit
 
     answers = {
         ("git", "rev-parse", "--short", "HEAD"): "abc1234\n",
@@ -306,10 +295,10 @@ def test_eval_commit_marks_a_dirty_tree(monkeypatch):
         def __init__(self, out):
             self.stdout, self.returncode = out, 0
 
-    monkeypatch.setattr(cli.subprocess, "run", lambda args, **_: Done(answers[tuple(args)]))
-    assert cli._git_commit() == "abc1234-dirty"
+    monkeypatch.setattr(commit.subprocess, "run", lambda args, **_: Done(answers[tuple(args)]))
+    assert commit.git_commit() == "abc1234-dirty"
     answers[("git", "status", "--porcelain", "--untracked-files=no")] = ""
-    assert cli._git_commit() == "abc1234"
+    assert commit.git_commit() == "abc1234"
 
 
 def test_a_ball_video_without_a_calibration_is_left_out_with_a_note(bucket):

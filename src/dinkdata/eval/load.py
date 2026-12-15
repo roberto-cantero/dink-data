@@ -41,6 +41,7 @@ from dinkdata.contracts.highlights import Highlights, check_highlights
 from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.rallies import RallyLabels
+from dinkdata.contracts.run import RunRecord
 from dinkdata.contracts.stats import Stats, check_stats
 from dinkdata.court.calibration import CalibrationFileError, latest_calibration
 from dinkdata.data import r2
@@ -107,6 +108,8 @@ class RunFiles:
     ball: pa.Table | None = None
     players: pa.Table | None = None
     candidates: pa.Table | None = None
+    run: RunRecord | None = None
+    """run.json: each stage's status, device and seconds."""
 
 
 @dataclass(frozen=True)
@@ -250,6 +253,7 @@ RUN_READERS: dict[str, Callable[[Path], Any]] = {
     "ball": BALL.read,
     "players": read_players,
     "candidates": CANDIDATES.read,
+    "run": lambda p: load(RunRecord, p),
 }
 RUN_FILE_NAMES = {
     "events": "events.json",
@@ -258,6 +262,7 @@ RUN_FILE_NAMES = {
     "ball": "ball.parquet",
     "players": "players.parquet",
     "candidates": "candidates.parquet",
+    "run": "run.json",
 }
 
 
@@ -468,6 +473,13 @@ class _Reader:
                 raise EvalInputError(path, "the run has no events.json with its clips' rallies")
             if problems := check_highlights(highlights, events):
                 raise EvalInputError(path, "; ".join(problems))
+        record: RunRecord | None = found.get("run")
+        if record is not None and (record.run_id, record.video_id) != (run_id, video_id):
+            raise EvalInputError(
+                f"runs/{run_id}/{video_id}/run.json",
+                f"is for {record.video_id} in run {record.run_id}. Run dink run on the copied "
+                "folder to update it",
+            )
         return RunFiles(**found)
 
     def gold_events(self, video_id: str, listing: dict[str, Listing]) -> GoldFile[EventLog] | None:

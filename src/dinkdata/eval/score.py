@@ -13,10 +13,10 @@ from dinkdata.eval import (
     calibration,
     events,
     feet,
+    gpu_time,
     highlights,
     marker,
     partners,
-    pending,
     rallies,
     rally_winners,
     stats,
@@ -26,13 +26,13 @@ from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import review_notes, score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.feet import feet_notes, score_feet
+from dinkdata.eval.gpu_time import gpu_time_notes, score_gpu_time
 from dinkdata.eval.highlights import highlight_notes, score_highlights
 from dinkdata.eval.load import EvalSet
 from dinkdata.eval.marker import marker_notes, score_marker
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.partners import partner_notes, score_partners
-from dinkdata.eval.pending import score_not_measured
 from dinkdata.eval.rallies import score_rallies, score_serve_states, unfinished_notes
 from dinkdata.eval.rally_winners import score_rally_winners
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
@@ -51,7 +51,7 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_feet,
     score_highlights,
     score_marker,
-    score_not_measured,
+    score_gpu_time,
 ]
 METRICS: list[Metric] = [
     *calibration.METRICS,
@@ -65,7 +65,7 @@ METRICS: list[Metric] = [
     *feet.METRICS,
     *highlights.METRICS,
     *marker.METRICS,
-    *pending.METRICS,
+    *gpu_time.METRICS,
 ]
 
 
@@ -89,4 +89,5 @@ def notes(eval_set: EvalSet) -> list[str]:
         *highlight_notes(eval_set),
         *marker_notes(eval_set),
         *baseline_notes(eval_set),
+        *gpu_time_notes(eval_set),
     ]

@@ -16,7 +16,6 @@ from dinkdata.eval.calibration import (
     score_calibration,
 )
 from dinkdata.eval.load import EvalSet, RunFiles, VideoInputs
-from dinkdata.eval.pending import score_not_measured
 from tests.contracts.examples import example
 from tests.court.clicks import drafted
 from tests.eval.bucket import C1, C2, C3, events
@@ -183,16 +182,3 @@ def test_events_without_a_calibration_are_not_measured():
         ("not_measured", "no events.json in the run names a calibration")
     }
     assert len(rows) == 3
-
-
-def test_gpu_time_is_not_measured():
-    rows = score_not_measured(eval_set(video(1, None)))
-    assert [(r.stage, r.metric, r.setup, r.status, r.reason) for r in rows] == [
-        (
-            "gpu_time",
-            "gpu_seconds_per_video",
-            "all",
-            "not_measured",
-            "waits for #54 to record GPU time in a run",
-        ),
-    ]

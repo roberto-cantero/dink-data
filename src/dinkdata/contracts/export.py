@@ -24,6 +24,7 @@ from dinkdata.contracts.named_feet import NamedFootLabelRow
 from dinkdata.contracts.patch import Patch
 from dinkdata.contracts.players import PlayerRow
 from dinkdata.contracts.rallies import RallyLabels
+from dinkdata.contracts.run import RunRecord
 from dinkdata.contracts.stats import Stats
 
 BASE_URL = "https://github.com/roberto-cantero/dink-data/contracts"
@@ -50,6 +51,7 @@ SOURCES: dict[str, tuple[Any, str]] = {
         list[NamedFootLabelRow],
         "DinkData named foot clicks (named_foot_labels.parquet rows)",
     ),
+    "run": (RunRecord, "DinkData run record (run.json)"),
     "stats": (Stats, "DinkData per-player stats (stats.json)"),
     "patch": (Patch, "DinkData corrections to a run (patch.json)"),
     "eval_rows": (list[EvalRow], "DinkData eval results (eval/{run_id}.csv rows)"),

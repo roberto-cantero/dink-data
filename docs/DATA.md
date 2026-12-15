@@ -17,12 +17,13 @@ videos/{video_id}.frames.parquet                     frame timestamps
 cameras/{camera_id}/v{n}/camera.json                 calibrations
 cameras/{camera_id}/v{n}/clicks.json                 the clicks each calibration was fitted from
 labels/gold-events/{video_id}/{labeller}/v{n}.json   full-event gold
+labels/gold-drafts/{video_id}/claude/v{n}.json       Claude's drafts of full-event gold, never read by eval (ADR 0022)
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json  rally-level gold
 labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
 labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
-runs/{run_id}/{video_id}/                            pipeline outputs
+runs/{run_id}/{video_id}/                            pipeline outputs, and run.json with each stage's status, device and seconds
 models/{name}/{version}/                             checkpoint, config, eval results
 eval/{run_id}.csv                                    metric history
 ```
@@ -88,16 +89,21 @@ that folder, and this command downloads every calibration there:
 uv run --env-file .env rclone copy r2:dinkdata/cameras data/cameras --immutable
 ```
 
-`camera_for_video` in `dinkdata.court.calibration` finds a video's calibration, and `dink run`
-switches to it in #154. It reads the video's `camera_id` from the catalog and returns the
-highest version under `cameras/{camera_id}/`, or none when the camera has no calibration. It
-reads through the same store as `dink eval`: `data/r2/` by default, or R2. A video missing from
-the catalog stops with an error. `dink eval` already has the catalog row, so it calls
+`dink run` doesn't read `data/cameras/`. It reads the calibrations in `data/r2/cameras/`, so
+copy them there with the command below after a new calibration.
+
+`camera_for_video` in `dinkdata.court.calibration` finds a video's calibration for `dink run`.
+It reads the video's `camera_id` from the catalog and returns the highest version under
+`cameras/{camera_id}/`, or none when the camera has no calibration, which stops the run. It
+reads through the same kind of store as `dink eval`, and `dink run` always gives it the local
+`data/r2/`. A video missing from the catalog stops with an error, unless `dink run --camera`
+names its camera, which needs no catalog. `dink eval` already has the catalog row, so it calls
 `latest_calibration` from the same module with the row's `camera_id`.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
-offline. Fill it with the catalog, the calibrations, the gold labels without the reference
-crops, and the run to score:
+offline. `dink run` reads its catalog and calibrations too, and writes its runs there. Fill it
+with the catalog, the calibrations, the gold labels without the reference crops, and the run to
+score:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog
@@ -202,7 +208,8 @@ already have a game at the same facility, so a mistyped id is an error.
 
 `catalog/id_map.parquet` keeps the court that was typed and its camera id, so the original id
 isn't lost. Ingesting the same game again with the same court keeps the assigned camera. A later
-game on that court still gets the court's own id, so check its picture too.
+game on that court still gets the court's own id. `dink run` reports it when the lines miss the
+paint (`docs/COURT.md`, "The camera-moved check").
 
 If the game was its old camera's only one, that camera leaves the catalog. The command can't give
 the game back to it, and a later game on that court has no `setup` until the camera is calibrated

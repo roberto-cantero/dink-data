@@ -3,6 +3,7 @@
 | Stage | Owner | Writes, in runs/{run_id}/{video_id}/ |
 |---|---|---|
 | players | Marti | players.parquet, crops/ |
+| background | Robby | backgrounds/ |
 | ball | Robby | ball.parquet |
 | rallies | Marti | events.json with games, rallies, serves and winners, and no events |
 | events | Robby | candidates.parquet, and events.json again with events and end reasons |
@@ -14,12 +15,16 @@ A stage not built yet has `run=None`. Robby's stages fill their slots with funct
 the same `RunContext`. The events stage may also move a rally's end and confidence, and from M3
 set its winner from the ball. Highlights runs last, so the reels cut the final rallies.
 
+Before the first stage that runs, `check_camera` compares the calibration with the video's
+paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
+
 `open_run` gathers the inputs from local folders only. The prototype's `dink run` never reads
-R2 (docs/DATA.md).
+R2 (docs/DATA.md). The calibration comes from `cameras/` in the local copy of the bucket, through
+the lookup `dink eval` uses, so a run and its eval agree on the camera. `run_info` gathers what
+run.json says about the run itself.
 """
 
-import re
-import subprocess
+import os
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -32,7 +37,15 @@ from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import RunId, load
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.highlights import Highlights
-from dinkdata.court.floor import load_camera
+from dinkdata.contracts.run import DeviceType
+from dinkdata.court.calibration import (
+    CalibrationFileError,
+    CatalogError,
+    camera_for_video,
+    latest_calibration,
+)
+from dinkdata.court.moved import check_lines
+from dinkdata.data.folder import FolderStore
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
     BALL_FILE,
@@ -42,7 +55,14 @@ from dinkdata.players.stage import (
     run_players,
     run_rallies,
 )
-from dinkdata.run.pipeline import Stage
+from dinkdata.run.commit import git_commit
+from dinkdata.run.device import pick_device
+from dinkdata.run.pipeline import RunInfo, Stage
+from dinkdata.video.median import median_picture, sample_frames
+
+BACKGROUNDS = "backgrounds"
+IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
+"""Set in the Docker image (docs/OPERATIONS.md)."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +83,9 @@ class RunContext:
     """Whether the highlights stage renders reel MP4s."""
     use_ball: bool
     """Whether rallies end at the ball, or always at the next serve formation."""
+    device: DeviceType
+    """The machine's best device, for a stage that runs a model. The player models pick the
+    same one themselves."""
     log: Log
 
     @property
@@ -97,16 +120,20 @@ def _highlights(ctx: RunContext) -> None:
 
 
 def _reels_done(ctx: RunContext) -> bool:
-    """With `render`, every reel in highlights.json has its MP4 in reels/."""
-    if not ctx.render:
-        return True
+    """Every MP4 highlights.json names belongs to this run, not one it was copied from. With
+    `render`, every reel has its MP4 in reels/."""
     reels = load(Highlights, ctx.out / HIGHLIGHTS_FILE).reels
-    return all(r.mp4 is not None and (ctx.out / REELS / Path(r.mp4.path).name).exists()
-               for r in reels)  # fmt: skip
+    paths = [None if r.mp4 is None else r.mp4.path for r in reels]
+    if any(p is not None and not p.startswith(f"{ctx.bucket_prefix}/") for p in paths):
+        return False
+    return not ctx.render or all(
+        p is not None and (ctx.out / REELS / Path(p).name).exists() for p in paths
+    )
 
 
 STAGES: list[Stage[RunContext]] = [
-    Stage("players", "Marti", (PLAYERS_FILE,), _players),
+    Stage("players", "Marti", (PLAYERS_FILE,), _players, uses_gpu=True),
+    Stage("background", "Robby", (BACKGROUNDS,), None),
     Stage("ball", "Robby", (BALL_FILE,), None),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
     Stage("events", "Robby", ("candidates.parquet", EVENTS_FILE), None),
@@ -116,6 +143,37 @@ STAGES: list[Stage[RunContext]] = [
 ]
 
 
+def check_camera(ctx: RunContext) -> str | None:
+    """Log whether the calibration's court lines sit on this video's paint (docs/COURT.md).
+
+    Returns the message when the camera seems to have moved or the check can't tell, so the run
+    can repeat it at the end. It never stops a run: a person decides what the video needs.
+    """
+    name = f"{ctx.camera.camera_id} v{ctx.camera.version}"
+    try:
+        picture = median_picture(ctx.video, ctx.frames, sample_frames(ctx.frames.num_rows))
+    except Exception as error:  # a stage that needs the video raises
+        problem = f"{type(error).__name__}: {error}"
+        ctx.log(f"camera check: can't check {name}, can't read the video: {problem}")
+        return None
+    height, width = picture.shape[:2]
+    size = ctx.camera.image_size
+    if (width, height) != (size.width, size.height):
+        ctx.log(
+            f"camera check: can't check {name}, the video is "
+            f"{width}x{height} and the calibration {size.width}x{size.height}"
+        )
+        return None
+    try:
+        check = check_lines(ctx.camera, picture)
+    except Exception as error:  # the check only reports, so a fault in it must not stop a run
+        ctx.log(f"camera check: can't check {name}: {type(error).__name__}: {error}")
+        return None
+    message = check.message(ctx.camera)
+    ctx.log(message)
+    return None if check.verdict == "ok" else message
+
+
 class RunInputError(ValueError):
     """An input `dink run` needs is missing or doesn't fit."""
 
@@ -123,14 +181,8 @@ class RunInputError(ValueError):
 def default_run_id(today: date | None = None) -> str:
     """`{YYYYMMDD}-{short commit}`, or `{YYYYMMDD}-local` outside a git checkout."""
     day = (today or datetime.now(UTC).date()).strftime("%Y%m%d")
-    try:
-        head = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
-        )
-        commit = head.stdout.strip() if head.returncode == 0 else ""
-    except OSError:
-        commit = ""
-    return f"{day}-{commit if re.fullmatch(r'[0-9a-f]{7,40}', commit) else 'local'}"
+    commit = git_commit().removesuffix("-dirty")
+    return f"{day}-{'local' if commit == 'unknown' else commit}"
 
 
 def catalog_row(folder: Path, video_id: str) -> CatalogRow | None:
@@ -151,21 +203,56 @@ def _probe_fps(video: Path) -> float:
     return float(rate)
 
 
+def _calibration(
+    folder: Path, video_id: str, camera_id: str | None, row: CatalogRow | None
+) -> CameraCalibration:
+    """The latest calibration of `camera_id`, or else of the video's catalog camera."""
+    if camera_id is None and row is None:
+        raise RunInputError(
+            f"{video_id} isn't in {folder}/catalog/catalog.parquet, so pass --camera"
+        )
+    store = FolderStore(folder)
+    try:
+        if camera_id is None:
+            camera = camera_for_video(store, video_id)
+        else:
+            camera = latest_calibration(store, camera_id)
+    except (CalibrationFileError, CatalogError) as error:
+        raise RunInputError(f"{folder}/{error}") from None
+    if camera is None:
+        missing = camera_id or (row.camera_id if row else None)
+        raise RunInputError(
+            f"{missing} has no calibration in {folder}/cameras. Calibrate the camera with dink "
+            "calibrate if it's new, then copy the calibrations from R2 as docs/DATA.md says"
+        )
+    return camera
+
+
+def run_info(ctx: RunContext) -> RunInfo:
+    """What run.json says about this command's run."""
+    return RunInfo(
+        run_id=ctx.run_id,
+        video_id=ctx.video_id,
+        device=ctx.device,
+        code_commit=git_commit(),
+        image_tag=os.environ.get(IMAGE_TAG_VARIABLE) or None,
+    )
+
+
 def open_run(
     video_id: str,
     run_id: str,
     *,
     folder: Path,
     videos: Path,
-    cameras: Path,
     camera_id: str | None,
     render: bool,
     use_ball: bool,
     log: Log,
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
-    camera from the catalog in `folder` or `camera_id`, and the latest calibration in
-    `cameras`."""
+    camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
+    in `folder`."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:
@@ -178,15 +265,7 @@ def open_run(
         if not path.exists():
             raise RunInputError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
     row = catalog_row(folder, video_id)
-    camera_id = camera_id or (row.camera_id if row else None)
-    if camera_id is None:
-        raise RunInputError(
-            f"{video_id} isn't in {folder}/catalog/catalog.parquet, so pass --camera"
-        )
-    try:
-        camera = load_camera(camera_id, root=cameras)
-    except FileNotFoundError as error:
-        raise RunInputError(str(error)) from None
+    camera = _calibration(folder, video_id, camera_id, row)
     recorded = row.uploaded_at.date() if row and row.uploaded_at else None
     return RunContext(
         run_id=run_id,
@@ -199,5 +278,6 @@ def open_run(
         recorded_on=recorded,
         render=render,
         use_ball=use_ball,
+        device=pick_device(),
         log=log,
     )
