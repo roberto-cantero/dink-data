@@ -379,6 +379,12 @@ def test_the_events_page_and_its_files_load(client):
     assert client.get("/static/events.js").status_code == 200
 
 
+def test_the_save_button_saves(client):
+    # Cmd+S saved, but the button had no click handler, so a click did nothing.
+    script = client.get("/static/events.js").text
+    assert '$("save").addEventListener("click", save)' in script
+
+
 # ---- the video and its frames from R2 ----
 
 

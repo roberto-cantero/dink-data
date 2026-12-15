@@ -386,6 +386,8 @@ $("strip").addEventListener("click", (event) => {
 
 // ---- keys ----
 
+$("save").addEventListener("click", save);
+
 document.addEventListener("keydown", (event) => {
   if (!session || event.target.closest?.("input, select, textarea")) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
