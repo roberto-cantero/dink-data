@@ -173,7 +173,9 @@ The prototype's problems are summarised in ADR 0001.
   table and the map's shading, 1.7% of results leave one possible total, and the median result
   leaves 8. With whole percentages, 63% left one. 87% in with 54% deep, 31% medium and 15% short
   could only be 13 of 15.
-- Fix: none planned. Coarser steps or a minimum number of shots would hide more. `stats.json`
+- Fix: none planned. Marti accepted this leak in a review of #175 while reports aren't sent
+  to players (https://github.com/roberto-cantero/dink-data/pull/175#pullrequestreview-6342068398).
+  Coarser steps or a minimum number of shots would hide more. `stats.json`
   keeps the exact values.
 
 ## K13 · The landing map can mark more out errors than the count shows
