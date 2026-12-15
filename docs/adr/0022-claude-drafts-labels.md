@@ -30,14 +30,14 @@ DESIGN 9 had the two owners label 12 full-event games by hand, 6 each, at 3 to 5
 
 A draft starts from the game's rally-level gold, which gives the rally times, the servers and the player pictures. Claude then looks at video frames around every rally and marks each hit, bounce and net touch. A script that follows yellow-green pixels gives a rough ball path that shows where to look. Drafting uses nothing from `dink run` and none of the models eval scores, so the gold doesn't lean toward them. Where a game's camera is calibrated, a script may also show bounces in feet as a check.
 
-The trade-off is that a reviewer can miss what the draft missed, so this gold is weaker evidence than labels made from nothing. A low change count can't tell a good draft from a reviewer who trusted it too much. Two games measure this, merged into one on 15 December 2026 (see below):
+The trade-off is that a reviewer can miss what the draft missed, so this gold is weaker evidence than labels made from nothing. A low change count can't tell a good draft from a reviewer who trusted it too much. Two games measure this:
 
 - The agreement game is the twelfth game. Both owners label it by hand, without a draft or each other's labels, so human agreement and the hit and bounce targets still come from two people.
 - Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's version. `dink eval agreement` compares Marti's labels with Robby's reviewed version. No test number from this gold is reported before that comparison. Eval uses Marti's file for that game, because `marti` sorts before `robby`, unless `--gold-labeller` says otherwise.
 
 ### One game does both jobs (15 December 2026)
 
-Robby decided on 15 December 2026 to merge the two games above into one, so Marti labels one game by hand instead of two. The agreement game is now `v_642722c65f9a99e5`, a test game. Marti labels it by hand without seeing Claude's draft or Robby's version. Robby's version is a reviewed Claude draft, in which Robby checked every rally and changed about 4 of 198 marks. `dink eval agreement` compares Marti's hand labels with Robby's reviewed version. That one comparison is the blind check of Claude's drafts, and its F1 sets the hit and bounce targets for the events gate.
+Robby decided on 15 December 2026 to merge the two games in the list above into one, so Marti labels one game by hand instead of two. The agreement game is now `v_642722c65f9a99e5`, a test game. Marti labels it by hand without seeing Claude's draft or Robby's version. Robby's version is a reviewed Claude draft, in which Robby checked every rally and changed about 4 of 198 marks. `dink eval agreement` compares Marti's hand labels with Robby's reviewed version. That one comparison is the blind check of Claude's drafts, and its F1 sets the hit and bounce targets for the events gate.
 
 The pipeline is scored against reviewed-draft gold, so the distance from an independent hand label to that gold is a fair ceiling for what the pipeline could score. The change saves each owner 3 to 5 hours of hand labelling.
 

@@ -985,8 +985,8 @@ draft or Robby's reviewed version. `dink eval agreement` compares Marti's labels
 version. The comparison is the blind check of the drafts, and its F1 sets the hit and bounce
 targets. The pipeline is scored against reviewed drafts, so how far a hand label lands from them
 is a fair ceiling. An error the draft and Robby share could lower agreement and make the target
-easier, so if hit or bounce F1 is below 0.95, both owners go through every difference before
-that F1 becomes the target. What they learn may change the labelling rules and the gold, but
+easier. If hit or bounce F1 is below 0.95, both owners go through every difference before that
+F1 becomes the target. What they learn may change the labelling rules and the gold, but
 never tunes a model or threshold, because this is a test game. No test number from this gold is
 reported before that comparison.
 

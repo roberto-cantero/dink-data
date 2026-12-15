@@ -214,13 +214,16 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 
 The agreement game is the test game `v_642722c65f9a99e5`. Marti labels it by hand, without
 seeing Claude's draft or Robby's reviewed version. `dink eval agreement` compares Marti's labels
-with Robby's version. That shows how far a reviewed draft is from a hand label, and its F1 sets
-the hit and bounce targets. No test number from the full-event gold is reported before that
-(ADR 0022).
+with Robby's version, with Robby first:
+`dink eval agreement v_642722c65f9a99e5 --labellers robby marti`. That shows how far a
+reviewed draft is from a hand label, and its F1 sets the hit and bounce targets. No test number
+from the full-event gold is reported before that (ADR 0022).
 
 If hit or bounce F1 is below 0.95, both owners go through every difference before that F1
 becomes a target. What they learn may change these rules and the gold. It never tunes a model
 or threshold, because the agreement game is a test game.
 
-Without `--gold-labeller`, `dink eval` scores this game against Marti's file, because `marti`
-sorts before `robby`, and its notes say so.
+`dink eval --split test` takes the first labeller in alphabetical order, so on this game it
+scores the pipeline against Marti's hand labels, not Robby's reviewed version. Its notes say so.
+`--gold-labeller robby` would also drop the gold that only Marti labelled, such as rally-level
+gold, so scoring this game against Robby's version needs a change to `dink eval`.
