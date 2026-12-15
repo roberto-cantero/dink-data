@@ -151,8 +151,8 @@ The prototype's problems are summarised in ADR 0001.
 - Fixed: a rally with no hits is left out of the three error counts and winners for all 4
   players, with the reason `events_missing`. A rally with hits and an unknown end is left out of
   the three error counts for all 4 players, with the reason `end_unknown`. Those four counts
-  lose confidence by the share of the game's rallies left out. None of the four ships in a game
-  with more than 15% of its rallies left out.
+  lose confidence by the share of the game's rallies left out. A count ships for no one in a game
+  with more than 15% of its rallies left out of that count.
 - What is left: the 15% is provisional, and real games set it. In made-up games with 15% left
   out, 93% of net error counts are off by at most 1 in games of 40 rallies, and 85% in games of
   60, because a longer game misses more errors.
@@ -162,7 +162,7 @@ The prototype's problems are summarised in ADR 0001.
 - Where: `src/dinkdata/stats/compute.py`, `judge_error` and `judge_winner`
 - What: when the hitter of a rally's last shot is unknown, an error is left out for the losing
   team only and a winner for the winning team only. With more than 15% of
-  rallies left out, no count ships for anyone. Below that, unknown hitters can still stop one
+  rallies left out of a count, that count ships for no one. Below that, unknown hitters can still stop one
   team's count and not the other's, in a game whose rallies have a `conf` just over 0.5.
 - Players don't see it. The report hides a count from all 4 players of a game when any of them
   has one that didn't ship because rallies were left out (`_held_back` in

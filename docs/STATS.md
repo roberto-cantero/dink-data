@@ -109,9 +109,12 @@ The stat ships if its confidence is at least 0.5 (provisional) and it has someth
 percentage needs a denominator, a depth needs a serve or return that landed in, and a landing
 map needs a point.
 
-None of the four counts ships for any player in a game where more than 15% of the rallies were
-left out (provisional). A rally is left out when it is left out of any of the four counts for
-any player. All 4 players then get the same reason, the most common one among those rallies.
+A count ships for no player in a game where more than 15% of the rallies were left out of that
+count (provisional). A rally counts toward the limit when it is left out of that count for any
+player. So a rally with an unknown winner uses up the limit of winners only, and an out error on
+a close call that of out errors only. Each count's limit is the same for all 4 players, so it
+doesn't show who won. Past it, all 4 players get the same reason, the most common one among the
+rallies left out of that count.
 The 15% stands until real games set it. In made-up games at the limit, net and out errors meet
 the 90% target at up to 50 rallies and miss it at 60, with about 85% off by at most 1.
 
@@ -132,7 +135,7 @@ A stat that doesn't ship has one of these reasons.
 | `low_conf` | The confidence is below the threshold, and no item was left out |
 
 When items were left out, the reason is the most common left-out reason. Past the 15% limit, a
-count's reason is the most common one in the game.
+count's reason is the most common one among the game's rallies left out of that count.
 
 ## Shipping rules
 

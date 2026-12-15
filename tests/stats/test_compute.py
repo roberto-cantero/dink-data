@@ -471,26 +471,35 @@ CLOSE = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(20.05, 40, close_
 NOBODY_KNOWN = rally(hit("p1", 1), bounce(5, 8), hit(None, 2), net(), end="net")
 
 
+UNKNOWN_WINNER = CLEAN | {"winner_team": None, "winner_source": None}
+
+
 @pytest.mark.parametrize(
-    ("left_out", "reason"),
+    ("left_out", "reason", "stopped"),
     [
-        (rally(), "events_missing"),
-        (CLEAN | {"end_reason": None}, "end_unknown"),
-        (CLEAN | {"end_reason": "unexplained"}, "end_unknown"),
-        (CLOSE, "close_call_review"),
-        (NOBODY_KNOWN, "low_attribution_conf"),
+        (rally(), "events_missing", COUNTS),
+        (CLEAN | {"end_reason": None}, "end_unknown", ERROR_COUNTS),
+        (CLEAN | {"end_reason": "unexplained"}, "end_unknown", ERROR_COUNTS),
+        (CLOSE, "close_call_review", ("out_errors",)),
+        (NOBODY_KNOWN, "low_attribution_conf", ("net_errors",)),
+        (UNKNOWN_WINNER, "winner_unknown", ("winners",)),
     ],
 )
-def test_no_count_ships_once_more_than_15_percent_of_rallies_are_left_out(left_out, reason):
-    """Any rally left out of any of the counts, for any player, uses up the limit for them all."""
+def test_a_count_doesnt_ship_once_more_than_15_percent_of_rallies_are_left_out_of_it(
+    left_out, reason, stopped
+):
+    """A rally left out of a count, for any player, uses up that count's limit for all 4."""
     at_the_limit = run(*[CLEAN] * 17, *[left_out] * 3)
     past_it = run(*[CLEAN] * 16, *[left_out] * 4)
     for name in COUNTS:
         for player in PLAYERS:
             assert stat(at_the_limit, name, player).shipped, (name, player)
             s = stat(past_it, name, player)
-            assert (s.shipped, s.reason) == (False, reason), (name, player)
-            assert s.value is not None
+            if name in stopped:
+                assert (s.shipped, s.reason) == (False, reason), (name, player)
+                assert s.value is not None
+            else:
+                assert s.shipped, (name, player)
     assert stat(past_it, "serve_in_pct", "p1").reason != "end_unknown"
 
 
