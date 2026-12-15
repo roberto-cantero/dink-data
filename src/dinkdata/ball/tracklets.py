@@ -110,9 +110,9 @@ def link(frames: Sequence[Blobs], times: np.ndarray) -> list[Tracklet]:
     active: list[Tracklet] = []
     for k, blobs in enumerate(frames):
         t = float(times[k])
-        taken = {b for track in active if (b := _extend(track, k, t, blobs)) is not None}
-        still = [a for a in active if t - a.t[-1] <= MAX_MISS_S]
         done += [a for a in active if t - a.t[-1] > MAX_MISS_S]
+        still = [a for a in active if t - a.t[-1] <= MAX_MISS_S]
+        taken = {b for track in still if (b := _extend(track, k, t, blobs)) is not None}
         active = _distinct(still)
         if k and len(blobs):
             active += _seeds(k, times, frames, taken)

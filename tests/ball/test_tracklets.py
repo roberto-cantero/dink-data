@@ -53,3 +53,10 @@ def test_a_smash_away_from_a_low_camera_is_a_flight_though_its_path_bends_up():
     )
     smash = [one_blob(x, y, w) for (x, y), w in zip(xy, width, strict=True)]
     assert [flight.frames for flight in link(smash, t)] == [list(range(14))]
+
+
+def test_a_flight_does_not_jump_a_long_run_of_dropped_frames():
+    """After a gap longer than MAX_MISS_S, a blob on the old curve starts a new flight."""
+    t = np.concatenate([np.arange(10) / 30, 0.8 + np.arange(10) / 30])
+    ball = [one_blob(300 + 600 * s, 200 + 300 * s, BALL_PX) for s in t]
+    assert [flight.frames for flight in link(ball, t)] == [list(range(10)), list(range(10, 20))]
