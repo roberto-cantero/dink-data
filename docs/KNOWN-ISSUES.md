@@ -17,6 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
+| K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -132,6 +133,27 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. The camera is left out of #50. Its v1 is in R2 but isn't approved, so don't use
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
+
+## K14 · The rule-based ball tracker misses the ball at most hits
+
+- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `src/dinkdata/ball/tracklets.py`
+- What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
+  train games, two flights less than 1 s apart have at least one frame with no sure ball
+  between them 65 to 81% of the time, and over 10 such frames 22 to 34% of the time. So a hit's
+  exact frame and place are usually a guess from the curves on both sides. These shares come from
+  the output of a tuned version that was later dropped, not from labels.
+  A ball that is held, rolling or resting is not found. When our ball and something else both look
+  like a ball in flight, the longer and clearer flight wins, and it can be the wrong one. A ball on
+  a court behind ours is kept, because the picture doesn't give its depth. Overlay masks also cover
+  logos painted on the floor of some courts, so a ball crossing one is lost there and only a short
+  gap is filled.
+  There is no fall rule and no size gate, because the version with them scored lower on dev.
+  So a head or arm that moves fast enough can count as a flight, and a flight can run on into a
+  player's arm. A dink that covers under 4 ball widths at under 4 ft/s in the picture is missed.
+  The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
+  found the ball on at most 5% of the frames.
+- Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Masking only
+  what is drawn over the video, and not the floor, would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels
 
