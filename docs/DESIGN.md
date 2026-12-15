@@ -596,7 +596,7 @@ stays, and the second half of rule 4, bounces outside our court, waits for the e
 `dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection.
 Two fixed versions were scored once on 19 dev clips, one from each calibrated dev camera, and the
 better one was kept. The other, tuned on 36 train clips, added a fall rule and a size gate and
-scored lower on dev. Claude labelled the clips and no owner has reviewed them yet (ADR 0022).
+scored lower on dev. Claude labelled the clips and Robby reviewed them (ADR 0022).
 The tracker loses a ball that touches a player in the picture, so most hits fall in a gap.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
