@@ -19,6 +19,7 @@ The prototype's problems are summarised in ADR 0001.
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
+| K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -181,3 +182,19 @@ The prototype's problems are summarised in ADR 0001.
 - What: what goes wrong, and when
 - Fix: the fix, or the plan for it
 ```
+
+## K16 · The rule decoder confuses a bounce in front of a player with a hit
+
+- Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
+- What: the spotter sees only the picture. A ball that bounces just in front of a player, along
+  the camera's line of sight, passes the player's wrist in the picture, and a hit from a player
+  near the camera also pushes the ball up the picture as a bounce does. In the synthetic tests a
+  far player standing over a serve's second bounce turned that bounce into a return. The grammar
+  catches it after the serve and the return, which must bounce, but not later in the rally.
+- End reasons: the decoder writes one only when the ball shows it: a net touch, a bounce on the
+  hitter's half, an out bounce or a second bounce, each needing a camera. A ball lost after the
+  last hit leaves the end reason null, and v0 never writes `fault` or `unexplained`. Rallies
+  that end null add nothing to the error counts and don't lower their confidence (K10).
+- Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
+  a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
+  up reversed.

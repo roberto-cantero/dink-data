@@ -48,6 +48,7 @@ from dinkdata.court.calibration import (
 )
 from dinkdata.court.moved import check_lines
 from dinkdata.data.folder import FolderStore
+from dinkdata.events.stage import CANDIDATES_FILE, run_events
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
     BALL_FILE,
@@ -126,6 +127,10 @@ def _rallies(ctx: RunContext) -> None:
     )
 
 
+def _events(ctx: RunContext) -> None:
+    run_events(ctx.out, ctx.frames, ctx.camera, log=ctx.log)
+
+
 def _highlights(ctx: RunContext) -> None:
     run_highlights(
         ctx.out,
@@ -153,7 +158,7 @@ STAGES: list[Stage[RunContext]] = [
     Stage("background", "Robby", (BACKGROUNDS,), _background),
     Stage("ball", "Robby", (BALL_FILE,), _ball),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
-    Stage("events", "Robby", ("candidates.parquet", EVENTS_FILE), None),
+    Stage("events", "Robby", (CANDIDATES_FILE, EVENTS_FILE), _events),
     Stage("stats", "Robby", ("stats.json",), None),
     Stage("report", "Robby", ("report.html",), None),
     Stage("highlights", "Marti", (HIGHLIGHTS_FILE,), _highlights, complete=_reels_done),
