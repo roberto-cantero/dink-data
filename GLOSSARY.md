@@ -180,7 +180,7 @@ A moment the system proposes as a possible event, before the rally grammar accep
 The rules of what can follow what inside a rally.
 
 **End reason**:
-Why a rally ended: net, out, double bounce, unreturned, fault or unexplained.
+Why a rally ended: net, out, double bounce, unreturned, fault or unexplained. `docs/LABELLING.md` (End reasons) defines each one and where a rally ends.
 
 **Game log**:
 The structured record of a recording's games, rallies and events.

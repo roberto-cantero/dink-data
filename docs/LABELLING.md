@@ -210,6 +210,34 @@ first labeller in alphabetical order. To label a game by hand, use the studio's 
 
 Start with 2 dev and 2 test games so the eval has data early, then continue to 12.
 
+### End reasons
+
+The end reason says what happened after the last paddle touch. Both owners agreed these rules,
+the last one on 15 December 2026.
+
+- `net`: the ball touched the net before the floor and didn't get over.
+- `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
+  first. This includes a bounce on the hitter's own side, even a short one into their own
+  kitchen, and a ball that goes sideways, backwards or straight up. It needs a paddle touch.
+- `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or in
+  the wrong service court also counts.
+- `double_bounce`: the ball landed in, then bounced again before anyone hit it, including after
+  a swing and miss. A ball that lands in and then hits a wall, fence or ledge untouched also
+  counts. Mark that touch with X, because a click means a spot on the floor.
+- `fault`: another rule break, such as the ball hitting a player, both partners hitting it, or
+  a kitchen volley.
+- `unexplained`: the video doesn't show why.
+
+With `net`, `out` or `unreturned`, the last hitter's team lost. With `double_bounce`, it won.
+Out calls follow what the players did, but click the bounce where it really landed.
+
+### Where a rally ends
+
+A rally ends when the ball dies. That is the net touch that stops it, the first out bounce, the
+second bounce, or for `unreturned` the first floor touch after the paddle. A shot that bounces
+on the hitter's own side ends the rally at that bounce, even if the ball then touches the net.
+Don't mark that later net touch. A fault ends when play stops. Mark nothing after the end.
+
 ## Agreement
 
 The agreement game is the test game `v_642722c65f9a99e5`. Marti labels it by hand, without

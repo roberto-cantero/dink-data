@@ -41,7 +41,7 @@ Robby decided on 15 December 2026 to merge the two games in the list above into 
 
 The pipeline is scored against reviewed-draft gold, so the distance from an independent hand label to that gold is a fair ceiling for what the pipeline could score. The change saves each owner 3 to 5 hours of hand labelling.
 
-It gives up a measure of two people labelling from nothing. Robby started from a draft, so an error that the draft and Robby share could lower agreement, and a lower agreement makes the target easier to reach. The safeguard is fixed now, before anyone compares the labels: if hit or bounce F1 is below 0.95, both owners go through every difference before that F1 becomes the target. What they learn may change the labelling rules and the gold. It never tunes a model or threshold, because the game is a test game.
+It gives up a measure of two people labelling from nothing. Robby started from a draft, so an error that the draft and Robby share could lower agreement, and a lower agreement makes the target easier to reach. The safeguard was fixed before anyone compared the labels: if hit or bounce F1 is below 0.95, both owners go through every difference before that F1 becomes the target. What they learn may change the labelling rules and the gold. It never tunes a model or threshold, because the game is a test game.
 
 `v_302f86d1c02f74a0` is no longer the agreement game. It becomes an ordinary dev game that Claude drafts and Robby reviews. The split stays at 4 dev and 8 test games, and Claude drafts all 12. The agreement game no longer has to be a dev game.
 
