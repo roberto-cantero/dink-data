@@ -31,7 +31,10 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1 from the agreement game only. The agreement game is the test
+  the events gate reads its F1 from the agreement game only. The target comes from the blind
+  run, Marti v6 against Robby v1: hit F1 0.986 and bounce F1 0.954, so the gate needs 0.956 for
+  hits and 0.924 for bounces. The command reads each labeller's latest version, so run now it
+  scores the reconciled files, not the blind run. The agreement game is the test
   game `v_642722c65f9a99e5`, where Marti's hand labels are scored against Robby's reviewed
   Claude draft, so the same comparison also checks the drafts (ADR 0022). If hit or bounce F1
   there is below 0.95, both owners go through every difference before the gate uses it. What
@@ -53,6 +56,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   this rule, skipping hard videos would raise recall and coverage. Unfinished event gold doesn't
   count as gold here (see Unfinished gold).
 - Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
+  Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
+  mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
   Matching comes before the gold game limit: a run event that matches a gold event counts even
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
@@ -361,7 +366,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
-| Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
+| Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 

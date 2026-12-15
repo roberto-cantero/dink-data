@@ -45,6 +45,20 @@ It gives up a measure of two people labelling from nothing. Robby started from a
 
 `v_302f86d1c02f74a0` is no longer the agreement game. It becomes an ordinary dev game that Claude drafts and Robby reviews. The split stays at 4 dev and 8 test games, and Claude drafts all 12. The agreement game no longer has to be a dev game.
 
+### The result and the target (15 December 2026)
+
+`dink eval agreement v_642722c65f9a99e5 --labellers robby marti` ran on three pairs of versions.
+
+| Run | Versions | Hit F1 | Bounce F1 | Net F1 |
+|---|---|---|---|---|
+| Blind | Marti v6 against Robby v1 | 0.986 | 0.954 | 0 |
+| Rules settled | Marti v12 against Robby v2 | 0.991 | 0.962 | 1.000 |
+| Reconciled | Marti v15 against Robby v3 | 1.000 | 1.000 | 1.000 |
+
+Marti saved v1 to v6 without seeing Claude's draft or Robby's version, so v6 is Marti's last blind version. After v6, Marti saw the differences from Robby's v1. v7 added net marks and v8 changed three end reasons, and v8 against Robby v1 gives the same hit and bounce F1 with net F1 0.762. Most of the blind gap came from end-reason rules nobody had written down, which `docs/LABELLING.md` now lists. The owners then went through every difference. In the reconciled files every hit, bounce and net touch matches within 2 frames, and one rally end still differs by 26 frames.
+
+Only the blind run measures two people labelling apart. The later runs measure consensus, so they can't set a target. The events target is hit F1 0.986 and bounce F1 0.954, so with the 0.03 margin the pipeline needs at least 0.956 for hits and 0.924 for bounces. Both are above the 0.95 safeguard, so no difference review was needed before the target was set. The reconciled files are this game's gold. `dink eval agreement` reads each labeller's latest version, so a new run scores the reconciled files, and the blind run's inputs are kept as Marti v6 and Robby v1.
+
 ## Where the pictures go and where the tooling lives
 
 Drafting a calibration sends the camera's median picture, which shows the facility's logo, to Anthropic. PickleCam's go-ahead for the prototype covers this. The median pictures go nowhere else. Drafting gold also sends Anthropic video frames that show the players. This covers full-event gold and rally-level gold. Robby confirmed on 13 December 2026 that PickleCam's go-ahead covers these frames too. Robby's review pages stay on Robby's Mac.

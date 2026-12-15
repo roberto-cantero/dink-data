@@ -223,7 +223,7 @@ Every stat is a pure function of `events.json`, with unit tests built from hand-
 | Serve depth | Feet from the serve's first bounce to the receiver's baseline. Deep is 5 ft or less, medium 5 to 10 ft, short over 10 ft, to be confirmed on real data |
 | Return in % | Returns whose first bounce lands in the serving team's half, divided by returns |
 | Return depth | Feet from the return's bounce to the serving team's baseline, with the same buckets |
-| Net and out errors | The player hit the shot that ended the rally, and it didn't cross the net or first bounced outside the court. Serve faults are counted separately |
+| Net and out errors | The player hit the shot that ended the rally, and it hit the net before the floor and didn't get over, or it crossed and first bounced outside the court. A shot that bounces on the player's own side first is `unreturned`, not a net error. Serve faults are counted separately |
 | Winners | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
 | Landing map | A top-down court showing the player's serve and return bounces and the bounce spots of their out-errors |
 
@@ -274,7 +274,7 @@ as section 10 describes.
 | Rally winners | The winning team matches gold on at least 95% of rallies, provisionally | Rally-level gold test set, about 30 games plus the 8 full-event test games |
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
-| Hits and bounces | F1 no more than 0.03 below human agreement, provisionally | Full-event gold |
+| Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
 | Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at a high rate, set after the M0 spike, for the near and the far team separately | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
@@ -782,7 +782,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 
 | Mode | Milestone | Keys |
 |---|---|---|
-| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
+| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
 | Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
@@ -862,10 +862,15 @@ Before a camera is calibrated, `camera` is `null`, and every bounce has `court_x
 set to `null`. Full-event gold starts this way.
 
 The end reasons are these.
-- `net`: the shot didn't cross the net.
-- `out`: the first bounce was outside the lines.
-- `double_bounce`: the ball bounced twice on one side.
-- `unreturned`: a player touched the ball but didn't send it back over.
+- `net`: the ball touched the net before the floor and didn't get over.
+- `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or the
+  wrong service court also counts.
+- `double_bounce`: the ball landed in, then bounced again before anyone hit it, or hit a wall,
+  fence or ledge untouched.
+- `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
+  first, such as a bounce on the hitter's own side.
+
+`docs/LABELLING.md` (End reasons) gives the full rules and says where a rally ends.
 - `fault`: a rule break such as a volleyed return, a kitchen volley, the ball hitting a player
   or a foot fault.
 - `unexplained`: the rally ended for a reason we can't see.
@@ -1066,7 +1071,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
-| Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
+| Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 

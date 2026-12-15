@@ -248,6 +248,10 @@ with Robby's version, with Robby first:
 reviewed draft is from a hand label, and its F1 sets the hit and bounce targets. No test number
 from the full-event gold is reported before that (ADR 0022).
 
+The blind run, Marti v6 against Robby v1, gave hit F1 0.986 and bounce F1 0.954, which set the
+targets. Later versions came after both owners saw each other's labels, so they don't (ADR 0022).
+`dink eval agreement` reads each labeller's latest version.
+
 If hit or bounce F1 is below 0.95, both owners go through every difference before that F1
 becomes a target. What they learn may change these rules and the gold. It never tunes a model
 or threshold, because the agreement game is a test game.
