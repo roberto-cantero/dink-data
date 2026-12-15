@@ -121,3 +121,10 @@ def test_a_net_touch_then_a_bounce_nobody_could_place_is_no_end_reason():
 
     assert decoded.end_reason is None and decoded.end_frame == END
     assert stopped.end_reason == "net" and stopped.end_frame == 60
+
+
+def test_the_rally_keeps_a_lower_conf_from_the_rallies_stage():
+    doubtful = rally().model_copy(update={"conf": 0.3})
+    decoded = decode_greedy(doubtful, [hit(40, 1, (14, 44)), bounce(70, (6, 10))], scene())
+
+    assert decoded.conf == 0.3

@@ -8,7 +8,8 @@ hitter's own half, ends the rally. M3 replaces this with Viterbi behind the same
 
 The end reason comes from what follows the last hit (docs/LABELLING.md, End reasons), and the
 rally's end moves back to the event that decides it. It never moves later, and every event
-stays inside the rally. The rally's `conf` is the lowest of its serve's and its events'.
+stays inside the rally. The rally's `conf` is the lowest of the rallies stage's `conf`, its
+serve's and its events', so the decoder only ever lowers it.
 """
 
 from collections.abc import Sequence
@@ -142,7 +143,7 @@ def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -
         placed = placed.model_copy(
             update={"events": kept, "end_frame": deciding.frame, "end_t": deciding.t}
         )
-    conf = min([rally.serve.conf, *(e.conf for e in placed.events)])
+    conf = min([rally.conf, rally.serve.conf, *(e.conf for e in placed.events)])
     return Rally.model_validate(
         placed.model_copy(update={"end_reason": reason, "conf": conf}).model_dump(by_alias=True)
     )

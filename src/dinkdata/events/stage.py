@@ -44,11 +44,19 @@ def run_events(
 ) -> EventLog:
     """Write `out`/candidates.parquet and fill `out`/events.json. Returns the new game log.
 
-    `video_size` is needed without a camera, to size the ball from the video's height."""
-    if video_size is None:
-        if camera is None:
-            raise ValueError("without a camera, pass the video's size")
-        video_size = (camera.image_size.width, camera.image_size.height)
+    `video_size` is needed without a camera, to size the ball from the video's height. With a
+    camera it must be the calibration's size, so the decoder and `map_bounces` place every
+    bounce with the same numbers."""
+    if camera is not None:
+        calibrated = (camera.image_size.width, camera.image_size.height)
+        if video_size not in (None, calibrated):
+            raise ValueError(
+                f"the video is {video_size[0]}x{video_size[1]} but {camera.camera_id} is "
+                f"calibrated at {calibrated[0]}x{calibrated[1]}"
+            )
+        video_size = calibrated
+    elif video_size is None:
+        raise ValueError("without a camera, pass the video's size")
     rallies = load(EventLog, out / EVENTS_FILE)
     ball = BALL.read(out / BALL_FILE)
     players_path = out / PLAYERS_FILE

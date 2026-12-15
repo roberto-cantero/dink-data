@@ -76,10 +76,13 @@ def test_without_players_every_hitter_is_null_with_lower_conf(tmp_path, played):
     hits = [e for e in blind.events if isinstance(e, Hit)]
     assert hits and all(h.player is None for h in hits)
     named_hits = {h.frame: h for h in named.events if isinstance(h, Hit)}
+    compared = 0
     for h in hits:
         twin = next((n for f, n in named_hits.items() if abs(f - h.frame) <= NEAR), None)
         if twin is not None:
             assert h.conf < twin.conf
+            compared += 1
+    assert compared >= 1
 
 
 def test_without_a_camera_bounces_have_no_position_and_no_in(tmp_path, played):
@@ -113,3 +116,11 @@ def test_an_unreturned_serve_bounces_twice(tmp_path):
     assert rally.end_reason == "double_bounce"
     assert rally.end_frame == bounces[1].frame
     assert abs(bounces[1].frame - ace.truth.bounces[1][0]) <= NEAR
+
+
+def test_a_video_size_other_than_the_calibrations_is_refused(tmp_path, played):
+    folder = write_run(tmp_path / "run", played)
+
+    with pytest.raises(ValueError, match="calibrated at 1920x1080"):
+        run_events(folder, played.frames, played.cam, video_size=(1280, 720), log=print)
+    assert not (folder / "candidates.parquet").exists()
