@@ -394,7 +394,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Starting positions | A team's players stand on their starting sides whenever that team's score is even, and switch only after winning a point on their own serve. Each service turn starts from the right. DinkData uses this only as an internal tiebreak |
 | Two-bounce rule | The serve and the return must bounce before being hit. Volleys are allowed after that |
 | Kitchen, service court | The 7-ft no-volley zone by the net, and the diagonal box a serve must land in |
-| Fault | A rule break that ends the rally, such as a serve out, a volleyed return, a kitchen volley, the ball hitting a player or a foot fault |
+| Fault | A rule break that ends the rally, such as a volleyed return, a kitchen volley, the ball hitting a player or a foot fault |
 | Volley, dink, lob, stacking | A shot before the bounce, a soft shot into the kitchen, a high shot, and partners lining up on non-standard sides |
 | Net-cord serve, close call | A serve that clips the net and lands in is live. A close call is a bounce near a line that we flag for review |
 | Catalog | Our list of known videos, with no personal data |

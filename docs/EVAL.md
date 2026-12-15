@@ -33,7 +33,7 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
   the events gate reads its F1 from the agreement game only. The target comes from the blind
   run, Marti v6 against Robby v1: hit F1 0.986 and bounce F1 0.954, so the gate needs 0.956 for
-  hits and 0.924 for bounces. The command reads each labeller's latest version, so run now it
+  hits and 0.924 for bounces. The command reads each labeller's latest version, so a run today
   scores the reconciled files, not the blind run. The agreement game is the test
   game `v_642722c65f9a99e5`, where Marti's hand labels are scored against Robby's reviewed
   Claude draft, so the same comparison also checks the drafts (ADR 0022). If hit or bounce F1
