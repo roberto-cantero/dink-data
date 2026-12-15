@@ -198,7 +198,8 @@ to `labels/gold-events/` under Robby's name. Never put a draft there, because ev
 first labeller in alphabetical order. To label a game by hand, use the studio's events mode.
 
 1. Calibrate the camera first if needed.
-2. Rally pass at 2× speed: press R at each serve contact and again when the ball is dead.
+2. Rally pass at 2× speed: press S at each serve contact and D when the ball is dead. S moves
+   the nearest rally start and D the nearest rally end. R moves whichever of the two is nearer.
 3. Event pass, frame by frame:
    - H then a player number at each contact;
    - B then a click at each bounce, or X if the bounce is out of view;
