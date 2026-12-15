@@ -64,6 +64,9 @@ replay is `dinkdata.serves.replay`, and the checks and the file are `dinkdata.st
 
 ## Ball clicks in CVAT
 
+Claude drafted the first 61 clips without CVAT, and Robby reviewed them on 15 December 2026
+(ADR 0022). The reviewed files are under the labeller `robby`.
+
 Clips are 2 seconds long (60 frames) and come from training or test games. CVAT never gets
 the MP4, because it numbers and decodes frames its own way, which broke the prototype's labels.
 `dink ball clip` decodes the frames with our reader and saves each one as a JPEG named by its
