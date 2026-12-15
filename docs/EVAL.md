@@ -31,10 +31,16 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1 from the agreement game only, never from the test game that
-  checks Claude's drafts against hand labels (ADR 0022). When both labellers clicked feet on
-  the video, it adds `foot_click_agreement_ft` (see Foot rows), and then it needs no
-  full-event gold.
+  the events gate reads its F1 from the agreement game only. The target comes from the blind
+  run, Marti v6 against Robby v1: hit F1 0.986 and bounce F1 0.954, so the gate needs 0.956 for
+  hits and 0.924 for bounces. The command reads each labeller's latest version, so a run today
+  scores the reconciled files, not the blind run. The agreement game is the test
+  game `v_642722c65f9a99e5`, where Marti's hand labels are scored against Robby's reviewed
+  Claude draft, so the same comparison also checks the drafts (ADR 0022). If hit or bounce F1
+  there is below 0.95, both owners go through every difference before the gate uses it. What
+  they learn may change the labelling rules and the gold, but never tunes a model or threshold.
+  When both labellers clicked feet on the video, it adds `foot_click_agreement_ft` (see Foot
+  rows), and then it needs no full-event gold.
 
 ## Matching
 
@@ -53,6 +59,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   Matching comes before the gold game limit: a run event that matches a gold event counts even
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
+- Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
+  mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
   Rally rows use rally-level gold, and finished full-event gold where a game has it (see Rally
   rows). Games match by the largest overlap in time, and players by id, so a partner swap counts
@@ -313,9 +321,10 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   counted. When some of a video's files were copied from another run, its total holds only the
   stages this run ran, so compare the stage rows instead.
 - No gold is needed, so every video of the split in the run counts. A video whose run folder has
-  no `run.json` is left out, and the notes list it. A `run.json` that names another run or video
-  stops the command, as in a folder copied by hand. `dink run` updates it. With no `run.json` on
-  any video, the rows are `not measured`.
+  no `run.json` is left out, and the notes list it. So is one whose `run.json` names another run,
+  as in a folder copied by hand. `dink run` updates it. A `run.json` that names another
+  video stops the command, because the folder's other files may be that video's too. So does an
+  invalid one. When no video has a `run.json` of its own, the rows are `not measured`.
 - These rows aren't the cost per video. They count the clock time of each stage that ran on
   CUDA, with its decoding and file writes. They leave out the CPU stages, setup and idle time
   on the same pod, which the pod still bills.
@@ -358,7 +367,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
-| Events | F1 no more than 0.03 below human agreement, provisionally | M3 |
+| Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
 
