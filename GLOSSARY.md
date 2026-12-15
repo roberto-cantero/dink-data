@@ -50,7 +50,7 @@ The box diagonally opposite the server where the serve must land, beyond the kit
 _Avoid_: service box
 
 **Fault**:
-A rule break that ends the rally, such as a serve out, a volleyed return, a kitchen volley, the ball hitting a player or a foot fault.
+A rule break that ends the rally, such as a volleyed return, a kitchen volley, the ball hitting a player or a foot fault.
 
 **Rule deviation**:
 A rally where the players broke the serving rules. The types are `wrong_server` (the other partner served), `wrong_side`, `extra_serve` (the team lost as server 1 and served again at the same call), `missed_side_out`, `early_side_out` (the team lost as server 1 and handed the serve over, skipping server 2) and `game_end_mismatch` (the players stopped at a score that doesn't end the game, or played on past one).
@@ -77,7 +77,7 @@ A high shot over the opponents.
 The last shot of a rally won by the hitter's team, which no opponent returned. A ball that hits an opponent counts.
 
 **Net error**:
-A rally-ending shot that didn't cross the net.
+A rally-ending shot that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the hitter's own side first is `unreturned`, not a net error.
 
 **Out error**:
 A rally-ending shot whose first bounce was outside the court, or outside the service court for a serve.
@@ -180,7 +180,7 @@ A moment the system proposes as a possible event, before the rally grammar accep
 The rules of what can follow what inside a rally.
 
 **End reason**:
-Why a rally ended: net, out, double bounce, unreturned, fault or unexplained.
+Why a rally ended: net, out, double bounce, unreturned, fault or unexplained. `docs/LABELLING.md` (End reasons) defines each one and where a rally ends.
 
 **Game log**:
 The structured record of a recording's games, rallies and events.
@@ -242,7 +242,7 @@ _Avoid_: identity labels, marker labels
 Model output corrected by a person, used for training.
 
 **Agreement game**:
-A game both owners label separately by hand, to measure how well two people agree.
+A test game that Marti labels by hand and Robby reviews from Claude's draft. Comparing the two checks the drafts and sets the hit and bounce targets (ADR 0022).
 
 **Settled rally**:
 A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, the serve sequence alone can't say who won.
