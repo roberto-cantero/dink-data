@@ -17,6 +17,7 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
+| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -131,6 +132,23 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. The camera is left out of #50. Its v1 is in R2 but isn't approved, so don't use
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
+
+## K15 · Test eval scores the agreement game against hand labels
+
+- Where: `src/dinkdata/eval/load.py`, the labeller choice in `_Reader.gold`
+- What: with two labellers on a video, eval takes the first handle in alphabetical order. The
+  agreement game `v_642722c65f9a99e5` has Marti's hand labels and Robby's reviewed Claude draft,
+  so `dink eval --split test` scores the pipeline on it against Marti's labels. Every other
+  full-event game uses reviewed drafts. `--gold-labeller robby` applies to every kind of gold, so
+  it also drops the rally-level gold that only Marti labelled. Eval's notes name the labeller it
+  used, but a gate result can hide that.
+  The reconciled files, Marti v15 and Robby v3, match on every event within 2 frames, so today
+  the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
+  rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
+  rally rows for this game can depend on the labeller too.
+- Fix: let eval pick the labeller per kind of gold, or per video, so test eval can score this
+  game against Robby's version. Decide which file the game should use before any test number is
+  reported.
 
 ## Entry format
 
