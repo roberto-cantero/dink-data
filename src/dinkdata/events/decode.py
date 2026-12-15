@@ -13,7 +13,7 @@ stays inside the rally. The rally's `conf` is the lowest of its serve's and its 
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 
@@ -34,6 +34,7 @@ from dinkdata.court.zones import (
 from dinkdata.events.spot import Candidate
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import PLAYER_IDS
+from dinkdata.stats.compute import other_team
 from dinkdata.stats.shots import team_half
 
 MIN_P = 0.25
@@ -51,7 +52,7 @@ keeps at least 0.5, when both players of the team are as near."""
 CLOSE_BALLS = 1.0
 """A bounce within this many ball widths of a line that decides it is a close call."""
 
-Kind = str
+Kind = Literal["hit", "bounce", "net"]
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,7 @@ def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -
                 if events[-1].frame < frame < c.frame:
                     add(_bounce(frame, float(scene.times[frame]), None, False, INSERTED_CONF))
                     state.bounces = 1
-            team = serving if state.shot % 2 == 0 else _other(serving)
+            team = _hitting_team(serving, state.shot + 1)
             player, share = _hitter(c, team, scene)
             volley = state.bounces == 0
             add(_hit(c.frame, c.t, player, state.shot + 1, volley, p * share))
@@ -156,8 +157,9 @@ def _options(state: _State, c: Candidate) -> dict[Kind, float]:
     return {"bounce": c.p_bounce, "hit": c.p_hit}
 
 
-def _other(team: Team) -> Team:
-    return "B" if team == "A" else "A"
+def _hitting_team(serving: Team, shot: int) -> Team:
+    """The serving team hits the odd shots and the receiving team the even ones."""
+    return serving if shot % 2 == 1 else other_team(serving)
 
 
 def _hitter(c: Candidate, team: Team, scene: Scene) -> tuple[PlayerId | None, float]:
@@ -217,8 +219,7 @@ def _own_half(c: Candidate, state: _State, serving: Team, scene: Scene) -> bool:
     point = _floor(c, scene)
     if state.bounces != 1 or point is None or scene.halves is None:
         return False
-    hitter = serving if state.shot % 2 == 1 else _other(serving)
-    return half(point) == scene.halves[hitter]
+    return half(point) == scene.halves[_hitting_team(serving, state.shot)]
 
 
 def _close(c: Candidate, state: _State, scene: Scene) -> bool:
@@ -250,7 +251,8 @@ def _place(rally: Rally, events: list[Event], scene: Scene) -> Rally:
 def _end(rally: Rally, scene: Scene) -> tuple[EndReason | None, Event | None]:
     """The end reason from what follows the last hit, and the event that decides it.
 
-    A net touch ends the rally unless the ball then lands on the other half. A first bounce on
+    A net touch ends the rally unless the ball then lands on the other half, and a bounce after
+    it on an unknown half gives null. A first bounce on
     the hitter's half is `unreturned`, outside the court or the service court `out`, and a
     second bounce `double_bounce`. Without each team's half none of these can be told, and a
     ball that is lost after the last hit says nothing. Both give null."""
@@ -259,20 +261,17 @@ def _end(rally: Rally, scene: Scene) -> tuple[EndReason | None, Event | None]:
     after = rally.events[rally.events.index(last) + 1 :]
     if not after:
         return None, None
-    serving = team_of(rally.serve.server)
-    hitter = serving if last.shot_index % 2 == 1 else _other(serving)
+    hitter = _hitting_team(team_of(rally.serve.server), last.shot_index)
     halves = scene.halves or _seen_halves(rally)
     bounces = [e for e in after if isinstance(e, Bounce)]
     first = after[0]
     if isinstance(first, Net):
         landed = bounces[0] if bounces else None
-        over = (
-            landed is not None
-            and landed.court_xy is not None
-            and halves is not None
-            and half(landed.court_xy) == halves[_other(hitter)]
-        )
-        if not over:
+        if landed is None:
+            return "net", first
+        if landed.court_xy is None or halves is None:
+            return None, None  # it may have gone over, and the picture can't say
+        if half(landed.court_xy) != halves[other_team(hitter)]:
             return "net", first
         first = landed  # a net cord that went over: the bounce decides
     if not isinstance(first, Bounce) or first.court_xy is None or halves is None:

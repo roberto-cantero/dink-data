@@ -8,8 +8,6 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.eval.load import VideoInputs
 from dinkdata.events.place import map_bounces
 
-__all__ = ["map_bounces", "mapped_gold"]
-
 
 def mapped_gold(video: VideoInputs) -> EventLog | None:
     """The video's event gold mapped with its `best_camera`. None without gold or calibration."""

@@ -111,3 +111,13 @@ def test_a_bounce_near_a_line_is_a_close_call():
     assert isinstance(landing, Bounce) and landing.close_call
     clear = decode_greedy(rally(), [hit(40, 1, (14, 44)), bounce(70, (6, 10))], scene())
     assert not clear.events[1].close_call  # type: ignore[union-attr]
+
+
+def test_a_net_touch_then_a_bounce_nobody_could_place_is_no_end_reason():
+    net = Candidate(60, float(TIMES[60]), 0.0, 0.0, 0.8, None, at(10, 22, 1.0))
+    unplaced = Candidate(80, float(TIMES[80]), 0.0, 0.8, 0.0, None, None)
+    decoded = decode_greedy(rally(), [hit(40, 1, (14, 44)), net, unplaced], scene())
+    stopped = decode_greedy(rally(), [hit(40, 1, (14, 44)), net], scene())
+
+    assert decoded.end_reason is None and decoded.end_frame == END
+    assert stopped.end_reason == "net" and stopped.end_frame == 60

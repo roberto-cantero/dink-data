@@ -28,11 +28,9 @@ from dinkdata.events.place import map_bounces
 from dinkdata.events.spot import candidates_table, spot
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import Wrists
+from dinkdata.players.stage import BALL_FILE, EVENTS_FILE, PLAYERS_FILE
 
 CANDIDATES_FILE = "candidates.parquet"
-EVENTS_FILE = "events.json"
-BALL_FILE = "ball.parquet"
-PLAYERS_FILE = "players.parquet"
 
 
 def run_events(
