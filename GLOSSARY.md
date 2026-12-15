@@ -242,7 +242,7 @@ _Avoid_: identity labels, marker labels
 Model output corrected by a person, used for training.
 
 **Agreement game**:
-A game both owners label separately by hand, to measure how well two people agree.
+A test game that Marti labels by hand and Robby reviews from Claude's draft. Comparing the two checks the drafts and sets the hit and bounce targets (ADR 0022).
 
 **Settled rally**:
 A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, the serve sequence alone can't say who won.

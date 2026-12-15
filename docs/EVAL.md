@@ -31,10 +31,13 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - `dink eval agreement <video_id> --labellers <a> <b>` scores b's full-event gold as if it
   were a run, against a's. It scores only the games both finished, and maps both labellers'
   bounces with the camera's latest calibration. It writes `eval/agreement/{video_id}.csv`, and
-  the events gate reads its F1 from the agreement game only, never from the test game that
-  checks Claude's drafts against hand labels (ADR 0022). When both labellers clicked feet on
-  the video, it adds `foot_click_agreement_ft` (see Foot rows), and then it needs no
-  full-event gold.
+  the events gate reads its F1 from the agreement game only. The agreement game is the test
+  game `v_642722c65f9a99e5`, where Marti's hand labels are scored against Robby's reviewed
+  Claude draft, so the same comparison also checks the drafts (ADR 0022). If hit or bounce F1
+  there is below 0.95, both owners go through every difference before the gate uses it. What
+  they learn may change the labelling rules and the gold, but never tunes a model or threshold.
+  When both labellers clicked feet on the video, it adds `foot_click_agreement_ft` (see Foot
+  rows), and then it needs no full-event gold.
 
 ## Matching
 
