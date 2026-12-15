@@ -8,13 +8,13 @@ record the decisions.
 
 | Set | Purpose | Size | Tool |
 |---|---|---|---|
-| Full-event gold | Measure events and per-player stats. Never trains | 12 games: 4 dev, 8 test from held-out facilities. Claude drafts 11 and Robby reviews them (ADR 0022) | Studio events mode, from M1 |
+| Full-event gold | Measure events and per-player stats. Never trains | 12 games: 4 dev, 8 test from held-out facilities. Claude drafts all 12 and Robby reviews them (ADR 0022) | Studio events mode, from M1 |
 | Rally-level gold | Measure rally winners, serve states, game boundaries and reel clip edges, and how often players break the serving rules | About 50 more games: 20 dev, 30 test | Minimal rally labeller, from M0 |
 | Ball clicks | Train the ball tracker (about 4,000 frames) and measure it (about 1,000 test frames) | 2-second clips | CVAT, from M0 |
 | Foot clicks | Measure foot position error | About 200 test serve frames | Studio |
 | Named foot clicks | Measure whether the reel marker is on the right person | About 200 test rally frames | Studio |
 | Silver | Train the event spotter | About 10 corrected training games in M3, then beta corrections | Studio |
-| Agreement game | Measure how well two people agree | One of the 4 dev games, labelled by both owners by hand | Studio |
+| Agreement game | Check Claude's drafts and set the hit and bounce targets | One of the 8 test games, labelled by Marti by hand and compared with Robby's reviewed draft | Studio |
 
 Every save goes to a versioned path with the labeller's name, such as
 `labels/gold-events/<video_id>/<name>/v<n>.json`. Nothing is overwritten.
@@ -63,6 +63,9 @@ game yet, so skip one and tell both owners. Python owns every rule: the score
 replay is `dinkdata.serves.replay`, and the checks and the file are `dinkdata.studio.rally`.
 
 ## Ball clicks in CVAT
+
+Claude drafted the first 61 clips without CVAT, and Robby reviewed them on 15 December 2026
+(ADR 0022). The reviewed files are under the labeller `robby`.
 
 Clips are 2 seconds long (60 frames) and come from training or test games. CVAT never gets
 the MP4, because it numbers and decodes frames its own way, which broke the prototype's labels.
@@ -191,7 +194,7 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 
 ## Full-event gold, 3 to 5 hours a game by hand
 
-In M1, Claude drafts every full-event game except the agreement game, and Robby reviews every
+In M1, Claude drafts every full-event game, and Robby reviews every
 rally in events mode (ADR 0022). Each draft is kept in
 `labels/gold-drafts/<video_id>/claude/v<n>.json`, which eval never reads. The reviewed file goes
 to `labels/gold-events/` under Robby's name. Never put a draft there, because eval takes the
@@ -202,7 +205,8 @@ first labeller in alphabetical order. To label a game by hand, use the studio's 
    the nearest rally start and D the nearest rally end. R moves whichever of the two is nearer.
 3. Event pass, frame by frame:
    - H then a player number at each contact;
-   - B then a click at each bounce, or X if the bounce is out of view;
+   - B then a click at each bounce, or X if the bounce is out of view or the ball hits a wall,
+     fence or ledge (see End reasons);
    - N for the net.
 4. Confirm the proposed end reason and winner of each rally.
 5. The studio flags any rally where the score doesn't fit the rules. Mark it as a rule
@@ -211,13 +215,54 @@ first labeller in alphabetical order. To label a game by hand, use the studio's 
 
 Start with 2 dev and 2 test games so the eval has data early, then continue to 12.
 
+### End reasons
+
+The end reason says what happened after the last paddle touch. Robby agreed these rules, the
+last of them on 15 December 2026, and Marti labels by them.
+
+- `net`: the ball touched the net before the floor and didn't get over.
+- `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
+  first. A bounce on the hitter's own side counts, even a short one into their own kitchen. So
+  does a ball that goes sideways, backwards or straight up. It needs a paddle touch. A serve
+  that bounces on the server's own side is labelled `unreturned`, and the stats count it as a
+  serve fault.
+- `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or in
+  the wrong service court also counts.
+- `double_bounce`: the ball landed in, then bounced again before anyone hit it, including after
+  a swing and miss. A ball that lands in and then hits a wall, fence or ledge untouched also
+  counts. Mark that touch with X, because a click means a spot on the floor.
+- `fault`: another rule break, such as the ball hitting a player, both partners hitting it, or
+  a kitchen volley.
+- `unexplained`: the video doesn't show why.
+
+With `net`, `out` or `unreturned`, the last hitter's team lost. With `double_bounce`, it won.
+Out calls follow what the players did, but click the bounce where it really landed.
+
+### Where a rally ends
+
+A rally ends when the ball dies. That is the net touch that stops it, the first out bounce, the
+second bounce, or for `unreturned` the first floor touch after the paddle. A shot that bounces
+on the hitter's own side ends the rally at that bounce, even if the ball then touches the net.
+Don't mark that later net touch. A fault ends when play stops. Mark nothing after the end.
+
 ## Agreement
 
-Both owners label the same dev game by hand, without a Claude draft and without seeing each
-other's labels. `dink eval agreement` compares the two labels.
-The hit and bounce targets come from it.
+The agreement game is the test game `v_642722c65f9a99e5`. Marti labels it by hand, without
+seeing Claude's draft or Robby's reviewed version. `dink eval agreement` compares Marti's labels
+with Robby's version, with Robby first:
+`dink eval agreement v_642722c65f9a99e5 --labellers robby marti`. That shows how far a
+reviewed draft is from a hand label, and its F1 sets the hit and bounce targets. No test number
+from the full-event gold is reported before that (ADR 0022).
 
-Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's
-reviewed version. `dink eval agreement` compares it with Robby's version, which shows how far a
-reviewed draft is from a hand label. No test number from the full-event gold is reported before
-that (ADR 0022).
+The blind run, Marti v6 against Robby v1, gave hit F1 0.986 and bounce F1 0.954, which set the
+targets. Later versions came after both owners saw each other's labels, so they don't (ADR 0022).
+`dink eval agreement` reads each labeller's latest version.
+
+If hit or bounce F1 is below 0.95, both owners go through every difference before that F1
+becomes a target. What they learn may change these rules and the gold. It never tunes a model
+or threshold, because the agreement game is a test game.
+
+`dink eval --split test` takes the first labeller in alphabetical order, so on this game it
+scores the pipeline against Marti's hand labels, not Robby's reviewed version. Its notes say so.
+`--gold-labeller robby` would also drop the gold that only Marti labelled, such as rally-level
+gold, so scoring this game against Robby's version needs a change to `dink eval` (K15).
