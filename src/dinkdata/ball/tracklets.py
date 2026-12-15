@@ -2,9 +2,8 @@
 
 A ball between two contacts follows a smooth curve: gravity and drag pull on it, and nothing
 else does. So a tracklet grows by the blob nearest to where the curve through its last points
-leads, and it ends at a hit or a bounce, where the curve breaks, or at a player, where the
-blob's size jumps. The next flight is a new tracklet. A slow tracklet that doesn't fall the way
-a ball does is dropped.
+leads, and it ends at a hit or a bounce, where the curve breaks. The next flight is a new
+tracklet. A tracklet too short, too slow or too still to be a ball in play is dropped.
 
 Lengths are in ball widths and speeds in feet a second, through the ball's width at that place
 in the picture, so nothing depends on the video's size. Times are frame timestamps. The ball's
@@ -22,33 +21,20 @@ from dinkdata.ball.view import BALL_FT, BallView
 
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
-MIN_SPEED_FT_S = 2.0
+MIN_SPEED_FT_S = 4.0
 """A tracklet whose average speed is under this is a person, a paddle at rest or a rolling
 ball. It is low because a ball that comes straight at the camera hardly moves in the picture."""
-MIN_TRAVEL = 2.0
+MIN_TRAVEL = 4.0
 """Ball widths a tracklet must cover from end to end of its box."""
-MIN_FALL_FT_S2 = 8.0
-"""A flight no faster than a person must bend down the picture at least this fast, where free
-fall is 32 ft/s2. The rest is allowed for a ball whose size or depth changes. People, arms and
-paddles don't fall."""
-FALL_NOISE = 0.25
-"""Ball widths a blob's centre may be off, at least. A flight that is too short to show a fall
-through this is kept."""
-MAX_PERSON_FT_S = 15.0
-"""A fast run. A faster flight isn't a person, so it needn't bend down: a smash that flies away
-from a low camera bends up the picture."""
 GATE = 1.0
 """Ball widths a blob may lie from the predicted point, plus GATE_SPEED of the predicted step,
 because a fast ball's streak has a less certain centre."""
 GATE_SPEED = 0.15
-SIZE_CHANGE = 2.0
-"""How many times wider or narrower a blob may be than the flight's last points. A ball that
-reaches a player joins a larger blob, and the flight ends there."""
 MAX_MISS_S = 0.12
 """A tracklet ends when no blob has fitted it for this long."""
 MIN_POINTS = 4
 CURVE_POINTS = 6
-"""The last points of a flight that its next place and its width are taken from."""
+"""The last points of a flight that its next place is taken from."""
 CHAIN_GAP_S = 0.5
 """Two tracklets can be the same ball when one starts within this time of the other's end."""
 CHAIN_SPEED = 1.25
@@ -89,32 +75,14 @@ class Tracklet:
         return self
 
     def is_flight(self) -> bool:
-        """Long enough, far enough and fast enough to be a ball in play, and falling like one
-        unless it is too fast to be a person."""
+        """Long enough, far enough and fast enough to be a ball in play."""
         if len(self.frames) < MIN_POINTS:
             return False
         points, size = np.array(self.xy), float(np.median(self.size))
         path = float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
         speed = path / size * BALL_FT / (self.t[-1] - self.t[0])
         travel = float(np.linalg.norm(np.ptp(points, axis=0)))
-        far_and_fast = travel >= MIN_TRAVEL * size and speed >= MIN_SPEED_FT_S
-        return far_and_fast and (speed > MAX_PERSON_FT_S or self._can_fall(points[:, 1] / size))
-
-    def _can_fall(self, down: np.ndarray) -> bool:
-        """Whether gravity can be acting, from how far down the picture each point is, in ball
-        widths. The fitted fall plus 2 standard errors must reach MIN_FALL_FT_S2, so a short
-        flight always passes. A flight with a soft bounce inside it bends up as a whole, so it
-        also passes when a curve with a kick upward fits it and falls on both sides."""
-        t = np.array(self.t) - self.t[0]
-        curve = np.vander(t, 3)
-        fall, error = _fall(curve, down)
-        if fall + 2 * error >= MIN_FALL_FT_S2:
-            return True
-        for bounce in t[2:-2]:
-            kicked = np.column_stack([curve, np.maximum(t - bounce, 0)])
-            if _fall(kicked, down)[0] >= MIN_FALL_FT_S2:
-                return True
-        return False
+        return travel >= MIN_TRAVEL * size and speed >= MIN_SPEED_FT_S
 
     def confidence(self) -> np.ndarray:
         """One value from 0 to 1 for each point: how well the curve fits, how long the flight
@@ -122,16 +90,6 @@ class Tracklet:
         fit = np.exp(-(float(np.mean(self.misfit)) ** 2))
         length = 1 - np.exp(-len(self.frames) / LENGTH_SCALE)
         return fit * length * np.minimum(1.0, np.array(self.contrast) / FULL_CONTRAST)
-
-
-def _fall(powers: np.ndarray, down: np.ndarray) -> tuple[float, float]:
-    """The downward acceleration of a fit whose first column is time squared, and its standard
-    error, in ft/s2."""
-    weights, *_ = np.linalg.lstsq(powers, down, rcond=None)
-    free = max(len(down) - powers.shape[1], 1)
-    misfit = np.sqrt(np.sum((powers @ weights - down) ** 2) / free)
-    error = max(float(misfit), FALL_NOISE) * np.sqrt(np.linalg.pinv(powers.T @ powers)[0, 0])
-    return 2 * BALL_FT * float(weights[0]), 2 * BALL_FT * float(error)
 
 
 def curve_at(t: Sequence[float], xy: Sequence[np.ndarray], at: float | np.ndarray) -> np.ndarray:
@@ -169,8 +127,6 @@ def _extend(track: Tracklet, k: int, t: float, blobs: Blobs) -> int | None:
     ahead = track.predict(t)
     off = np.linalg.norm(blobs.xy - ahead, axis=1)
     step = float(np.linalg.norm(ahead - track.xy[-1]))
-    width = float(np.median(track.size[-CURVE_POINTS:]))
-    off[np.maximum(blobs.size / width, width / blobs.size) > SIZE_CHANGE] = np.inf
     best = int(np.argmin(off))
     if off[best] > GATE * track.size[-1] + GATE_SPEED * step:
         return None

@@ -587,16 +587,16 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
 from the calibration, and links them into flights with constant acceleration. A flight ends at a
-hit, at a bounce, or where the blob's size jumps because the ball reached a player. A flight no
-faster than a person must also fall: its path bends down the picture at least a quarter as fast as
-gravity, measured in ball widths, on both sides of a soft bounce. That drops most people and arms,
-and a ball that rolls or is carried. A flight of up to about 10 frames is too short to tell, so it
-stays. Flights that can be one ball are grouped, and a group never seen over our net is
+hit or a bounce, where its curve breaks. A flight shorter than 4 ball widths or slower than
+4 ft/s, measured through the ball's width at that place, is dropped as a person, a paddle or a
+ball that rolls or is carried. Flights that can be one ball are grouped, and a group never seen over our net is
 dropped as a neighbour's. A ball on a court behind ours can look like it is over our net, so it
 stays, and the second half of rule 4, bounces outside our court, waits for the event spotter.
 `conf` combines how well the flight fits a curve, its length and the blob's contrast.
-`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection. It
-and the flight limits are tuned on 36 train clips from 30 cameras that Claude labelled and no owner has reviewed yet (ADR 0022).
+`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection.
+Two fixed versions were scored once on 19 dev clips, one from each calibrated dev camera, and the
+better one was kept. The other, tuned on 36 train clips, added a fall rule and a size gate and
+scored lower on dev. Claude labelled the clips and no owner has reviewed them yet (ADR 0022).
 The tracker loses a ball that touches a player in the picture, so most hits fall in a gap.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)

@@ -18,7 +18,7 @@ from dinkdata.ball.view import BallView
 
 DIFFERENCE = 22
 """Grey levels a pixel must differ by, in its most changed colour channel."""
-MOVED_SHARE = 0.4
+MOVED_SHARE = 0.25
 """The share of a blob's pixels that must have changed since the frame before. A person's slow
 head or arm changes only along its edges."""
 WIDTHS = (0.5, 1.8)

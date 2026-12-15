@@ -211,6 +211,7 @@ def test_a_lob_that_leaves_the_picture_is_not_filled_in_above_it(tmp_path):
     assert all(r.y >= 0 for r in rows if r.y is not None)
 
 
+@pytest.mark.xfail(strict=True, reason="K14: a dink under 4 ball widths and 4 ft/s is missed")
 def test_a_soft_dink_that_stays_in_one_part_of_the_picture_is_found(tmp_path):
     """Seen along the court, a dink covers only about 3 ball widths, at under 3 ft/s."""
     dink = Shot(start=1.0, end=1.6, x=300.0, y=150.0, vx=-4.0, vy=-180.0, g=600.0, radius=4.0)

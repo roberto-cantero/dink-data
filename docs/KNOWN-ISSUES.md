@@ -135,17 +135,22 @@ The prototype's problems are summarised in ADR 0001.
 
 ## K14 · The rule-based ball tracker misses the ball at most hits
 
-- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`
+- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `src/dinkdata/ball/tracklets.py`
 - What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
   train games, two flights less than 1 s apart have at least one frame with no sure ball
   between them 65 to 81% of the time, and over 10 such frames 22 to 34% of the time. So a hit's
   exact frame and place are usually a guess from the curves on both sides. These shares come from
-  the tracker's own output, not from labels.
+  the output of a tuned version that was later dropped, not from labels.
   A ball that is held, rolling or resting is not found. When our ball and something else both look
   like a ball in flight, the longer and clearer flight wins, and it can be the wrong one. A ball on
   a court behind ours is kept, because the picture doesn't give its depth. Overlay masks also cover
   logos painted on the floor of some courts, so a ball crossing one is lost there and only a short
   gap is filled.
+  There is no fall rule and no size gate, because the version with them scored lower on dev.
+  So a head or arm that moves fast enough can count as a flight, and a flight can run on into a
+  player's arm. A dink that covers under 4 ball widths at under 4 ft/s in the picture is missed.
+  The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
+  found the ball on at most 5% of the frames.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Masking only
   what is drawn over the video, and not the floor, would fix the logos.
 
