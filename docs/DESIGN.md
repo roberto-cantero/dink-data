@@ -869,12 +869,12 @@ The end reasons are these.
   fence or ledge untouched.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
   first, such as a bounce on the hitter's own side.
-
-`docs/LABELLING.md` (End reasons) gives the full rules and says where a rally ends.
 - `fault`: a rule break such as a volleyed return, a kitchen volley, the ball hitting a player
   or a foot fault.
 - `unexplained`: the rally ended for a reason we can't see.
 - `null`: unknown.
+
+`docs/LABELLING.md` (End reasons) gives the full rules and says where a rally ends.
 
 ## 8. Data, storage and privacy
 

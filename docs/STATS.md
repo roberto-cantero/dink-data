@@ -77,7 +77,7 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
   bounce, even if the ball then touches the net (docs/LABELLING.md, End reasons). It is not a
   net error. Robby decided this on 15 December 2026.
 - So a serve that bounces on the server's own side is `unreturned`, and it is not a serve
-  fault. This follows from the rule above and is a recorded choice.
+  fault.
 - A shot is a winner when the hitter's team won the rally, the shot was the rally's last hit,
   and one of these holds:
   - The rally ended `double_bounce`.

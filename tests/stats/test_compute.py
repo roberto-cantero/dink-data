@@ -242,7 +242,8 @@ def test_serve_faults_are_counted_apart_from_net_and_out_errors():
     assert stat(stats, "out_errors", "p1").value == 0
 
 
-def test_own_side_bounce_is_unreturned_not_a_net_error_or_serve_fault():
+def test_unreturned_end_counts_no_net_error_or_serve_fault():
+    """A shot or serve that bounces on the hitter's own side ends `unreturned` (docs/STATS.md)."""
     stats = run(
         rally(
             hit("p1", 1),

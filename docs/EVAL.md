@@ -56,11 +56,11 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   this rule, skipping hard videos would raise recall and coverage. Unfinished event gold doesn't
   count as gold here (see Unfinished gold).
 - Hits, bounces and net events match one to one, per type, within 2 frames, by frame index.
-  Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
-  mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
   Matching comes before the gold game limit: a run event that matches a gold event counts even
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
+- Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
+  mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
   Rally rows use rally-level gold, and finished full-event gold where a game has it (see Rally
   rows). Games match by the largest overlap in time, and players by id, so a partner swap counts
