@@ -19,7 +19,7 @@ The prototype's problems are summarised in ADR 0001.
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
 | K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
-| K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Open |
+| K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
 
@@ -186,9 +186,10 @@ The prototype's problems are summarised in ADR 0001.
   landing map's out errors. If the count still ships, the report can say 1 out error and mark 2,
   one of them for a ball that may have been in. It doesn't show who won, because the marks are the
   player's own shots. It can't happen until #156 adds bounces to the game log.
-- Fix: none yet. Leave the bounce out of the map's out errors until the call is reviewed, with a
-  test. `docs/STATS.md` leaves a close call out until it is reviewed, but doesn't say whether that
-  covers the map, so both owners decide. Do this before #156 merges.
+- Fix: fixed in #175 for #157. `_landing_map` leaves the out error of an unreviewed close call off
+  the map, as `judge_error` leaves it out of the count, and a unit test checks it.
+  `docs/STATS.md` now says the close-call rule covers the map's out errors. This changes a stat
+  definition, so it waits for both owners' agreement on #175.
 
 ## K14 · The rule-based ball tracker misses the ball at most hits
 
