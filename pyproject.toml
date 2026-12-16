@@ -5,9 +5,10 @@ description = "Per-player pickleball stats and highlight reels from PickleCam vi
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11,<3.13"
-# Core: enough for contracts, stats, eval and the CLI, with no PyTorch.
+# Core: enough for contracts, stats, the report, eval and the CLI, with no PyTorch.
 dependencies = [
     "boto3>=1.44.0",
+    "jinja2>=3.1.6",
     "numpy>=2.0",
     "pyarrow>=17",
     "pydantic>=2.8",
