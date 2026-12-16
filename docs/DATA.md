@@ -18,6 +18,7 @@ cameras/{camera_id}/v{n}/camera.json                 calibrations
 cameras/{camera_id}/v{n}/clicks.json                 the clicks each calibration was fitted from
 labels/gold-events/{video_id}/{labeller}/v{n}.json   full-event gold
 labels/gold-drafts/{video_id}/claude/v{n}.json       Claude's drafts of full-event gold, never read by eval (ADR 0022)
+labels/gold-drafts/{video_id}/claude/rallies/v{n}.json Claude's drafts of rally-level gold, never read by eval
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json  rally-level gold
 labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
@@ -27,6 +28,9 @@ runs/{run_id}/{video_id}/                            pipeline outputs, and run.j
 models/{name}/{version}/                             checkpoint, config, eval results
 eval/{run_id}.csv                                    metric history
 ```
+
+`labels/gold-drafts/` also holds Claude's rally-level drafts, with their player crops, under
+`claude/rallies/` so they never clash with a full-event draft of the same game.
 
 During M0 to M3, R2 is the shared development store for the games, labels, calibrations and
 models. The prototype's `dink run` never reads R2: it reads models from a local folder. After
