@@ -8,8 +8,11 @@ hitter's own half, ends the rally. M3 replaces this with Viterbi behind the same
 
 The end reason comes from what follows the last hit (docs/LABELLING.md, End reasons), and the
 rally's end moves back to the event that decides it. It never moves later, and every event
-stays inside the rally. The rally's `conf` is the lowest of the rallies stage's `conf`, its
-serve's and its events', so the decoder only ever lowers it.
+stays inside the rally. The rally's `conf` is the confidence in its boundaries and winner, and
+v0 keeps the rallies stage's value. Each event keeps its own `conf`, and a stat item takes the
+lowest of the rally's and the events it used (docs/STATS.md). From M3 the decoder lowers the
+rally's `conf` only when the ball's winner and the next-serve winner disagree (DESIGN 6.8,
+#187 decision 5). v0 decides no winner from the ball, so it never lowers it.
 """
 
 from collections.abc import Sequence
@@ -81,7 +84,7 @@ class _State:
 
 
 def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally:
-    """The rally with its events, end reason, end and `conf` filled in from the candidates."""
+    """The rally with its events and end reason from the candidates, and its end trimmed."""
     window = [c for c in candidates if rally.start_frame <= c.frame <= rally.end_frame]
     serving = team_of(rally.serve.server)
     events: list[Event] = []
@@ -143,9 +146,8 @@ def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -
         placed = placed.model_copy(
             update={"events": kept, "end_frame": deciding.frame, "end_t": deciding.t}
         )
-    conf = min([rally.conf, rally.serve.conf, *(e.conf for e in placed.events)])
     return Rally.model_validate(
-        placed.model_copy(update={"end_reason": reason, "conf": conf}).model_dump(by_alias=True)
+        placed.model_copy(update={"end_reason": reason}).model_dump(by_alias=True)
     )
 
 

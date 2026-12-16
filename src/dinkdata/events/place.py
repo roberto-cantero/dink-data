@@ -63,7 +63,8 @@ def landed_in(rally: Rally, bounce: Bounce) -> bool | None:
     if shot is None:
         return in_court(point)
     if shot.shot_index <= 2:
-        # A person labelled this rally, so the stats must not hold a close call for review.
+        # `in` says where the ball landed, so a close call counts as reviewed here. Holding it
+        # for review is the stats' job, not this field's.
         reviewed = rally.model_copy(update={"reviewed": True})
         item = judge_serve(reviewed) if shot.shot_index == 1 else judge_return(reviewed)
         return None if item is None else item.landed_in

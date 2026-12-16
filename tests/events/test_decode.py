@@ -1,5 +1,7 @@
 """The greedy rule decoder on hand-made candidates: the rally grammar, insertions and ends."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from dinkdata.contracts.events import Bounce, Hit
@@ -8,6 +10,7 @@ from dinkdata.court.floor import court_to_image
 from dinkdata.events.decode import INSERTED_CONF, Scene, decode_greedy
 from dinkdata.events.spot import Candidate
 from dinkdata.events.view import CourtView
+from dinkdata.stats.compute import judge_serve
 from tests.events.rallies import camera, frame_times, rally_log
 
 CAM = camera()
@@ -46,7 +49,7 @@ def test_no_serve_candidate_inserts_a_weak_serve_at_the_start():
     serve = decoded.events[0]
     assert isinstance(serve, Hit) and serve.shot_index == 1
     assert (serve.frame, serve.player, serve.conf) == (START, "p1", INSERTED_CONF)
-    assert decoded.conf == INSERTED_CONF
+    assert decoded.conf == rally().conf
     assert decoded.end_reason is None and decoded.end_frame == END
 
 
@@ -128,3 +131,20 @@ def test_the_rally_keeps_a_lower_conf_from_the_rallies_stage():
     decoded = decode_greedy(doubtful, [hit(40, 1, (14, 44)), bounce(70, (6, 10))], scene())
 
     assert decoded.conf == 0.3
+
+
+def test_a_weak_or_inserted_event_leaves_the_rally_conf_alone():
+    """Rally `conf` is the boundary and winner confidence (#187, decision 5). Each event keeps
+    its own `conf`, and the stats take the lowest of the rally's and the events an item used."""
+    weak_third = replace(hit(130, 1, (12, 30)), p_hit=0.3)
+    played = [hit(40, 1, (14, 44)), bounce(70, (6, 10)), hit(90, 3, (5, 0)), bounce(110, (8, 34))]
+    decoded = decode_greedy(rally(), [*played, weak_third], scene())
+
+    third = next(e for e in decoded.events if isinstance(e, Hit) and e.shot_index == 3)
+    assert third.conf < 0.5
+    assert decoded.conf == rally().conf
+    item = judge_serve(decoded)
+    assert item is not None and item.conf == rally().conf
+
+    inserted = decode_greedy(rally(), [], scene())
+    assert inserted.events[0].conf == INSERTED_CONF and inserted.conf == rally().conf

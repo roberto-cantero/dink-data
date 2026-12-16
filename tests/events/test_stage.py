@@ -9,6 +9,7 @@ from dinkdata.contracts.common import load
 from dinkdata.contracts.events import Bounce, Hit, Net
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.events.stage import run_events
+from dinkdata.highlights.select import select_rallies
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, Played, Shot, play, write_run
 
 NEAR = 2
@@ -48,7 +49,17 @@ def test_serve_return_third_shot_and_net_error(tmp_path, played):
     assert rally.end_reason == "net"
     assert rally.end_frame == nets[0].frame
     assert rally.events[-1] is nets[0]
-    assert 0 < rally.conf <= min(e.conf for e in rally.events)
+    assert rally.conf == played.log.games[0].rallies[0].conf
+
+
+def test_a_win_on_the_players_serve_keeps_serve_won_after_the_events_stage(tmp_path, played):
+    won = played.log.model_copy(deep=True)
+    won.games[0].rallies[0] = won.games[0].rallies[0].model_copy(update={"winner_team": "A"})
+    served = Played(played.frames, played.ball, played.players, won, played.truth, played.cam)
+
+    picks = select_rallies(stage(tmp_path, served)).picks
+
+    assert any(p.player_id == "p1" and "serve_won" in p.reasons for p in picks)
 
 
 def test_a_rally_that_ends_before_the_ball_dies_keeps_its_end(tmp_path, played):

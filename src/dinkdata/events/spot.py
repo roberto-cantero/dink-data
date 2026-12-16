@@ -2,10 +2,11 @@
 
 A ball in flight follows a smooth curve. A hit, a bounce or the net changes its velocity at
 once, so a candidate is a frame where the curves fitted on each side disagree. Each side is a
-quadratic over up to 10 frames, as gravity bends the path. The tracker loses most balls at a
-hit (K14), so a hit usually sits in a gap between two flights. When the two flights' curves
-meet inside the gap, the meeting point is a candidate. A flight's start or end that meets no
-other flight is a candidate too: the ball left or reached a paddle, the net or the floor.
+quadratic over up to SIDE_FRAMES frames, as gravity bends the path. The tracker loses most
+balls at a hit (K14), so a hit usually sits in a gap between two flights. When the two
+flights' curves meet inside the gap, the meeting point is a candidate. A flight's start or end
+that meets no other flight is a candidate too: the ball left or reached a paddle, the net or
+the floor.
 
 The kind of a candidate follows the change of velocity. A bounce can only push the ball up off
 the floor, so its kick points up in the picture. A hit can push it anywhere, and has a wrist
