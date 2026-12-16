@@ -504,14 +504,17 @@ def _landing_map(
 ) -> Stat:
     """Where the player's serves, returns and out errors bounced, when the camera saw it.
 
-    A serve or return into the net has no bounce, so it adds no point and isn't left out.
+    A serve or return into the net has no bounce, so it adds no point and isn't left out. An
+    out error on an unreviewed close call is left out, as it is from the out error count.
     """
     points: dict[str, list[Point]] = {"serve": [], "return": [], "out_error": []}
     counted: list[Item] = []
     left: list[Item] = []
     for kind, items in (("serve", serves), ("return", returns), ("out_error", out_errors)):
         for i in items:
-            if i.left_out in NO_ATTRIBUTION:
+            if i.left_out in NO_ATTRIBUTION or (
+                kind == "out_error" and i.left_out == "close_call_review"
+            ):
                 left.append(i)
             elif i.point is not None:
                 points[kind].append(i.point)

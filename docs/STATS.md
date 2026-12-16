@@ -40,7 +40,8 @@ definition means updating this file, its tests and its code in one PR that both 
 - A serve whose first bounce the camera can't see is left out of serve in % and depth. It
   is not counted as in or out.
 - A net-cord serve that lands in is in.
-- A close call is flagged for review and left out until reviewed.
+- A close call is flagged for review and left out until reviewed. This covers the landing
+  map's out errors too: an out error on an unreviewed close call isn't marked.
 - An error belongs only to the shot that ended the rally.
 - A rally where the players broke the serving rules still counts. Its winner comes from what
   happened on court, never from the score.
@@ -96,7 +97,8 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 - A rally that ended `unreturned` has no winner, because an opponent's paddle touched the
   ball.
 - The landing map shows the seen first bounces of the player's serves and returns, and the
-  bounces of their out errors. Serve faults appear with the serves.
+  bounces of their out errors. Serve faults appear with the serves. An out error on an
+  unreviewed close call is left off the map, as it is left out of the out error count.
 
 ### Confidence and shipping
 
