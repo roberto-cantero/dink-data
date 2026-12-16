@@ -165,9 +165,9 @@ The prototype's problems are summarised in ADR 0001.
 
 - Where: `src/dinkdata/stats/compute.py`, `judge_error` and `judge_winner`
 - What: when the hitter of a rally's last shot is unknown, an error is left out for the losing
-  team only and a winner for the winning team only. With more than 15% of
-  rallies left out of a count, that count ships for no one. Below that, unknown hitters can still stop one
-  team's count and not the other's, in a game whose rallies have a `conf` just over 0.5.
+  team only and a winner for the winning team only. With more than 15% of rallies left out of a
+  count, that count ships for no one. Below that, unknown hitters can still stop one team's count
+  and not the other's, in a game whose rallies have a `conf` just over 0.5.
 - Players don't see it. The report hides a count from all 4 players of a game when any of them
   has one that didn't ship because rallies were left out (`_held_back` in
   `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
