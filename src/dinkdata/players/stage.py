@@ -106,7 +106,8 @@ def run_rallies(
     if use_ball and ball_path.exists():
         ball_t = ball_times(BALL.read(ball_path))
     times = frames.column("t").to_numpy()
-    calls = serve_calls(table)
+    size = camera.image_size
+    calls = serve_calls(table, frame_size=(size.width, size.height))
     games = build_games(calls, times, ball_t, last_t=float(times[-1]))
     ball_note = "with" if ball_t is not None else "without"
     log(f"rallies: {len(calls)} serves, {len(games)} games, {ball_note} a ball track")
@@ -126,7 +127,7 @@ def run_rallies(
             end_frame=g.end_frame,
             start_t=g.start_t,
             end_t=g.end_t,
-            conf=min(r.serve.conf for r in g.rallies),
+            conf=min(c.team_conf for c in calls if g.start_t <= c.t <= g.end_t),
         )
         for g in games
     ]

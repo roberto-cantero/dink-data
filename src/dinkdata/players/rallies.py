@@ -23,10 +23,12 @@ from dataclasses import dataclass
 import numpy as np
 import pyarrow as pa
 
-from dinkdata.contracts.common import PlayerId, team_of
+from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
 from dinkdata.players.formation import People, find_serves
+from dinkdata.players.serve_check import PARTNER
+from dinkdata.players.unknown import MIN_CLEAR_SHARE, UNKNOWN_CONF, clearly_seen
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
@@ -46,17 +48,28 @@ class ServeCall(SeenServe):
     frame: int
     receiver: PlayerId | None
     conf: float
+    """Confidence in the server's identity, `serve.conf`. Below 0.5 the server is unknown."""
+    team_conf: float
+    """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187)."""
     formation_start_t: float
 
 
-def serve_calls(table: pa.Table) -> list[ServeCall]:
-    """Every serve in players.parquet, with the server and receiver its tracks name. A serve's
-    confidence is its formation's, times the share of formation frames whose server id agrees.
-    A serve whose server has no id is left out, and a receiver on the server's team is unknown."""
+def serve_calls(table: pa.Table, *, frame_size: tuple[int, int]) -> list[ServeCall]:
+    """Every serve in players.parquet, with the server and receiver its tracks name.
+
+    `team_conf` is the formation's confidence times the share of formation frames whose server
+    or, when the server has no id, partner is named on the serving team. `conf` is the
+    formation's confidence times the share whose server id agrees, capped at `UNKNOWN_CONF` when
+    the server is unknown (`dinkdata.players.unknown`): the server has no id, so the partner's
+    partner is the best guess, or fewer than `MIN_CLEAR_SHARE` of the frames show the server
+    clearly. A serve whose serving team has no id is left out, and a receiver on the server's
+    team is unknown. `frame_size` is the video's (width, height)."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
     feet = table.column("foot_court").to_pylist()
+    boxes = table.column("box").to_pylist()
+    estimated = table.column("estimated_foot").to_pylist()
     people: list[People] = []
     rows: list[list[int]] = []
     for i in range(len(frame)):
@@ -76,9 +89,26 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
             player, n = votes.most_common(1)[0]
             return player, n / len(serve.stances)
 
+        def on_team(role: str, team: Team, serve=serve) -> float:
+            rows_ = [rows[i][getattr(s, role)] for i, s in serve.stances]
+            return sum(ids[r] is not None and team_of(ids[r]) == team for r in rows_) / len(rows_)
+
         server, agree = named("server")
+        known = server is not None
         if server is None:
-            continue
+            partner, _ = named("partner")
+            if partner is None:
+                continue
+            server, agree = PARTNER[partner], 0.0
+            team_agree = on_team("partner", team_of(server))
+        else:
+            team_agree = on_team("server", team_of(server))
+        clear = [
+            clearly_seen(boxes[r], estimated[r], frame_size)
+            for r in (rows[i][s.server] for i, s in serve.stances)
+        ]
+        known = known and sum(clear) / len(clear) >= MIN_CLEAR_SHARE
+        conf = serve.conf * agree if known else min(serve.conf * agree, UNKNOWN_CONF)
         receiver, _ = named("receiver")
         if receiver is not None and team_of(receiver) == team_of(server):
             receiver = None
@@ -90,7 +120,8 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
                 half=serve.half,
                 frame=serve.frame,
                 receiver=receiver,
-                conf=serve.conf * agree,
+                conf=conf,
+                team_conf=serve.conf * team_agree,
                 formation_start_t=serve.formation_start_t,
             )
         )
@@ -144,7 +175,7 @@ def build_games(
             if following is not None:
                 end_frame = min(end_frame, following.frame - 1)
             end_frame = max(end_frame, call.frame + 1)
-            conf = call.conf if winner.team is None else min(call.conf, winner.conf)
+            conf = call.team_conf if winner.team is None else min(call.team_conf, winner.conf)
             rallies.append(
                 Rally(
                     id=f"g{n}_r{r}",
