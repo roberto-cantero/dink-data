@@ -195,14 +195,15 @@ owners, who need tools to label, review and measure. Facilities, coaches and the
 integration come later.
 
 The input is one PickleCam recording, identified by an opaque `video_id`, with its camera id.
-For each game in the recording, DinkData writes these files.
+For each recording, DinkData writes these files.
 
 - `events.json`, the game log. It stays internal, because its rally winners and servers
   would let anyone rebuild the score.
 - `stats.json`, every stat for every player, with a confidence and a shipped flag. It stays
   internal too, and the report shows its shipped stats.
-- `report.html`, a one-page report headed by the game number, date and length, with a card
-  per player with a photo and their numbers, and the landing map. It shows no score.
+- `report.html`, one page per recording headed by the date, with a section per game. A section
+  is headed by the game number and length, with a card per player with a photo, their numbers
+  and their landing map. It shows no score.
 - `highlights.json`, a reel for each player as a list of clips, and one reel MP4 per player
   rendered from it. In M4 a web player can play the clips from PickleCam's video instead, and
   MP4s are rendered only on request (ADR 0012).
@@ -225,7 +226,7 @@ Every stat is a pure function of `events.json`, with unit tests built from hand-
 | Return depth | Feet from the return's bounce to the serving team's baseline, with the same buckets |
 | Net and out errors | The player hit the shot that ended the rally, and it hit the net before the floor and didn't get over, or it crossed and first bounced outside the court. A shot that bounces on the player's own side first is `unreturned`, not a net error. Serve faults are counted separately, and a serve that bounces on the server's own side is one |
 | Winners | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
-| Landing map | A top-down court showing the player's serve and return bounces and the bounce spots of their out-errors |
+| Landing map | A top-down court showing where the player's serves and returns bounced, as zones shaded by share, and the bounce spots of their out-errors |
 
 Serve faults come free from the same events. DinkData shows no number that players could
 check against the score they remember: no final score, games won, points scored or rallies
@@ -775,7 +776,16 @@ Each stat is a pure function that returns a value, numerator, denominator, confi
 flag and reason. Unit tests cover every rule. A serve on the kitchen line is a fault, a winner
 requires that no opponent returned the ball, and a serve into an area the camera can't see is
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
-phones, with an inline SVG landing map. It shows no score and no rule deviations.
+phones, with a section per game, a card per player and inline SVG landing maps. The file holds
+the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
+reason in plain words, and never its value. When a count can't ship for one player because nobody
+knows who hit a rally's last shot, the report hides it for all 4 players of that game, because
+the gap would show which team won. Percentages and depths show shares to the nearest 10% and
+never how many shots they count, because a team's serve total can show which team lost. Serve
+faults stay in `stats.json` and off the page, because with serve in % they give that total. The
+landing map shades court zones by their share of the player's serves, and of their returns, and
+draws a mark only for an out error, and only when the table shows the out error count. K12 has
+what the rounding still gives away. The report shows no score and no rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",
@@ -1279,10 +1289,10 @@ owners' approval: contracts, eval, `docs/STATS.md`, `docs/EVAL.md`, `docs/DESIGN
 pre-commit config, `.github`, `.claude` and `CLAUDE.md` (ADR 0021). Either owner can change the
 other docs, such as `docs/DATA.md` and `docs/OPERATIONS.md`, alone.
 
-The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx and boto3, enough for
-stats, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
+The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx, boto3 and jinja2,
+enough for stats, the report, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
 supervision, av, opencv-headless, scipy and scikit-learn. The `cpu` and `cu126` extras pick the PyTorch build,
-and the `studio` extra adds fastapi, uvicorn and jinja2. This list is the target. Each
+and the `studio` extra adds fastapi and uvicorn. This list is the target. Each
 library joins `pyproject.toml` with the ticket that first uses it, and new dependencies need the
 other owner's approval.
 

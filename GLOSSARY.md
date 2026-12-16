@@ -206,7 +206,7 @@ A top-down court showing where a player's serves, returns and out-errors bounced
 _Avoid_: heat map (the all-shots heat map is a later feature)
 
 **Report**:
-The one-page summary of a game for its players.
+The one-page summary of a recording for its players, with a section per game.
 
 **Reel**:
 A short highlight video for one player, made of clips from one game.

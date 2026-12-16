@@ -385,6 +385,25 @@ def test_landing_map_holds_serve_return_and_out_error_bounces():
     assert p3 == LandingMap.model_validate({"serve": [], "return": [(10, 40)], "out_error": []})
 
 
+def test_landing_map_leaves_out_an_out_error_on_an_unreviewed_close_call():
+    close = (
+        hit("p1", 1),
+        bounce(5, 8),
+        hit("p3", 2),
+        bounce(10, 40),
+        hit("p1", 3),
+        bounce(20.05, 4, close_call=True),
+    )
+    stats = run(
+        rally(*close, end="out", winner="B"),
+        rally(*close, end="out", winner="B", reviewed=True),
+    )
+    assert stat(stats, "out_errors", "p1").value == 1
+    assert stat(stats, "landing_map", "p1").value == LandingMap.model_validate(
+        {"serve": [(5, 8), (5, 8)], "return": [], "out_error": [(20.05, 4)]}
+    )
+
+
 def test_landing_map_with_no_bounces_doesnt_ship():
     s = stat(run(CLEAN), "landing_map", "p2")
     assert (s.shipped, s.reason) == (False, "no_bounces")

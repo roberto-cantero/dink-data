@@ -18,6 +18,7 @@ from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
+from dinkdata.contracts.stats import Stats
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
 from dinkdata.run.pipeline import Stage, StageError, run_stages
@@ -29,6 +30,7 @@ from dinkdata.run.stages import (
     open_run,
     run_info,
 )
+from dinkdata.stats.compute import compute_stats
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
 from tests.court.drawn import camera as drawn_camera
@@ -205,6 +207,11 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_cl
     log = load(EventLog, ctx.out / "events.json")
     highlights = load(Highlights, ctx.out / "highlights.json")
     assert log.games and log.games[0].rallies
+    assert load(Stats, ctx.out / "stats.json") == compute_stats(log, "r1")
+    report = (ctx.out / "report.html").read_text(encoding="utf-8")
+    photos = sum(p.crop is not None for p in log.players)
+    assert photos > 0 and report.count("data:image/jpeg") == photos
+    assert "Game 1" in report
     assert {r.player_id for r in highlights.reels} == {"p1", "p2", "p3", "p4"}
     assert any(line.startswith("players: ") and "already there" in line for line in lines)
     assert "events: running" in lines

@@ -17,6 +17,9 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
+| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
+| K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
+| K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
@@ -134,6 +137,59 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: none yet. The camera is left out of #50. Its v1 is in R2 but isn't approved, so don't use
   it for tuning or training. A richer lens model changes `camera.json`, a contract change that
   needs both owners. Consider it if more cameras fail this way.
+
+## K10 · Counts ship as 0 when the game log has no events
+
+- Where: `src/dinkdata/stats/compute.py`, `judge_error`, `judge_winner` and `_confidence`, which follow
+  "Confidence and shipping" in `docs/STATS.md`
+- What: an error count collects only rallies that ended `net` or `out`. A rally whose
+  `end_reason` is `null` adds no item, counted or left out. A stat with no items takes the mean
+  `conf` of the game's rallies, so it ships as 0. Until the events stage (#156) is built, every
+  `end_reason` is `null`, and any game whose rallies average 0.5 `conf` or more tells all 4
+  players they made 0 net errors, 0 out errors and 0 serve faults. Once events exist, rallies
+  that still end `null` or `unexplained` lower these counts without lowering their confidence.
+- Winners: a rally with no hits adds a left-out item only for the team that won it. So a player
+  whose team won no recorded rally, or a game with no known winners, ships winners as 0. When
+  one team won every recorded rally, its players' winners don't ship and the other team's ship
+  as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
+  all 4 players when this happens to one of them (`_held_back` in
+  `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
+- Limit of that guard: it reads each stat's one reason, which is its most common left-out reason.
+  Once #156 adds hits, a rally with an unknown hitter can be outnumbered by another reason, such
+  as `close_call_review`, and the count isn't hidden for the other team. Whoever fixes K10 or
+  builds #156 first adds that case to
+  `test_a_game_one_team_won_outright_doesnt_show_which_team`.
+- Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
+  rally out of the three error counts when its end is unknown, and out of all 4 players' winners
+  when it has no hits, each with a reason. Don't send a report to players before this is fixed.
+
+## K12 · The report's rounded percentages can still narrow down a player's serves
+
+- Where: `_row` and `_share` in `src/dinkdata/report/build.py`
+- What: partners' serves add up to about the rallies their team served. Only the serving team
+  scores, so a low total can show which team lost, which ADR 0019 doesn't allow. The report shows
+  no count of serves or returns, shades the landing map by share and leaves serve faults out. But
+  a share of a few shots narrows down how many there were. Returns work the same way.
+- Size: the report rounds shares to the nearest 10% for this reason (#175). We counted every
+  possible result with 6 to 15 serves, for a reader who knows nobody hits more than 20. With the
+  table and the map's shading, 1.7% of results leave one possible total, and the median result
+  leaves 8. With whole percentages, 63% left one. 87% in with 54% deep, 31% medium and 15% short
+  could only be 13 of 15.
+- Fix: none planned. Marti accepted this leak in a review of #175 while reports aren't sent
+  to players (https://github.com/roberto-cantero/dink-data/pull/175#pullrequestreview-6342068398).
+  Coarser steps or a minimum number of shots would hide more. `stats.json`
+  keeps the exact values.
+
+## K13 · The landing map can mark more out errors than the count shows
+
+- Where: `judge_error` and `_landing_map` in `src/dinkdata/stats/compute.py`
+- What: an unreviewed close call is left out of the out error count, but its bounce stays in the
+  landing map's out errors. If the count still ships, the report can say 1 out error and mark 2,
+  one of them for a ball that may have been in. It doesn't show who won, because the marks are the
+  player's own shots. It can't happen until #156 adds bounces to the game log.
+- Fix: fixed in #175 for #157. `_landing_map` leaves the out error of an unreviewed close call off
+  the map, as `judge_error` leaves it out of the count, and a unit test checks it.
+  `docs/STATS.md` now says the close-call rule covers the map's out errors.
 
 ## K14 · The rule-based ball tracker misses the ball at most hits
 
