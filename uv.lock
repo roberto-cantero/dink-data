@@ -481,6 +481,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "jinja2" },
     { name = "numpy" },
     { name = "pyarrow" },
     { name = "pydantic" },
@@ -536,6 +537,7 @@ requires-dist = [
     { name = "av", marker = "extra == 'cv'", specifier = ">=18.1.1" },
     { name = "boto3", specifier = ">=1.44.0" },
     { name = "fastapi", marker = "extra == 'studio'", specifier = ">=0.150.0" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "onnxruntime", marker = "extra == 'cv'", specifier = ">=1.31" },
     { name = "opencv-python-headless", marker = "extra == 'cv'", specifier = ">=4.10" },
