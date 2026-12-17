@@ -676,6 +676,15 @@ players outside the frame at the serve and partners swapping ids. The appearance
    probability of each player.
 4. Only silver labels train it. In M3, people correct the rule-based version's suggestions on
    about 10 training games, and beta corrections add more later. Gold games never train.
+5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
+   10 frames, perspective bends the path of a ball near the camera by more than a ball width.
+   A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
+   The tracker loses most balls at a hit (K14), so where the curves of two flights meet within a
+   gap is a candidate too, and so is a flight's open end. A bounce can only push the ball up,
+   so an upward kick reads as a bounce. A wrist within about 3 ft of the ball raises the hit
+   probability and picks the hitter. A ball that stops inside the picture of the net is a net
+   event. Lengths are in ball widths and times come from frame timestamps. Every candidate goes
+   to `candidates.parquet`.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 
@@ -688,7 +697,16 @@ returns it after the bounce, and the return must bounce on the serving side. Aft
 alternate between teams, each followed by a bounce on the other side or a volley by the other
 team. A rally ends as `net`, `out`, `double_bounce`, `unreturned`, `fault` or `unexplained`.
 
-Viterbi goes through the candidates in time order and accepts each as an event, with its
+Version 0 (#156) is a greedy rule decoder. It takes the candidates in time order and accepts each
+one whose probability, for a kind the grammar allows next, is at least 0.25. The serve is the
+first hit within 3 s of the rally's start, by the known server. A serve or return followed by a
+hit with no bounce gets a bounce inserted with `conf` 0.1. A second bounce needs twice the
+evidence of a hit, because it ends the rally. The end reason comes from what follows the last
+hit, and the rally's end moves back to the deciding event. Without `players.parquet` hitters are
+null. Without a camera bounces have no `court_xy` or `in`, and the end reason is null. v0 never
+writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder interface.
+
+From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each
 choice. When the rules require an event the spotter missed, the decoder can insert a
 low-confidence hit. Some legal but unusual sequences are allowed with a penalty, so the decoder

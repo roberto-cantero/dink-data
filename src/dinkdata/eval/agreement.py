@@ -29,7 +29,6 @@ from dinkdata.eval import bounces, stats
 from dinkdata.eval.bounces import score_bounces
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.feet import score_click_agreement
-from dinkdata.eval.gold_log import map_bounces
 from dinkdata.eval.load import (
     CATALOG_PATH,
     EvalInputError,
@@ -45,6 +44,7 @@ from dinkdata.eval.rallies import score_rallies
 from dinkdata.eval.rally_winners import score_rally_winners
 from dinkdata.eval.stats import score_stats, unmapped_notes
 from dinkdata.eval.unfinished import unfinished_games
+from dinkdata.events.place import map_bounces
 from dinkdata.stats.compute import compute_stats
 
 RUN_ID = "agreement"
