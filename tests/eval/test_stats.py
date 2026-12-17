@@ -16,7 +16,7 @@ from dinkdata.eval.load import VideoInputs
 from dinkdata.eval.stats import baseline_notes, beats_baseline, score_stats, unmapped_notes
 from dinkdata.stats.compute import compute_stats
 from tests.eval.event_logs import camera, edited, eval_set, studio_gold, video
-from tests.stats.logs import bounce, game_log, hit, net, rally, unseen_bounce
+from tests.stats.logs import bounce, game_log, hit, net, rally, stat, unseen_bounce
 
 CAM = camera()
 RETURNER = {"p1": "p3", "p2": "p4", "p3": "p1", "p4": "p2"}
@@ -290,9 +290,12 @@ def test_run_games_outside_gold_games_dont_count_and_games_pair_by_time():
     assert values(rows, "coverage")["all", "net_errors"] == (1, 4)
 
 
-def test_a_count_gold_couldnt_judge_at_all_has_no_value():
-    # p1's last shot won the rally, but nobody saw it land, so p1's winners are unknown.
-    log = game_log([rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), hit("p1", 3), unseen_bounce())])
+def test_a_count_gold_couldnt_judge_has_no_value_however_many_other_rallies_it_judged():
+    # p1's last shot won the rally, but nobody saw it land, so p1's winners are unknown. The stat
+    # code's confidence stays high, because it takes the share of the game's rallies.
+    unseen = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), hit("p1", 3), unseen_bounce())
+    log = game_log([unseen, *[FILLER] * 9])
+    assert stat(compute_stats(log, "r_synthetic"), "winners", "p1").shipped
     rows = score_stats(eval_set(scored(1, log, log)))
     assert values(rows, "coverage")["all", "winners"] == (1, 3)
 

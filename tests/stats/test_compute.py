@@ -13,6 +13,9 @@ from dinkdata.stats.compute import SHIP_THRESHOLD, compute_stats
 from tests.stats.logs import bounce, game_log, hit, net, rally, stat, unseen_bounce
 
 RUN = "test-run"
+ERROR_COUNTS = ("net_errors", "out_errors", "serve_faults")
+COUNTS = (*ERROR_COUNTS, "winners")
+PLAYERS = ("p1", "p2", "p3", "p4")
 
 # A clean rally: p1 serves in, p3 returns in, p1 hits a winner that bounces twice on B's side.
 CLEAN = rally(
@@ -271,9 +274,9 @@ def test_error_by_an_unknown_hitter_lowers_the_losing_teams_confidence():
     )
     s = stat(stats, "net_errors", "p3")
     assert s.value == 0
-    assert s.conf == 0
+    assert s.conf == pytest.approx(0.9 * 1 / 2)
     assert (s.shipped, s.reason) == (False, "low_attribution_conf")
-    assert stat(stats, "net_errors", "p1").shipped
+    assert stat(stats, "net_errors", "p1").conf == pytest.approx(0.9)
 
 
 def test_out_error_on_an_unreviewed_close_call_is_left_out():
@@ -349,15 +352,15 @@ def test_no_winner_for_the_losing_teams_last_shot():
 
 def test_unknown_end_with_an_unseen_bounce_is_left_out_of_winners():
     stats = run(
-        CLEAN,
+        *[CLEAN] * 9,
         rally(
             hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(10, 40), hit("p1", 3), unseen_bounce()
         ),
     )
     s = stat(stats, "winners", "p1")
-    assert s.value == 1
-    assert s.conf == pytest.approx(0.9 * 1 / 2)
-    assert (s.shipped, s.reason) == (False, "bounces_not_visible")
+    assert s.value == 9
+    assert s.conf == pytest.approx(0.9 * 9 / 10)
+    assert stat(stats, "winners", "p2").conf == pytest.approx(0.9)
 
 
 # Landing map
@@ -468,6 +471,117 @@ def test_a_count_of_zero_takes_the_games_mean_rally_confidence():
     assert s.shipped
 
 
+def test_a_counts_confidence_falls_by_the_share_of_rallies_left_out():
+    """p1 won 9 rallies, and one more has no hits. p2 won none, and loses the same share."""
+    stats = run(*[CLEAN] * 9, rally())
+    for name in COUNTS:
+        for player in PLAYERS:
+            s = stat(stats, name, player)
+            assert s.conf == pytest.approx(0.9 * 9 / 10), (name, player)
+            assert s.shipped
+    assert [stat(stats, "winners", p).value for p in PLAYERS] == [9, 0, 0, 0]
+
+
+def test_one_close_call_doesnt_hide_the_rest_of_a_count():
+    """The share is of the game's rallies, not of the player's own errors."""
+    close = rally(
+        hit("p1", 1),
+        bounce(5, 8),
+        hit("p3", 2),
+        bounce(20.05, 40, close_call=True),
+        end="out",
+    )
+    s = stat(run(*[CLEAN] * 9, close), "out_errors", "p3")
+    assert (s.value, s.shipped) == (0, True)
+    assert s.conf == pytest.approx(0.9 * 9 / 10)
+
+
+@pytest.mark.parametrize("end", [None, "unexplained", "net", "out", "double_bounce", "unreturned"])
+@pytest.mark.parametrize("winner", ["A", "B", None])
+def test_a_rally_with_no_hits_is_left_out_of_every_count_for_all_4_players(end, winner):
+    stats = run(CLEAN, rally(end=end, winner=winner))
+    for name in COUNTS:
+        for player in PLAYERS:
+            s = stat(stats, name, player)
+            assert s.conf == pytest.approx(0.9 * 1 / 2), (name, player)
+            assert (s.shipped, s.reason) == (False, "events_missing"), (name, player)
+
+
+CLOSE = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(20.05, 40, close_call=True),
+              end="out")  # fmt: skip
+NOBODY_KNOWN = rally(hit("p1", 1), bounce(5, 8), hit(None, 2), net(), end="net")
+
+
+UNKNOWN_WINNER = CLEAN | {"winner_team": None, "winner_source": None}
+
+
+@pytest.mark.parametrize(
+    ("left_out", "reason", "stopped"),
+    [
+        (rally(), "events_missing", COUNTS),
+        (CLEAN | {"end_reason": None}, "end_unknown", ERROR_COUNTS),
+        (CLEAN | {"end_reason": "unexplained"}, "end_unknown", ERROR_COUNTS),
+        (CLOSE, "close_call_review", ("out_errors",)),
+        (NOBODY_KNOWN, "low_attribution_conf", ("net_errors",)),
+        (UNKNOWN_WINNER, "winner_unknown", ("winners",)),
+    ],
+)
+def test_a_count_doesnt_ship_once_more_than_15_percent_of_rallies_are_left_out_of_it(
+    left_out, reason, stopped
+):
+    """A rally left out of a count, for any player, uses up that count's limit for all 4."""
+    at_the_limit = run(*[CLEAN] * 17, *[left_out] * 3)
+    past_it = run(*[CLEAN] * 16, *[left_out] * 4)
+    for name in COUNTS:
+        for player in PLAYERS:
+            assert stat(at_the_limit, name, player).shipped, (name, player)
+            s = stat(past_it, name, player)
+            if name in stopped:
+                assert (s.shipped, s.reason) == (False, reason), (name, player)
+                assert s.value is not None
+            else:
+                assert s.shipped, (name, player)
+    assert stat(past_it, "serve_in_pct", "p1").reason != "end_unknown"
+
+
+def test_past_the_limit_every_count_gives_the_most_common_reason():
+    stats = run(*[CLEAN] * 10, rally(), rally(), CLOSE)
+    reasons = {s.reason for s in stats.stats if s.stat in COUNTS}
+    assert reasons == {"events_missing"}
+
+
+@pytest.mark.parametrize("end", [None, "unexplained"])
+@pytest.mark.parametrize("winner", ["A", "B", None])
+def test_a_rally_with_an_unknown_end_is_left_out_of_the_errors_for_all_4_players(end, winner):
+    unknown = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(-3, 40), end=end,
+                    winner=winner)  # fmt: skip
+    stats = run(CLEAN, unknown)
+    for name in ERROR_COUNTS:
+        for player in PLAYERS:
+            s = stat(stats, name, player)
+            assert s.conf == pytest.approx(0.9 * 1 / 2), (name, player)
+            assert (s.shipped, s.reason) == (False, "end_unknown"), (name, player)
+
+
+def test_an_unknown_end_alone_leaves_winners_and_the_landing_map_as_they_were():
+    """The rally's winner was seen to land in, and its bounces go on the map."""
+    stats = run(CLEAN, CLEAN | {"end_reason": None})
+    assert [stat(stats, "winners", p).value for p in PLAYERS] == [2, 0, 0, 0]
+    for player in PLAYERS:
+        assert stat(stats, "winners", player).conf == pytest.approx(0.9)
+    for player in ("p1", "p3"):
+        assert stat(stats, "landing_map", player).conf == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize("end", [None, "unexplained", "net", "out", "double_bounce"])
+def test_rallies_with_no_hits_dont_show_who_won_them(end):
+    """Whoever won every rally, every stat is the same (ADR 0019)."""
+    ours = run(*[rally(end=end, winner="A")] * 3)
+    theirs = run(*[rally(end=end, winner="B")] * 3)
+    assert ours == theirs
+    assert not any(s.shipped for s in ours.stats)
+
+
 def test_low_confidence_stat_doesnt_ship():
     stats = run(rally(hit("p1", 1, conf=0.3), bounce(5, 8)))
     s = stat(stats, "serve_in_pct", "p1")
@@ -521,18 +635,11 @@ def test_return_by_an_unknown_player_is_left_out_for_the_receiving_team():
     assert stat(stats, "return_in_pct", "p3").reason == "low_attribution_conf"
 
 
-def test_error_in_a_rally_without_events_is_left_out_for_the_losers():
-    stats = run(CLEAN, rally(end="net", winner="A"))
-    s = stat(stats, "net_errors", "p3")
-    assert (s.value, s.reason) == (0, "events_missing")
-    assert stat(stats, "net_errors", "p1").shipped
-
-
 def test_unknown_winner_is_left_out_of_the_last_hitters_winners():
     stats = run(CLEAN, CLEAN | {"winner_team": None, "winner_source": None})
     s = stat(stats, "winners", "p1")
     assert (s.value, s.reason) == (1, "winner_unknown")
-    assert stat(stats, "winners", "p2").shipped
+    assert stat(stats, "winners", "p2").conf == pytest.approx(0.9)
 
 
 def test_out_of_frame_winner_finds_the_halves_from_the_return_when_the_serve_wasnt_seen():
@@ -543,5 +650,5 @@ def test_out_of_frame_winner_finds_the_halves_from_the_return_when_the_serve_was
     nothing_seen = rally(
         hit("p1", 1), unseen_bounce(), hit("p3", 2), unseen_bounce(), hit("p1", 3), bounce(4, 6)
     )
-    s = stat(run(CLEAN, nothing_seen), "winners", "p1")
-    assert (s.value, s.reason) == (1, "bounces_not_visible")
+    s = stat(run(*[CLEAN] * 9, nothing_seen), "winners", "p1")
+    assert (s.value, s.conf) == (9, pytest.approx(0.9 * 9 / 10))

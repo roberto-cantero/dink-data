@@ -21,7 +21,7 @@ from dinkdata.eval.metrics import Better, Metric
 from dinkdata.eval.missed import STATS_STAGE
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
 from dinkdata.eval.unfinished import unfinished_games
-from dinkdata.stats.compute import STAT_NAMES, compute_stats
+from dinkdata.stats.compute import STAT_NAMES, compute_stats, unknown_counts
 
 STAGE = "stats"
 COVERAGE = "coverage"
@@ -148,10 +148,13 @@ def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
         for game in log.games:
             if game.id in left_out:
                 continue
+            unknown = unknown_counts(game)
             gold = {
                 key: stat
                 for key, stat in _of_game(gold_stats, game.id).items()
-                if _has_value(stat) and (mapped is not None or stat.stat in NO_POSITION)
+                if _has_value(stat)
+                and key not in unknown
+                and (mapped is not None or stat.stat in NO_POSITION)
             }
             shipped: PlayerStats = {}
             if video.run.stats is not None and game.id in run_ids:
@@ -166,8 +169,8 @@ def _of_game(stats: Stats, game_id: str) -> PlayerStats:
 
 
 def _has_value(gold: Stat) -> bool:
-    """Whether gold knows the stat. A landing map needs a point. A count whose every item was
-    left out has confidence 0, and it is unknown, not 0."""
+    """Whether gold knows the stat. A landing map needs a point. A count with every rally left
+    out has confidence 0, and it is unknown, not 0."""
     if isinstance(gold.value, LandingMap):
         return bool(gold.value.serve or gold.value.return_ or gold.value.out_error)
     return gold.value is not None and gold.conf > 0
