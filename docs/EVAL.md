@@ -211,7 +211,9 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - A run serve whose `conf` is below 0.5 has an unknown server (`Serve.conf`). It doesn't count
   against accuracy. `unknown_server_near` and `unknown_server_far` are the share of matched
   rallies whose server is unknown, so the margin can't reach the target by calling more serves
-  unknown. Each framing has a ceiling on this share, set from the first dev measurement.
+  unknown. Each framing has a ceiling on this share, set from the first dev measurement
+  (#189): 20% near and 25% far with all four corners in frame, 40% near and 25% far with
+  corners cut. On dev the shares were 7.5%, 13.7%, 27.3% and 11.3%.
 - Run ids pair with gold people per game before scoring, as the marker rows do. Each game takes
   the one-to-one pairing of p1 to p4 that agrees with the most matched serves with a named
   server. A tie keeps the most ids as they are. A swap that lasts a whole game isn't an error,
@@ -375,7 +377,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Gate | Requirement | Milestone |
 |---|---|---|
 | Partner identity | Measured for near and far teams, with a target agreed before M2 starts | M0 spike |
-| Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling for that framing (#187) | M2 |
+| Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves at or under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |

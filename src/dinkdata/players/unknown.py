@@ -34,7 +34,8 @@ MIN_COLOUR_MARGIN = 0.0
 """A server whose colour margin (`colour_margins`) is below this is unknown: their colours fit
 their partner's profile better than their own. Tuned on dev (#189): on 573 detected serves
 paired with gold serves within 3 s, higher margins up to 0.2 marked more serves unknown and
-left named-serve accuracy within a point."""
+left named-serve accuracy within a point. The unknown shares it gave set the ceilings in
+docs/EVAL.md."""
 
 
 @dataclass(frozen=True)
