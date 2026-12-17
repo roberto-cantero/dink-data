@@ -154,11 +154,9 @@ The prototype's problems are summarised in ADR 0001.
   as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
   all 4 players when this happens to one of them (`_held_back` in
   `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
-- Limit of that guard: it reads each stat's one reason, which is its most common left-out reason.
-  Once #156 adds hits, a rally with an unknown hitter can be outnumbered by another reason, such
-  as `close_call_review`, and the count isn't hidden for the other team. Whoever fixes K10 or
-  builds #156 first adds that case to
-  `test_a_game_one_team_won_outright_doesnt_show_which_team`.
+- Limit of that guard: it covers the three counts and the out-error marks, not the rest of the
+  landing map. An out error by an unknown hitter is left out of the map for the losing team only,
+  so a map that ships for one team and not the other can still show which team won.
 - Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
   rally out of the three error counts when its end is unknown, and out of all 4 players' winners
   when it has no hits, each with a reason. Don't send a report to players before this is fixed.
@@ -256,3 +254,16 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
+
+Four more limits of v0, to follow up after #156:
+
+- Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
+  lands at frame 34, where the run with players finds it at frame 27.
+- A drop serve bounces near the server's wrist before the serve. That bounce may be taken as the
+  serve and the real serve as the return. No test covers it.
+- `dink run --only events` decodes inside the rally ends an earlier events run already trimmed,
+  because the stage reads back its own events.json. After a new ball track, run the rallies stage
+  again first.
+- v0's event `conf` isn't calibrated, so error counts it gets wrong can pass 0.5 and ship on dev
+  runs (8 and 10 of 36 stats on the two dev games). No gate keeps them from players, only K10's
+  rule not to send a report to players.
