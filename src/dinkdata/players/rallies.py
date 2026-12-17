@@ -132,9 +132,9 @@ def mark_colour_unknown(
     calls: Sequence[ServeCall], margins: Sequence[float], *, min_margin: float = MIN_COLOUR_MARGIN
 ) -> list[ServeCall]:
     """The calls with `conf` capped at `UNKNOWN_CONF` where the server's colour margin
-    (`unknown.colour_margins`) is below `min_margin`. `team_conf` stays."""
+    (`unknown.colour_margins`) is below `min_margin`, or isn't a number. `team_conf` stays."""
     return [
-        replace(c, conf=min(c.conf, UNKNOWN_CONF)) if m < min_margin else c
+        c if m >= min_margin else replace(c, conf=min(c.conf, UNKNOWN_CONF))
         for c, m in zip(calls, margins, strict=True)
     ]
 

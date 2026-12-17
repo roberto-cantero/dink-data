@@ -38,7 +38,7 @@ from dinkdata.players.rallies import (
     mark_colour_unknown,
     serve_calls,
 )
-from dinkdata.players.unknown import FormationColours, colour_margins
+from dinkdata.players.unknown import KNOWN_CONF, FormationColours, colour_margins
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
@@ -129,7 +129,7 @@ def run_rallies(
         calls = mark_colour_unknown(calls, margins)
     games = build_games(calls, times, ball_t, last_t=float(times[-1]))
     ball_note = "with" if ball_t is not None else "without"
-    unknown = sum(c.conf < 0.5 for c in calls)
+    unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
         f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(games)} games, "
         f"{ball_note} a ball track"

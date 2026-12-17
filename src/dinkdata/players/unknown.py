@@ -28,8 +28,10 @@ from dinkdata.contracts.common import PlayerId
 from dinkdata.players.identity import Profile, assign_pair
 from dinkdata.players.serve_check import PARTNER
 
+KNOWN_CONF = 0.5
+"""A `serve.conf` below this means the server is unknown (`Serve.conf`)."""
 UNKNOWN_CONF = 0.25
-"""The `serve.conf` cap of a serve whose server is unknown. Anything below 0.5 means unknown."""
+"""The `serve.conf` cap of a serve whose server is unknown, below `KNOWN_CONF`."""
 MIN_COLOUR_MARGIN = 0.0
 """A server whose colour margin (`colour_margins`) is below this is unknown: their colours fit
 their partner's profile better than their own. Tuned on dev (#189): on 573 detected serves

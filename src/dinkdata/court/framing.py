@@ -3,7 +3,7 @@
 The partner-identity spike (#31) named the server at every serve when all four corners were in
 frame, and missed the near server at many serves when the near baseline corners fell outside
 it. The eval reports partner identity per framing, and per-player serve stats ship per framing
-(docs/STATS.md). Framing comes from `camera.json` alone: the four corners are projected with
+(gap E on #187). Framing comes from `camera.json` alone: the four corners are projected with
 `court_to_image` and checked against `image_size`, so it needs no field of its own.
 
 `court_to_image` returns NaN for a point behind the camera or past `max_radius`, where radial

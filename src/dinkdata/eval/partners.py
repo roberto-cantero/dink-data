@@ -41,6 +41,7 @@ from dinkdata.eval.missed import Stage, missed_videos, stage_has_run
 from dinkdata.eval.rallies import RALLY_GOLD, RallyGame, RallyPair, rally_games, unscored
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 from dinkdata.players.serve_check import FORMATION_WINDOW, formation, team_a_half
+from dinkdata.players.unknown import KNOWN_CONF
 
 PLAYERS = "players"
 NEAR = "partner_identity_near"
@@ -49,8 +50,6 @@ UNKNOWN_NEAR = "unknown_server_near"
 UNKNOWN_FAR = "unknown_server_far"
 HALF_METRICS: dict[Half, str] = {"near": NEAR, "far": FAR}
 UNKNOWN_METRICS: dict[Half, str] = {"near": UNKNOWN_NEAR, "far": UNKNOWN_FAR}
-KNOWN_CONF = 0.5
-"""A serve's `conf` below this means the run doesn't know its server (`Serve.conf`)."""
 IDS: tuple[PlayerId, ...] = get_args(PlayerId)
 
 
