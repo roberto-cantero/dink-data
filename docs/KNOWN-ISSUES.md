@@ -244,16 +244,6 @@ The prototype's problems are summarised in ADR 0001.
   game against Robby's version. Decide which file the game should use before any test number is
   reported.
 
-## Entry format
-
-```
-## K1 · Short title
-
-- Where: file and line
-- What: what goes wrong, and when
-- Fix: the fix, or the plan for it
-```
-
 ## K16 · The rule decoder confuses a bounce in front of a player with a hit
 
 - Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
@@ -266,8 +256,8 @@ The prototype's problems are summarised in ADR 0001.
   hitter's half, an out bounce or a second bounce, each needing a camera. A ball lost after the
   last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end null
   are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
-  ships for no one (K10). Without
-  players.parquet each team's half comes from where the serve landed, as the stats read it, so
+  ships for no one (K10). Without players.parquet each team's half comes from where the serve
+  landed, as the stats read it, so
   a serve that bounces on the server's own side can't be told from one on the receivers' half.
 - Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
@@ -285,3 +275,13 @@ Four more limits of v0, to follow up after #156:
 - v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
   the two dev games no stat ships, because more than 15% of rallies are left out of each count
   (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
+
+## Entry format
+
+```
+## K1 · Short title
+
+- Where: file and line
+- What: what goes wrong, and when
+- Fix: the fix, or the plan for it
+```
