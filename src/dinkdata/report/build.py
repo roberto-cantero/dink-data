@@ -30,6 +30,7 @@ from dinkdata.contracts.stats import (
 )
 from dinkdata.court import zones
 from dinkdata.stats.compute import judge_error, judge_winner
+from dinkdata.stats.shots import counted_rallies
 
 TEMPLATE = "report.html.j2"
 
@@ -190,7 +191,7 @@ def _held_back(log: EventLog, stats: Stats) -> dict[tuple[str, StatName], str]:
     """
     missed: dict[tuple[str, StatName], dict[PlayerId, set[str]]] = {}
     for game in log.games:
-        for rally in game.rallies:
+        for rally in counted_rallies(game):
             winner = judge_winner(rally)
             judged = [judge_error(rally), None if winner is None else ("winners", winner)]
             for name, item in filter(None, judged):

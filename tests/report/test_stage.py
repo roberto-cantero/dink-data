@@ -360,6 +360,19 @@ def test_an_unknown_hitter_hides_a_count_even_when_another_reason_is_more_common
         assert len(set(shown)) == 1, (name, shown)
 
 
+def test_a_replayed_rally_with_an_unknown_hitter_hides_nothing(tmp_path):
+    """The stats skip replays, so the guard must too."""
+    winner = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
+    replayed = rally(hit("p1", 1), bounce(5, 3), hit(None, 2), replay=True)
+    log = game_log([winner, replayed])
+    stats = compute_stats(log, "r1")
+    for s in stats.stats:
+        if s.subject == "p1" and s.stat == "winners":
+            s.value, s.shipped, s.reason = None, False, "close_call_review"
+    page = tree(html_of(tmp_path, log, stats))
+    assert table(card(page, 2))["Winners"] == "0"
+
+
 def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
     """Every serve and return by `players` happens 4 times, so their shares stay the same."""
     more = stats.model_copy(deep=True)
