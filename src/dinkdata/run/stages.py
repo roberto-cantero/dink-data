@@ -124,6 +124,7 @@ def _rallies(ctx: RunContext) -> None:
         ctx.camera,
         ctx.fps_nominal,
         ctx.out,
+        video=ctx.video,
         use_ball=ctx.use_ball,
         log=ctx.log,
     )

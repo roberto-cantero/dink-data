@@ -18,7 +18,7 @@ computed from a frame rate (ADR 0005).
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pyarrow as pa
@@ -28,7 +28,12 @@ from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
-from dinkdata.players.unknown import MIN_CLEAR_SHARE, UNKNOWN_CONF, clearly_seen
+from dinkdata.players.unknown import (
+    MIN_CLEAR_SHARE,
+    MIN_COLOUR_MARGIN,
+    UNKNOWN_CONF,
+    clearly_seen,
+)
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
@@ -52,6 +57,9 @@ class ServeCall(SeenServe):
     team_conf: float
     """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187)."""
     formation_start_t: float
+    formation_rows: tuple[tuple[int, int, int, int], ...] = ()
+    """players.parquet rows of the server, partner, receiver and receiver's partner in each of
+    the formation's frames, for the colour rule."""
 
 
 def serve_calls(table: pa.Table, *, frame_size: tuple[int, int]) -> list[ServeCall]:
@@ -123,9 +131,24 @@ def serve_calls(table: pa.Table, *, frame_size: tuple[int, int]) -> list[ServeCa
                 conf=conf,
                 team_conf=serve.conf * team_agree,
                 formation_start_t=serve.formation_start_t,
+                formation_rows=tuple(
+                    (r[s.server], r[s.partner], r[s.receiver], r[s.receiver_partner])
+                    for r, s in ((rows[i], s) for i, s in serve.stances)
+                ),
             )
         )
     return calls
+
+
+def mark_colour_unknown(
+    calls: Sequence[ServeCall], margins: Sequence[float], *, min_margin: float = MIN_COLOUR_MARGIN
+) -> list[ServeCall]:
+    """The calls with `conf` capped at `UNKNOWN_CONF` where the server's colour margin
+    (`unknown.colour_margins`) is below `min_margin`. `team_conf` stays."""
+    return [
+        replace(c, conf=min(c.conf, UNKNOWN_CONF)) if m < min_margin else c
+        for c, m in zip(calls, margins, strict=True)
+    ]
 
 
 def ball_times(ball: pa.Table, *, conf_floor: float = BALL_CONF_FLOOR) -> np.ndarray:
