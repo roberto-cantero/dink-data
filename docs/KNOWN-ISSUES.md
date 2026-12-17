@@ -282,6 +282,6 @@ Four more limits of v0, to follow up after #156:
 - `dink run --only events` decodes inside the rally ends an earlier events run already trimmed,
   because the stage reads back its own events.json. After a new ball track, run the rallies stage
   again first.
-- v0's event `conf` isn't calibrated, so error counts it gets wrong can pass 0.5 and ship on dev
-  runs (8 and 10 of 36 stats on the two dev games). No gate keeps them from players, only K10's
-  rule not to send a report to players.
+- v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
+  the two dev games no stat ships, because more than 15% of rallies are left out of each count
+  (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
