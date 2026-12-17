@@ -61,6 +61,7 @@ REASONS = {
     "low_attribution_conf": "We couldn't tell which player hit the ball.",
     "winner_unknown": "We couldn't tell which team took some rallies.",
     "events_missing": "We couldn't follow the shots in some rallies.",
+    "end_unknown": "We couldn't see how some rallies ended.",
     "low_conf": "We weren't sure enough to show this.",
 }
 """The reasons in docs/STATS.md in plain words."""
@@ -68,8 +69,15 @@ REASONS = {
 OTHER_REASON = "We couldn't measure this from the video."
 """For a reason the contract allows and docs/STATS.md doesn't list."""
 
-UNKNOWN_HITTER = ("events_missing", "low_attribution_conf", "winner_unknown")
-"""Reasons that mean nobody knows whose shot a rally's last one was."""
+HELD_REASONS = (
+    "events_missing",
+    "end_unknown",
+    "low_attribution_conf",
+    "winner_unknown",
+    "bounces_not_visible",
+    "close_call_review",
+)
+"""Why a count is hidden for everyone, broadest first. The page shows the first that applies."""
 
 MAP_MARGIN_FT = 3.0
 """Floor shown around the court. A serve or return that bounced farther out shades this strip, and
@@ -183,14 +191,19 @@ def _held_back(stats: Stats) -> dict[tuple[str, StatName], str]:
 
     When nobody knows who hit a rally's last shot, `compute_stats` leaves the rally out of a
     count for one team only: winners for the team that won it, errors for the team that lost it.
-    If that stops the count shipping for that team while the other team's ships as 0, the page
-    shows which team won (K10). So one such player hides the count for everyone.
+    If that stops the count shipping for that team while the other team's ships, the page shows
+    which team won (K11). A stat gives only its most common reason, so an unknown hitter can hide
+    behind any other one. So a count that rallies were left out of, and that didn't ship for one
+    player, is hidden for everyone. `low_conf` means no rally was left out.
     """
     reasons: dict[tuple[str, StatName], set[str]] = {}
     for s in stats.stats:
-        if s.stat in COUNT_STATS and s.reason in UNKNOWN_HITTER:
+        if s.stat in COUNT_STATS and s.reason not in (None, "low_conf"):
             reasons.setdefault((s.game, s.stat), set()).add(s.reason)
-    return {key: min(found, key=UNKNOWN_HITTER.index) for key, found in reasons.items()}
+    rank = {reason: n for n, reason in enumerate(HELD_REASONS)}
+    return {
+        key: min(found, key=lambda r: (rank.get(r, len(rank)), r)) for key, found in reasons.items()
+    }
 
 
 def _row(stat: Stat, held: str | None) -> Row:

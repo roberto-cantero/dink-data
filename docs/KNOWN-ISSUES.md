@@ -17,7 +17,8 @@ The prototype's problems are summarised in ADR 0001.
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
-| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Open |
+| K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
+| K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
 | K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
@@ -150,17 +151,28 @@ The prototype's problems are summarised in ADR 0001.
 - Winners: a rally with no hits adds a left-out item only for the team that won it. So a player
   whose team won no recorded rally, or a game with no known winners, ships winners as 0. When
   one team won every recorded rally, its players' winners don't ship and the other team's ship
-  as 0, which reveals the winner. ADR 0019 doesn't allow that, so the report hides a count from
-  all 4 players when this happens to one of them (`_held_back` in
-  `src/dinkdata/report/build.py`). `stats.json`, which stays internal, still has the gap.
-- Limit of that guard: it reads each stat's one reason, which is its most common left-out reason.
-  Once #156 adds hits, a rally with an unknown hitter can be outnumbered by another reason, such
-  as `close_call_review`, and the count isn't hidden for the other team. Whoever fixes K10 or
-  builds #156 first adds that case to
-  `test_a_game_one_team_won_outright_doesnt_show_which_team`.
-- Fix: none yet. It changes a stat definition, so both owners decide. One option is to leave a
-  rally out of the three error counts when its end is unknown, and out of all 4 players' winners
-  when it has no hits, each with a reason. Don't send a report to players before this is fixed.
+  as 0, which reveals the winner. ADR 0019 doesn't allow that.
+- Fixed: a rally with no hits is left out of the three error counts and winners for all 4
+  players, with the reason `events_missing`. A rally with hits and an unknown end is left out of
+  the three error counts for all 4 players, with the reason `end_unknown`. Those four counts
+  lose confidence by the share of the game's rallies left out. A count ships for no one in a game
+  with more than 15% of its rallies left out of that count.
+- What is left: the 15% is provisional, and real games set it. In made-up games with 15% left
+  out, 93% of net error counts are off by at most 1 in games of 40 rallies, and 85% in games of
+  60, because a longer game misses more errors.
+
+## K11 · Counts by unknown hitters show who won in stats.json
+
+- Where: `src/dinkdata/stats/compute.py`, `judge_error` and `judge_winner`
+- What: when the hitter of a rally's last shot is unknown, an error is left out for the losing
+  team only and a winner for the winning team only. With more than 15% of rallies left out of a
+  count, that count ships for no one. Below that, unknown hitters can still stop one team's count
+  and not the other's, in a game whose rallies have a `conf` just over 0.5.
+- Players don't see it. The report hides a count from all 4 players of a game when any of them
+  has one that didn't ship because rallies were left out (`_held_back` in
+  `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
+- Fix: none yet. Leaving these rallies out for all 4 players would fix it. That changes a stat
+  definition, so both owners decide.
 
 ## K12 · The report's rounded percentages can still narrow down a player's serves
 
