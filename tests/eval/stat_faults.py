@@ -1,8 +1,8 @@
 """The stat faults of the smoke test's bucket, and the rows they must give.
 
 Each video's gold is the game in event_faults.py. p1 serves twice, p3 returns twice, all four
-land in, 8 ft from the baseline, and nobody makes an error. Nobody saw p1's last shot land, so
-p1's winners are unknown and the other three players have 0.
+land in, 8 ft from the baseline, and nobody makes an error. An opponent touched p1's last shot, so
+nobody has a winner.
 
 The stats.json of V1 gives p1 2 net errors too many, puts p1's 2 serves in the wrong depth
 bucket, counts 1 of p3's 2 returns as in and doesn't ship p2's out errors. It also has a second
@@ -62,7 +62,7 @@ _VALUES: list[tuple[str, dict[str, tuple[tuple[float, float, float], float, floa
     ),
     ("out_errors", {"off_by_1": _RIGHT, "mean_error": _ZERO, **_BASELINE}, 3, 4),
     ("serve_faults", {"off_by_1": _RIGHT, "mean_error": _ZERO, **_BASELINE}, 4, 4),
-    ("winners", {"off_by_1": _RIGHT, "mean_error": _ZERO, **_BASELINE}, 3, 3),
+    ("winners", {"off_by_1": _RIGHT, "mean_error": _ZERO, **_BASELINE}, 4, 4),
 ]
 """Stat, then per metric (value, lo, hi) over both games, V1's and V2's value, then their `n`."""
 _COVERAGE = [
@@ -73,7 +73,7 @@ _COVERAGE = [
     ("net_errors", *_RIGHT, 4),
     ("out_errors", (7 / 8, 3 / 4, 1), 3 / 4, 1, 4),
     ("serve_faults", *_RIGHT, 4),
-    ("winners", *_RIGHT, 3),
+    ("winners", *_RIGHT, 4),
     ("landing_map", *_RIGHT, 2),
 ]
 
@@ -120,11 +120,11 @@ STAT_TABLE = """\
 | stats | serve_faults_baseline_off_by_1 | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
 | stats | serve_faults_baseline_mean_error | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
 | stats | serve_faults_beats_baseline | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
-| stats | winners_off_by_1 | 1 (1 to 1), n=6 | 1 (1 to 1), n=3 | 1 (1 to 1), n=3 |
-| stats | winners_mean_error | 0 (0 to 0), n=6 | 0 (0 to 0), n=3 | 0 (0 to 0), n=3 |
-| stats | winners_baseline_off_by_1 | 1 (1 to 1), n=6 | 1 (1 to 1), n=3 | 1 (1 to 1), n=3 |
-| stats | winners_baseline_mean_error | 0 (0 to 0), n=6 | 0 (0 to 0), n=3 | 0 (0 to 0), n=3 |
-| stats | winners_beats_baseline | 0 (0 to 0), n=6 | 0 (0 to 0), n=3 | 0 (0 to 0), n=3 |
+| stats | winners_off_by_1 | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
+| stats | winners_mean_error | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
+| stats | winners_baseline_off_by_1 | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
+| stats | winners_baseline_mean_error | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
+| stats | winners_beats_baseline | 0 (0 to 0), n=8 | 0 (0 to 0), n=4 | 0 (0 to 0), n=4 |
 | coverage | serve_in_pct | 1 (1 to 1), n=2 | 1 (1 to 1), n=1 | 1 (1 to 1), n=1 |
 | coverage | serve_depth | 1 (1 to 1), n=2 | 1 (1 to 1), n=1 | 1 (1 to 1), n=1 |
 | coverage | return_in_pct | 1 (1 to 1), n=2 | 1 (1 to 1), n=1 | 1 (1 to 1), n=1 |
@@ -132,6 +132,6 @@ STAT_TABLE = """\
 | coverage | net_errors | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
 | coverage | out_errors | 0.875 (0.75 to 1), n=8 | 0.75 (0.75 to 0.75), n=4 | 1 (1 to 1), n=4 |
 | coverage | serve_faults | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
-| coverage | winners | 1 (1 to 1), n=6 | 1 (1 to 1), n=3 | 1 (1 to 1), n=3 |
+| coverage | winners | 1 (1 to 1), n=8 | 1 (1 to 1), n=4 | 1 (1 to 1), n=4 |
 | coverage | landing_map | 1 (1 to 1), n=4 | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |
 """

@@ -11,6 +11,7 @@ import pytest
 
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
@@ -213,7 +214,8 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_cl
     assert "Game 1" in report
     assert {r.player_id for r in highlights.reels} == {"p1", "p2", "p3", "p4"}
     assert any(line.startswith("players: ") and "already there" in line for line in lines)
-    assert any(line.startswith("events: not built yet") for line in lines)
+    assert "events: running" in lines
+    CANDIDATES.read(ctx.out / "candidates.parquet")
     assert len(BALL.read(ctx.out / "ball.parquet")) == ctx.frames.num_rows
     assert list((ctx.out / "backgrounds").iterdir())
 

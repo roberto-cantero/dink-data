@@ -2,7 +2,8 @@
 
 import pytest
 
-from dinkdata.eval.gold_log import map_bounces, mapped_gold
+from dinkdata.eval.gold_log import mapped_gold
+from dinkdata.events.place import map_bounces
 from dinkdata.stats.compute import compute_stats
 from tests.eval.event_logs import camera, edited, events_of, studio_gold, video
 from tests.stats.logs import bounce, game_log, hit, net, rally, unseen_bounce
