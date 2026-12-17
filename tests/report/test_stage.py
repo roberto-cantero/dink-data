@@ -103,7 +103,7 @@ def stats_reasons() -> set[str]:
 
 
 def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
-    log = game_log([rally()])
+    log = game_log([rally(winner=None)])  # no rally for the guard to hide a count for
     stats = compute_stats(log, "r1")
     reasons = stats_reasons()
     assert {"no_rallies", "no_returns_in", "low_conf"} <= reasons
@@ -315,6 +315,76 @@ def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
         assert len({c[name] for c in cards}) == 1, name
 
 
+@pytest.mark.parametrize("winner", ["A", "B"])
+@pytest.mark.parametrize("reason", ["end_unknown", "close_call_review"])
+def test_an_outnumbered_unknown_hitter_doesnt_show_who_won(tmp_path, reason, winner):
+    """Few enough rallies are left out to ship counts, but the game's confidence is low. One
+    unknown hitter stops one team's errors shipping, and another reason is more common."""
+    if reason == "end_unknown":
+        other = rally(hit("p1", 1), bounce(5, 3), winner=None)
+        unknown = net_by_nobody_known(winner)
+        count, label = "net_errors", "Net errors"
+    else:
+        loser = "p3" if winner == "A" else "p1"
+        wide = bounce(20.05, 40, close_call=True)
+        other = rally(hit("p2", 1), hit(loser, 2), wide, end="out", winner=winner)
+        unknown = rally(hit("p1", 1), hit(None, 2), end="out", winner=winner)
+        count, label = "out_errors", "Out errors"
+    known = rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), end="unreturned")
+    log = game_log([r | {"conf": 0.58} for r in [*[other] * 2, unknown, *[known] * 17]])
+    stats = compute_stats(log, "r1")
+    counts = [s for s in stats.stats if s.stat == count]
+    assert {s.reason for s in counts} == {None, reason}
+    page = tree(html_of(tmp_path, log, stats))
+    cells = {table(card(page, n))[label] for n in (1, 2, 3, 4)}
+    assert len(cells) == 1 and cells.pop().startswith("Not measured")
+
+
+def outnumbered_by_close_calls(winner: Team) -> list[dict]:
+    """Each player hits 3 clear out errors and winners, then 2 close ones nobody has checked. One
+    more rally of each kind goes to `winner` on a shot nobody can name, so the other team's out
+    errors and `winner`'s winners have one more item left out, and `close_call_review` is still
+    the most common reason."""
+    partners = {"p1": ("p1", "p3"), "p2": ("p2", "p3"), "p3": ("p3", "p1"), "p4": ("p4", "p1")}
+    rallies = []
+    for player, (server, receiver) in partners.items():
+        own: Team = "A" if player in ("p1", "p2") else "B"
+        other: Team = "B" if own == "A" else "A"
+        serve_y, return_y = (3, 41) if own == "A" else (41, 3)
+        start = (hit(server, 1), bounce(5, serve_y), hit(receiver, 2), bounce(5, return_y))
+        shot = hit(player, 3)
+        for close in (False, False, False, True, True):
+            out = bounce(-0.1, return_y, close_call=close)
+            inside = bounce(5, return_y, close_call=close)
+            rallies.append(
+                rally(*start, shot, out, end="out", winner=other, server=server, receiver=receiver)
+            )
+            rallies.append(
+                rally(
+                    *start,
+                    shot,
+                    inside,
+                    end="double_bounce",
+                    winner=own,
+                    server=server,
+                    receiver=receiver,
+                )  # fmt: skip
+            )
+    unknown = (hit("p1", 1), bounce(5, 3), hit(None, 2))
+    rallies.append(rally(*unknown, bounce(-2, 41), end="out", winner=winner))
+    rallies.append(rally(*unknown, end="double_bounce", winner=winner))
+    return rallies
+
+
+def test_an_unknown_hitter_hides_a_count_even_when_another_reason_is_more_common(tmp_path):
+    """A stat names only its most common reason, so the page can't go by it (K11)."""
+    ours = tree(html_of(tmp_path, game_log(outnumbered_by_close_calls("A"))))
+    theirs = tree(html_of(tmp_path, game_log(outnumbered_by_close_calls("B"))))
+    for name in ("Winners", "Net errors", "Out errors"):
+        shown = [table(card(page, n))[name] for page in (ours, theirs) for n in (1, 2, 3, 4)]
+        assert len(set(shown)) == 1, (name, shown)
+
+
 def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
     """Every serve and return by `players` happens 4 times, so their shares stay the same."""
     more = stats.model_copy(deep=True)
@@ -394,6 +464,16 @@ def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     page = tree(html_of(tmp_path, game_log([no_hits("A")], [won])))
     assert table(card(page, 3, game=1))["Winners"].startswith("Not measured")
     assert table(card(page, 1, game=2))["Winners"] == "1"
+
+
+def test_a_game_with_no_events_doesnt_show_who_won(tmp_path):
+    """Every run is like this until the events stage exists (K10)."""
+    ours = html_of(tmp_path, game_log([rally(winner="A")] * 3))
+    theirs = html_of(tmp_path, game_log([rally(winner="B")] * 3))
+    assert ours == theirs
+    for player in (1, 2, 3, 4):
+        shown = table(card(tree(ours), player))
+        assert all(cell.startswith("Not measured") for cell in shown.values()), shown
 
 
 def test_each_game_has_its_number_length_and_four_players(tmp_path):

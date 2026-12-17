@@ -8,11 +8,17 @@ every game. It reads no video and runs no model. Each stat collects items of evi
 - A left-out item might belong to the stat but couldn't be judged, such as a serve whose
   bounce the camera didn't see or an error by an unknown hitter. It carries a reason.
 
-A stat's confidence is the mean confidence of its counted items times the share of its items
-that were counted. A stat with no items at all takes the mean `conf` of the game's rallies,
-because a count of 0 is only as sure as the rallies are. The stat ships if its confidence
-reaches SHIP_THRESHOLD and, for a percentage, depth or landing map, it has something to show.
-Otherwise its reason is the most common reason its items were left out, or `low_conf`.
+A stat's confidence is the mean confidence of its counted items times the share of its evidence
+that was counted. For a percentage, a depth or the landing map, that is the share of its items.
+For the four counts it is the share of the game's rallies, because every rally that was judged
+and wasn't the player's error or winner is evidence too. A stat with nothing counted takes the
+mean `conf` of the game's rallies in place of its items' mean, because a count of 0 is only as
+sure as the rallies are. The stat ships if its confidence reaches SHIP_THRESHOLD and, for a
+percentage, depth or landing map, it has something to show. Otherwise its reason is the most
+common reason its items were left out, or `low_conf`.
+
+A count ships for no one in a game where more than MAX_LEFT_OUT of the rallies were left out of
+that count, because too many of its errors or winners could be missing.
 """
 
 from collections import Counter
@@ -54,11 +60,16 @@ from dinkdata.stats.shots import (
     team_half,
 )
 
+UNKNOWN_END = (None, "unexplained")
 PLAYERS: tuple[PlayerId, ...] = get_args(PlayerId)
 STAT_NAMES: tuple[StatName, ...] = get_args(StatName)
 
 SHIP_THRESHOLD: dict[StatName, float] = dict.fromkeys(STAT_NAMES, 0.5)
 """Provisional. Beta-review corrections set the real values (docs/DESIGN.md 3.4)."""
+
+MAX_LEFT_OUT = 0.15
+"""The share of a game's rallies that can be left out of one count. Past it, that count ships
+for no one. Provisional until real games set it."""
 
 NO_ATTRIBUTION: set[Reason] = {"low_attribution_conf", "winner_unknown", "events_missing"}
 """Reasons that mean the item isn't known to be this player's, so no landing map point."""
@@ -115,11 +126,17 @@ def game_stats(game: Game) -> list[Stat]:
     fallback = mean(r.conf for r in rallies)
     serves = [i for r in rallies if (i := judge_serve(r)) is not None]
     returns = [i for r in rallies if (i := judge_return(r)) is not None]
-    errors: dict[StatName, list[Item]] = {"net_errors": [], "out_errors": [], "serve_faults": []}
-    for r in rallies:
-        if (error := judge_error(r)) is not None:
-            errors[error[0]].append(error[1])
-    winners = [i for r in rallies if (i := judge_winner(r)) is not None]
+    counts = judge_counts(rallies)
+    no_hits = [
+        Item(PLAYERS, r.conf, left_out="events_missing") for r in rallies if last_hit(r) is None
+    ]
+    no_end = [
+        Item(PLAYERS, r.conf, left_out="end_unknown")
+        for r in rallies
+        if last_hit(r) is not None and r.end_reason in UNKNOWN_END
+    ]
+
+    blocked = {name: _too_many_left_out(rallies, name) for name in counts}
 
     out: list[Stat] = []
     for p in PLAYERS:
@@ -133,20 +150,88 @@ def game_stats(game: Game) -> list[Stat]:
             _ratio(game.id, p, "return_in_pct", mine(returns), fallback, "no_returns"),
             _depth(game.id, p, "return_depth", mine(returns), fallback, "no_returns"),
             *(
-                _count(game.id, p, name, mine(errors[name]), fallback)
+                _count(
+                    game.id,
+                    p,
+                    name,
+                    mine(counts[name]) + no_hits + no_end,
+                    fallback,
+                    len(rallies),
+                    blocked[name],
+                )
                 for name in ("net_errors", "out_errors", "serve_faults")
             ),
-            _count(game.id, p, "winners", mine(winners), fallback),
+            _count(
+                game.id,
+                p,
+                "winners",
+                mine(counts["winners"]) + no_hits,
+                fallback,
+                len(rallies),
+                blocked["winners"],
+            ),
             _landing_map(
                 game.id,
                 p,
                 mine(serves),
                 mine(returns),
-                mine(errors["out_errors"]),
+                mine(counts["out_errors"]),
                 fallback,
             ),
         ]
     return out
+
+
+def unknown_counts(game: Game) -> set[tuple[PlayerId, StatName]]:
+    """The counts that are 0 only because every item that might be the player's was left out.
+
+    The eval takes these as unknown in gold (docs/EVAL.md). A rally left out for all 4 players
+    says nothing about one player, so it isn't an item here.
+    """
+    unknown: set[tuple[PlayerId, StatName]] = set()
+    for name, items in judge_counts(counted_rallies(game)).items():
+        counted, left = _split(items)
+        known = {p for i in counted for p in i.players}
+        unknown |= {(p, name) for i in left for p in i.players if p not in known}
+    return unknown
+
+
+def judge_counts(rallies: list[Rally]) -> dict[StatName, list[Item]]:
+    """The errors and winners that ended these rallies, under the count each belongs to."""
+    items: dict[StatName, list[Item]] = {
+        "net_errors": [],
+        "out_errors": [],
+        "serve_faults": [],
+        "winners": [],
+    }
+    for r in rallies:
+        if (error := judge_error(r)) is not None:
+            items[error[0]].append(error[1])
+        if (winner := judge_winner(r)) is not None:
+            items["winners"].append(winner)
+    return items
+
+
+def _too_many_left_out(rallies: list[Rally], name: StatName) -> Reason | None:
+    """Why the count ships for no one in this game, or None when few enough rallies were left out.
+
+    It is the most common reason the game's rallies were left out of the count. The limit and the
+    reason are the same for all 4 players, so they don't show who won.
+    """
+    reasons = [reason for r in rallies if (reason := _left_out_of(r, name)) is not None]
+    if len(reasons) / len(rallies) <= MAX_LEFT_OUT:
+        return None
+    return Counter(reasons).most_common(1)[0][0]
+
+
+def _left_out_of(rally: Rally, name: StatName) -> Reason | None:
+    """Why the rally was left out of the count for any player, if it was."""
+    if last_hit(rally) is None:
+        return "events_missing"
+    if name != "winners" and rally.end_reason in UNKNOWN_END:
+        return "end_unknown"
+    items = judge_counts([rally])[name]
+    return next((i.left_out for i in items if i.left_out is not None), None)
 
 
 # Judging one rally
@@ -203,7 +288,9 @@ def judge_error(rally: Rally) -> tuple[StatName, Item] | None:
     An error belongs only to the shot that ended the rally. When the hitter is unknown, the
     item is left out for every player who might have hit it. A serve that ended the rally
     `unreturned`, by bouncing on the server's own side, is a serve fault with no landing
-    point. An `unreturned` rally shot is no error.
+    point. An `unreturned` rally shot is no error. None when the rally has no hits or an unknown
+    end. `game_stats` leaves those out for all 4 players, because leaving them out for one team
+    would show who won.
     """
     end = rally.end_reason
     if end not in ("net", "out", "unreturned"):
@@ -214,7 +301,7 @@ def judge_error(rally: Rally) -> tuple[StatName, Item] | None:
     if end == "unreturned" and (final is None or final.shot_index != 1):
         return None
     if final is None:
-        return name, Item(losers, rally.conf, left_out="events_missing")
+        return None
     is_serve = final.shot_index == 1
     if is_serve:
         name = "serve_faults"
@@ -239,7 +326,8 @@ def judge_winner(rally: Rally) -> Item | None:
     The last shot is a winner when the hitter's team won and no opponent returned it: the ball
     bounced twice on the opponents' side, it hit an opponent (a fault with no opponent hit
     after the shot), or the end is unknown but the ball bounced in on the opponents' half and
-    nothing came after it, as when the second bounce leaves the picture.
+    nothing came after it, as when the second bounce leaves the picture. None when the rally has
+    no hits, because `game_stats` leaves it out for all 4 players.
     """
     end = rally.end_reason
     if end in ("net", "out", "unreturned"):
@@ -247,9 +335,7 @@ def judge_winner(rally: Rally) -> Item | None:
     winning = rally.winner_team
     final = last_hit(rally)
     if final is None:
-        if winning is None:
-            return None
-        return Item(team(winning), rally.conf, left_out="events_missing")
+        return None
     conf = min(rally.conf, final.conf)
     if winning is None:
         players = (final.player,) if final.player is not None else PLAYERS
@@ -392,9 +478,20 @@ def _depth(
     return _stat(game, player, name, value, conf, left)
 
 
-def _count(game: str, player: PlayerId, name: StatName, items: list[Item], fallback: float) -> Stat:
+def _count(
+    game: str,
+    player: PlayerId,
+    name: StatName,
+    items: list[Item],
+    fallback: float,
+    rallies: int,
+    blocked: Reason | None,
+) -> Stat:
+    """A count. A rally gives a player at most one item, so `left` counts rallies left out."""
     counted, left = _split(items)
-    return _stat(game, player, name, len(counted), _confidence(counted, left, fallback), left)
+    sure = mean(i.conf for i in counted) if counted else fallback
+    conf = round(sure * (rallies - len(left)) / rallies, 3)
+    return _stat(game, player, name, len(counted), conf, left, blocked)
 
 
 def _landing_map(

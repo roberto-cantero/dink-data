@@ -23,7 +23,8 @@ from tests.stats.logs import bounce, game_log, hit, net, rally
 
 runner = CliRunner()
 
-RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net())
+RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net(),
+              end="net", winner="B")  # fmt: skip
 TRUTH = game_log([RALLY, RALLY], [RALLY])
 MARTI = edited(TRUTH, {"e5": {"player": "p2"}, "e2": {"court_xy": [5, 10]}}, drop=["e1"])
 CSV = f"eval/agreement/{V1}.csv"
@@ -73,7 +74,7 @@ def test_agreement_scores_one_labeller_against_the_other(bucket):
     assert "| bounces | position_error_ft | 0.5 (0.5 to 0.5), n=4 |" in result.output
     assert "| events | hit_f1 | 0.909 (0.909 to 0.909), n=6 |" in result.output
     assert "| stats | net_errors_off_by_1 | 1 (1 to 1), n=4 |" in result.output
-    assert "| stats | winners_off_by_1 | 1 (1 to 1), n=2 |" in result.output
+    assert "| stats | winners_off_by_1 | 1 (1 to 1), n=4 |" in result.output
     assert "| rallies | start_and_end_within_0_5s | 1 (1 to 1), n=2 |" in result.output
     assert "| rally_winners | accuracy | 1 (1 to 1), n=2 |" in result.output
     assert "baseline" not in result.output

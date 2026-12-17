@@ -16,7 +16,8 @@ from tests.eval.bucket import C1, C2, RUN, V1, V2, Bucket
 from tests.eval.event_logs import edited, late, reviewed, studio_gold
 from tests.stats.logs import bounce, game_log, hit, net, rally
 
-RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net())
+RALLY = rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(5, 36), hit("p1", 3), net(),
+              end="unreturned")  # fmt: skip
 BOUNCES = ("e2", "e4", "e8", "e10")
 
 
