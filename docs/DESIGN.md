@@ -634,16 +634,17 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    named the server at 58 of 58 serves. On a camera whose near baseline corners fall outside
    the frame, the near server was missing at 17 of 61 serves and named right at 37 of the
    other 44, while the far team stayed at 66 of 66. So the framing, not the far team's size,
-   is the risk. M2 gives a serve with an unseen or cut-off near server an unknown identity
-   instead of a guess: the server has no box or id, their box touches the frame edge, their
-   foot comes from the hips, or their colour is about as close to their partner's profile as
-   to their own. The serve keeps the team's best guess in `server` with a `serve.conf` below
-   0.5, and the rally's `conf` takes the team-level serve confidence, so an unknown partner
-   never drops a rally whose team, side and winner are known. The framing, whether all four
-   court corners are in frame, is worked out from the calibration (`dinkdata.court.framing`)
-   with no field of its own. The eval reports partner identity per framing, for the near and
-   far team, with the share of unknown serves next to it. Per-player serve stats ship only for
-   the framings that pass. On the others, rally winners lean on the ball from M3.
+   is the risk. M2 gives a serve an unknown identity instead of a guess when the server has
+   no id, or when their colours fit their partner's profile better than their own. A cut-off
+   server isn't unknown for that alone: on dev, near servers behind the baseline were cut off
+   at about 60% of serves on every framing, and those serves were named right at 169 of 171
+   (#189). The serve keeps the team's best guess in `server` with a `serve.conf` below 0.5,
+   and the rally's `conf` takes the team-level serve confidence, so an unknown partner never
+   drops a rally whose team, side and winner are known. The framing, whether all four court
+   corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
+   field of its own. The eval reports partner identity per framing, for the near and far team,
+   with the share of unknown serves next to it. Per-player serve stats ship only for the
+   framings that pass. On the others, rally winners lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from
    which side and who receives. Internally it also notes whether each team stands on its
    starting sides, which hints at score parity. Players who lose track of the score and teams

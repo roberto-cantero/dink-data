@@ -139,12 +139,11 @@ NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 
 
-FRAME = (1920, 1080)
 CLEAR_BOX = (800.0, 300.0, 860.0, 450.0)
 """A box well inside the frame."""
 
 
-def players(spans: list[tuple], frame_size: tuple[int, int] = FRAME) -> pa.Table:
+def players(spans: list[tuple]) -> pa.Table:
     """A players table, ten frames a second: each span gives seconds, feet and player ids, and
     optionally {track index: {"box": ..., "estimated_foot": ...}} for some people."""
     from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
@@ -177,7 +176,7 @@ def test_serve_calls_name_the_server_and_receiver_from_the_tracks_ids():
     table = players(
         [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
     )
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert (serve.server, serve.receiver, serve.side, serve.half) == ("p1", "p3", "right", "near")
     assert serve.formation_start_t == 0.0
     assert serve.conf == pytest.approx(1.0)
@@ -185,12 +184,12 @@ def test_serve_calls_name_the_server_and_receiver_from_the_tracks_ids():
 
 def test_a_serve_whose_serving_team_has_no_id_is_left_out():
     table = players([(3.0, NEAR_RIGHT, [None, None, "p3", "p4"]), (5.0, RALLY, [None] * 4)])
-    assert serve_calls(table, frame_size=FRAME) == []
+    assert serve_calls(table) == []
 
 
 def test_a_server_with_no_id_is_unknown_and_named_from_the_partner():
     table = players([(3.0, NEAR_RIGHT, [None, "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert serve.server == "p1"
     assert serve.conf < 0.5
     assert serve.team_conf == pytest.approx(1.0)
@@ -198,52 +197,15 @@ def test_a_server_with_no_id_is_unknown_and_named_from_the_partner():
 
 def test_a_clearly_seen_server_is_known():
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert serve.conf >= 0.5
 
 
-@pytest.mark.parametrize(
-    "box",
-    [
-        (800.0, 900.0, 860.0, 1080.0),
-        (0.0, 300.0, 60.0, 450.0),
-        (1870.0, 300.0, 1920.0, 450.0),
-        (800.0, 0.0, 860.0, 150.0),
-    ],
-)
-def test_a_server_whose_box_touches_the_frame_edge_is_unknown(box):
-    cut = {0: {"box": box}}
+def test_a_cut_off_server_stays_known():
+    """The edge and hips rules of spec decision 4 were dropped after the dev measurement (#189)."""
+    cut = {0: {"box": (800.0, 900.0, 860.0, 1080.0), "estimated_foot": True}}
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"], cut), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
-    assert serve.server == "p1"
-    assert serve.conf < 0.5
-    assert serve.team_conf == pytest.approx(1.0)
-
-
-def test_a_server_whose_foot_comes_from_the_hips_is_unknown():
-    hips = {0: {"estimated_foot": True}}
-    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"], hips), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
-    assert serve.conf < 0.5
-
-
-def test_a_server_cut_off_in_only_a_few_formation_frames_stays_known():
-    cut = {0: {"box": (800.0, 900.0, 860.0, 1080.0)}}
-    table = players(
-        [
-            (2.5, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]),
-            (0.5, NEAR_RIGHT, ["p1", "p2", "p3", "p4"], cut),
-        ]
-        + [(5.0, RALLY, [None] * 4)]
-    )
-    (serve,) = serve_calls(table, frame_size=FRAME)
-    assert serve.conf >= 0.5
-
-
-def test_a_cut_off_partner_doesnt_make_the_server_unknown():
-    cut = {1: {"box": (800.0, 900.0, 860.0, 1080.0), "estimated_foot": True}}
-    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"], cut), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert serve.conf >= 0.5
 
 
@@ -252,7 +214,7 @@ def test_ids_that_disagree_across_the_formation_lower_the_confidence():
         [(1.5, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (0.5, NEAR_RIGHT, ["p2", "p1", "p3", "p4"])]
         + [(5.0, RALLY, ["p1", "p2", "p3", "p4"])]
     )
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert serve.server == "p1"
     assert serve.conf == pytest.approx(0.75)
     assert serve.team_conf == pytest.approx(1.0)
@@ -260,7 +222,7 @@ def test_ids_that_disagree_across_the_formation_lower_the_confidence():
 
 def test_a_receiver_named_on_the_servers_team_is_unknown():
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p2", "p4"]), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     assert serve.receiver is None
 
 
@@ -297,7 +259,7 @@ def test_a_server_below_the_colour_margin_is_unknown_and_keeps_the_team():
 
 def test_serve_calls_keep_each_formation_frames_rows():
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
-    (serve,) = serve_calls(table, frame_size=FRAME)
+    (serve,) = serve_calls(table)
     ids = table.column("player_id").to_pylist()
     assert serve.formation_rows
     assert all([ids[r] for r in rows] == ["p1", "p2", "p3", "p4"] for rows in serve.formation_rows)

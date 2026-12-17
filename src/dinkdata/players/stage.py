@@ -121,8 +121,7 @@ def run_rallies(
     if use_ball and ball_path.exists():
         ball_t = ball_times(BALL.read(ball_path))
     times = frames.column("t").to_numpy()
-    size = camera.image_size
-    calls = serve_calls(table, frame_size=(size.width, size.height))
+    calls = serve_calls(table)
     if video is None:
         log("rallies: no video, so the colour rule for unknown servers is skipped")
     else:

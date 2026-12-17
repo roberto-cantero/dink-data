@@ -7,9 +7,7 @@ import pytest
 
 from dinkdata.players.unknown import (
     FormationColours,
-    clearly_seen,
     colour_margins,
-    touches_edge,
 )
 
 RED, BLUE, GREEN, WHITE = np.eye(4)
@@ -57,11 +55,3 @@ def test_profiles_follow_the_colours_not_a_wrong_name():
         [seen("p1", [RED, BLUE]), seen("p1", [BLUE, RED]), seen("p1", [RED, BLUE])]
     )
     assert margins[2] == pytest.approx(1.0)
-
-
-def test_a_box_touching_any_edge_is_cut_off():
-    size = (1920, 1080)
-    assert not touches_edge((800, 300, 860, 450), size)
-    assert touches_edge((800, 900, 860, 1080), size)
-    assert touches_edge((0, 300, 60, 450), size)
-    assert not clearly_seen((800, 300, 860, 450), True, size)

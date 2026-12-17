@@ -6,12 +6,16 @@ on a camera that cuts the near corners the near server was often cut off, and na
 keeps the team's best guess in `server` and gets a `serve.conf` below 0.5. Stats leave it out,
 and the eval counts it as unknown, not as a wrong name.
 
-A server is unknown when the formation has no box for them, their box touches the frame edge,
-their foot point comes from the hips, or their colour is about as close to their partner's
-profile as to their own. The rallies stage reads the first three from players.parquet over
-the formation's frames. For the colour rule it reads the formation's frames from the video again,
-because players.parquet keeps no colour, and `colour_margins` replays the serves in order with
-a profile per player updated at each serve, as the spike did.
+A server is unknown when the formation has no id for them, or when their colours fit their
+partner's profile better than their own. The rallies stage reads the formation's frames from
+the video again for the colour rule, because players.parquet keeps no colour, and
+`colour_margins` replays the serves in order with a profile per player updated at each serve,
+as the spike did.
+
+Spec decision 4 on #187 also made a server unknown when their box touches the frame edge or
+their foot comes from the hips. On dev those two rules marked about 60% of near serves unknown,
+with or without all four corners in frame, because a near server stands behind the baseline,
+and the serves they marked were named right at 169 of 171. So they were dropped (#189).
 """
 
 import math
@@ -21,34 +25,16 @@ from dataclasses import dataclass
 import numpy as np
 
 from dinkdata.contracts.common import PlayerId
-from dinkdata.players.foot import BOTTOM_EDGE
 from dinkdata.players.identity import Profile, assign_pair
 from dinkdata.players.serve_check import PARTNER
 
 UNKNOWN_CONF = 0.25
 """The `serve.conf` cap of a serve whose server is unknown. Anything below 0.5 means unknown."""
-MIN_CLEAR_SHARE = 0.5
-"""The share of the formation's frames that must show the server clearly. A first guess: one
-cut-off frame shouldn't make a server unknown, and a server cut off most of the time is."""
-MIN_COLOUR_MARGIN = 0.05
-"""A server whose colour margin (`colour_margins`) is below this is unknown. A first guess, to be
-tuned on dev so that named serves reach 95%."""
-EDGE_SHARE = BOTTOM_EDGE
-"""A box within this share of the frame's width or height of an edge touches it."""
-
-
-def touches_edge(box: Sequence[float], frame_size: tuple[int, int]) -> bool:
-    """Whether a box, x1, y1, x2, y2 in pixels, touches an edge of a frame of (width, height)."""
-    width, height = frame_size
-    x1, y1, x2, y2 = box
-    dx, dy = width * EDGE_SHARE, height * EDGE_SHARE
-    return x1 <= dx or y1 <= dy or x2 >= width - dx or y2 >= height - dy
-
-
-def clearly_seen(box: Sequence[float], estimated_foot: bool, frame_size: tuple[int, int]) -> bool:
-    """Whether one sighting shows a person whole: their box clear of the frame's edges and their
-    foot point from the ankles or the box, not the hips."""
-    return not estimated_foot and not touches_edge(box, frame_size)
+MIN_COLOUR_MARGIN = 0.0
+"""A server whose colour margin (`colour_margins`) is below this is unknown: their colours fit
+their partner's profile better than their own. Tuned on dev (#189): on 573 detected serves
+paired with gold serves within 3 s, higher margins up to 0.2 marked more serves unknown and
+left named-serve accuracy within a point."""
 
 
 @dataclass(frozen=True)

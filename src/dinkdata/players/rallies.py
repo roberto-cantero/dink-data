@@ -28,12 +28,7 @@ from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
-from dinkdata.players.unknown import (
-    MIN_CLEAR_SHARE,
-    MIN_COLOUR_MARGIN,
-    UNKNOWN_CONF,
-    clearly_seen,
-)
+from dinkdata.players.unknown import MIN_COLOUR_MARGIN, UNKNOWN_CONF
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
@@ -62,22 +57,20 @@ class ServeCall(SeenServe):
     the formation's frames, for the colour rule."""
 
 
-def serve_calls(table: pa.Table, *, frame_size: tuple[int, int]) -> list[ServeCall]:
+def serve_calls(table: pa.Table) -> list[ServeCall]:
     """Every serve in players.parquet, with the server and receiver its tracks name.
 
     `team_conf` is the formation's confidence times the share of formation frames whose server
     or, when the server has no id, partner is named on the serving team. `conf` is the
-    formation's confidence times the share whose server id agrees, capped at `UNKNOWN_CONF` when
-    the server is unknown (`dinkdata.players.unknown`): the server has no id, so the partner's
-    partner is the best guess, or fewer than `MIN_CLEAR_SHARE` of the frames show the server
-    clearly. A serve whose serving team has no id is left out, and a receiver on the server's
-    team is unknown. `frame_size` is the video's (width, height)."""
+    formation's confidence times the share whose server id agrees. When the server has no id,
+    the partner's partner is the best guess and the server is unknown, with `conf` at most
+    `UNKNOWN_CONF` (`dinkdata.players.unknown`). The colour rule comes later
+    (`mark_colour_unknown`). A serve whose serving team has no id is left out, and a receiver on
+    the server's team is unknown."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
     feet = table.column("foot_court").to_pylist()
-    boxes = table.column("box").to_pylist()
-    estimated = table.column("estimated_foot").to_pylist()
     people: list[People] = []
     rows: list[list[int]] = []
     for i in range(len(frame)):
@@ -111,11 +104,6 @@ def serve_calls(table: pa.Table, *, frame_size: tuple[int, int]) -> list[ServeCa
             team_agree = on_team("partner", team_of(server))
         else:
             team_agree = on_team("server", team_of(server))
-        clear = [
-            clearly_seen(boxes[r], estimated[r], frame_size)
-            for r in (rows[i][s.server] for i, s in serve.stances)
-        ]
-        known = known and sum(clear) / len(clear) >= MIN_CLEAR_SHARE
         conf = serve.conf * agree if known else min(serve.conf * agree, UNKNOWN_CONF)
         receiver, _ = named("receiver")
         if receiver is not None and team_of(receiver) == team_of(server):
