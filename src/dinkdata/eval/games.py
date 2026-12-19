@@ -69,14 +69,14 @@ def _judge(video: VideoInputs) -> list[tuple[bool, bool, int]]:
     run_of = {id(g): r for g, r in pairs}
     paired = {id(r) for _, r in pairs}
     extras = {id(g): 0 for g in gold}
-    for r in run:
-        touched = [g for g in gold if overlaps(g, r)]
-        if id(r) not in paired and touched:
-            extras[id(max(touched, key=lambda g: _overlap(g, r)))] += 1
+    for game in run:
+        touched = [g for g in gold if overlaps(g, game)]
+        if id(game) not in paired and touched:
+            extras[id(max(touched, key=lambda g, game=game: _overlap(g, game)))] += 1
     judged = []
     for g in gold:
-        r = run_of.get(id(g))
-        judged.append((r is not None and _right(g, r), r is not None, extras[id(g)]))
+        found = run_of.get(id(g))
+        judged.append((found is not None and _right(g, found), found is not None, extras[id(g)]))
     return judged
 
 
