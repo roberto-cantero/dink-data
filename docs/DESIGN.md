@@ -657,8 +657,9 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on
    in view, so this end is usually late on purpose: every event must fall inside the rally. The
    events stage then moves `end_frame` back to the deciding event when the grammar finds one
-   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, tuned on train ball
-   labels. The gap is tuned on train or dev, and the eval table reports both end rules
+   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting
+   value of 0.5, kept because its version scored better on dev (#155). The gap is tuned on dev
+   (#188), and the eval table reports both end rules
    (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
@@ -935,7 +936,7 @@ catalog/catalog.parquet, catalog/id_map.parquet (private)
 videos/{video_id}.mp4, videos/{video_id}.frames.parquet
 cameras/{camera_id}/v{n}/camera.json and clicks.json
 labels/gold-events/{video_id}/{labeller}/v{n}.json
-labels/gold-drafts/{video_id}/claude/v{n}.json
+labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/claude/rallies/v{n}.json
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
