@@ -30,7 +30,7 @@ from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_time import BallSeen, ServerView, Source, serve_time
-from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
+from dinkdata.serves.sequence import KNOWN_CONF, SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
 """Seconds with no ball seen after which the ball counts as dead. Tuned on dev for #188 with
@@ -49,6 +49,11 @@ class ServeCall(SeenServe):
     formation_start_t: float
     timed_by: Source = "formation"
     """What put the serve's time: the ball, or the formation alone."""
+
+    @property
+    def server_known(self) -> bool:
+        """`serve.conf` below `KNOWN_CONF` means the server is unknown."""
+        return self.conf >= KNOWN_CONF
 
 
 def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall]:

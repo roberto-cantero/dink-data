@@ -8,8 +8,10 @@ Winners. Each rally's winner comes from the next serve, through the side-out rep
 `dinkdata.serves.replay` with no labelled winners. The other team serving next, or the same
 server again, settles the rally. When the partner serves next, the replay's rules say who won
 if they can, and that answer gets a low confidence, because a team that won and forgot to swap
-looks the same. A game's last rally has no next serve, so its winner is unknown. The replay's
-score stays in memory and goes into no file (ADR 0019).
+looks the same. When the same team serves next and either serve's server is unknown, the serves
+can't show whether the same server or the partner served, so the rally is unsettled too and
+gets the same low confidence. A game's last rally has no next serve, so its winner is unknown.
+The replay's score stays in memory and goes into no file (ADR 0019).
 """
 
 from collections.abc import Sequence
@@ -28,7 +30,10 @@ SWITCH_SERVES = 2
 SETTLED_CONF = 0.9
 """Confidence of a winner the next serve settles: the other team or the same server serves."""
 RULES_CONF = 0.5
-"""Confidence of a winner only the rules give: the partner serves next."""
+"""Confidence of a winner only the rules give: the partner serves next, or the same team serves
+next and a server is unknown."""
+KNOWN_CONF = 0.5
+"""A serve whose `serve.conf` is below this has an unknown server (`Serve.conf`)."""
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,11 @@ class SeenServe:
     side: Side
     half: Half
     """The half the serving team stands in."""
+
+    @property
+    def server_known(self) -> bool:
+        """Whether the pipeline names the server. A serve without a confidence is known."""
+        return True
 
     @property
     def team_a_half(self) -> Half:
@@ -87,8 +97,12 @@ def rally_winners(serves: Sequence[SeenServe]) -> list[Winner]:
         if rally.winner_team is None or i + 1 == len(serves):
             winners.append(Winner(None, None, 0.0))
             continue
-        here, after = serves[i].server, serves[i + 1].server
-        settled = after == here or team_of(after) != team_of(here)
+        here, after = serves[i], serves[i + 1]
+        if team_of(after.server) != team_of(here.server):
+            settled = True
+        else:
+            known = here.server_known and after.server_known
+            settled = known and after.server == here.server
         winners.append(
             Winner(rally.winner_team, "next_serve", SETTLED_CONF if settled else RULES_CONF)
         )
