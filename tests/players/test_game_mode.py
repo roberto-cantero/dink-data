@@ -1,11 +1,14 @@
 """Game mode: game, warmup, drill and idle segments from serve formations (DESIGN 6.6 step 8)."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from dinkdata.players.game_mode import (
     IDLE_S,
     MIN_GAME_SERVES,
     RUN_GAP_S,
+    Run,
     game_calls,
     label_runs,
     mode_segments,
@@ -152,3 +155,46 @@ def test_no_serves_means_the_whole_recording_is_idle():
     (segment,) = mode_segments([], [], TIMES)
     assert segment.type == "idle"
     assert (segment.start_frame, segment.end_frame) == (0, len(TIMES) - 1)
+
+
+def _apart(segments) -> None:
+    for before_s, after_s in zip(segments, segments[1:], strict=False):
+        assert after_s.start_frame > before_s.end_frame
+        assert after_s.start_t >= before_s.end_t
+
+
+def test_a_drill_that_starts_inside_a_game_starts_after_it():
+    match = game(0.0)
+    games = build_games(match, TIMES, None, last_t=float(TIMES[-1]))
+    late = replace(drill(match[-1].t + 30.0)[0], formation_start_t=match[-1].t + 1.0)
+    practice = [late, *drill(match[-1].t + 35.0)[1:]]
+    runs = [Run("game", match), Run("drill", practice)]
+    segments = mode_segments(runs, games, TIMES)
+    assert [s.type for s in segments][:2] == ["game", "drill"]
+    play, drilled = segments[:2]
+    assert (play.start_frame, play.end_frame) == (games[0].start_frame, games[0].end_frame)
+    assert drilled.start_frame == play.end_frame + 1
+    _apart(segments)
+
+
+def test_a_warmup_that_runs_into_a_game_ends_where_the_game_starts():
+    match = game(100.0)
+    games = build_games(match, TIMES, None, last_t=float(TIMES[-1]))
+    warm = [call(60.0, "p1"), call(95.0, "p4", "left")]
+    runs = [Run("warmup", warm), Run("game", match)]
+    segments = mode_segments(runs, games, TIMES)
+    assert [s.type for s in segments][:2] == ["warmup", "game"]
+    warmed, play = segments[:2]
+    assert warmed.end_frame == games[0].start_frame - 1
+    assert (play.start_frame, play.end_frame) == (games[0].start_frame, games[0].end_frame)
+    _apart(segments)
+
+
+def test_a_warmup_that_ends_inside_a_game_it_starts_with_is_dropped():
+    match = game(100.0)
+    games = build_games(match, TIMES, None, last_t=float(TIMES[-1]))
+    inside = replace(call(99.0, "p1"), formation_start_t=games[0].start_t)
+    runs = [Run("warmup", [inside]), Run("game", match)]
+    segments = mode_segments(runs, games, TIMES)
+    assert [s.type for s in segments] == ["game", "idle"]
+    _apart(segments)
