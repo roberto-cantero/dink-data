@@ -13,9 +13,9 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | After tuning on dev, the serve detector puts 70% of gold serves within 3 s but only 29% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 70% of gold serves within 3 s but only 39% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
-| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, so no rally passes the eval's 0.5 s match | Medium | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 9% of gold rallies within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
@@ -102,6 +102,15 @@ The prototype's problems are summarised in ADR 0001.
   the serve (10th to 90th percentile), so no `SERVE_LEAD_S` puts most serves within 0.5 s. That
   needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are
   no longer an unbiased report, so the test split is the held-out check.
+- Serve times from the ball (#188): `serve_time.py` times each serve at the first ball flight
+  that leaves the server's box during the formation, and keeps the formation's time when no
+  flight does. Tuned on the same 14 cameras and checked on the same 5. On the 23 dev videos the
+  share of gold serves with a detected serve within 0.5 s went from 29% to 39%: 23% to 30% on
+  low down-the-line cameras, 29% to 42% on high ones and 42% to 48% on diagonal ones. Within
+  3 s it stayed at 70%. About a third of serves get a ball time. The rest keep the formation's
+  time, because the tracker misses the ball near the server (K14). A fallback to the server's
+  fastest wrist was tried and timed fewer held-out serves within 0.5 s at every speed
+  threshold, so it isn't used.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -125,6 +134,12 @@ The prototype's problems are summarised in ADR 0001.
   within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
   partner identity, clips with the whole rally) is scored on that one rally.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
+- Ball rule (#188): `dink run --rally-end ball` ends a rally at the last real ball detection
+  before a 1.5 s gap. With the ball stage and serve times from the ball, rallies with start and
+  end both within 0.5 s went from 6.7% to 9.4% of 853 gold rallies on dev: 5.0% to 7.9% on low
+  down-the-line cameras, 8.6% to 11.5% on high ones and 2.4% to 4.0% on diagonal ones. The
+  serve rule still pairs 1 of 853. Most ends are off because the tracker loses the ball before
+  the rally ends (K14), so the gap ends the rally early.
 
 ## K9 · The lens model can't fit one camera
 

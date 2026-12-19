@@ -10,6 +10,7 @@ Both validate what they write against its contract. The models load on first use
 import, and pick their device themselves.
 """
 
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import get_args
@@ -29,7 +30,8 @@ from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_tab
 from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
-from dinkdata.players.rallies import ball_times, build_games, serve_calls
+from dinkdata.players.rallies import build_games, serve_calls
+from dinkdata.players.serve_time import ball_seen
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
@@ -98,24 +100,26 @@ def run_rallies(
     use_ball: bool = True,
     log: Log = print,
 ) -> EventLog:
-    """Write `out`/events.json from `out`/players.parquet, and return the game log. With
-    `use_ball` and an `out`/ball.parquet, rallies end at the ball (`rallies.rally_end`).
-    Otherwise they end where the next serve formation starts."""
+    """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
+    `out`/ball.parquet, serve times come from the ball (`serve_time`) under both end rules. With
+    `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
+    the next serve formation starts."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
-    ball_t = None
-    if use_ball and ball_path.exists():
-        ball_t = ball_times(BALL.read(ball_path))
+    ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
+    ball_t = ball.t if use_ball and ball is not None else None
     times = frames.column("t").to_numpy()
-    calls = serve_calls(table)
+    calls = serve_calls(table, ball)
     runs = label_runs(calls)
     played = game_calls(runs)
     games = build_games(played, times, ball_t, last_t=float(times[-1]))
     segments = mode_segments(runs, games, times)
-    ball_note = "with" if ball_t is not None else "without"
+    ball_note = "with" if ball is not None else "without"
+    timed = Counter(c.timed_by for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {len(played)} in games, {len(games)} games, "
-        f"{ball_note} a ball track"
+        f"rallies: {len(calls)} serves, {len(played)} in games, {len(games)} games, {ball_note} "
+        f"a ball track. Serve times from the ball {timed['ball']}, from the formation "
+        f"{timed['formation']}. Rallies end at the {'ball' if ball_t is not None else 'serve'}."
     )
     players = [
         Player(
