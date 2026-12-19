@@ -827,7 +827,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 
 | Mode | Milestone | Keys |
 |---|---|---|
-| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
+| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. S moves the nearest rally start, D the nearest rally end and R whichever is nearer. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
 | Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
@@ -1011,8 +1011,9 @@ To label a full-event game, label its rallies in rally mode first, because event
 on them. Then open it with `dink studio --label <video_id> --labeller <handle>`. Rally gold
 keeps the rallies, games and serves, so fix those in rally mode and reopen. Until the camera is
 calibrated, each bounce keeps the pixel you clicked.
-1. In a rally pass at 2× speed, press R at each serve contact and again when the ball is dead.
-   R moves the nearest rally start or end, and Enter accepts one that is already right.
+1. In a rally pass at 2× speed, press S at each serve contact and D when the ball is dead.
+   S moves the nearest rally start, D the nearest rally end, and R whichever of the two is
+   nearer. Enter accepts one that is already right.
 2. In an event pass, step frame by frame. Press H and a player number at each contact, B and
    a click at each bounce, X if the bounce is out of view, and N for the net.
 3. Confirm the proposed end reason and winner of each rally, or press E and a number for the
