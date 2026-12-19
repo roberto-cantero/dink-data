@@ -25,10 +25,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from dinkdata.contracts.common import PlayerId
+from dinkdata.contracts.games import KNOWN_SERVER_CONF
 from dinkdata.players.identity import Profile, assign_pair
 from dinkdata.players.serve_check import PARTNER
 
-KNOWN_CONF = 0.5
+KNOWN_CONF = KNOWN_SERVER_CONF
 """A `serve.conf` below this means the server is unknown (`Serve.conf`)."""
 UNKNOWN_CONF = 0.25
 """The `serve.conf` cap of a serve whose server is unknown, below `KNOWN_CONF`."""

@@ -6,7 +6,9 @@ every game. It reads no video and runs no model. Each stat collects items of evi
 - A counted item adds to the stat. Its confidence is the lowest of the rally's `conf` and the
   confidences of the events it used.
 - A left-out item might belong to the stat but couldn't be judged, such as a serve whose
-  bounce the camera didn't see or an error by an unknown hitter. It carries a reason.
+  bounce the camera didn't see or an error by an unknown hitter. It carries a reason. A serve
+  whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
+  of the serving team, in serve in %, serve depth, serve faults and the landing map.
 
 A stat's confidence is the mean confidence of its counted items times the share of its evidence
 that was counted. For a percentage, a depth or the landing map, that is the share of its items.
@@ -30,6 +32,7 @@ from typing import get_args
 from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.contracts.events import Hit
 from dinkdata.contracts.game_log import EventLog, Game, Rally
+from dinkdata.contracts.games import KNOWN_SERVER_CONF
 from dinkdata.contracts.stats import (
     Depth,
     LandingMap,
@@ -240,19 +243,28 @@ def _left_out_of(rally: Rally, name: StatName) -> Reason | None:
 def judge_serve(rally: Rally) -> Item | None:
     """Whether the serve's first bounce was in the diagonal service court.
 
-    None when the receiver hit the serve before it bounced, so there was nothing to judge.
+    None when the receiver hit the serve before it bounced, so there was nothing to judge. When
+    the server is unknown, the item is left out for both players of the serving team.
     """
     server = rally.serve.server
+    unknown = _server_unknown(rally)
+    players = team(team_of(server)) if unknown else (server,)
     serve = shot(rally, 1)
     if serve is None:
-        return Item((server,), rally.conf, left_out="events_missing")
+        return Item(players, rally.conf, left_out="events_missing")
     conf = min(rally.conf, rally.serve.conf, serve.conf)
     item = _judge_landing(
-        rally, serve, (server,), conf, lambda p: in_service_court(p, rally.serve.side)
+        rally, serve, players, conf, lambda p: in_service_court(p, rally.serve.side)
     )
     if _ended_in_net(rally, serve):
-        return replace(item or Item((server,), conf), left_out=None, landed_in=False)
+        item = replace(item or Item(players, conf), left_out=None, landed_in=False)
+    if item is not None and unknown:
+        item = replace(item, left_out="low_attribution_conf")
     return item
+
+
+def _server_unknown(rally: Rally) -> bool:
+    return rally.serve.conf < KNOWN_SERVER_CONF
 
 
 def judge_return(rally: Rally) -> Item | None:
@@ -286,11 +298,12 @@ def judge_error(rally: Rally) -> tuple[StatName, Item] | None:
     """The net error, out error or serve fault that ended the rally, if it ended in one.
 
     An error belongs only to the shot that ended the rally. When the hitter is unknown, the
-    item is left out for every player who might have hit it. A serve that ended the rally
-    `unreturned`, by bouncing on the server's own side, is a serve fault with no landing
-    point. An `unreturned` rally shot is no error. None when the rally has no hits or an unknown
-    end. `game_stats` leaves those out for all 4 players, because leaving them out for one team
-    would show who won.
+    item is left out for every player who might have hit it. For a serve fault that is the
+    serving team, and the server is unknown when `serve.conf` is below KNOWN_SERVER_CONF. A
+    serve that ended the rally `unreturned`, by bouncing on the server's own side, is a serve
+    fault with no landing point. An `unreturned` rally shot is no error. None when the rally has
+    no hits or an unknown end. `game_stats` leaves those out for all 4 players, because leaving
+    them out for one team would show who won.
     """
     end = rally.end_reason
     if end not in ("net", "out", "unreturned"):
@@ -305,7 +318,10 @@ def judge_error(rally: Rally) -> tuple[StatName, Item] | None:
     is_serve = final.shot_index == 1
     if is_serve:
         name = "serve_faults"
-    hitter = rally.serve.server if is_serve else final.player
+    hitter = final.player
+    if is_serve:
+        hitter = None if _server_unknown(rally) else rally.serve.server
+        losers = team(team_of(rally.serve.server))
     conf = min(rally.conf, final.conf)
     left_out: Reason | None = None
     point: Point | None = None

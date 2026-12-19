@@ -24,6 +24,9 @@ from dinkdata.contracts.common import (
     team_of,
 )
 
+KNOWN_SERVER_CONF = 0.5
+"""A `Serve.conf` below this means the server is unknown."""
+
 SegmentType = Literal["game", "warmup", "drill", "idle"]
 
 

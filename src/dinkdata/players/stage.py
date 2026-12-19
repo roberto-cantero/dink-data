@@ -143,6 +143,7 @@ def run_rallies(
         )
         for p in PLAYER_IDS
     ]
+    team_conf = {c.t: c.team_conf for c in calls}
     segments = [
         Segment(
             type="game",
@@ -150,7 +151,7 @@ def run_rallies(
             end_frame=g.end_frame,
             start_t=g.start_t,
             end_t=g.end_t,
-            conf=min(c.team_conf for c in calls if g.start_t <= c.t <= g.end_t),
+            conf=min(team_conf[r.start_t] for r in g.rallies),
         )
         for g in games
     ]

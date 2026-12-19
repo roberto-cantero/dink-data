@@ -105,7 +105,9 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 A stat collects items. A counted item adds to the stat. Its confidence is the lowest of the
 rally's `conf` and the `conf` of each event it used. A left-out item might belong to the stat
 but couldn't be judged, and it has a reason. When the hitter is unknown, the item is left out
-for every player who might have hit it.
+for every player who might have hit it. A serve whose `serve.conf` is below 0.5 has an unknown
+server, so its serve in %, serve depth, serve fault and landing map items are left out for both
+players of the serving team, and it earns no `serve_won` clip (#189).
 
 A stat's confidence is the mean confidence of its counted items times the share of its evidence
 that was counted. For a percentage, a depth or the landing map, that is the share of its items.
