@@ -113,7 +113,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
+| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
@@ -165,19 +166,39 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
-- `accuracy` is the share of judged rallies whose run winner matches gold. The rally-winner gate
-  reads it.
+- `accuracy` is the share of judged rallies whose run winner matches gold. The M3 rally-winner
+  gate reads it.
 - The next gold rally in the same game decides the group, whether or not the run matched it.
   `settled_accuracy` covers rallies where the other team or the same server serves next.
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
   can't settle. `last_rally_accuracy` covers each game's last rally, which has no next serve. A
-  replay's serve counts as the next serve of the rally before it.
+  replay's serve counts as the next serve of the rally before it. The M2 rally-winner gate reads
+  `settled_accuracy`.
+- `settled_share` is the share of gold rallies with a known winner that are settled, matched or
+  not, with `n` those gold rallies. It says how much of the game the M2 gate covers. It is
+  information, with no better direction.
 - `games_with_deviations_accuracy` and `games_without_deviations_accuracy` split the judged
   rallies by whether their game has a rule deviation in rally gold. Only rally gold records rule
   deviations, so a full-event gold game takes them from the rally gold games it overlaps, and a
   game without rally gold is in neither row. This is the only use of rule deviations.
-- Every row is a share of judged rallies, with `n` the rallies judged. No row counts rallies won,
-  points, games won or rule deviations (ADR 0019).
+- Every other row is a share of judged rallies, with `n` the rallies judged. No row counts
+  rallies won, points, games won or rule deviations (ADR 0019).
+
+## Game-boundary rows
+
+- Gold games are the scored gold games of the rally rows. Run games come from the run's
+  `events.json`. They pair one to one by the largest time overlap, as in `match_games`.
+- `boundaries_right` is the share of gold games whose run game starts with a serve within 3
+  seconds of gold's first serve and ends with a rally whose serve is within 3 seconds of gold's
+  last serve. The rows read serve times only, because a run rally often ends late (K8) and so
+  rarely pairs with gold within 0.5 seconds.
+- `missed_games` counts the gold games without a run game. `extra_games` counts the unpaired run
+  games that overlap a scored gold game, each in the gold game it overlaps most. Gold often
+  covers only some games of a recording, so an unpaired run game outside every gold game isn't
+  judged. Both are counts, with `n` the gold games, so compare them only between evals on the
+  same gold.
+- A video with rally or event gold but no `events.json` misses every gold game.
+- No row counts games won (ADR 0019).
 
 ## Stat rows
 

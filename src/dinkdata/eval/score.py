@@ -13,6 +13,7 @@ from dinkdata.eval import (
     calibration,
     events,
     feet,
+    games,
     gpu_time,
     highlights,
     marker,
@@ -26,6 +27,7 @@ from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import review_notes, score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.feet import feet_notes, score_feet
+from dinkdata.eval.games import score_games
 from dinkdata.eval.gpu_time import gpu_time_notes, score_gpu_time
 from dinkdata.eval.highlights import highlight_notes, score_highlights
 from dinkdata.eval.load import EvalSet
@@ -47,6 +49,7 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_rallies,
     score_serve_states,
     score_rally_winners,
+    score_games,
     score_partners,
     score_feet,
     score_highlights,
@@ -61,6 +64,7 @@ METRICS: list[Metric] = [
     *stats.METRICS,
     *rallies.METRICS,
     *rally_winners.METRICS,
+    *games.METRICS,
     *partners.METRICS,
     *feet.METRICS,
     *highlights.METRICS,
