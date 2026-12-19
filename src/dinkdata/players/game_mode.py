@@ -31,16 +31,22 @@ from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.games import Segment, SegmentType
 from dinkdata.players.rallies import ServeCall
 
-RUN_GAP_S = 90.0
-"""Serves this far apart or farther fall in separate runs. A first guess: a rally and the walk
-back take about 15 to 40 s, so two or three missed serves in a row still keep a game in one run."""
+RUN_GAP_S = 120.0
+"""Serves this far apart or farther fall in separate runs. Set on dev (#190) from 90, the first
+guess. On one low down-the-line camera the detector found only 9 serves in a 5-minute gold game,
+up to 116 s apart, and 90 split that game into warmups. Values from 120 to 179 dropped no serve
+inside a gold game. It stays below `GAME_BREAK_S` in `dinkdata.serves.sequence`."""
 MIN_GAME_SERVES = 8
-"""A run needs this many serves to be a game. A first guess: a side-out game to 11 has at least
-13 serves, and the detector misses some."""
+"""A run needs this many serves to be a game. A side-out game to 11 has at least 13 serves, and
+the detector misses some (K6). With `RUN_GAP_S` at 120, values from 4 to 10 dropped no serve
+inside a dev gold game."""
 MIN_RHYTHM_S = 8.0
-"""Serves closer than this at the median leave no time for a rally, so the run is a drill."""
-REPEAT_SHARE = 0.5
-"""A run where at least this share of serves repeat the server and side before them is a drill."""
+"""Serves closer than this at the median leave no time for a rally, so the run is a drill. Dev
+game runs have medians from 11.4 to 43.2 s."""
+REPEAT_SHARE = 0.75
+"""A run where at least this share of serves repeat the server and side before them is a drill.
+Set on dev (#190) from 0.5, the first guess. Partner swaps (K7) and missed serves make repeats in
+real games too: one dev game run reached 0.46."""
 IDLE_S = 120.0
 """A gap with no formation and no rally this long or longer is idle."""
 RUN_TAIL_S = 10.0
