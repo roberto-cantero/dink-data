@@ -1,19 +1,21 @@
 """The highlights rows (docs/EVAL.md, "Highlights rows").
 
-A clip passes when it contains its whole matched gold rally and ends before the next gold
-serve. That is the rule `check_highlights` applies to a clip and its own rally, so eval runs
-`check_highlights` on the clip against the gold timeline instead of writing it again.
+A clip passes when it contains its whole gold rally and ends before the next gold serve. That is
+the rule `check_highlights` applies to a clip and its own rally, so eval runs `check_highlights`
+on the clip against the gold timeline instead of writing it again.
 
-A clip follows its run rally, which the rally rows have already paired and placed: inside a
-scored gold game, outside every gold game, or inside an unfinished gold game that has no rally
-gold, where it counts nowhere. A clip inside a gold game whose rally has no gold match fails.
-Clips outside every gold game are left out of the share and counted in their own row.
+A clip follows its run rally, which the rally rows have already placed: inside a scored gold
+game, outside every gold game, or inside an unfinished gold game that has no rally gold, where it
+counts nowhere. Its gold rally is the one in that game its run rally overlaps longest in time,
+not the rally rows' 0.5 s pairing, so a run rally whose edges are a little off still scores its
+clip. A clip whose run rally overlaps no gold rally of its game fails. Clips outside every gold
+game are left out of the share and counted in their own row.
 """
 
 from collections.abc import Sequence
 
 from dinkdata.contracts.eval_rows import EvalRow
-from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.highlights import Clip, Highlights, Reel, check_highlights
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.eval.load import GOLD_EVENTS, EvalSet
@@ -45,7 +47,7 @@ HIGHLIGHTS_STAGE = Stage(
 
 
 def score_highlights(eval_set: EvalSet) -> list[EvalRow]:
-    """The share of clips in gold games that contain their whole matched gold rally and end
+    """The share of clips in gold games that contain their whole gold rally and end
     before the next gold serve, then the clips outside every gold game.
 
     `n` is the clips in gold games for the share. The outside count belongs to no gold game, so
@@ -90,7 +92,7 @@ def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]],
     """Whether each clip passes, per scored gold game, and how many clips fall outside every
     gold game. The loader has checked that every clip's rally is in the run's events.json."""
     game_of = {r.id: i for i, g in enumerate(video.games) for r in g.run}
-    gold_of = {run.id: gold for g in video.games for gold, run in g.pairs}
+    run_of = {r.id: r for g in video.games for r in g.run}
     outside = {r.id for r in video.outside}
     judged: list[list[bool]] = [[] for _ in video.games]
     out = 0
@@ -98,12 +100,24 @@ def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]],
         for clip in reel.clips:
             if clip.rally_id in game_of:
                 i = game_of[clip.rally_id]
-                gold = gold_of.get(clip.rally_id)
+                gold = _overlapping(run_of[clip.rally_id], video.games[i].gold)
                 passed = gold is not None and _whole(highlights, reel, clip, gold, video.games[i])
                 judged[i].append(passed)
             elif clip.rally_id in outside:
                 out += 1
     return judged, out
+
+
+def _overlapping(rally: Rally, gold: Sequence[GoldRally]) -> GoldRally | None:
+    """The gold rally `rally` overlaps longest in time, the earlier one on a tie, or None when
+    it overlaps none."""
+    best: GoldRally | None = None
+    longest = 0.0
+    for candidate in gold:
+        overlap = min(rally.end_t, candidate.end_t) - max(rally.start_t, candidate.start_t)
+        if overlap > longest:
+            best, longest = candidate, overlap
+    return best
 
 
 def _whole(
