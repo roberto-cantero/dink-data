@@ -132,7 +132,7 @@ The prototype's problems are summarised in ADR 0001.
 - What: without a ball track a rally runs to the next serve formation, which starts about 20 s
   after the gold end on the dev run. The eval pairs a rally only when its start and end are both
   within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
-  partner identity, clips with the whole rally) is scored on that one rally.
+  partner identity, and before #192 clips with the whole rally) is scored on that one rally.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
 - Ball rule (#188): `dink run --rally-end ball` ends a rally at the last real ball detection
   before a 1.5 s gap. With the ball stage and serve times from the ball, rallies with start and
@@ -140,6 +140,12 @@ The prototype's problems are summarised in ADR 0001.
   down-the-line cameras, 8.6% to 11.5% on high ones and 2.4% to 4.0% on diagonal ones. The
   serve rule still pairs 1 of 853. Most ends are off because the tracker loses the ball before
   the rally ends (K14), so the gap ends the rally early.
+- Reels (#192): with the 1 s and 1.5 s pads, 52.8% of 623 dev clips in gold games hold their
+  whole gold rally and end before the next gold serve. Of all clips, about 22% end before the
+  gold rally ends, by a median 1.4 s more than the pad. 13% cut a run rally that overlaps no gold
+  rally, such as play between rallies. About 9% start after the gold serve and 2% run into the next
+  gold serve. Longer pads alone reach 70% at 2 s and 3.5 s, so the 95% reel gate needs better
+  rally ends and fewer extra rallies, not padding.
 
 ## K9 · The lens model can't fit one camera
 
