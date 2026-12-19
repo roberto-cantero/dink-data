@@ -7,7 +7,8 @@ Every rally scores for each of the game's four players with the M2 rules of DESI
   part in every rally.
 - A rally the player's team won on that player's serve: `SERVE_WON_BONUS` and `serve_won`.
   Only when the rally's confidence is above `RULES_CONF`, so a win that only the side-out rules
-  suggest, when the partner serves next, never earns it (ADR 0019, DESIGN 6.9).
+  suggest, when the partner serves next, never earns it (ADR 0019, DESIGN 6.9), and only when
+  the server is known (`serve.conf` at least `KNOWN_SERVER_CONF`).
 - The game's final rally: `FINAL_BONUS` and `final_rally`.
 
 A rally with none of these reasons isn't a candidate, and a replay never is. Each reel then keeps
@@ -21,6 +22,7 @@ from typing import get_args
 
 from dinkdata.contracts.common import PlayerId, team_of
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.games import KNOWN_SERVER_CONF
 from dinkdata.contracts.highlights import ClipReason
 from dinkdata.highlights.build import END_PAD, START_PAD, RallyList, RallyPick, clip_span
 from dinkdata.serves.sequence import RULES_CONF
@@ -56,6 +58,7 @@ def select_rallies(log: EventLog) -> RallyList:
                     rally.serve.server == player
                     and rally.winner_team == team_of(player)
                     and rally.conf > RULES_CONF
+                    and rally.serve.conf >= KNOWN_SERVER_CONF
                 ):
                     reasons.append("serve_won")
                     score += SERVE_WON_BONUS
