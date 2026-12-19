@@ -2,8 +2,9 @@
 
 `run_players` reads the video, finds and tracks everyone on our court, names p1 to p4 and writes
 players.parquet and a photo crop per player. `run_rallies` reads players.parquet back, finds the
-serves again from the same foot points, and writes the first events.json: games, rallies with
-their serves and winners, and no events yet. The events stage fills those in later.
+serves again from the same foot points, and writes the first events.json: game mode segments,
+and games and rallies from the serves in game segments, with no events yet. The events stage
+fills those in later.
 
 Both validate what they write against its contract. The models load on first use, never at
 import, and pick their device themselves.
@@ -23,10 +24,10 @@ from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.common import PlayerId, dump, team_of
 from dinkdata.contracts.frames import check_log_frames
 from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
-from dinkdata.contracts.games import Segment
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
+from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
 from dinkdata.players.rallies import build_games, serve_calls
@@ -109,13 +110,16 @@ def run_rallies(
     ball_t = ball.t if use_ball and ball is not None else None
     times = frames.column("t").to_numpy()
     calls = serve_calls(table, ball)
-    games = build_games(calls, times, ball_t, last_t=float(times[-1]))
+    runs = label_runs(calls)
+    played = game_calls(runs)
+    games = build_games(played, times, ball_t, last_t=float(times[-1]))
+    segments = mode_segments(runs, games, times)
     ball_note = "with" if ball is not None else "without"
     timed = Counter(c.timed_by for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {len(games)} games, {ball_note} a ball track. Serve "
-        f"times from the ball {timed['ball']}, from the formation {timed['formation']}. "
-        f"Rallies end at the {'ball' if ball_t is not None else 'serve'}."
+        f"rallies: {len(calls)} serves, {len(played)} in games, {len(games)} games, {ball_note} "
+        f"a ball track. Serve times from the ball {timed['ball']}, from the formation "
+        f"{timed['formation']}. Rallies end at the {'ball' if ball_t is not None else 'serve'}."
     )
     players = [
         Player(
@@ -125,17 +129,6 @@ def run_rallies(
             crop=crop_path(p) if (out / crop_path(p)).exists() else None,
         )
         for p in PLAYER_IDS
-    ]
-    segments = [
-        Segment(
-            type="game",
-            start_frame=g.start_frame,
-            end_frame=g.end_frame,
-            start_t=g.start_t,
-            end_t=g.end_t,
-            conf=min(r.serve.conf for r in g.rallies),
-        )
-        for g in games
     ]
     game_log = EventLog.model_validate(
         {
