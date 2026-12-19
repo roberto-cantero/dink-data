@@ -1,0 +1,145 @@
+"""Game mode: which stretches of a recording are games (DESIGN 6.6 step 8).
+
+Players warm up, drill and rest before, between and after their games, and the serve detector
+finds formations there too. Only serves in a game become rallies, so game mode decides which
+formations belong to a game. It reads only the serve formations and their rhythm.
+
+Serves less than `RUN_GAP_S` apart form a run. A game's serves follow each other at the pace
+of a rally and the walk back, and the same player rarely serves twice in a row from the same
+side, which only a replay or a missed serve allows. So each run gets one label:
+
+- `drill` when its serves come faster than `MIN_RHYTHM_S` apart at the median, or when at least
+  `REPEAT_SHARE` of them repeat the server and side before them. Serve practice looks like this.
+- `game` when it has at least `MIN_GAME_SERVES` serves and isn't a drill.
+- `warmup` for every other run: a few formations while the players warm up.
+
+Every recording holds at least one game. If no run qualifies, the warmup run with the most
+serves becomes the game, so a recording whose game the detector mostly missed keeps its
+rallies. Drills never do.
+
+A gap of `IDLE_S` or longer with no formation and no rally is `idle`. Shorter gaps between
+segments get no segment. Telling a drill from a warmup beyond these rules is out of scope (#190).
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from statistics import median
+
+import numpy as np
+
+from dinkdata.contracts.game_log import Game
+from dinkdata.contracts.games import Segment, SegmentType
+from dinkdata.players.rallies import ServeCall
+
+RUN_GAP_S = 90.0
+"""Serves this far apart or farther fall in separate runs. A first guess: a rally and the walk
+back take about 15 to 40 s, so two or three missed serves in a row still keep a game in one run."""
+MIN_GAME_SERVES = 8
+"""A run needs this many serves to be a game. A first guess: a side-out game to 11 has at least
+13 serves, and the detector misses some."""
+MIN_RHYTHM_S = 8.0
+"""Serves closer than this at the median leave no time for a rally, so the run is a drill."""
+REPEAT_SHARE = 0.5
+"""A run where at least this share of serves repeat the server and side before them is a drill."""
+IDLE_S = 120.0
+"""A gap with no formation and no rally this long or longer is idle."""
+RUN_TAIL_S = 10.0
+"""A warmup or drill segment ends this long after its last serve, or where the next one starts."""
+MODE_CONF = 0.5
+"""Confidence of a warmup, drill or idle segment: simple rules, not checked against gold."""
+
+
+@dataclass(frozen=True)
+class Run:
+    """Serves less than `RUN_GAP_S` apart, with the game mode the rules give them."""
+
+    type: SegmentType
+    calls: list[ServeCall]
+
+
+def _is_drill(calls: Sequence[ServeCall]) -> bool:
+    if len(calls) < 2:
+        return False
+    pairs = list(zip(calls, calls[1:], strict=False))
+    gaps = [after.t - before.t for before, after in pairs]
+    repeats = sum(a.server == b.server and a.side == b.side for b, a in pairs)
+    return median(gaps) < MIN_RHYTHM_S or repeats >= REPEAT_SHARE * len(pairs)
+
+
+def label_runs(calls: Sequence[ServeCall]) -> list[Run]:
+    """Time-ordered serves cut into runs, each labelled `game`, `warmup` or `drill`."""
+    groups: list[list[ServeCall]] = []
+    for c in calls:
+        if groups and c.t - groups[-1][-1].t < RUN_GAP_S:
+            groups[-1].append(c)
+        else:
+            groups.append([c])
+    runs: list[Run] = []
+    for group in groups:
+        if _is_drill(group):
+            runs.append(Run("drill", group))
+        else:
+            runs.append(Run("game" if len(group) >= MIN_GAME_SERVES else "warmup", group))
+    if runs and not any(r.type == "game" for r in runs):
+        warmups = [i for i, r in enumerate(runs) if r.type == "warmup"]
+        if warmups:
+            biggest = max(warmups, key=lambda i: len(runs[i].calls))
+            runs[biggest] = Run("game", runs[biggest].calls)
+    return runs
+
+
+def game_calls(runs: Sequence[Run]) -> list[ServeCall]:
+    """The serves of every game run, in order. Only these become rallies."""
+    return [c for r in runs if r.type == "game" for c in r.calls]
+
+
+def mode_segments(runs: Sequence[Run], games: Sequence[Game], times: np.ndarray) -> list[Segment]:
+    """The game log's segments. Each game is one `game` segment with the game's own span. Each
+    warmup or drill run is a segment from its first formation to `RUN_TAIL_S` after its last
+    serve. Gaps of `IDLE_S` or longer between them, and at the start and end of the recording,
+    are `idle`. `times` is every frame's t, from frames.parquet."""
+    last = len(times) - 1
+    spans: list[tuple[SegmentType, int, int, float]] = [
+        ("game", g.start_frame, g.end_frame, min(r.serve.conf for r in g.rallies)) for g in games
+    ]
+    for run in runs:
+        if run.type == "game":
+            continue
+        start = int(np.searchsorted(times, run.calls[0].formation_start_t))
+        end = int(np.searchsorted(times, run.calls[-1].t + RUN_TAIL_S, side="right")) - 1
+        spans.append((run.type, min(start, last), min(end, last), MODE_CONF))
+    spans.sort(key=lambda s: s[1])
+
+    kept: list[tuple[SegmentType, int, int, float]] = []
+    for kind, start, end, conf in spans:
+        if kept and start <= kept[-1][2]:
+            if kind != "game":
+                start = kept[-1][2] + 1
+            elif kept[-1][0] != "game":
+                before = kept.pop()
+                if start - 1 > before[1]:
+                    kept.append((before[0], before[1], start - 1, before[3]))
+        if end > start:
+            kept.append((kind, start, end, conf))
+
+    segments: list[Segment] = []
+    cursor = -1
+    for kind, start, end, conf in [*kept, ("idle", last + 1, last + 1, MODE_CONF)]:
+        gap_start, gap_end = cursor + 1, start - 1
+        if gap_end > gap_start and times[gap_end] - times[gap_start] >= IDLE_S:
+            segments.append(_segment("idle", gap_start, gap_end, MODE_CONF, times))
+        if start <= last:
+            segments.append(_segment(kind, start, end, conf, times))
+            cursor = end
+    return segments
+
+
+def _segment(kind: SegmentType, start: int, end: int, conf: float, times: np.ndarray) -> Segment:
+    return Segment(
+        type=kind,
+        start_frame=start,
+        end_frame=end,
+        start_t=float(times[start]),
+        end_t=float(times[end]),
+        conf=conf,
+    )
