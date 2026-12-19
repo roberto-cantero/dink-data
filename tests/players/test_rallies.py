@@ -7,11 +7,11 @@ import pytest
 from dinkdata.players.rallies import (
     MAX_RALLY_S,
     ServeCall,
-    ball_times,
     build_games,
     rally_end,
     serve_calls,
 )
+from dinkdata.players.serve_time import AWAY_BOXES, HIT_LEAD_S, NEAR_BOXES, BallSeen
 
 TIMES = np.round(np.arange(0, 600, 0.1), 3)
 """Every frame's t: ten frames a second, so frame i is at i / 10 s here only."""
@@ -139,10 +139,6 @@ NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 
 
-CLEAR_BOX = (800.0, 300.0, 860.0, 450.0)
-"""A box well inside the frame."""
-
-
 def players(spans: list[tuple]) -> pa.Table:
     """A players table, ten frames a second: each span gives seconds, feet and player ids, and
     optionally {track index: {"box": ..., "estimated_foot": ...}} for some people."""
@@ -153,7 +149,9 @@ def players(spans: list[tuple]) -> pa.Table:
         changes = extra[0] if extra else {}
         for _ in range(round(seconds * 10)):
             for track, (foot, player) in enumerate(zip(feet, ids, strict=True), start=1):
-                fields = {"box": CLEAR_BOX, "estimated_foot": False} | changes.get(track - 1, {})
+                fields = {"box": (0.0, 0.0, 10.0, 20.0), "estimated_foot": False} | changes.get(
+                    track - 1, {}
+                )
                 rows.append(
                     PlayerRow(
                         frame=round(t * 10),
@@ -226,25 +224,28 @@ def test_a_receiver_named_on_the_servers_team_is_unknown():
     assert serve.receiver is None
 
 
-def test_only_confident_detected_ball_rows_count_for_the_rally_end():
-    """Interpolated rows, hidden rows and low-confidence rows (paddles, people) are left out."""
-    from dinkdata.contracts.ball import BALL, BallRow
-
-    def ball(t, visible=True, conf=0.9, interpolated=False):
-        xy = (5.0, 5.0) if visible else (None, None)
-        return BallRow(frame=round(t * 10), t=t, x=xy[0], y=xy[1], visible=visible, conf=conf,
-                       interpolated=interpolated, peaks=[])  # fmt: skip
-
-    table = BALL.table(
-        [
-            ball(1.0),
-            ball(1.1, interpolated=True),
-            ball(1.2, visible=False, conf=0.8),
-            ball(1.3, conf=0.2),
-            ball(1.4),
-        ]  # fmt: skip
+def test_a_ball_track_times_the_serve_at_the_hit():
+    table = players(
+        [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
     )
-    assert list(ball_times(table, conf_floor=0.5)) == [1.0, 1.4]
+    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)  # the boxes are 20 px tall
+    flight = [(1.5 + k / 10, 5.0, 10.0 - step * k) for k in range(6)]
+    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
+    ball = BallSeen(
+        frame=np.array([round(t * 10) for t, _, _ in flight]),
+        t=np.array([round(t, 3) for t, _, _ in flight]),
+        x=np.array([x for _, x, _ in flight]),
+        y=np.array([y for _, _, y in flight]),
+        clock_frame=np.arange(len(clock)),
+        clock_t=clock,
+    )
+    (without,) = serve_calls(table)
+    (serve,) = serve_calls(table, ball)
+    assert without.timed_by == "formation"
+    lead = round(HIT_LEAD_S * 10)
+    assert (serve.frame, serve.timed_by) == (15 - lead, "ball")
+    assert serve.t == pytest.approx(clock[15 - lead])
+    assert serve.formation_start_t == without.formation_start_t
 
 
 def test_a_server_below_the_colour_margin_is_unknown_and_keeps_the_team():

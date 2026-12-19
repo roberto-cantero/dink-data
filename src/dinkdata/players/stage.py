@@ -11,6 +11,7 @@ Both validate what they write against its contract. The models load on first use
 import, and pick their device themselves.
 """
 
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import get_args
@@ -31,13 +32,8 @@ from dinkdata.players.appearance import colour_feature
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
-from dinkdata.players.rallies import (
-    ServeCall,
-    ball_times,
-    build_games,
-    mark_colour_unknown,
-    serve_calls,
-)
+from dinkdata.players.rallies import ServeCall, build_games, mark_colour_unknown, serve_calls
+from dinkdata.players.serve_time import ball_seen
 from dinkdata.players.unknown import KNOWN_CONF, FormationColours, colour_margins
 from dinkdata.video.reader import VideoReader
 
@@ -111,28 +107,31 @@ def run_rallies(
     use_ball: bool = True,
     log: Log = print,
 ) -> EventLog:
-    """Write `out`/events.json from `out`/players.parquet, and return the game log. With
-    `use_ball` and an `out`/ball.parquet, rallies end at the ball (`rallies.rally_end`).
-    Otherwise they end where the next serve formation starts. With `video`, a server whose
-    colours don't tell them from their partner is unknown. Without it, that rule is skipped."""
+    """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
+    `out`/ball.parquet, serve times come from the ball (`serve_time`) under both end rules. With
+    `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
+    the next serve formation starts. With `video`, a server whose colours don't tell them from
+    their partner is unknown. Without it, that rule is skipped."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
-    ball_t = None
-    if use_ball and ball_path.exists():
-        ball_t = ball_times(BALL.read(ball_path))
+    ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
+    ball_t = ball.t if use_ball and ball is not None else None
     times = frames.column("t").to_numpy()
-    calls = serve_calls(table)
+    calls = serve_calls(table, ball)
     if video is None:
         log("rallies: no video, so the colour rule for unknown servers is skipped")
     else:
         margins = colour_margins(formation_colours(video, frames, table, calls))
         calls = mark_colour_unknown(calls, margins)
     games = build_games(calls, times, ball_t, last_t=float(times[-1]))
-    ball_note = "with" if ball_t is not None else "without"
+    ball_note = "with" if ball is not None else "without"
+    timed = Counter(c.timed_by for c in calls)
     unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
         f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(games)} games, "
-        f"{ball_note} a ball track"
+        f"{ball_note} a ball track. Serve times from the ball {timed['ball']}, from the "
+        f"formation {timed['formation']}. Rallies end at the "
+        f"{'ball' if ball_t is not None else 'serve'}."
     )
     players = [
         Player(

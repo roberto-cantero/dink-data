@@ -652,10 +652,12 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`.
-9. A rally starts at a detected serve and ends when the ball is dead. From M2 the rule-based
-   end is the last ball detection before a gap of 1.5 s with no ball, counting only rows that
-   are visible, not interpolated, and above a confidence floor, because a
-   background-subtraction tracker also finds paddles and people. The end never passes the
+9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
+   hit: the first ball flight that leaves the server's box during the formation, or the
+   formation's own time when no flight does (#188). From M2 the rule-based end is the last
+   ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
+   interpolated, and above a confidence floor, because a background-subtraction tracker also
+   finds paddles and people. The end never passes the
    start of the next serve formation in its game. Without `ball.parquet`, or with no gap, the
    rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
    ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on

@@ -1,12 +1,14 @@
 """Rallies from serves: the games and rallies of the game log (DESIGN 6.6 step 9, 6.9).
 
-A rally starts at a detected serve. It ends when the ball is dead, which the rule-based version
-reads from the ball track: the last ball seen before a gap of `BALL_GAP_S` with no ball. Only
-detected rows count, not interpolated ones, and only above `BALL_CONF_FLOOR`, because a
-background-subtraction track also finds paddles and people. The rally never runs past the start
-of the next serve formation in its game, by which time the players are walking back. Without a
-ball track, or with no gap, the rally ends where the next formation starts. No rally runs
-longer than `MAX_RALLY_S`, which ends a game's last rally before the break to the next game.
+A rally starts at a detected serve, at the hit that `serve_time` finds from the ball, or at
+the formation's time when no flight leaves the server. It ends when the ball is dead, which the
+rule-based version reads from the ball track: the last ball seen before a gap of `BALL_GAP_S`
+with no ball. Only real detections count, visible, not interpolated and at least
+`REAL_DETECTION_CONF` confident, because a background-subtraction track also finds paddles and
+people. The rally never runs past the start of the next serve formation in its game, by which
+time the players are walking back. Without a ball track, or with no gap, the rally ends where
+the next formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last
+rally before the break to the next game.
 
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is usually late. That is on purpose: the window must hold every event, and the events stage
@@ -28,15 +30,13 @@ from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import Serve
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
+from dinkdata.players.serve_time import BallSeen, ServerView, Source, serve_time
 from dinkdata.players.unknown import MIN_COLOUR_MARGIN, UNKNOWN_CONF
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
-"""Seconds with no ball seen after which the ball counts as dead. A first guess, to be tuned on
-train or dev."""
-BALL_CONF_FLOOR = 0.5
-"""Ball rows below this confidence don't count for the rally end. A stand-in until the ball stage's
-`REAL_DETECTION_CONF`, tuned on train ball labels (#155), replaces it."""
+"""Seconds with no ball seen after which the ball counts as dead. Tuned on dev for #188 with
+real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally, which no serve in its game follows."""
 
@@ -52,12 +52,14 @@ class ServeCall(SeenServe):
     team_conf: float
     """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187)."""
     formation_start_t: float
+    timed_by: Source = "formation"
+    """What put the serve's time: the ball, or the formation alone."""
     formation_rows: tuple[tuple[int, int, int, int], ...] = ()
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
     the formation's frames, for the colour rule."""
 
 
-def serve_calls(table: pa.Table) -> list[ServeCall]:
+def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall]:
     """Every serve in players.parquet, with the server and receiver its tracks name.
 
     `team_conf` is the formation's confidence times the share of formation frames whose server
@@ -66,11 +68,13 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
     the partner's partner is the best guess and the server is unknown, with `conf` at most
     `UNKNOWN_CONF` (`dinkdata.players.unknown`). The colour rule comes later
     (`mark_colour_unknown`). A serve whose serving team has no id is left out, and a receiver on
-    the server's team is unknown."""
+    the server's team is unknown. Each serve's time comes from `serve_time`, with `ball` when
+    there is a ball track."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
     feet = table.column("foot_court").to_pylist()
+    boxes = table.column("box").to_pylist()
     people: list[People] = []
     rows: list[list[int]] = []
     for i in range(len(frame)):
@@ -83,6 +87,7 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
         rows[-1].append(i)
 
     calls: list[ServeCall] = []
+    previous_end_t = -np.inf
     for serve in find_serves(people):
 
         def named(role: str, serve=serve) -> tuple[PlayerId | None, float]:
@@ -96,6 +101,7 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
 
         server, agree = named("server")
         known = server is not None
+        not_before, previous_end_t = previous_end_t, people[serve.stances[-1][0]].t
         if server is None:
             partner, _ = named("partner")
             if partner is None:
@@ -108,17 +114,32 @@ def serve_calls(table: pa.Table) -> list[ServeCall]:
         receiver, _ = named("receiver")
         if receiver is not None and team_of(receiver) == team_of(server):
             receiver = None
+        views = []
+        for i, s in serve.stances:
+            row = rows[i][s.server]
+            views.append(
+                ServerView(t=float(t[row]), box=tuple(boxes[row]))  # type: ignore[arg-type]
+            )
+        when = serve_time(
+            views,
+            ball,
+            start_t=serve.formation_start_t,
+            end_t=previous_end_t,
+            formation=(serve.frame, serve.t),
+            not_before=not_before,
+        )
         calls.append(
             ServeCall(
-                t=serve.t,
+                t=when.t,
                 server=server,
                 side=serve.side,
                 half=serve.half,
-                frame=serve.frame,
+                frame=when.frame,
                 receiver=receiver,
                 conf=conf,
                 team_conf=serve.conf * team_agree,
                 formation_start_t=serve.formation_start_t,
+                timed_by=when.source,
                 formation_rows=tuple(
                     (r[s.server], r[s.partner], r[s.receiver], r[s.receiver_partner])
                     for r, s in ((rows[i], s) for i, s in serve.stances)
@@ -137,16 +158,6 @@ def mark_colour_unknown(
         c if m >= min_margin else replace(c, conf=min(c.conf, UNKNOWN_CONF))
         for c, m in zip(calls, margins, strict=True)
     ]
-
-
-def ball_times(ball: pa.Table, *, conf_floor: float = BALL_CONF_FLOOR) -> np.ndarray:
-    """The sorted times of ball.parquet rows where the tracker detected the ball: visible, not
-    interpolated, and at least `conf_floor` confident."""
-    visible = ball.column("visible").to_numpy(zero_copy_only=False)
-    interpolated = ball.column("interpolated").to_numpy(zero_copy_only=False)
-    conf = ball.column("conf").to_numpy()
-    keep = visible & ~interpolated & (conf >= conf_floor)
-    return np.sort(ball.column("t").to_numpy()[keep])
 
 
 def rally_end(
