@@ -28,11 +28,12 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   When the owner has no file for the video, or the kind has no owner, eval takes the first
   handle in alphabetical order. The notes say which labeller it used and why.
   `--gold-labeller <kind>=<handle>`, such as `--gold-labeller gold-events=marti`, picks one
-  kind's labeller and can be repeated. A bare `--gold-labeller <handle>` picks every kind. A
-  video without that labeller's file has no gold of that kind, and a note says so. The table
-  lists the label versions it used. When it scores
-  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`. Event gold
-  with no finished game is listed as `unfinished-gold-events` (see Unfinished gold).
+  kind's labeller and can be repeated. A bare `--gold-labeller <handle>` picks every kind, and
+  a per-kind value wins over it. A video without that labeller's file has no gold of that kind,
+  and a note says so.
+- The table lists the label versions it used. When it scores test, it also lists the dev gold
+  behind the baseline, as `baseline-gold-events`. Event gold with no finished game is listed as
+  `unfinished-gold-events` (see Unfinished gold).
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as

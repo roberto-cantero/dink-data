@@ -255,7 +255,7 @@ The prototype's problems are summarised in ADR 0001.
   the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
   rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
   rally rows for this game can depend on the labeller too.
-- Fixed: each kind of gold has a gold owner, whose version counts when a video has two
+- Fix: fixed in #199. Each kind of gold has a gold owner, whose version counts when a video has two
   labellers (`docs/EVAL.md`). Robby owns full-event gold and ball clicks, and Marti owns
   rally-level gold. So test eval scores this game's events against Robby's reviewed version and
   keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the

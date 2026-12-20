@@ -25,17 +25,17 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Generic, Literal, TypeVar, cast
 
 import pyarrow as pa
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from dinkdata.contracts.ball import BALL, BALL_LABELS
 from dinkdata.contracts.camera import CameraCalibration, check_log_camera
 from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
-from dinkdata.contracts.common import CameraSetup, load
+from dinkdata.contracts.common import CameraSetup, Handle, load
 from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
 from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.game_log import EventLog
@@ -75,8 +75,7 @@ Robby reviews the full-event drafts and the ball clicks, and Marti the rally-lev
 and named foot clicks have no owner."""
 
 
-_HANDLE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
-"""A labeller handle, as the studio saves it."""
+_HANDLE: TypeAdapter[str] = TypeAdapter(Handle)
 
 
 def parse_gold_labellers(values: Collection[str]) -> dict[GoldKind, str]:
@@ -88,18 +87,21 @@ def parse_gold_labellers(values: Collection[str]) -> dict[GoldKind, str]:
         raise ValueError(f"--gold-labeller takes one bare handle, not {', '.join(bare)}")
     chosen: dict[GoldKind, str] = dict.fromkeys(GOLD_KINDS, bare[0]) if bare else {}
     for value in values:
-        kind, _, handle = value.rpartition("=")
-        if "=" in value and kind not in GOLD_KINDS:
+        kind, per_kind, handle = value.partition("=")
+        if not per_kind:
+            kind, handle = "", value
+        elif kind not in GOLD_KINDS:
             raise ValueError(
                 f"--gold-labeller {value}: the kind must be one of {', '.join(GOLD_KINDS)}"
             )
-        if not _HANDLE.fullmatch(handle):
+        try:
+            _HANDLE.validate_python(handle)
+        except ValidationError:
             raise ValueError(
                 f"--gold-labeller {value}: a labeller is a short lowercase handle, such as robby"
-            )
-        for gold_kind in GOLD_KINDS:
-            if gold_kind == kind:
-                chosen[gold_kind] = handle
+            ) from None
+        if per_kind:
+            chosen[cast(GoldKind, kind)] = handle
     return chosen
 
 
@@ -561,6 +563,11 @@ class _Reader:
                 self.notes.append(f"{video_id} has no {kind} from {chosen}.")
                 return None
             labeller = chosen
+            if len(handles) > 1:
+                self.notes.append(
+                    f"{video_id} {kind}: used {chosen}, from --gold-labeller, "
+                    f"of {', '.join(handles)}."
+                )
         elif len(handles) > 1 and GOLD_OWNERS.get(kind) in handles:
             labeller = GOLD_OWNERS[kind]
             self.notes.append(

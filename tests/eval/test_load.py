@@ -323,3 +323,10 @@ def test_a_per_kind_gold_labeller_overrides_only_that_kind(bucket):
     v1 = load_eval_set(bucket.store, RUN, "dev", {"gold-events": "marti"}).videos[0]
     assert v1.gold_events is not None and v1.gold_events.labeller == "marti"
     assert v1.gold_rallies is not None and v1.gold_rallies.labeller == "alice"
+
+
+def test_a_gold_labeller_choice_between_two_labellers_is_noted(bucket):
+    bucket.gold_events(V1, "marti", 15)
+    bucket.gold_events(V1, "robby", 3)
+    es = load_eval_set(bucket.store, RUN, "dev", {"gold-events": "marti"})
+    assert f"{V1} gold-events: used marti, from --gold-labeller, of marti, robby." in es.notes
