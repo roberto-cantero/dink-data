@@ -30,16 +30,24 @@ def test_a_clip_must_hold_its_whole_gold_rally_and_end_before_the_next_gold_serv
     assert table(rows) == {WHOLE: (pytest.approx(1 / 3), 3), OUTSIDE: (0, 1)}
 
 
-def test_a_clip_judges_the_gold_rally_its_run_rally_overlaps_most():
+def test_a_clip_judges_the_gold_rally_its_run_rally_overlaps():
     """The run's second rally ends 1 s after gold, so the rally rows don't pair it, but its
-    clip still holds the whole gold rally. The third run rally overlaps the gold rally at 30 s
-    for 1 s and the one at 33 s for 4 s. Judged on the one at 30 s its clip would run into the
-    serve at 33 s, but it's judged on the one at 33 s and passes."""
-    gold = rally_labels(V1, [at(10, 18), at(20, 28), at(30, 32), at(33, 40)])
-    run = event_log(V1, [at(10, 18), at(20, 29), at(31, 37)])
-    clips = highlights(V1, ("g1_r1", 9.5, 18.5), ("g1_r2", 19.5, 29.5), ("g1_r3", 30, 40.5))
+    clip still holds the whole gold rally."""
+    gold = rally_labels(V1, [at(10, 18), at(20, 28)])
+    run = event_log(V1, [at(10, 18), at(20, 29)])
+    clips = highlights(V1, ("g1_r1", 9.5, 18.5), ("g1_r2", 19.5, 29.5))
     rows = score_highlights(eval_set(video(1, run=run, rallies=gold, highlights=clips)))
-    assert table(rows)[WHOLE] == (1, 3)
+    assert table(rows)[WHOLE] == (1, 2)
+
+
+def test_a_clip_whose_run_rally_spans_two_gold_rallies_fails():
+    """The run joins the gold rallies at 10 s and 14 s into one. Its clip holds the whole later
+    rally, which it overlaps longer, but it also shows the earlier one, so it fails."""
+    gold = rally_labels(V1, [at(10, 12), at(14, 28)])
+    run = event_log(V1, [at(10, 28)])
+    clips = highlights(V1, ("g1_r1", 9.5, 28.5))
+    rows = score_highlights(eval_set(video(1, run=run, rallies=gold, highlights=clips)))
+    assert table(rows)[WHOLE] == (0, 1)
 
 
 def test_a_clip_whose_run_rally_overlaps_no_gold_rally_fails():

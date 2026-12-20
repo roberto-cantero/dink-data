@@ -256,11 +256,12 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   before the next gold serve. It is the rule `check_highlights` applies to a clip and its own
   rally, run against the gold timeline. Each player's clip counts, so a rally cut into four
   reels gives four clips.
-- A clip goes where the rally rows put its run rally. Its gold rally is the one in that gold
-  game its run rally overlaps longest in time, the earlier one on a tie. This is not the rally
-  rows' 0.5 s pairing: the 1 s and 1.5 s pads let a clip hold its whole rally when the run's
-  edges are off by more than that, and the row measures the clip, not the rally edges. A clip
-  whose run rally overlaps no gold rally of its game fails. Clips outside every gold game are
+- A clip goes where the rally rows put its run rally. Its gold rally is the one gold rally in
+  that gold game its run rally overlaps in time. This is not the rally rows' 0.5 s pairing: the
+  1 s and 1.5 s pads let a clip hold its whole rally when the run's edges are off by more than
+  that, and the row measures the clip, not the rally edges. A clip whose run rally overlaps no
+  gold rally of its game fails. So does one whose run rally overlaps two or more, because the
+  run joined them and the clip shows more than one rally. Clips outside every gold game are
   left out of the share, and `outside_gold_games` counts them. A clip inside an unfinished
   full-event gold game without rally gold counts nowhere, as its rally doesn't.
 - `outside_gold_games` is information, and its interval resamples videos.

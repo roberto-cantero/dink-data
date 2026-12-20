@@ -6,10 +6,10 @@ on the clip against the gold timeline instead of writing it again.
 
 A clip follows its run rally, which the rally rows have already placed: inside a scored gold
 game, outside every gold game, or inside an unfinished gold game that has no rally gold, where it
-counts nowhere. Its gold rally is the one in that game its run rally overlaps longest in time,
-not the rally rows' 0.5 s pairing, so a run rally whose edges are a little off still scores its
-clip. A clip whose run rally overlaps no gold rally of its game fails. Clips outside every gold
-game are left out of the share and counted in their own row.
+counts nowhere. Its gold rally is the one gold rally in that game its run rally overlaps in
+time, not the rally rows' 0.5 s pairing, so a run rally whose edges are a little off still scores
+its clip. A clip whose run rally overlaps no gold rally of its game, or more than one, fails.
+Clips outside every gold game are left out of the share and counted in their own row.
 """
 
 from collections.abc import Sequence
@@ -109,15 +109,12 @@ def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]],
 
 
 def _overlapping(rally: Rally, gold: Sequence[GoldRally]) -> GoldRally | None:
-    """The gold rally `rally` overlaps longest in time, the earlier one on a tie, or None when
-    it overlaps none."""
-    best: GoldRally | None = None
-    longest = 0.0
-    for candidate in gold:
-        overlap = min(rally.end_t, candidate.end_t) - max(rally.start_t, candidate.start_t)
-        if overlap > longest:
-            best, longest = candidate, overlap
-    return best
+    """The one gold rally `rally` overlaps in time, or None when it overlaps none or several.
+
+    A run rally that overlaps two gold rallies joins them, so its clip shows more than one rally
+    and fails even when it holds the whole of one."""
+    hits = [g for g in gold if min(rally.end_t, g.end_t) > max(rally.start_t, g.start_t)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _whole(
