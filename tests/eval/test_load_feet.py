@@ -3,7 +3,7 @@
 import pytest
 
 from dinkdata.contracts.feet import FOOT_LABELS
-from dinkdata.eval.load import load_eval_set
+from dinkdata.eval.load import load_eval_set, parse_gold_labellers
 from tests.eval.bucket import C1, C2, RUN, V1, V2, Bucket
 
 
@@ -18,7 +18,9 @@ def bucket(tmp_path) -> Bucket:
 
 
 def load(bucket: Bucket, labeller=None):
-    return load_eval_set(bucket.store, RUN, "dev", labeller)
+    return load_eval_set(
+        bucket.store, RUN, "dev", parse_gold_labellers([labeller] if labeller else [])
+    )
 
 
 def test_the_latest_foot_clicks_load_with_their_version(bucket):
@@ -68,3 +70,14 @@ def test_gold_labeller_picks_whose_foot_clicks_count(bucket):
         feet = (load(bucket, handle) if handle else load(bucket)).videos[0].gold_feet
         assert feet is not None
         assert feet.labeller == expected
+
+
+def test_foot_clicks_have_no_gold_owner_so_the_first_handle_is_used(bucket):
+    bucket.foot_labels(V1, "robby", 1, "dev")
+    bucket.foot_labels(V1, "marti", 1, "dev")
+    es = load(bucket)
+    feet = es.videos[0].gold_feet
+    assert feet is not None and feet.labeller == "marti"
+    assert any(
+        note.startswith(f"{V1} feet: used marti, the first of marti, robby.") for note in es.notes
+    )

@@ -22,7 +22,7 @@ The prototype's problems are summarised in ADR 0001.
 | K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
-| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
+| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -255,9 +255,11 @@ The prototype's problems are summarised in ADR 0001.
   the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
   rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
   rally rows for this game can depend on the labeller too.
-- Fix: let eval pick the labeller per kind of gold, or per video, so test eval can score this
-  game against Robby's version. Decide which file the game should use before any test number is
-  reported.
+- Fixed: each kind of gold has a gold owner, whose version counts when a video has two
+  labellers (`docs/EVAL.md`). Robby owns full-event gold and ball clicks, and Marti owns
+  rally-level gold. So test eval scores this game's events against Robby's reviewed version and
+  keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
+  first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
 ## Entry format
 

@@ -224,6 +224,9 @@ Why the selector picked a clip: `long_rally`, `serve_won`, `final_rally`, `winne
 Labels a person made, or drafted by Claude and checked by a person, used only to measure accuracy, never to train. It has a full-event tier and a rally-level tier.
 _Avoid_: ground truth, test data
 
+**Gold owner**:
+The person whose version of a kind of gold eval uses when a video has two labellers of that kind: Robby for full-event gold and ball clicks, Marti for rally-level gold (`docs/EVAL.md`).
+
 **Full-event gold**:
 Gold labels with every hit, bounce, hitter and rally outcome of a game.
 

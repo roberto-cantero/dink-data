@@ -3,7 +3,7 @@
 import pytest
 
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.eval.load import EvalInputError, EvalSet, load_eval_set
+from dinkdata.eval.load import EvalInputError, EvalSet, load_eval_set, parse_gold_labellers
 from dinkdata.eval.match import TimeSpan
 from dinkdata.stats.compute import compute_stats
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, Bucket, events
@@ -30,7 +30,9 @@ def bucket(tmp_path) -> Bucket:
 
 
 def load(bucket: Bucket, split: str = "test", labeller: str | None = None) -> EvalSet:
-    return load_eval_set(bucket.store, RUN, split, labeller)
+    return load_eval_set(
+        bucket.store, RUN, split, parse_gold_labellers([labeller] if labeller else [])
+    )
 
 
 def run_stats(bucket: Bucket, video_id: str, of: str | None = None) -> str:
