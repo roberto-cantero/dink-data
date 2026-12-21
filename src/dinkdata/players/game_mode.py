@@ -6,12 +6,14 @@ formations belong to a game. It reads only the serve formations and their rhythm
 
 Serves less than `RUN_GAP_S` apart form a run. A game's serves follow each other at the pace
 of a rally and the walk back, and the same player rarely serves twice in a row from the same
-side, which only a replay or a missed serve allows. So each run gets one label:
+side, which only a replay or a missed serve allows. So each run gets one label.
 
-- `drill` when its serves come faster than `MIN_RHYTHM_S` apart at the median, or when at least
-  `REPEAT_SHARE` of them repeat the server and side before them. Serve practice looks like this.
-- `game` when it has at least `MIN_GAME_SERVES` serves and isn't a drill.
-- `warmup` for every other run: a few formations while the players warm up.
+A run is a `drill` when its serves come less than `MIN_RHYTHM_S` apart at the median, or when at
+least `REPEAT_SHARE` of its serve pairs repeat the server and side. Serve practice looks like
+this. Only pairs where both servers are known count, because an unknown server's id is the
+team's best guess (#187 decision 3). A run that isn't a drill is a `game` when it has at least
+`MIN_GAME_SERVES` serves. Every other run is a `warmup`: a few formations while the players warm
+up.
 
 Every recording holds at least one game. If no run qualifies, the warmup run with the most
 serves becomes the game, so a recording whose game the detector mostly missed keeps its
@@ -30,6 +32,7 @@ import numpy as np
 from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.games import Segment, SegmentType
 from dinkdata.players.rallies import ServeCall
+from dinkdata.players.unknown import KNOWN_CONF
 
 RUN_GAP_S = 120.0
 """Serves this far apart or farther fall in separate runs. Set on dev (#190) from 90, the first
@@ -44,13 +47,15 @@ MIN_RHYTHM_S = 8.0
 """Serves closer than this at the median leave no time for a rally, so the run is a drill. Dev
 game runs have medians from 11.4 to 43.2 s."""
 REPEAT_SHARE = 0.75
-"""A run where at least this share of serves repeat the server and side before them is a drill.
+"""A run where at least this share of serve pairs with two known servers repeat the server and
+side is a drill.
 Set on dev (#190) from 0.5, the first guess. Partner swaps (K7) and missed serves make repeats in
 real games too: one dev game run reached 0.46."""
 IDLE_S = 120.0
 """A gap with no formation and no rally this long or longer is idle."""
 RUN_TAIL_S = 10.0
-"""A warmup or drill segment ends this long after its last serve, or where the next one starts."""
+"""A warmup or drill segment ends this long after its last serve, or just before a game that
+starts sooner. A warmup or drill that starts inside an earlier segment starts after it."""
 MODE_CONF = 0.5
 """Confidence of a warmup, drill or idle segment: simple rules, not checked against gold."""
 
@@ -68,8 +73,17 @@ def _is_drill(calls: Sequence[ServeCall]) -> bool:
         return False
     pairs = list(zip(calls, calls[1:], strict=False))
     gaps = [after.t - before.t for before, after in pairs]
-    repeats = sum(a.server == b.server and a.side == b.side for b, a in pairs)
-    return median(gaps) < MIN_RHYTHM_S or repeats >= REPEAT_SHARE * len(pairs)
+    if median(gaps) < MIN_RHYTHM_S:
+        return True
+    named = [
+        (before, after)
+        for before, after in pairs
+        if before.conf >= KNOWN_CONF and after.conf >= KNOWN_CONF
+    ]
+    repeats = sum(
+        after.server == before.server and after.side == before.side for before, after in named
+    )
+    return bool(named) and repeats >= REPEAT_SHARE * len(named)
 
 
 def label_runs(calls: Sequence[ServeCall]) -> list[Run]:

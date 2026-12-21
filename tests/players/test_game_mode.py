@@ -8,6 +8,7 @@ from dinkdata.players.game_mode import (
     IDLE_S,
     MIN_GAME_SERVES,
     RUN_GAP_S,
+    RUN_TAIL_S,
     Run,
     game_calls,
     label_runs,
@@ -97,6 +98,17 @@ def test_a_recording_with_no_game_rhythm_keeps_its_largest_run_as_the_game():
     assert types(calls) == ["warmup", "game"]
 
 
+def test_an_unknown_server_doesnt_count_as_a_repeat():
+    """An unknown server's id is only the team's best guess (#187 decision 3), so it can't make
+    a run look like serve practice."""
+    calls = game(0.0, serves=12)
+    for i in range(1, 12):
+        calls[i] = replace(calls[i], server=calls[0].server, side=calls[0].side, conf=0.25)
+    assert types(calls) == ["game"]
+    named = [replace(c, conf=0.8) for c in calls]
+    assert types(named) == ["drill"]
+
+
 def test_a_missed_serve_or_two_doesnt_break_a_game():
     calls = game(0.0)
     del calls[5:7]
@@ -124,6 +136,7 @@ def test_segments_cover_each_run_and_long_gaps_are_idle():
     assert (play.start_frame, play.end_frame) == (games[0].start_frame, games[-1].end_frame)
     assert idle.start_frame > warm.end_frame and idle.end_frame < play.start_frame
     assert practice.start_frame > play.end_frame
+    assert practice.end_t == after[-1].t + RUN_TAIL_S
     assert end.end_t == float(TIMES[-1])
     for before_s, after_s in zip(segments, segments[1:], strict=False):
         assert after_s.start_frame > before_s.end_frame
