@@ -3,7 +3,9 @@
 `run_players` reads the video, finds and tracks everyone on our court, names p1 to p4 and writes
 players.parquet and a photo crop per player. `run_rallies` reads players.parquet back, finds the
 serves again from the same foot points, and writes the first events.json: games, rallies with
-their serves and winners, and no events yet. The events stage fills those in later.
+their serves and winners, and no events yet. The events stage fills those in later. For the
+colour rule of an unknown server (`dinkdata.players.unknown`), `run_rallies` reads the frames
+of each serve's formation from the video again, because players.parquet keeps no colour.
 
 Both validate what they write against its contract. The models load on first use, never at
 import, and pick their device themselves.
@@ -26,11 +28,13 @@ from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
 from dinkdata.contracts.games import Segment
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
+from dinkdata.players.appearance import colour_feature
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
-from dinkdata.players.rallies import build_games, serve_calls
+from dinkdata.players.rallies import ServeCall, build_games, mark_colour_unknown, serve_calls
 from dinkdata.players.serve_time import ball_seen
+from dinkdata.players.unknown import KNOWN_CONF, FormationColours, colour_margins
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
@@ -38,6 +42,9 @@ EVENTS_FILE = "events.json"
 CROPS = "crops"
 PLAYER_IDS: tuple[PlayerId, ...] = get_args(PlayerId)
 BALL_FILE = "ball.parquet"
+COLOUR_FRAMES = 10
+"""The formation frames nearest each serve whose colours the colour rule reads. The spike read
+the second before the serve, which is about 10 sampled frames."""
 
 Log = Callable[[str], None]
 
@@ -96,26 +103,35 @@ def run_rallies(
     fps_nominal: float,
     out: Path,
     *,
+    video: Path | None = None,
     use_ball: bool = True,
     log: Log = print,
 ) -> EventLog:
     """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
     `out`/ball.parquet, serve times come from the ball (`serve_time`) under both end rules. With
     `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
-    the next serve formation starts."""
+    the next serve formation starts. With `video`, a server whose colours don't tell them from
+    their partner is unknown. Without it, that rule is skipped."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
     ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
     ball_t = ball.t if use_ball and ball is not None else None
     times = frames.column("t").to_numpy()
     calls = serve_calls(table, ball)
+    if video is None:
+        log("rallies: no video, so the colour rule for unknown servers is skipped")
+    else:
+        margins = colour_margins(formation_colours(video, frames, table, calls))
+        calls = mark_colour_unknown(calls, margins)
     games = build_games(calls, times, ball_t, last_t=float(times[-1]))
     ball_note = "with" if ball is not None else "without"
     timed = Counter(c.timed_by for c in calls)
+    unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {len(games)} games, {ball_note} a ball track. Serve "
-        f"times from the ball {timed['ball']}, from the formation {timed['formation']}. "
-        f"Rallies end at the {'ball' if ball_t is not None else 'serve'}."
+        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(games)} games, "
+        f"{ball_note} a ball track. Serve times from the ball {timed['ball']}, from the "
+        f"formation {timed['formation']}. Rallies end at the "
+        f"{'ball' if ball_t is not None else 'serve'}."
     )
     players = [
         Player(
@@ -126,6 +142,7 @@ def run_rallies(
         )
         for p in PLAYER_IDS
     ]
+    team_conf = {c.t: c.team_conf for c in calls}
     segments = [
         Segment(
             type="game",
@@ -133,7 +150,7 @@ def run_rallies(
             end_frame=g.end_frame,
             start_t=g.start_t,
             end_t=g.end_t,
-            conf=min(r.serve.conf for r in g.rallies),
+            conf=min(team_conf[r.start_t] for r in g.rallies),
         )
         for g in games
     ]
@@ -157,3 +174,36 @@ def run_rallies(
         raise ValueError("events.json doesn't match frames.parquet: " + "; ".join(errors))
     dump(game_log, out / EVENTS_FILE)
     return game_log
+
+
+def formation_colours(
+    video: Path, frames: pa.Table, table: pa.Table, calls: list[ServeCall]
+) -> list[FormationColours]:
+    """Each serve's four people as mean colour features over the `COLOUR_FRAMES` formation
+    frames nearest the serve, read from the video with the boxes and keypoints in
+    players.parquet."""
+    frame = table.column("frame").to_numpy()
+    boxes = np.asarray(table.column("box").to_pylist(), dtype=np.float64)
+    keypoints = np.asarray(table.column("keypoints").to_pylist(), dtype=np.float64)
+    out: list[FormationColours] = []
+    with VideoReader(video, frames) as reader:
+        for call in calls:
+            nearest = sorted(call.formation_rows, key=lambda r: abs(int(frame[r[0]]) - call.frame))
+            by_frame = {int(frame[r[0]]): r for r in nearest[:COLOUR_FRAMES]}
+            features: list[list[np.ndarray]] = [[], [], [], []]
+            for seen in reader.iter_frames(min(by_frame), max(by_frame) + 1):
+                rows = by_frame.get(seen.index)
+                if rows is None:
+                    continue
+                for k, r in enumerate(rows):
+                    features[k].append(colour_feature(seen.image, boxes[r], keypoints[r]))
+            mean = [np.mean(f, axis=0) for f in features]
+            out.append(
+                FormationColours(
+                    server=call.server,
+                    receiver=call.receiver,
+                    serving=np.stack(mean[:2]),
+                    receiving=None if call.receiver is None else np.stack(mean[2:]),
+                )
+            )
+    return out

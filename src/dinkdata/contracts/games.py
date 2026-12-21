@@ -24,6 +24,9 @@ from dinkdata.contracts.common import (
     team_of,
 )
 
+KNOWN_SERVER_CONF = 0.5
+"""A `Serve.conf` below this means the server is unknown."""
+
 SegmentType = Literal["game", "warmup", "drill", "idle"]
 
 
@@ -33,7 +36,12 @@ class Serve(StrictModel):
     server: PlayerId
     side: Side = Field(description="The side of the court the server stood on.")
     receiver: PlayerId | None = Field(description="null when not visible.")
-    conf: Conf
+    conf: Conf = Field(
+        description=(
+            "Confidence in the server's identity. Below 0.5 the server is unknown: `server` "
+            "is the team's best guess, and stats leave the serve out."
+        )
+    )
 
     @model_validator(mode="after")
     def _receiver_is_an_opponent(self) -> "Serve":
