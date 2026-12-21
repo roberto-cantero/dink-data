@@ -645,8 +645,13 @@ def eval_run(
         Path, typer.Option(help="A local folder laid out like the R2 bucket.")
     ] = Path("data/r2"),
     gold_labeller: Annotated[
-        str | None,
-        typer.Option(help="Whose gold counts when a video has two labellers.", show_default=False),
+        list[str] | None,
+        typer.Option(
+            help="Whose gold counts when a video has two labellers, as KIND=HANDLE, such as "
+            "gold-events=marti, or a bare handle for every kind. Repeat it for more kinds. "
+            "Without it, each kind's gold owner counts (docs/EVAL.md).",
+            show_default=False,
+        ),
     ] = None,
 ) -> None:
     """Score a pipeline run against the gold set (docs/EVAL.md).
@@ -656,7 +661,7 @@ def eval_run(
     """
     from dinkdata.data import r2 as remote
     from dinkdata.eval.against import against_report
-    from dinkdata.eval.load import load_eval_set
+    from dinkdata.eval.load import load_eval_set, parse_gold_labellers
     from dinkdata.eval.report import render_table, write_csv
     from dinkdata.eval.score import METRICS, notes, score
 
@@ -686,7 +691,8 @@ def eval_run(
             typer.echo(against_report(store, run, against, split, METRICS), nl=False)
             return
         assert split is not None
-        eval_set = load_eval_set(store, run, split.value, gold_labeller, eval_commit=git_commit())
+        labellers = parse_gold_labellers(gold_labeller or [])
+        eval_set = load_eval_set(store, run, split.value, labellers, eval_commit=git_commit())
         rows = score(eval_set)
         typer.echo(render_table(rows, notes(eval_set)))
         path = write_csv(store, rows)
