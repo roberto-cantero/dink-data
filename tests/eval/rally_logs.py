@@ -134,9 +134,10 @@ def video(
     players: pa.Table | None = None,
     highlights: Highlights | None = None,
     camera: CameraCalibration | None = None,
+    duration_s: float | None = None,
 ) -> VideoInputs:
-    """Video `n` with the given run files, event gold and rally gold. The files' video ids
-    don't have to agree, because the scorers never read them."""
+    """Video `n` with the given run files, event gold and rally gold, and the recording's length
+    when given. The files' video ids don't have to agree, because the scorers never read them."""
     video_id = f"v_5eed00000000e{n:03d}"
     return VideoInputs(
         video_id=video_id,
@@ -151,6 +152,7 @@ def video(
         else GoldFile("gold-rallies", video_id, "marti", 1, rallies),
         gold_ball=None,
         camera=camera,
+        duration_s=duration_s,
     )
 
 

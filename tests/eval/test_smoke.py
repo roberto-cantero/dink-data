@@ -26,7 +26,14 @@ from tests.eval.marker_faults import MARKER_ROWS, MARKER_TABLE, add_marker_fault
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
-from tests.eval.winner_faults import WINNER_REASONS, WINNER_ROWS, WINNER_TABLE, add_winner_faults
+from tests.eval.winner_faults import (
+    GAME_NOTES,
+    GAME_ROWS,
+    WINNER_REASONS,
+    WINNER_ROWS,
+    WINNER_TABLE,
+    add_winner_faults,
+)
 
 runner = CliRunner()
 
@@ -77,7 +84,7 @@ Notes:
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the gold owner, of marti, robby.
 {REVIEW_NOTES}{smoke_ball.NOTES}- {RALLY_NOTE}
-- {BASELINE_NOTE}
+{GAME_NOTES}- {BASELINE_NOTE}
 """
 
 GOLD = (
@@ -112,6 +119,7 @@ CSV_ROWS = [
     *STAT_ROWS,
     *RALLY_ROWS,
     *WINNER_ROWS,
+    *GAME_ROWS,
     *PLAYER_ROWS,
     *FOOT_ROWS,
     *HIGHLIGHT_ROWS,

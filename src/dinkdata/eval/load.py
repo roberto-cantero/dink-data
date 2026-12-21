@@ -176,6 +176,8 @@ class VideoInputs:
     gold_named_feet: GoldFile[pa.Table] | None = None
     """Named foot clicks (`named_foot_labels`), the gold for the marker rows. They map with
     `camera`, the run's, or with `best_camera` when the run skipped the video."""
+    duration_s: float | None = None
+    """The recording's length from the catalog, for the game-boundary rows. None when unknown."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -441,6 +443,7 @@ class _Reader:
             gold_feet=feet,
             camera_clicks=self.camera_clicks(camera),
             gold_named_feet=named,
+            duration_s=row.duration_s,
         )
 
     def clicks(
@@ -483,6 +486,7 @@ class _Reader:
             gold_ball=None,
             camera=camera,
             fallback_camera=self.latest_camera(row.camera_id) if camera is None else None,
+            duration_s=row.duration_s,
         )
 
     def run_files(

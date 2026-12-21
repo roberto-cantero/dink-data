@@ -17,7 +17,7 @@ import json
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
-from tests.eval.bucket import RUN, V2, Bucket
+from tests.eval.bucket import RUN, V1, V2, Bucket
 
 _GOLD = f"labels/gold-rallies/{V2}/marti/v1.json"
 _RUN = f"runs/{RUN}/{V2}/events.json"
@@ -51,12 +51,17 @@ def _read(bucket: Bucket, path: str) -> dict:
 WINNER_TABLE = """\
 | rally_winners | accuracy | 0.8 (0.5 to 1), n=5 | 1 (1 to 1), n=1 | 0.75 (0.5 to 1), n=4 |
 | rally_winners | settled_accuracy | 0.667 (0 to 1), n=3 | 1 (1 to 1), n=1 | 0.5 (0 to 1), n=2 |
+| rally_winners | settled_share | 0.429 (0.333 to 0.5), n=7 | 0.5 (0.5 to 0.5), n=2 \
+| 0.4 (0.333 to 0.5), n=5 |
 | rally_winners | unsettled_accuracy | 1 (1 to 1), n=1 | not measured | 1 (1 to 1), n=1 |
 | rally_winners | last_rally_accuracy | 1 (1 to 1), n=1 | not measured | 1 (1 to 1), n=1 |
 | rally_winners | games_with_deviations_accuracy | 0.5 (0.5 to 0.5), n=2 | not measured \
 | 0.5 (0.5 to 0.5), n=2 |
 | rally_winners | games_without_deviations_accuracy | 1 (1 to 1), n=2 | not measured \
 | 1 (1 to 1), n=2 |
+| games | boundaries_right | 1 (1 to 1), n=3 | 1 (1 to 1), n=1 | 1 (1 to 1), n=2 |
+| games | missed_games | 0 (0 to 0), n=3 | 0 (0 to 0), n=1 | 0 (0 to 0), n=2 |
+| games | extra_games | not measured | not measured | not measured |
 """
 
 _NO_LABELS = "dtl_low: no game has rally gold, which records rule deviations"
@@ -68,25 +73,34 @@ _UNMEASURED = {
 }
 """Why V1's setup has no value: its matched rally is settled and its game has no rally gold."""
 
-WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items())
+_NOT_COVERED = "no recording has gold over every game"
+WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items()) + (
+    f"- games extra_games: {_NOT_COVERED}\n"
+    f"- games extra_games: dtl_low: {_NOT_COVERED}\n"
+    f"- games extra_games: diagonal: {_NOT_COVERED}\n"
+)
+"""The reasons of the rally-winner rows, then of the game-boundary rows."""
 
 _VALUES: list[tuple[str, tuple[float, float, float], int, tuple[float, float, float], int]] = [
     ("accuracy", (4 / 5, 1 / 2, 1), 1, (3 / 4, 1 / 2, 1), 4),
     ("settled_accuracy", (2 / 3, 0, 1), 1, (1 / 2, 0, 1), 2),
+    ("settled_share", (3 / 7, 1 / 3, 1 / 2), 2, (2 / 5, 1 / 3, 1 / 2), 5),
     ("unsettled_accuracy", (1, 1, 1), 0, (1, 1, 1), 1),
     ("last_rally_accuracy", (1, 1, 1), 0, (1, 1, 1), 1),
     ("games_with_deviations_accuracy", (1 / 2, 1 / 2, 1 / 2), 0, (1 / 2, 1 / 2, 1 / 2), 2),
     ("games_without_deviations_accuracy", (1, 1, 1), 0, (1, 1, 1), 2),
 ]
-"""Metric, (value, lo, hi) over both videos, V1's `n` (its value is 1 when it has any), then
-V2's (value, lo, hi) and `n`."""
+"""Metric, (value, lo, hi) over both videos, V1's `n` (its value is in `V1_VALUES`, or 1 when
+it has any), then V2's (value, lo, hi) and `n`."""
+V1_VALUES = {"settled_share": (1 / 2, 1 / 2, 1 / 2)}
+"""V1's game settles its first rally, and its second is the game's last."""
 
 WINNER_ROWS = [
     row
     for metric, both, n1, v2, n2 in _VALUES
     for row in (
         ("all", "rally_winners", metric, *both, n1 + n2, "ok", None),
-        ("dtl_low", "rally_winners", metric, 1, 1, 1, n1, "ok", None)
+        ("dtl_low", "rally_winners", metric, *V1_VALUES.get(metric, (1, 1, 1)), n1, "ok", None)
         if n1
         else (
             "dtl_low",
@@ -103,3 +117,25 @@ WINNER_ROWS = [
     )
 ]
 """The CSV rows, as test_smoke.py lists them."""
+
+GAME_ROWS = [
+    *(
+        (setup, "games", metric, value, value, value, n, "ok", None)
+        for metric, value in (("boundaries_right", 1), ("missed_games", 0))
+        for setup, n in (("all", 3), ("dtl_low", 1), ("diagonal", 2))
+    ),
+    *(
+        (setup, "games", "extra_games", None, None, None, 0, "not_measured", reason)
+        for setup, reason in (
+            ("all", _NOT_COVERED),
+            ("dtl_low", f"dtl_low: {_NOT_COVERED}"),
+            ("diagonal", f"diagonal: {_NOT_COVERED}"),
+        )
+    ),
+]
+"""Every gold game's run game starts at gold's first serve and ends on gold's last rally. Gold
+leaves both recordings 11 minutes or more uncovered, so extra games aren't judged."""
+GAME_NOTES = (
+    f"- {V1}: the extra-game row leaves it out, because gold leaves 13 minutes uncovered.\n"
+    f"- {V2}: the extra-game row leaves it out, because gold leaves 11 minutes uncovered.\n"
+)
