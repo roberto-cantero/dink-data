@@ -2,10 +2,11 @@
 
 `run_players` reads the video, finds and tracks everyone on our court, names p1 to p4 and writes
 players.parquet and a photo crop per player. `run_rallies` reads players.parquet back, finds the
-serves again from the same foot points, and writes the first events.json: games, rallies with
-their serves and winners, and no events yet. The events stage fills those in later. For the
-colour rule of an unknown server (`dinkdata.players.unknown`), `run_rallies` reads the frames
-of each serve's formation from the video again, because players.parquet keeps no colour.
+serves again from the same foot points, and writes the first events.json: game mode segments,
+and games and rallies from the serves in game segments, with no events yet. The events stage
+fills those in later. For the colour rule of an unknown server (`dinkdata.players.unknown`),
+`run_rallies` reads the frames of each serve's formation from the video again, because
+players.parquet keeps no colour.
 
 Both validate what they write against its contract. The models load on first use, never at
 import, and pick their device themselves.
@@ -25,11 +26,11 @@ from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.common import PlayerId, dump, team_of
 from dinkdata.contracts.frames import check_log_frames
 from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
-from dinkdata.contracts.games import Segment
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
 from dinkdata.players.appearance import colour_feature
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
+from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
 from dinkdata.players.rallies import ServeCall, build_games, mark_colour_unknown, serve_calls
@@ -123,14 +124,17 @@ def run_rallies(
     else:
         margins = colour_margins(formation_colours(video, frames, table, calls))
         calls = mark_colour_unknown(calls, margins)
-    games = build_games(calls, times, ball_t, last_t=float(times[-1]))
+    runs = label_runs(calls)
+    played = game_calls(runs)
+    games = build_games(played, times, ball_t, last_t=float(times[-1]))
+    segments = mode_segments(runs, games, times)
     ball_note = "with" if ball is not None else "without"
     timed = Counter(c.timed_by for c in calls)
     unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(games)} games, "
-        f"{ball_note} a ball track. Serve times from the ball {timed['ball']}, from the "
-        f"formation {timed['formation']}. Rallies end at the "
+        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(played)} in "
+        f"games, {len(games)} games, {ball_note} a ball track. Serve times from the ball "
+        f"{timed['ball']}, from the formation {timed['formation']}. Rallies end at the "
         f"{'ball' if ball_t is not None else 'serve'}."
     )
     players = [
@@ -141,18 +145,6 @@ def run_rallies(
             crop=crop_path(p) if (out / crop_path(p)).exists() else None,
         )
         for p in PLAYER_IDS
-    ]
-    team_conf = {c.t: c.team_conf for c in calls}
-    segments = [
-        Segment(
-            type="game",
-            start_frame=g.start_frame,
-            end_frame=g.end_frame,
-            start_t=g.start_t,
-            end_t=g.end_t,
-            conf=min(team_conf[r.start_t] for r in g.rallies),
-        )
-        for g in games
     ]
     game_log = EventLog.model_validate(
         {
