@@ -230,6 +230,9 @@ Why the selector picked a clip: `long_rally`, `serve_won`, `final_rally`, `winne
 Labels a person made, or drafted by Claude and checked by a person, used only to measure accuracy, never to train. It has a full-event tier and a rally-level tier.
 _Avoid_: ground truth, test data
 
+**Gold owner**:
+The person whose version of a kind of gold eval uses when a video has two labellers of that kind: Robby for full-event gold and ball clicks, Marti for rally-level gold (`docs/EVAL.md`).
+
 **Full-event gold**:
 Gold labels with every hit, bounce, hitter and rally outcome of a game.
 
@@ -251,7 +254,7 @@ Model output corrected by a person, used for training.
 A test game that Marti labels by hand and Robby reviews from Claude's draft. Comparing the two checks the drafts and sets the hit and bounce targets (ADR 0022).
 
 **Settled rally**:
-A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, the serve sequence alone can't say who won.
+A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, or the same team serves next and either server is unknown, the serve sequence alone can't say who won. The M2 rally-winner gate covers settled rallies, and the M3 gate covers all rallies.
 
 **Held-out facility**:
 A facility whose recordings are used only for testing.

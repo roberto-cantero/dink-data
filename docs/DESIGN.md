@@ -272,7 +272,7 @@ as section 10 describes.
 
 | Requirement | Target | Measured on |
 |---|---|---|
-| Rally winners | The winning team matches gold on at least 95% of rallies, provisionally | Rally-level gold test set, about 30 games plus the 8 full-event test games |
+| Rally winners | The winning team matches gold on at least 95% of settled rallies in M2, where the other team or the same server serves next, and on at least 95% of all rallies in M3, when the ball decides the rest, provisionally. The M2 table also reports the share of rallies that are settled | Rally-level gold test set, about 30 games plus the 8 full-event test games |
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
@@ -737,8 +737,10 @@ players often lose track of side-out scoring.
    serves next, the serving team lost. If the same player serves again from the other side,
    the serving team won. If the partner serves, the rules say the team lost with server 1,
    but a team that won and forgot to swap looks the same. So the serves can't tell, the ball
-   decides from M3, and until then the rally gets a low confidence. A scoring mistake by the players
-   changes at most one rally and doesn't carry through the game.
+   decides from M3, and until then the rally gets a low confidence. When the same team serves
+   next and either serve's server is unknown (`serve.conf` below 0.5), the serves can't show
+   whether the same player or the partner served, so that rally gets the low confidence too. A
+   scoring mistake by the players changes at most one rally and doesn't carry through the game.
 2. **The internal side-out replay.** The rules of side-out scoring, run over the whole game,
    add weak evidence where the next-serve hint can't tell. The replay lives in memory only.
    It allows rule breaks with a small penalty, drops out when the serves don't fit the rules,
@@ -1110,7 +1112,8 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
+| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
@@ -1120,7 +1123,9 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|---|
 | Partner identity | Accuracy at the serve measured for near and far teams, and a target agreed before M2 starts | M0 spike |
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
-| Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
+| Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
+| Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
+| Game boundaries | A target set after the first measurement on dev | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |

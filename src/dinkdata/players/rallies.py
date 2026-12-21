@@ -27,7 +27,7 @@ import pyarrow as pa
 
 from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.contracts.game_log import Game, Rally
-from dinkdata.contracts.games import Serve
+from dinkdata.contracts.games import KNOWN_SERVER_CONF, Serve
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
 from dinkdata.players.serve_time import BallSeen, ServerView, Source, serve_time
@@ -57,6 +57,11 @@ class ServeCall(SeenServe):
     formation_rows: tuple[tuple[int, int, int, int], ...] = ()
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
     the formation's frames, for the colour rule."""
+
+    @property
+    def server_known(self) -> bool:
+        """`serve.conf` below `KNOWN_SERVER_CONF` means the server is unknown."""
+        return self.conf >= KNOWN_SERVER_CONF
 
 
 def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall]:

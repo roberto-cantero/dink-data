@@ -6,8 +6,9 @@ is None, and its stage's rows say `not_run`. A run, gold or calibration file tha
 but invalid raises `EvalInputError` with its path, so bad data never becomes a number. A
 run.json that names another run of the same video isn't used, and a note says so.
 
-Gold is the latest version of each kind. With two labellers, `gold_labeller` picks one, or the
-first handle in alphabetical order is used and a note says so.
+Gold is the latest version of each kind. With two labellers of a kind, `gold_labellers` picks
+one, or else the kind's gold owner in `GOLD_OWNERS`, or else the first handle in alphabetical
+order. A note names the labeller used.
 
 Scoring test also reads the dev videos' event gold, because the median-count baseline always
 comes from dev. It lands in `baseline_videos`, where only the stat rows look.
@@ -20,21 +21,21 @@ wrong if the camera moved in between.
 
 import re
 import tempfile
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Generic, Literal, TypeVar, cast
 
 import pyarrow as pa
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from dinkdata.contracts.ball import BALL, BALL_LABELS
 from dinkdata.contracts.camera import CameraCalibration, check_log_camera
 from dinkdata.contracts.camera_clicks import CameraClicks
 from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
-from dinkdata.contracts.common import CameraSetup, load
+from dinkdata.contracts.common import CameraSetup, Handle, load
 from dinkdata.contracts.eval_rows import SCHEMA_NAME, EvalRow, Status
 from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.game_log import EventLog
@@ -68,6 +69,40 @@ GOLD_KINDS: tuple[GoldKind, ...] = (
 EvalSplit = Literal["dev", "test"]
 Listing = dict[str, dict[str, set[str]]]
 """A gold kind's files: video_id, then labeller, then the file names in that folder."""
+GOLD_OWNERS: dict[GoldKind, str] = {GOLD_EVENTS: "robby", GOLD_RALLIES: "marti", BALL_KIND: "robby"}
+"""Whose version counts when a video has two labellers of a kind (docs/EVAL.md, ADR 0022).
+Robby reviews the full-event drafts and the ball clicks, and Marti the rally-level gold. Foot
+and named foot clicks have no owner."""
+
+
+_HANDLE: TypeAdapter[str] = TypeAdapter(Handle)
+
+
+def parse_gold_labellers(values: Collection[str]) -> dict[GoldKind, str]:
+    """`--gold-labeller` values as whose gold counts by kind. `KIND=HANDLE` picks one kind, and
+    a bare handle picks every kind. A per-kind value wins over a bare handle. Raises ValueError
+    for an unknown kind, a malformed handle or two bare handles."""
+    bare = [v for v in values if "=" not in v]
+    if len(bare) > 1:
+        raise ValueError(f"--gold-labeller takes one bare handle, not {', '.join(bare)}")
+    chosen: dict[GoldKind, str] = dict.fromkeys(GOLD_KINDS, bare[0]) if bare else {}
+    for value in values:
+        kind, per_kind, handle = value.partition("=")
+        if not per_kind:
+            kind, handle = "", value
+        elif kind not in GOLD_KINDS:
+            raise ValueError(
+                f"--gold-labeller {value}: the kind must be one of {', '.join(GOLD_KINDS)}"
+            )
+        try:
+            _HANDLE.validate_python(handle)
+        except ValidationError:
+            raise ValueError(
+                f"--gold-labeller {value}: a labeller is a short lowercase handle, such as robby"
+            ) from None
+        if per_kind:
+            chosen[cast(GoldKind, kind)] = handle
+    return chosen
 
 
 class EvalInputError(ValueError):
@@ -141,6 +176,8 @@ class VideoInputs:
     gold_named_feet: GoldFile[pa.Table] | None = None
     """Named foot clicks (`named_foot_labels`), the gold for the marker rows. They map with
     `camera`, the run's, or with `best_camera` when the run skipped the video."""
+    duration_s: float | None = None
+    """The recording's length from the catalog, for the game-boundary rows. None when unknown."""
 
     @property
     def best_camera(self) -> CameraCalibration | None:
@@ -273,7 +310,7 @@ def load_eval_set(
     store: r2.ListingStore,
     run_id: str,
     split: str,
-    gold_labeller: str | None,
+    gold_labellers: Mapping[GoldKind, str] | None,
     *,
     eval_commit: str = "unknown",
     evaluated_at: datetime | None = None,
@@ -287,7 +324,7 @@ def load_eval_set(
         raise ValueError(f"eval scores dev or test, never {split}: nobody tunes on train gold")
     eval_split: EvalSplit = "dev" if split == "dev" else "test"
     with tempfile.TemporaryDirectory() as work:
-        reader = _Reader(store, Path(work), eval_split, gold_labeller)
+        reader = _Reader(store, Path(work), eval_split, dict(gold_labellers or {}))
         catalog = read_catalog(store, Path(work))
         run_videos = _first_parts(store.files(f"runs/{run_id}"))
         if not run_videos:
@@ -338,7 +375,7 @@ def read_gold_video(
     store: r2.ListingStore, row: CatalogRow, split: EvalSplit, labeller: str, work: Path
 ) -> VideoInputs:
     """One video's gold from `labeller` alone, with no run, as `load_eval_set` reads it."""
-    reader = _Reader(store, work, split, labeller)
+    reader = _Reader(store, work, split, dict.fromkeys(GOLD_KINDS, labeller))
     listing = {kind: _gold_listing(store, kind) for kind in GOLD_KINDS}
     return reader.video(row, None, listing)
 
@@ -366,7 +403,8 @@ class _Reader:
     store: r2.ListingStore
     work: Path
     split: EvalSplit
-    gold_labeller: str | None
+    gold_labellers: dict[GoldKind, str]
+    """Whose gold counts, by kind, from --gold-labeller. Other kinds follow `GOLD_OWNERS`."""
     notes: list[str] = field(default_factory=list)
     latest_cameras: dict[str, CameraCalibration | None] = field(default_factory=dict)
     """`latest_camera` by camera_id, because several videos can share a camera."""
@@ -405,6 +443,7 @@ class _Reader:
             gold_feet=feet,
             camera_clicks=self.camera_clicks(camera),
             gold_named_feet=named,
+            duration_s=row.duration_s,
         )
 
     def clicks(
@@ -447,6 +486,7 @@ class _Reader:
             gold_ball=None,
             camera=camera,
             fallback_camera=self.latest_camera(row.camera_id) if camera is None else None,
+            duration_s=row.duration_s,
         )
 
     def run_files(
@@ -521,11 +561,22 @@ class _Reader:
         handles = sorted(h for h, versions in versions_by_handle.items() if versions)
         if not handles:
             return None
-        if self.gold_labeller is not None:
-            if self.gold_labeller not in handles:
-                self.notes.append(f"{video_id} has no {kind} from {self.gold_labeller}.")
+        chosen = self.gold_labellers.get(kind)
+        if chosen is not None:
+            if chosen not in handles:
+                self.notes.append(f"{video_id} has no {kind} from {chosen}.")
                 return None
-            labeller = self.gold_labeller
+            labeller = chosen
+            if len(handles) > 1:
+                self.notes.append(
+                    f"{video_id} {kind}: used {chosen}, from --gold-labeller, "
+                    f"of {', '.join(handles)}."
+                )
+        elif len(handles) > 1 and GOLD_OWNERS.get(kind) in handles:
+            labeller = GOLD_OWNERS[kind]
+            self.notes.append(
+                f"{video_id} {kind}: used {labeller}, the gold owner, of {', '.join(handles)}."
+            )
         else:
             labeller = handles[0]
             if len(handles) > 1:

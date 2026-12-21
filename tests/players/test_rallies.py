@@ -12,6 +12,7 @@ from dinkdata.players.rallies import (
     serve_calls,
 )
 from dinkdata.players.serve_time import AWAY_BOXES, HIT_LEAD_S, NEAR_BOXES, BallSeen
+from dinkdata.serves.sequence import RULES_CONF
 
 TIMES = np.round(np.arange(0, 600, 0.1), 3)
 """Every frame's t: ten frames a second, so frame i is at i / 10 s here only."""
@@ -125,12 +126,22 @@ def test_a_settled_rallys_confidence_is_its_team_or_winner_confidence_whichever_
 
 
 def test_an_unknown_server_keeps_the_rallys_confidence_when_team_and_winner_are_known():
-    """Gap A on #187: partner identity never lowers the rally's conf."""
-    calls = [call(20.0, "p1", conf=0.2, team_conf=0.95), call(50.0, "p1", side="left")]
+    """Gap A on #187: partner identity never lowers the rally's conf. The other team serves
+    next, so the rally is settled whichever partner served."""
+    calls = [call(20.0, "p1", conf=0.2, team_conf=0.95), call(50.0, "p3")]
     first = build_games(calls, TIMES, None, last_t=599.9)[0].rallies[0]
     assert first.serve.conf == pytest.approx(0.2)
-    assert first.winner_team == "A"
+    assert first.winner_team == "B"
     assert first.conf == pytest.approx(0.9)
+
+
+def test_an_unknown_server_before_the_same_team_serves_again_leaves_the_rally_unsettled():
+    """Gap B on #187: the serves can't show whether p1 or the partner served next, so the rally
+    takes the rules' confidence, though the team is known."""
+    calls = [call(20.0, "p1", conf=0.2, team_conf=0.95), call(50.0, "p1", side="left")]
+    first = build_games(calls, TIMES, None, last_t=599.9)[0].rallies[0]
+    assert first.winner_team == "A"
+    assert first.conf == pytest.approx(RULES_CONF)
 
 
 # Serves from players.parquet ---------------------------------------------------------------

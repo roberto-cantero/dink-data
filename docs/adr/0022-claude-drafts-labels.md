@@ -37,7 +37,7 @@ A draft starts from the game's rally-level gold, which gives the rally times, th
 The trade-off is that a reviewer can miss what the draft missed, so this gold is weaker evidence than labels made from nothing. A low change count can't tell a good draft from a reviewer who trusted it too much. Two games measure this:
 
 - The agreement game is the twelfth game. Both owners label it by hand, without a draft or each other's labels, so human agreement and the hit and bounce targets still come from two people.
-- Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's version. `dink eval agreement` compares Marti's labels with Robby's reviewed version. No test number from this gold is reported before that comparison. Eval uses Marti's file for that game, because `marti` sorts before `robby`, unless `--gold-labeller` says otherwise.
+- Marti also labels one of the 8 test games by hand, without seeing Claude's draft or Robby's version. `dink eval agreement` compares Marti's labels with Robby's reviewed version. No test number from this gold is reported before that comparison. Eval uses Marti's file for that game, because `marti` sorts before `robby`, unless `--gold-labeller` says otherwise. Since 20 December 2026 eval uses Robby's file (see Gold owners below).
 
 ### One game does both jobs (15 December 2026)
 
@@ -62,6 +62,14 @@ It gives up a measure of two people labelling from nothing. Robby started from a
 Marti saved v1 to v6 without seeing Claude's draft or Robby's version, so v6 is Marti's last blind version. After v6, Marti saw the differences from Robby's v1. v7 added net marks and v8 changed three end reasons, and v8 against Robby v1 gives the same hit and bounce F1 with net F1 0.762. Most of the blind gap came from end-reason rules nobody had written down, which `docs/LABELLING.md` now lists. The owners then went through every difference. In the reconciled files every hit, bounce and net touch matches within 2 frames, and one rally end still differs by 26 frames.
 
 Only the blind run measures two people labelling apart. The later runs measure consensus, so they can't set a target. The events target is hit F1 0.986 and bounce F1 0.954, so with the 0.03 margin the pipeline needs at least 0.956 for hits and 0.924 for bounces. Both are above the 0.95 safeguard, so no difference review was needed before the target was set. The reconciled files are this game's gold. `dink eval agreement` reads each labeller's latest version, so a new run scores the reconciled files, and the blind run's inputs are kept as Marti v6 and Robby v1.
+
+### Gold owners (20 December 2026)
+
+Eval took the first labeller in alphabetical order, so test eval scored the pipeline on the agreement game against Marti's hand labels. Every other full-event game is scored against Robby's reviewed drafts. Robby asked on #187 for this to be fixed before the test read at the end of M2 (K15). `--gold-labeller robby` didn't fix it, because it picked one labeller for every kind of gold and so dropped the rally-level gold that only Marti labelled.
+
+The owners agreed in #199 that each kind of gold has a gold owner, the person who reviews it. Robby owns full-event gold and ball clicks, and Marti owns rally-level gold. Foot and named foot clicks have no owner. When a video has two labellers of a kind, eval uses the owner's latest version. It falls back to alphabetical order when the owner has no file or the kind has no owner. `--gold-labeller <kind>=<handle>` overrides one kind. So test eval scores the agreement game's events against Robby's reviewed version and keeps Marti's rally-level gold. `dink eval agreement` still reads the two labellers it is given.
+
+A draft still never goes to `labels/gold-events/`. On a game without Robby's file, eval would fall back to the draft and score it as gold.
 
 ## Where the pictures go and where the tooling lives
 

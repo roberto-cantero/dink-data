@@ -1,11 +1,12 @@
 """The rally-winner rows (docs/EVAL.md, "Rally-winner rows").
 
-Each row is the share of matched rallies whose run winner is gold's winner. The gold next serve
-puts a rally in a group: settled when the other team or the same server serves next, unsettled
-when the partner does, and the game's last rally, which has no next serve. A second split puts
-each game with or without a rule deviation in its rally gold. Every row is a share of the
-matched rallies whose gold winner is known, so nothing here counts rallies won, points, games or
-deviations (ADR 0019).
+Each accuracy row is the share of matched rallies whose run winner is gold's winner. The gold
+next serve puts a rally in a group: settled when the other team or the same server serves next,
+unsettled when the partner does, and the game's last rally, which has no next serve. A second
+split puts each game with or without a rule deviation in its rally gold. The settled share is
+the share of gold rallies with a known winner that the next serve settles, matched or not,
+which tells how much of the game the M2 gate covers. Every row is a share, so nothing here
+counts rallies won, points, games or deviations (ADR 0019).
 """
 
 from collections.abc import Sequence
@@ -23,6 +24,7 @@ from dinkdata.eval.ratios import GameRatio, ratio_rows
 STAGE = "rally_winners"
 ACCURACY = "accuracy"
 SETTLED = "settled_accuracy"
+SETTLED_SHARE = "settled_share"
 UNSETTLED = "unsettled_accuracy"
 LAST = "last_rally_accuracy"
 WITH_DEVIATIONS = "games_with_deviations_accuracy"
@@ -38,17 +40,22 @@ _GROUPS: list[tuple[str, Group | None, str]] = [
 ]
 """Each next-serve metric, its group, and its reason when no game has a rally in it. The group
 None takes every judged rally."""
-_NAMES = [*(m for m, _, _ in _GROUPS), WITH_DEVIATIONS, WITHOUT_DEVIATIONS]
-METRICS = [Metric(STAGE, m, better="higher", gold=RALLY_GOLD) for m in _NAMES]
+_NAMES = [ACCURACY, SETTLED, SETTLED_SHARE, UNSETTLED, LAST, WITH_DEVIATIONS, WITHOUT_DEVIATIONS]
+METRICS = [
+    Metric(STAGE, m, better="information" if m == SETTLED_SHARE else "higher", gold=RALLY_GOLD)
+    for m in _NAMES
+]
 
 _NO_LABELS = "no game has rally gold, which records rule deviations"
 _NO_DEVIATION = "no game has a gold rule deviation"
+_NO_GOLD_WINNER = "no gold rally has a known winner"
 _ALL_DEVIATED = "every game has a gold rule deviation"
 
 
 def score_rally_winners(eval_set: EvalSet) -> list[EvalRow]:
     """Winner accuracy over matched rallies, for all of them, for each next-serve group, then
-    for games with and without a gold rule deviation.
+    for games with and without a gold rule deviation. The settled share sits after the settled
+    accuracy, with `n` the gold rallies with a known winner.
 
     A gold replay has no winner, so it is left out, and so is a gold rally whose winner nobody
     knows. A run rally with no winner, or a replay where gold has a winner, is wrong. `n` is the
@@ -64,6 +71,9 @@ def score_rally_winners(eval_set: EvalSet) -> list[EvalRow]:
         for metric, group, empty in _GROUPS:
             right = [ok for g, ok in judged if group in (None, g)]
             games[metric].append(GameRatio(setup, sum(right), len(right), empty))
+        groups = _gold_groups(game)
+        settled = sum(g == "settled" for g in groups)
+        games[SETTLED_SHARE].append(GameRatio(setup, settled, len(groups), _NO_GOLD_WINNER))
         with_deviations, without_deviations = _by_deviations(game, judged)
         games[WITH_DEVIATIONS].append(with_deviations)
         games[WITHOUT_DEVIATIONS].append(without_deviations)
@@ -89,15 +99,28 @@ def _by_deviations(
 
 def _judged(game: RallyGame) -> list[tuple[Group, bool]]:
     """Each matched rally with a gold winner: its group, and whether the run named that winner."""
-    after = [*game.gold[1:], None]
-    groups: dict[str, Group] = {
-        r.id: _group(r, nxt) for r, nxt in zip(game.gold, after, strict=True)
-    }
+    groups = _groups(game)
     return [
         (groups[gold.id], run.winner_team == gold.winner_team)
         for gold, run in game.pairs
-        if not gold.replay and gold.winner_team is not None
+        if _has_winner(gold)
     ]
+
+
+def _gold_groups(game: RallyGame) -> list[Group]:
+    """The group of every gold rally with a known winner, matched or not."""
+    groups = _groups(game)
+    return [groups[r.id] for r in game.gold if _has_winner(r)]
+
+
+def _groups(game: RallyGame) -> dict[str, Group]:
+    after = [*game.gold[1:], None]
+    return {r.id: _group(r, nxt) for r, nxt in zip(game.gold, after, strict=True)}
+
+
+def _has_winner(rally: GoldRally) -> bool:
+    """A replay has no winner, and nobody knows some gold winners."""
+    return not rally.replay and rally.winner_team is not None
 
 
 def _group(rally: GoldRally, next_rally: GoldRally | None) -> Group:

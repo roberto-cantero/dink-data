@@ -2,19 +2,33 @@
 
 import pytest
 
+from dinkdata.contracts.games import KNOWN_SERVER_CONF
+from dinkdata.players.rallies import ServeCall
 from dinkdata.serves.sequence import (
     RULES_CONF,
     SETTLED_CONF,
-    SeenServe,
     rally_winners,
     split_games,
 )
 
 
-def serve(t: float, server: str, side: str = "right", half: str | None = None) -> SeenServe:
-    """A serve. Team A stands near unless `half` says otherwise."""
+def serve(
+    t: float, server: str, side: str = "right", half: str | None = None, conf: float = 1.0
+) -> ServeCall:
+    """A serve as the rallies stage calls it, with `serve.conf` and a known serving team. Team A
+    stands near unless `half` says otherwise."""
     team_a_near = server in ("p1", "p2")
-    return SeenServe(t=t, server=server, side=side, half=half or ("near" if team_a_near else "far"))  # type: ignore[arg-type]
+    return ServeCall(
+        t=t,
+        server=server,  # type: ignore[arg-type]
+        side=side,  # type: ignore[arg-type]
+        half=half or ("near" if team_a_near else "far"),  # type: ignore[arg-type]
+        frame=int(t * 10),
+        receiver=None,
+        conf=conf,
+        team_conf=1.0,
+        formation_start_t=t - 1.0,
+    )
 
 
 def test_serves_in_one_end_with_short_gaps_are_one_game():
@@ -70,6 +84,29 @@ def test_when_the_rules_cant_tell_the_winner_stays_unknown():
         [serve(0, "p1"), serve(20, "p3"), serve(40, "p4", "left"), serve(60, "p3", "left")]
     )
     assert (winners[2].team, winners[2].source) == (None, None)
+
+
+@pytest.mark.parametrize("unknown", [0, 1])
+def test_the_same_team_serving_next_with_an_unknown_server_is_unsettled(unknown):
+    """The ids say p1 served twice, but one of the two servers is unknown (`serve.conf` below
+    0.5), so the next serve may be the partner's. The rally is unsettled, not guessed to be
+    settled: it keeps the rules' winner with the low confidence."""
+    serves = [serve(0, "p1"), serve(20, "p1", "left")]
+    serves[unknown] = serve(serves[unknown].t, "p1", serves[unknown].side, conf=0.3)
+    first, _ = rally_winners(serves)
+    assert (first.team, first.source) == ("A", "next_serve")
+    assert first.conf == pytest.approx(RULES_CONF)
+
+
+def test_the_other_team_serving_next_settles_the_rally_even_with_unknown_servers():
+    """Which partner served doesn't matter when the serve passes to the other team."""
+    first, _ = rally_winners([serve(0, "p1", conf=0.3), serve(20, "p3", conf=0.3)])
+    assert (first.team, first.conf) == ("B", SETTLED_CONF)
+
+
+def test_a_server_at_exactly_the_known_confidence_is_known():
+    first, _ = rally_winners([serve(0, "p1", conf=KNOWN_SERVER_CONF), serve(20, "p1", "left")])
+    assert first.conf == pytest.approx(SETTLED_CONF)
 
 
 def test_a_game_with_no_serves_has_no_winners():
