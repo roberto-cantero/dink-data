@@ -1,7 +1,8 @@
 """`eval/{run_id}.csv`: the metric history of one run. Owners: both (docs/EVAL.md, DESIGN 10).
 
-`eval/agreement/{video_id}.csv` has the same rows for `dink eval agreement`, which scores one
-labeller's gold against another's on one video. No run is scored, so `run_id` holds `agreement`.
+`eval/agreement/{video_id}.csv` holds rows in the same format from `dink eval agreement`. It
+scores one labeller's gold against another's on one video. No run is scored, so `run_id` holds
+`agreement`.
 
 Long format: each row is one metric for one camera setup, or `all`. A metric added later adds
 rows, not columns. `dink eval` appends rows with a conditional write, so two evals at once

@@ -234,8 +234,8 @@ def _rally_gold(
     rallies: GoldFile[RallyLabels] | None, games: list[Game]
 ) -> GoldFile[RallyLabels] | None:
     """The rally gold games that overlap a scored game, or None when none does, so that
-    `gold_versions` names no file the rows didn't use. The rally rows take only rule deviations
-    from them, because finished full-event gold replaces the rally gold it overlaps."""
+    `gold_versions` doesn't name the file. The rally rows take only rule deviations from them,
+    because finished full-event gold replaces the rally gold it overlaps."""
     if rallies is None:
         return None
     kept = [g for g in rallies.data.games if any(overlaps(g, e) for e in games)]
