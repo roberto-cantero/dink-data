@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import pytest
 
 from dinkdata.contracts.ball import BALL_LABELS
-from dinkdata.eval.load import EvalInputError, load_eval_set
+from dinkdata.eval.load import EvalInputError, load_eval_set, parse_gold_labellers
 from dinkdata.eval.match import TimeSpan
 from tests.contracts.examples import example
 from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, Bucket
@@ -25,7 +25,9 @@ def bucket(tmp_path) -> Bucket:
 
 
 def load(bucket: Bucket, split="dev", labeller=None):
-    return load_eval_set(bucket.store, RUN, split, labeller)
+    return load_eval_set(
+        bucket.store, RUN, split, parse_gold_labellers([labeller] if labeller else [])
+    )
 
 
 def test_train_is_refused(bucket):
@@ -91,14 +93,14 @@ def test_the_latest_gold_version_is_used_and_listed(bucket):
     assert es.gold_versions == f"{V1} gold-events robby v3; {V1} gold-rallies robby v2"
 
 
-def test_two_labellers_take_the_first_handle_with_a_note(bucket):
+def test_without_the_owners_file_two_labellers_take_the_first_handle_with_a_note(bucket):
     bucket.gold_rallies(V1, "robby", 1)
-    bucket.gold_rallies(V1, "marti", 2)
+    bucket.gold_rallies(V1, "alice", 2)
     es = load(bucket)
     rallies = es.videos[0].gold_rallies
-    assert rallies is not None and (rallies.labeller, rallies.version) == ("marti", 2)
+    assert rallies is not None and (rallies.labeller, rallies.version) == ("alice", 2)
     assert (
-        f"{V1} gold-rallies: used marti, the first of marti, robby. "
+        f"{V1} gold-rallies: used alice, the first of alice, robby. "
         "Pass --gold-labeller to choose." in es.notes
     )
 
@@ -302,3 +304,29 @@ def test_the_fallback_comes_from_the_court_lookup(bucket, monkeypatch):
     )
     assert load(bucket).videos[0].fallback_camera is not None
     assert asked == [C1]
+
+
+def test_the_gold_owner_wins_over_a_labeller_that_sorts_first(bucket):
+    bucket.gold_events(V1, "marti", 15)
+    bucket.gold_events(V1, "robby", 3)
+    es = load(bucket)
+    events = es.videos[0].gold_events
+    assert events is not None and (events.labeller, events.version) == ("robby", 3)
+    assert f"{V1} gold-events: used robby, the gold owner, of marti, robby." in es.notes
+
+
+def test_a_per_kind_gold_labeller_overrides_only_that_kind(bucket):
+    bucket.gold_events(V1, "marti", 15)
+    bucket.gold_events(V1, "robby", 3)
+    bucket.gold_rallies(V1, "alice", 2)
+    bucket.gold_rallies(V1, "robby", 1)
+    v1 = load_eval_set(bucket.store, RUN, "dev", {"gold-events": "marti"}).videos[0]
+    assert v1.gold_events is not None and v1.gold_events.labeller == "marti"
+    assert v1.gold_rallies is not None and v1.gold_rallies.labeller == "alice"
+
+
+def test_a_gold_labeller_choice_between_two_labellers_is_noted(bucket):
+    bucket.gold_events(V1, "marti", 15)
+    bucket.gold_events(V1, "robby", 3)
+    es = load_eval_set(bucket.store, RUN, "dev", {"gold-events": "marti"})
+    assert f"{V1} gold-events: used marti, from --gold-labeller, of marti, robby." in es.notes

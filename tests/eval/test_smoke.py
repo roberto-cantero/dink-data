@@ -26,7 +26,14 @@ from tests.eval.marker_faults import MARKER_ROWS, MARKER_TABLE, add_marker_fault
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
 from tests.eval.stat_faults import STAT_ROWS, STAT_TABLE, add_stat_faults
-from tests.eval.winner_faults import WINNER_REASONS, WINNER_ROWS, WINNER_TABLE, add_winner_faults
+from tests.eval.winner_faults import (
+    GAME_NOTES,
+    GAME_ROWS,
+    WINNER_REASONS,
+    WINNER_ROWS,
+    WINNER_TABLE,
+    add_winner_faults,
+)
 
 runner = CliRunner()
 
@@ -75,9 +82,9 @@ Notes:
 - Skipped {V3}: it is in the test split, not dev.
 - {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
-- {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
+- {V2} gold-rallies: used marti, the gold owner, of marti, robby.
 {REVIEW_NOTES}{smoke_ball.NOTES}- {RALLY_NOTE}
-- {BASELINE_NOTE}
+{GAME_NOTES}- {BASELINE_NOTE}
 """
 
 GOLD = (
@@ -112,6 +119,7 @@ CSV_ROWS = [
     *STAT_ROWS,
     *RALLY_ROWS,
     *WINNER_ROWS,
+    *GAME_ROWS,
     *PLAYER_ROWS,
     *FOOT_ROWS,
     *HIGHLIGHT_ROWS,
@@ -185,6 +193,51 @@ def test_a_second_eval_appends(bucket):
     assert rows[-1].gold_versions == ROBBY_GOLD
 
 
+def test_a_per_kind_gold_labeller_changes_only_that_kind(bucket):
+    result = run_eval(bucket, "--split", "dev", "--gold-labeller", "gold-rallies=robby")
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert rows[-1].gold_versions == GOLD.replace("gold-rallies marti", "gold-rallies robby")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["robby", "gold-rallies=marti"],
+        ["gold-rallies=marti", "robby"],
+    ],
+)
+def test_a_per_kind_gold_labeller_wins_over_a_bare_handle_in_either_order(bucket, values):
+    args = [arg for value in values for arg in ("--gold-labeller", value)]
+    result = run_eval(bucket, "--split", "dev", *args)
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert rows[-1].gold_versions == ROBBY_GOLD.replace("gold-rallies robby", "gold-rallies marti")
+
+
+@pytest.mark.parametrize(
+    "value", ["events=robby", "gold-events=", "=robby", "gold-events=Robby", "robby marti"]
+)
+def test_a_malformed_gold_labeller_is_refused(bucket, value):
+    result = runner.invoke(
+        app,
+        [
+            "eval",
+            "--run",
+            RUN,
+            "--folder",
+            str(bucket.store.root),
+            "--split",
+            "dev",
+            "--gold-labeller",
+            value,
+        ],
+    )
+    assert result.exit_code == 1
+    assert "--gold-labeller" in result.output
+    assert not (bucket.store.root / f"eval/{RUN}.csv").exists()
+
+
 def test_a_run_without_events_gives_not_run(bucket):
     for video_id in (V1, V2, V3):
         for name in ("events.json", "stats.json", "highlights.json"):
@@ -239,9 +292,7 @@ def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
     # The per-game pairing forgives V1's whole-game swap, which serve states still count.
     near = "| players | partner_identity_near | 1 (1 to 1), n=1 | 1 (1 to 1), n=1 | not measured |"
     assert near in result.output
-    clips = (
-        "| highlights | clips_with_whole_rally | 0.5 (0.5 to 0.5), n=2 | 0.5 (0.5 to 0.5), n=2 |"
-    )
+    clips = "| highlights | clips_with_whole_rally | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |"
     assert clips in result.output
     assert (
         f"- {V2} has gold games but no highlights.json in the run, so it has no " in result.output

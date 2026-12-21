@@ -13,6 +13,7 @@ V1, V2 = "v_5eed00000000e001", "v_5eed00000000e002"
 METRICS = [
     "accuracy",
     "settled_accuracy",
+    "settled_share",
     "unsettled_accuracy",
     "last_rally_accuracy",
     "games_with_deviations_accuracy",
@@ -223,6 +224,24 @@ def test_only_matched_rallies_inside_gold_games_count():
     )
     got = scored(video(1, run=run, events=gold))
     assert got["accuracy"] == (1, 1)
+
+
+def test_the_settled_share_counts_every_gold_rally_with_a_winner_matched_or_not():
+    """CLEAN settles its first two rallies. DEVIATED settles only its second, after the partner
+    served next. Each game's last rally isn't settled. The run matches no rally."""
+    run = event_log(V1, [at(500, 508)])
+    got = scored(video(1, run=run, rallies=labels(CLEAN, DEVIATED)))
+    assert got["settled_share"] == pytest.approx((3 / 6, 6))
+    assert got["settled_accuracy"] == "no matched rally is settled by the next serve"
+
+
+def test_the_settled_share_leaves_out_replays_and_unknown_winners():
+    gold = winners(
+        event_log(V1, [at(10, 18, "p1"), at(20, 28, "p1"), at(30, 38, "p3"), at(40, 48, "p3")]),
+        *("replay", None, "B", "B"),
+    )
+    got = scored(video(1, run=event_log(V2, [at(500, 508)]), events=gold))
+    assert got["settled_share"] == (0.5, 2)
 
 
 def test_rows_are_given_per_setup_with_intervals_over_games():

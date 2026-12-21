@@ -22,7 +22,7 @@ The prototype's problems are summarised in ADR 0001.
 | K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
-| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Open |
+| K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -144,7 +144,7 @@ The prototype's problems are summarised in ADR 0001.
 - What: without a ball track a rally runs to the next serve formation, which starts about 20 s
   after the gold end on the dev run. The eval pairs a rally only when its start and end are both
   within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
-  partner identity, clips with the whole rally) is scored on that one rally.
+  partner identity, and before #192 clips with the whole rally) is scored on that one rally.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
 - Ball rule (#188): `dink run --rally-end ball` ends a rally at the last real ball detection
   before a 1.5 s gap. With the ball stage and serve times from the ball, rallies with start and
@@ -152,6 +152,13 @@ The prototype's problems are summarised in ADR 0001.
   down-the-line cameras, 8.6% to 11.5% on high ones and 2.4% to 4.0% on diagonal ones. The
   serve rule still pairs 1 of 853. Most ends are off because the tracker loses the ball before
   the rally ends (K14), so the gap ends the rally early.
+- Reels (#192): of the 623 dev clips in gold games, 329 (52.8%) hold their whole gold rally and
+  end before the next gold serve, with the 1 s and 1.5 s pads. Of the same 623, 139 (22.3%) end
+  before the gold rally ends, by a median 1.4 s more than the pad, and 4 of those also start
+  after the gold serve. 83 (13.3%) cut a run rally that overlaps no gold rally, such as play
+  between rallies. 56 (9.0%) start after the gold serve, and 16 (2.6%) cut a run rally that joins
+  two gold rallies. Longer pads alone reach 70% at 2 s and 3.5 s, so the 95% reel gate needs
+  better rally ends and fewer extra rallies, not padding.
 
 ## K9 · The lens model can't fit one camera
 
@@ -267,9 +274,11 @@ The prototype's problems are summarised in ADR 0001.
   the gap affects bounce positions, about 0.7 ft apart, and about 3% of in or out calls. One
   rally end also differs by 26 frames, which can fall outside the 0.5 s rally match, so the
   rally rows for this game can depend on the labeller too.
-- Fix: let eval pick the labeller per kind of gold, or per video, so test eval can score this
-  game against Robby's version. Decide which file the game should use before any test number is
-  reported.
+- Fix: fixed in #199. Each kind of gold has a gold owner, whose version counts when a video has two
+  labellers (`docs/EVAL.md`). Robby owns full-event gold and ball clicks, and Marti owns
+  rally-level gold. So test eval scores this game's events against Robby's reviewed version and
+  keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
+  first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
 ## K16 · The rule decoder confuses a bounce in front of a player with a hit
 

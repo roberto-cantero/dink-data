@@ -197,8 +197,9 @@ It writes `data/cvat/<video_id>_f<start>/`, which git ignores, and prints the ta
 In M1, Claude drafts every full-event game, and Robby reviews every
 rally in events mode (ADR 0022). Each draft is kept in
 `labels/gold-drafts/<video_id>/claude/v<n>.json`, which eval never reads. The reviewed file goes
-to `labels/gold-events/` under Robby's name. Never put a draft there, because eval takes the
-first labeller in alphabetical order. To label a game by hand, use the studio's events mode.
+to `labels/gold-events/` under Robby's name. Never put a draft there. Robby is the gold owner of
+full-event gold, but on a game without Robby's file eval would score the draft as gold
+(`docs/EVAL.md`). To label a game by hand, use the studio's events mode.
 
 1. Calibrate the camera first if needed.
 2. Rally pass at 2× speed: press S at each serve contact and D when the ball is dead. S moves
@@ -262,7 +263,6 @@ If hit or bounce F1 is below 0.95, both owners go through every difference befor
 becomes a target. What they learn may change these rules and the gold. It never tunes a model
 or threshold, because the agreement game is a test game.
 
-`dink eval --split test` takes the first labeller in alphabetical order, so on this game it
-scores the pipeline against Marti's hand labels, not Robby's reviewed version. Its notes say so.
-`--gold-labeller robby` would also drop the gold that only Marti labelled, such as rally-level
-gold, so scoring this game against Robby's version needs a change to `dink eval` (K15).
+`dink eval --split test` scores the pipeline on this game against Robby's reviewed version,
+because Robby is the gold owner of full-event gold. It keeps Marti's rally-level gold, because
+Marti owns that kind (`docs/EVAL.md`). Its notes say which labeller it used for each kind.

@@ -14,11 +14,26 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   in R2. `docs/DATA.md` has the commands that fill `data/r2/`.
 - Each video's split comes from the catalog. `--split train` is refused, and a video or a
   ball-label row from another split is skipped and listed.
-- Eval uses each video's latest gold version. When a video has two labellers, as the agreement
-  game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
-  alphabetical order and says so. The table lists the label versions it used. When it scores
-  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`. Event gold
-  with no finished game is listed as `unfinished-gold-events` (see Unfinished gold).
+- Eval uses each video's latest gold version. When a video has two labellers of one kind, as
+  the agreement game does, eval uses that kind's gold owner. The owner is the person who
+  reviews that kind of gold (ADR 0022):
+
+  | Kind | Gold owner |
+  |---|---|
+  | `gold-events` | robby |
+  | `gold-rallies` | marti |
+  | `ball` | robby |
+  | `feet`, `named_feet` | none |
+
+  When the owner has no file for the video, or the kind has no owner, eval takes the first
+  handle in alphabetical order. The notes say which labeller it used and why.
+  `--gold-labeller <kind>=<handle>`, such as `--gold-labeller gold-events=marti`, picks one
+  kind's labeller and can be repeated. A bare `--gold-labeller <handle>` picks every kind, and
+  a per-kind value wins over it. A video without that labeller's file has no gold of that kind,
+  and a note says so.
+- The table lists the label versions it used. When it scores test, it also lists the dev gold
+  behind the baseline, as `baseline-gold-events`. Event gold with no finished game is listed as
+  `unfinished-gold-events` (see Unfinished gold).
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
@@ -113,7 +128,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels |
+| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
@@ -165,19 +181,45 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
-- `accuracy` is the share of judged rallies whose run winner matches gold. The rally-winner gate
-  reads it.
+- `accuracy` is the share of judged rallies whose run winner matches gold. The M3 rally-winner
+  gate reads it.
 - The next gold rally in the same game decides the group, whether or not the run matched it.
   `settled_accuracy` covers rallies where the other team or the same server serves next.
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
   can't settle. `last_rally_accuracy` covers each game's last rally, which has no next serve. A
-  replay's serve counts as the next serve of the rally before it.
+  replay's serve counts as the next serve of the rally before it. The M2 rally-winner gate reads
+  `settled_accuracy`. Gold always names the server, so a rally the run left unsettled because
+  its server is unknown still counts here when gold settles it.
+- `settled_share` is the share of gold rallies with a known winner that are settled, matched or
+  not, with `n` those gold rallies. It says how much of the game the M2 gate covers. It is
+  information, with no better direction.
 - `games_with_deviations_accuracy` and `games_without_deviations_accuracy` split the judged
   rallies by whether their game has a rule deviation in rally gold. Only rally gold records rule
   deviations, so a full-event gold game takes them from the rally gold games it overlaps, and a
   game without rally gold is in neither row. This is the only use of rule deviations.
-- Every row is a share of judged rallies, with `n` the rallies judged. No row counts rallies won,
-  points, games won or rule deviations (ADR 0019).
+- Every other row is a share of judged rallies, with `n` the rallies judged. No row counts
+  rallies won, points, games won or rule deviations (ADR 0019).
+
+## Game-boundary rows
+
+- Gold games are the scored gold games of the rally rows. Run games come from the run's
+  `events.json`. They pair one to one by the largest time overlap, as in `match_games`.
+- `boundaries_right` is the share of gold games whose run game starts with a serve within 3
+  seconds of gold's first serve and ends with a rally whose serve is within 3 seconds of gold's
+  last serve. The rows read serve times only, because a run rally often ends late (K8) and so
+  rarely pairs with gold within 0.5 seconds.
+- `missed_games` counts the gold games without a run game.
+- `extra_games` counts the unpaired run games, only on fully covered recordings. Gold often
+  covers only some games of a recording, and a run game in the uncovered part may be a real game
+  nobody labelled. A recording is fully covered when gold leaves at most 3 minutes uncovered at
+  its start, at its end and between gold games, with the length from the catalog. On it, every
+  unpaired run game is extra and counts in the gold game it overlaps most, or else the nearest.
+  The notes list the recordings left out.
+- Both counts have `n` the gold games they cover, so compare them only between evals on the same
+  gold. Game mode (#190) is judged by extra games not going up and no serve inside a gold game
+  being dropped, because the fully covered dev recordings have no extra games to remove yet.
+- A video with rally or event gold but no `events.json` misses every gold game.
+- No row counts games won (ADR 0019).
 
 ## Stat rows
 
@@ -270,14 +312,18 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 
 ## Highlights rows
 
-- `clips_with_whole_rally` is the share of clips that contain their whole matched gold rally
-  and end before the next gold serve. It is the rule `check_highlights` applies to a clip and
-  its own rally, run against the gold timeline. Each player's clip counts, so a rally cut into
-  four reels gives four clips.
-- A clip goes where the rally rows put its run rally. A clip inside a gold game whose rally has
-  no gold match fails. Clips outside every gold game are left out of the share, and
-  `outside_gold_games` counts them. A clip inside an unfinished full-event gold game without
-  rally gold counts nowhere, as its rally doesn't.
+- `clips_with_whole_rally` is the share of clips that contain their whole gold rally and end
+  before the next gold serve. It is the rule `check_highlights` applies to a clip and its own
+  rally, run against the gold timeline. Each player's clip counts, so a rally cut into four
+  reels gives four clips.
+- A clip goes where the rally rows put its run rally. Its gold rally is the one gold rally in
+  that gold game its run rally overlaps in time. This is not the rally rows' 0.5 s pairing: the
+  1 s and 1.5 s pads let a clip hold its whole rally when the run's edges are off by more than
+  that, and the row measures the clip, not the rally edges. A clip whose run rally overlaps no
+  gold rally of its game fails. So does one whose run rally overlaps two or more, because the
+  run joined them and the clip shows more than one rally. Clips outside every gold game are
+  left out of the share, and `outside_gold_games` counts them. A clip inside an unfinished
+  full-event gold game without rally gold counts nowhere, as its rally doesn't.
 - `outside_gold_games` is information, and its interval resamples videos.
 - A `highlights.json` without an `events.json`, or with a clip that breaks `check_highlights`
   against the run's own rallies, stops the command.
@@ -381,7 +427,9 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 |---|---|---|
 | Partner identity | Measured for near and far teams, with a target agreed before M2 starts | M0 spike |
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
-| Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
+| Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
+| Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
+| Game boundaries | A target set after the first measurement on dev | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
