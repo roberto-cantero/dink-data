@@ -950,7 +950,7 @@ labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller
 labels/silver/{video_id}/{run_id}/patch.json and events.json
 runs/{run_id}/{video_id}/  run.json, backgrounds, ball, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
-eval/{run_id}.csv
+eval/{run_id}.csv, eval/agreement/{video_id}.csv
 ```
 
 The 150 games take about 60 GB, and everything else a few GB more. R2 charges about $0.015
