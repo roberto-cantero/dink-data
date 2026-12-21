@@ -33,6 +33,7 @@ def call(t: float, server: str, side: str = "right") -> ServeCall:
         frame=int(np.searchsorted(TIMES, t - 1e-9)),
         receiver=RECEIVER[server],  # type: ignore[arg-type]
         conf=0.8,
+        team_conf=0.9,
         formation_start_t=t - 4.0,
     )
 
@@ -149,6 +150,18 @@ def test_each_game_gets_its_own_segment():
     assert [(s.start_frame, s.end_frame) for s in segments] == [
         (g.start_frame, g.end_frame) for g in games
     ]
+
+
+def test_a_game_segment_takes_the_team_confidence_not_the_server_identity():
+    """An unknown server keeps the team's confidence (#187 gap A), and so does its segment."""
+    match = game(0.0, serves=10)
+    match[4] = replace(match[4], conf=0.25)
+    runs = label_runs(match)
+    games = build_games(game_calls(runs), TIMES, None, last_t=match[-1].t + 30.0)
+    times = TIMES[match[-1].t + 30.0 >= TIMES]
+    (segment,) = mode_segments(runs, games, times)
+    assert segment.type == "game"
+    assert segment.conf == 0.9
 
 
 def test_no_serves_means_the_whole_recording_is_idle():

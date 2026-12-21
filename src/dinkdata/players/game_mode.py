@@ -103,10 +103,16 @@ def mode_segments(runs: Sequence[Run], games: Sequence[Game], times: np.ndarray)
     """The game log's segments. Each game is one `game` segment with the game's own span. Each
     warmup or drill run is a segment from its first formation to `RUN_TAIL_S` after its last
     serve. Gaps of `IDLE_S` or longer between them, and at the start and end of the recording,
-    are `idle`. `times` is every frame's t, from frames.parquet."""
+    are `idle`. `times` is every frame's t, from frames.parquet.
+
+    A game segment's `conf` is the lowest serving-team confidence (`ServeCall.team_conf`) of its
+    serves, which the game runs carry. It never takes `serve.conf`, which is the server's
+    identity: an unknown server doesn't make the stretch any less a game (#187 gap A)."""
     last = len(times) - 1
+    team_conf = {c.t: c.team_conf for c in game_calls(runs)}
     spans: list[tuple[SegmentType, int, int, float]] = [
-        ("game", g.start_frame, g.end_frame, min(r.serve.conf for r in g.rallies)) for g in games
+        ("game", g.start_frame, g.end_frame, min(team_conf[r.start_t] for r in g.rallies))
+        for g in games
     ]
     for run in runs:
         if run.type == "game":
