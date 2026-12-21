@@ -107,7 +107,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
+| Players | Partner identity at the serve over serves with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
 | Serve states | Server, side and team accuracy |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
@@ -205,9 +205,23 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 
 ## Partner identity rows
 
-- `partner_identity_near` and `partner_identity_far` are server accuracy over matched rallies,
-  split by the half the serving team stands in, as the M0 serve check splits them. Replays
-  count, as in the serve-state rows.
+- `partner_identity_near` and `partner_identity_far` are server accuracy over the matched
+  rallies where the run names the server, split by the half the serving team stands in, as the
+  M0 serve check splits them. Replays count, as in the serve-state rows.
+- A run serve whose `conf` is below 0.5 has an unknown server (`Serve.conf`). It doesn't count
+  against accuracy. `unknown_server_near` and `unknown_server_far` are the share of matched
+  rallies whose server is unknown, so the margin can't reach the target by calling more serves
+  unknown. Each framing has a ceiling on this share, set from the first dev measurement
+  (#189): 20% near and 25% far with all four corners in frame, 40% near and 25% far with
+  corners cut. On dev the shares were 7.5% near and 13.7% far with all four corners in frame,
+  and 27.3% near and 11.3% far with corners cut.
+- Run ids pair with gold people per game before scoring, as the marker rows do. Each game takes
+  the one-to-one pairing of p1 to p4 that agrees with the most matched serves with a named
+  server. A tie keeps the most ids as they are. A swap that lasts a whole game isn't an error,
+  because each person keeps their own photo, stats and reel. A switch in the middle of a game
+  is. Like the marker rows, the pairing may cross teams, so a whole-game swap of the two teams'
+  ids isn't an error here either. The serve-state rows pair by id, so a whole-game swap still
+  counts there.
 - Gold doesn't say which half a team stands in. Each gold game takes it from the serve
   formations in the run's `players.parquet`, from 1 to 0.15 seconds before each gold serve: the
   receiver's partner waits at the kitchen, so the half with nobody near the net serves. The
@@ -217,8 +231,12 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - A video with gold games and an `events.json` but no `players.parquet`, and a game where no
   serve shows a formation, are left out, and the notes list them. With no `players.parquet` on
   any video of the split, the rows say `not run`.
-- The calibration doesn't yet record whether all four court corners are in frame, so the rows
-  split by camera setup, not by framing.
+- Every row is also scored for each framing, as `partner_identity_near_all_corners`,
+  `unknown_server_far_corners_cut` and so on, and each of those is split by camera setup. The
+  framing comes from the calibration the run's `events.json` names (`dinkdata.court.framing`):
+  `all_corners` when the four court corners project inside the image, otherwise `corners_cut`.
+  A video whose run names no calibration is left out of the framing rows, and the notes list
+  it. The partner-identity target is 95% for each team and each framing, on test (DESIGN 10).
 
 ## Foot rows
 
@@ -366,7 +384,7 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Gate | Requirement | Milestone |
 |---|---|---|
 | Partner identity | Measured for near and far teams, with a target agreed before M2 starts | M0 spike |
-| Serve states | Server identity at or above the target set after the M0 spike, for near and far teams | M2 |
+| Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners | The winning team matches gold on at least 95% of test rallies, provisionally. The share is also reported for rallies the serves can't settle | M2 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |

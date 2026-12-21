@@ -90,6 +90,21 @@ def test_players_then_rallies_write_valid_files_with_one_serve(synthetic_clip, f
     assert log.segments[0].type == "game"
 
 
+def test_rallies_read_the_formations_colours_from_the_video(synthetic_clip, frames, tmp_path):
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    lines: list[str] = []
+    log = run_rallies(
+        "v_0123456789abcdef", frames, CAMERA, 30.0, out, video=synthetic_clip, log=lines.append
+    )
+    (rally,) = log.games[0].rallies
+    # One serve is each team's first sighting, so its colours have nothing to compare.
+    assert rally.serve.server == "p1"
+    assert rally.serve.conf >= 0.5
+    assert not any("colour rule" in line for line in lines)
+
+
 @needs_ffmpeg
 def test_highlights_cut_and_render_a_reel_per_player(synthetic_clip, frames, tmp_path):
     out = tmp_path / "run"

@@ -125,6 +125,18 @@ The prototype's problems are summarised in ADR 0001.
   served first. Server ids are right at 7 of 19 serves, against 0 before. With the partner swap
   undone they would be right at 17 of 19.
 - Fix: done for a false first serve. A missed first serve needs the detector to find it (K6).
+- #189: the eval now pairs run ids with gold people per game before scoring partner identity,
+  so a swap that lasts a whole game, as here, no longer counts as an error. Each person keeps
+  their own photo, stats and reel. A switch in the middle of a game still counts. A server
+  whose colours fit their partner's profile better than their own is now unknown
+  (`serve.conf` below 0.5) instead of named wrong. On 23 dev videos, with 573 detected serves
+  paired with gold serves within 3 s, named servers are right at 120 of 120 far and 107 of
+  111 near serves with all four corners in frame, and at 118 of 126 far and 123 of 125 near
+  serves with corners cut. Before, they were 128 of 138, 115 of 119, 118 of 133 and 151 of
+  154.
+- What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
+  target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
