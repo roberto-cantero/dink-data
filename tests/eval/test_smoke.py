@@ -82,7 +82,7 @@ Notes:
 - Skipped {V3}: it is in the test split, not dev.
 - {UNFINISHED_NOTE}
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
-- {V2} gold-rallies: used marti, the first of marti, robby. Pass --gold-labeller to choose.
+- {V2} gold-rallies: used marti, the gold owner, of marti, robby.
 {REVIEW_NOTES}{smoke_ball.NOTES}- {RALLY_NOTE}
 {GAME_NOTES}- {BASELINE_NOTE}
 """
@@ -191,6 +191,51 @@ def test_a_second_eval_appends(bucket):
     marker = [(r.setup, r.status, r.reason) for r in second if r.metric.startswith("marker_")]
     assert marker == [("all", "not_measured", "no video of the split has named foot clicks")] * 2
     assert rows[-1].gold_versions == ROBBY_GOLD
+
+
+def test_a_per_kind_gold_labeller_changes_only_that_kind(bucket):
+    result = run_eval(bucket, "--split", "dev", "--gold-labeller", "gold-rallies=robby")
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert rows[-1].gold_versions == GOLD.replace("gold-rallies marti", "gold-rallies robby")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["robby", "gold-rallies=marti"],
+        ["gold-rallies=marti", "robby"],
+    ],
+)
+def test_a_per_kind_gold_labeller_wins_over_a_bare_handle_in_either_order(bucket, values):
+    args = [arg for value in values for arg in ("--gold-labeller", value)]
+    result = run_eval(bucket, "--split", "dev", *args)
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert rows[-1].gold_versions == ROBBY_GOLD.replace("gold-rallies robby", "gold-rallies marti")
+
+
+@pytest.mark.parametrize(
+    "value", ["events=robby", "gold-events=", "=robby", "gold-events=Robby", "robby marti"]
+)
+def test_a_malformed_gold_labeller_is_refused(bucket, value):
+    result = runner.invoke(
+        app,
+        [
+            "eval",
+            "--run",
+            RUN,
+            "--folder",
+            str(bucket.store.root),
+            "--split",
+            "dev",
+            "--gold-labeller",
+            value,
+        ],
+    )
+    assert result.exit_code == 1
+    assert "--gold-labeller" in result.output
+    assert not (bucket.store.root / f"eval/{RUN}.csv").exists()
 
 
 def test_a_run_without_events_gives_not_run(bucket):

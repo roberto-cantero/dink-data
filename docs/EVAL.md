@@ -14,11 +14,26 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   in R2. `docs/DATA.md` has the commands that fill `data/r2/`.
 - Each video's split comes from the catalog. `--split train` is refused, and a video or a
   ball-label row from another split is skipped and listed.
-- Eval uses each video's latest gold version. When a video has two labellers, as the agreement
-  game does, `--gold-labeller <handle>` picks one. Without it, eval takes the first handle in
-  alphabetical order and says so. The table lists the label versions it used. When it scores
-  test, it also lists the dev gold behind the baseline, as `baseline-gold-events`. Event gold
-  with no finished game is listed as `unfinished-gold-events` (see Unfinished gold).
+- Eval uses each video's latest gold version. When a video has two labellers of one kind, as
+  the agreement game does, eval uses that kind's gold owner. The owner is the person who
+  reviews that kind of gold (ADR 0022):
+
+  | Kind | Gold owner |
+  |---|---|
+  | `gold-events` | robby |
+  | `gold-rallies` | marti |
+  | `ball` | robby |
+  | `feet`, `named_feet` | none |
+
+  When the owner has no file for the video, or the kind has no owner, eval takes the first
+  handle in alphabetical order. The notes say which labeller it used and why.
+  `--gold-labeller <kind>=<handle>`, such as `--gold-labeller gold-events=marti`, picks one
+  kind's labeller and can be repeated. A bare `--gold-labeller <handle>` picks every kind, and
+  a per-kind value wins over it. A video without that labeller's file has no gold of that kind,
+  and a note says so.
+- The table lists the label versions it used. When it scores test, it also lists the dev gold
+  behind the baseline, as `baseline-gold-events`. Event gold with no finished game is listed as
+  `unfinished-gold-events` (see Unfinished gold).
 - A stage with no run file on any video of the split has the status `not run`. If only some
   videos have the file, the gold videos without it count as all missed (see Matching). A file
   that is present but invalid stops the command. A metric whose inputs don't exist yet, such as
