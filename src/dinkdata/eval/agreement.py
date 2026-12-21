@@ -233,9 +233,12 @@ def _with_games(log: EventLog, games: list[Game]) -> EventLog:
 def _rally_gold(
     rallies: GoldFile[RallyLabels] | None, games: list[Game]
 ) -> GoldFile[RallyLabels] | None:
-    """The rally gold games that overlap a scored game. The rally rows take only rule deviations
+    """The rally gold games that overlap a scored game, or None when none does, so that
+    `gold_versions` names no file the rows didn't use. The rally rows take only rule deviations
     from them, because finished full-event gold replaces the rally gold it overlaps."""
     if rallies is None:
         return None
     kept = [g for g in rallies.data.games if any(overlaps(g, e) for e in games)]
+    if not kept:
+        return None
     return replace(rallies, data=rallies.data.model_copy(update={"games": kept}))

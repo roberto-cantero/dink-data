@@ -1,5 +1,8 @@
 """`eval/{run_id}.csv`: the metric history of one run. Owners: both (docs/EVAL.md, DESIGN 10).
 
+`eval/agreement/{video_id}.csv` has the same rows for `dink eval agreement`, which scores one
+labeller's gold against another's on one video. No run is scored, so `run_id` holds `agreement`.
+
 Long format: each row is one metric for one camera setup, or `all`. A metric added later adds
 rows, not columns. `dink eval` appends rows with a conditional write, so two evals at once
 both keep theirs. `value`, `lo` and `hi` are set exactly when `status` is `ok`. `lo` and `hi`
@@ -22,10 +25,14 @@ Status = Literal["ok", "not_run", "not_measured"]
 
 
 class EvalRow(StrictModel):
-    """One metric for one camera setup, or for every video of the split."""
+    """One metric for one camera setup, or for every video scored. A row of
+    `eval/{run_id}.csv` scores a run. A row of `eval/agreement/{video_id}.csv` scores one
+    labeller's gold against another's on one video."""
 
     schema_: Literal["dinkdata.eval_rows/v1"] = Field(alias="schema")
-    run_id: RunId
+    run_id: RunId = Field(
+        description="A pipeline run, as in runs/, or 'agreement' in eval/agreement/{video_id}.csv."
+    )
     split: Literal["dev", "test"] = Field(description="Eval never scores train.")
     setup: CameraSetup | Literal["all"]
     stage: str = Field(pattern=r"^[a-z][a-z_]*$", description="Such as calibration or ball.")
