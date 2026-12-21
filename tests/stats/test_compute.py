@@ -285,6 +285,7 @@ def test_a_serve_with_an_unknown_server_is_left_out_for_the_serving_team():
         CLEAN,
         rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(10, 30), end="net", serve_conf=0.25),
         rally(hit("p1", 1), net(), end="net", winner="B", serve_conf=0.25),
+        rally(hit("p1", 1), bounce(5, 8), bounce(5, 6), end="double_bounce", serve_conf=0.25),
     )
     serve_in = stat(stats, "serve_in_pct", "p1")
     assert (serve_in.num, serve_in.den) == (1, 1)
@@ -296,6 +297,10 @@ def test_a_serve_with_an_unknown_server_is_left_out_for_the_serving_team():
         assert stat(stats, "serve_faults", p).reason == "low_attribution_conf"
     assert stat(stats, "serve_in_pct", "p2").den == 0
     assert stat(stats, "net_errors", "p1").value == 0
+    assert stat(stats, "winners", "p1").value == 1  # the winner in CLEAN, not the ace
+    assert stat(stats, "winners", "p2").value == 0
+    for p in ("p1", "p2"):
+        assert stat(stats, "winners", p).reason == "low_attribution_conf"
     landing = stat(stats, "landing_map", "p1").value
     assert isinstance(landing, LandingMap)
     assert len(landing.serve) == 1

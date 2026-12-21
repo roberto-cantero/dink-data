@@ -8,7 +8,7 @@ every game. It reads no video and runs no model. Each stat collects items of evi
 - A left-out item might belong to the stat but couldn't be judged, such as a serve whose
   bounce the camera didn't see or an error by an unknown hitter. It carries a reason. A serve
   whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
-  of the serving team, in serve in %, serve depth, serve faults and the landing map.
+  of the serving team, in serve in %, serve depth, serve faults, winners and the landing map.
 
 A stat's confidence is the mean confidence of its counted items times the share of its evidence
 that was counted. For a percentage, a depth or the landing map, that is the share of its items.
@@ -343,7 +343,9 @@ def judge_winner(rally: Rally) -> Item | None:
     bounced twice on the opponents' side, it hit an opponent (a fault with no opponent hit
     after the shot), or the end is unknown but the ball bounced in on the opponents' half and
     nothing came after it, as when the second bounce leaves the picture. None when the rally has
-    no hits, because `game_stats` leaves it out for all 4 players.
+    no hits, because `game_stats` leaves it out for all 4 players. When the last shot is a serve
+    whose server is unknown, the item is left out for both players of the serving team, whoever
+    won, so leaving it out doesn't show who won.
     """
     end = rally.end_reason
     if end in ("net", "out", "unreturned"):
@@ -353,6 +355,8 @@ def judge_winner(rally: Rally) -> Item | None:
     if final is None:
         return None
     conf = min(rally.conf, final.conf)
+    if final.shot_index == 1 and _server_unknown(rally):
+        return Item(team(team_of(rally.serve.server)), conf, left_out="low_attribution_conf")
     if winning is None:
         players = (final.player,) if final.player is not None else PLAYERS
         return Item(players, conf, left_out="winner_unknown")
