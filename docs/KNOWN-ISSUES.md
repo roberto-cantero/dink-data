@@ -8,7 +8,7 @@ The prototype's problems are summarised in ADR 0001.
 
 | ID | Area | Problem | Severity | Status |
 |---|---|---|---|---|
-| K1 | CI | The gitleaks pre-commit hook scans only staged changes, so in CI it checks nothing | Medium | Open |
+| K1 | CI | The gitleaks pre-commit hook scans only staged changes, so in CI it checks nothing | Medium | Fixed (#205) |
 | K2 | Video | On macOS, OpenCV and PyAV each bundle FFmpeg, and importing both prints duplicate-class warnings | Low | Open |
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
@@ -30,7 +30,7 @@ The prototype's problems are summarised in ADR 0001.
 - Where: `.pre-commit-config.yaml` and `.github/workflows/ci.yml`
 - What: the gitleaks hook checks staged changes. CI runs pre-commit with `--all-files`, where
   nothing is staged, so secrets in a PR would only be caught on the author's machine.
-- Fix: add a CI step that runs `gitleaks git` over the PR's commits.
+- Fix: fixed in #205. The `lint` job runs `gitleaks git` over every commit behind the PR.
 
 ## K2 · OpenCV and PyAV both bundle FFmpeg on macOS
 
