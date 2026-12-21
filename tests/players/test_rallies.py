@@ -7,11 +7,11 @@ import pytest
 from dinkdata.players.rallies import (
     MAX_RALLY_S,
     ServeCall,
-    ball_times,
     build_games,
     rally_end,
     serve_calls,
 )
+from dinkdata.players.serve_time import AWAY_BOXES, HIT_LEAD_S, NEAR_BOXES, BallSeen
 
 TIMES = np.round(np.arange(0, 600, 0.1), 3)
 """Every frame's t: ten frames a second, so frame i is at i / 10 s here only."""
@@ -28,6 +28,7 @@ def call(t: float, server: str, side: str = "right", half: str | None = None, **
         "frame": int(np.searchsorted(TIMES, t - 1e-9)),
         "receiver": receiver,
         "conf": 0.8,
+        "team_conf": 0.8,
         "formation_start_t": t - 4.0,
     }
     fields.update(extra)
@@ -116,11 +117,20 @@ def test_no_rally_runs_longer_than_the_rally_cap():
     assert first.end_t == pytest.approx(20.0 + MAX_RALLY_S)
 
 
-def test_a_settled_rallys_confidence_is_its_serve_or_winner_confidence_whichever_is_lower():
-    calls = [call(20.0, "p1", conf=0.95), call(50.0, "p3", conf=0.6)]
+def test_a_settled_rallys_confidence_is_its_team_or_winner_confidence_whichever_is_lower():
+    calls = [call(20.0, "p1", team_conf=0.95), call(50.0, "p3", team_conf=0.6)]
     first, last = build_games(calls, TIMES, None, last_t=599.9)[0].rallies
     assert first.conf == pytest.approx(0.9)
     assert last.conf == pytest.approx(0.6)
+
+
+def test_an_unknown_server_keeps_the_rallys_confidence_when_team_and_winner_are_known():
+    """Gap A on #187: partner identity never lowers the rally's conf."""
+    calls = [call(20.0, "p1", conf=0.2, team_conf=0.95), call(50.0, "p1", side="left")]
+    first = build_games(calls, TIMES, None, last_t=599.9)[0].rallies[0]
+    assert first.serve.conf == pytest.approx(0.2)
+    assert first.winner_team == "A"
+    assert first.conf == pytest.approx(0.9)
 
 
 # Serves from players.parquet ---------------------------------------------------------------
@@ -129,14 +139,19 @@ NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 
 
-def players(spans: list[tuple[float, list, list]]) -> pa.Table:
-    """A players table, ten frames a second: each span gives seconds, feet and player ids."""
+def players(spans: list[tuple]) -> pa.Table:
+    """A players table, ten frames a second: each span gives seconds, feet and player ids, and
+    optionally {track index: {"box": ..., "estimated_foot": ...}} for some people."""
     from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
 
     rows, t = [], 0.0
-    for seconds, feet, ids in spans:
+    for seconds, feet, ids, *extra in spans:
+        changes = extra[0] if extra else {}
         for _ in range(round(seconds * 10)):
             for track, (foot, player) in enumerate(zip(feet, ids, strict=True), start=1):
+                fields = {"box": (0.0, 0.0, 10.0, 20.0), "estimated_foot": False} | changes.get(
+                    track - 1, {}
+                )
                 rows.append(
                     PlayerRow(
                         frame=round(t * 10),
@@ -144,12 +159,11 @@ def players(spans: list[tuple[float, list, list]]) -> pa.Table:
                         player_id=player,
                         track_id=track,
                         team=None if player is None else ("A" if player in ("p1", "p2") else "B"),
-                        box=(0.0, 0.0, 10.0, 20.0),
                         keypoints=[(0.0, 0.0, 0.0)] * KEYPOINTS,
                         foot_court=foot,
-                        estimated_foot=False,
                         conf=0.9,
                         foot_conf=0.9,
+                        **fields,
                     )
                 )
             t += 0.1
@@ -166,9 +180,31 @@ def test_serve_calls_name_the_server_and_receiver_from_the_tracks_ids():
     assert serve.conf == pytest.approx(1.0)
 
 
-def test_a_serve_whose_server_has_no_id_is_left_out():
-    table = players([(3.0, NEAR_RIGHT, [None, "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+def test_a_serve_whose_serving_team_has_no_id_is_left_out():
+    table = players([(3.0, NEAR_RIGHT, [None, None, "p3", "p4"]), (5.0, RALLY, [None] * 4)])
     assert serve_calls(table) == []
+
+
+def test_a_server_with_no_id_is_unknown_and_named_from_the_partner():
+    table = players([(3.0, NEAR_RIGHT, [None, "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert serve.server == "p1"
+    assert serve.conf < 0.5
+    assert serve.team_conf == pytest.approx(1.0)
+
+
+def test_a_clearly_seen_server_is_known():
+    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert serve.conf >= 0.5
+
+
+def test_a_cut_off_server_stays_known():
+    """The edge and hips rules of spec decision 4 were dropped after the dev measurement (#189)."""
+    cut = {0: {"box": (800.0, 900.0, 860.0, 1080.0), "estimated_foot": True}}
+    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"], cut), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert serve.conf >= 0.5
 
 
 def test_ids_that_disagree_across_the_formation_lower_the_confidence():
@@ -179,6 +215,7 @@ def test_ids_that_disagree_across_the_formation_lower_the_confidence():
     (serve,) = serve_calls(table)
     assert serve.server == "p1"
     assert serve.conf == pytest.approx(0.75)
+    assert serve.team_conf == pytest.approx(1.0)
 
 
 def test_a_receiver_named_on_the_servers_team_is_unknown():
@@ -187,22 +224,50 @@ def test_a_receiver_named_on_the_servers_team_is_unknown():
     assert serve.receiver is None
 
 
-def test_only_confident_detected_ball_rows_count_for_the_rally_end():
-    """Interpolated rows, hidden rows and low-confidence rows (paddles, people) are left out."""
-    from dinkdata.contracts.ball import BALL, BallRow
-
-    def ball(t, visible=True, conf=0.9, interpolated=False):
-        xy = (5.0, 5.0) if visible else (None, None)
-        return BallRow(frame=round(t * 10), t=t, x=xy[0], y=xy[1], visible=visible, conf=conf,
-                       interpolated=interpolated, peaks=[])  # fmt: skip
-
-    table = BALL.table(
-        [
-            ball(1.0),
-            ball(1.1, interpolated=True),
-            ball(1.2, visible=False, conf=0.8),
-            ball(1.3, conf=0.2),
-            ball(1.4),
-        ]  # fmt: skip
+def test_a_ball_track_times_the_serve_at_the_hit():
+    table = players(
+        [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
     )
-    assert list(ball_times(table, conf_floor=0.5)) == [1.0, 1.4]
+    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)  # the boxes are 20 px tall
+    flight = [(1.5 + k / 10, 5.0, 10.0 - step * k) for k in range(6)]
+    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
+    ball = BallSeen(
+        frame=np.array([round(t * 10) for t, _, _ in flight]),
+        t=np.array([round(t, 3) for t, _, _ in flight]),
+        x=np.array([x for _, x, _ in flight]),
+        y=np.array([y for _, _, y in flight]),
+        clock_frame=np.arange(len(clock)),
+        clock_t=clock,
+    )
+    (without,) = serve_calls(table)
+    (serve,) = serve_calls(table, ball)
+    assert without.timed_by == "formation"
+    lead = round(HIT_LEAD_S * 10)
+    assert (serve.frame, serve.timed_by) == (15 - lead, "ball")
+    assert serve.t == pytest.approx(clock[15 - lead])
+    assert serve.formation_start_t == without.formation_start_t
+
+
+def test_a_server_below_the_colour_margin_is_unknown_and_keeps_the_team():
+    from dinkdata.players.rallies import mark_colour_unknown
+
+    calls = [call(20.0, "p1", conf=0.9), call(50.0, "p1", conf=0.9), call(80.0, "p2", conf=0.9)]
+    marked = mark_colour_unknown(calls, [float("inf"), 0.01, 0.3], min_margin=0.05)
+    assert [c.conf for c in marked] == [0.9, pytest.approx(0.25), 0.9]
+    assert [c.team_conf for c in marked] == [0.8, 0.8, 0.8]
+    assert [c.server for c in marked] == ["p1", "p1", "p2"]
+
+
+def test_a_colour_margin_that_isnt_a_number_is_unknown():
+    from dinkdata.players.rallies import mark_colour_unknown
+
+    (marked,) = mark_colour_unknown([call(20.0, "p1", conf=0.9)], [float("nan")])
+    assert marked.conf < 0.5
+
+
+def test_serve_calls_keep_each_formation_frames_rows():
+    table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    ids = table.column("player_id").to_pylist()
+    assert serve.formation_rows
+    assert all([ids[r] for r in rows] == ["p1", "p2", "p3", "p4"] for rows in serve.formation_rows)

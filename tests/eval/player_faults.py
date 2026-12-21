@@ -2,8 +2,10 @@
 
 The run's players.parquet shows a serve formation before every gold serve. Team A stands near
 on V1 and far on both games of V2. The run of V1 gives its one matched rally to p1's partner, a
-near serve, so near partner identity is 0 on V1. V2's matched serves are all right: two far
-serves by p1 in the event gold game and two near serves by p3 in the rally gold game.
+near serve. That swap lasts the whole game, so the per-game pairing forgives it and near partner
+identity is 1 on V1 too (spec decision 7 on #187). V2's matched serves are all right: two far
+serves by p1 in the event gold game and two near serves by p3 in the rally gold game. Every run
+serve names its server, so no serve is unknown, and every camera sees all four corners.
 """
 
 from dinkdata.contracts.players import write_players
@@ -23,18 +25,69 @@ def add_player_faults(bucket: Bucket) -> None:
 
 
 FAR_REASON = "dtl_low: no matched rally with the serving team far"
+CUT_REASON = "no such gold game has a calibration with the framing corners_cut"
 PLAYER_TABLE = """\
-| players | partner_identity_near | 0.667 (0 to 1), n=3 | 0 (0 to 0), n=1 | 1 (1 to 1), n=2 |
+| players | partner_identity_near | 1 (1 to 1), n=3 | 1 (1 to 1), n=1 | 1 (1 to 1), n=2 |
+| players | unknown_server_near | 0 (0 to 0), n=3 | 0 (0 to 0), n=1 | 0 (0 to 0), n=2 |
 | players | partner_identity_far | 1 (1 to 1), n=2 | not measured | 1 (1 to 1), n=2 |
+| players | unknown_server_far | 0 (0 to 0), n=2 | not measured | 0 (0 to 0), n=2 |
+| players | partner_identity_near_all_corners | 1 (1 to 1), n=3 | 1 (1 to 1), n=1 \
+| 1 (1 to 1), n=2 |
+| players | unknown_server_near_all_corners | 0 (0 to 0), n=3 | 0 (0 to 0), n=1 | 0 (0 to 0), n=2 |
+| players | partner_identity_far_all_corners | 1 (1 to 1), n=2 | not measured | 1 (1 to 1), n=2 |
+| players | unknown_server_far_all_corners | 0 (0 to 0), n=2 | not measured | 0 (0 to 0), n=2 |
+| players | partner_identity_near_corners_cut | not measured |  |  |
+| players | unknown_server_near_corners_cut | not measured |  |  |
+| players | partner_identity_far_corners_cut | not measured |  |  |
+| players | unknown_server_far_corners_cut | not measured |  |  |
 """
-PLAYER_REASONS = f"- players partner_identity_far: {FAR_REASON}\n"
+PLAYER_REASONS = "".join(
+    f"- players {metric}: {reason}\n"
+    for metric, reason in [
+        ("partner_identity_far", FAR_REASON),
+        ("unknown_server_far", FAR_REASON),
+        ("partner_identity_far_all_corners", FAR_REASON),
+        ("unknown_server_far_all_corners", FAR_REASON),
+        ("partner_identity_near_corners_cut", CUT_REASON),
+        ("unknown_server_near_corners_cut", CUT_REASON),
+        ("partner_identity_far_corners_cut", CUT_REASON),
+        ("unknown_server_far_corners_cut", CUT_REASON),
+    ]
+)
+
+
+def _measured(metric: str, value: float, n_all: int, n_low: int, n_diagonal: int) -> list:
+    return [
+        ("all", "players", metric, value, value, value, n_all, "ok", None),
+        ("dtl_low", "players", metric, value, value, value, n_low, "ok", None),
+        ("diagonal", "players", metric, value, value, value, n_diagonal, "ok", None),
+    ]
+
+
+def _far(metric: str, value: float) -> list:
+    return [
+        ("all", "players", metric, value, value, value, 2, "ok", None),
+        ("dtl_low", "players", metric, None, None, None, 0, "not_measured", FAR_REASON),
+        ("diagonal", "players", metric, value, value, value, 2, "ok", None),
+    ]
+
+
+def _cut(metric: str) -> list:
+    return [("all", "players", metric, None, None, None, 0, "not_measured", CUT_REASON)]
+
 
 PLAYER_ROWS = [
-    ("all", "players", "partner_identity_near", 2 / 3, 0, 1, 3, "ok", None),
-    ("dtl_low", "players", "partner_identity_near", 0, 0, 0, 1, "ok", None),
-    ("diagonal", "players", "partner_identity_near", 1, 1, 1, 2, "ok", None),
-    ("all", "players", "partner_identity_far", 1, 1, 1, 2, "ok", None),
-    ("dtl_low", "players", "partner_identity_far", None, None, None, 0, "not_measured", FAR_REASON),
-    ("diagonal", "players", "partner_identity_far", 1, 1, 1, 2, "ok", None),
+    *_measured("partner_identity_near", 1, 3, 1, 2),
+    *_measured("unknown_server_near", 0, 3, 1, 2),
+    *_far("partner_identity_far", 1),
+    *_far("unknown_server_far", 0),
+    *_measured("partner_identity_near_all_corners", 1, 3, 1, 2),
+    *_measured("unknown_server_near_all_corners", 0, 3, 1, 2),
+    *_far("partner_identity_far_all_corners", 1),
+    *_far("unknown_server_far_all_corners", 0),
+    *_cut("partner_identity_near_corners_cut"),
+    *_cut("unknown_server_near_corners_cut"),
+    *_cut("partner_identity_far_corners_cut"),
+    *_cut("unknown_server_far_corners_cut"),
 ]
 """The CSV rows, as test_smoke.py lists them."""

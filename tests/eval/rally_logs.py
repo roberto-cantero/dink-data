@@ -8,6 +8,7 @@ from typing import Any
 
 import pyarrow as pa
 
+from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.rallies import RallyLabels
@@ -132,6 +133,7 @@ def video(
     setup: Any = "dtl_low",
     players: pa.Table | None = None,
     highlights: Highlights | None = None,
+    camera: CameraCalibration | None = None,
 ) -> VideoInputs:
     """Video `n` with the given run files, event gold and rally gold. The files' video ids
     don't have to agree, because the scorers never read them."""
@@ -148,7 +150,7 @@ def video(
         if rallies is None
         else GoldFile("gold-rallies", video_id, "marti", 1, rallies),
         gold_ball=None,
-        camera=None,
+        camera=camera,
     )
 
 
