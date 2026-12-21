@@ -202,6 +202,13 @@ def test_r_picks_the_nearest_boundary_from_a_browser_time(client, times):
     assert picked == {"rally": 0, "field": "end", "frame": KEPT.index(19)}
 
 
+def test_s_picks_the_nearest_start_even_beside_an_end(client, times):
+    marks = client.get("/api/session").json()["marks"]
+    picked = client.post("/api/boundary", json={"marks": marks, "t": 0.63, "field": "start"}).json()
+    assert picked["field"] == "start"
+    assert picked["rally"] == 1
+
+
 def test_check_proposes_and_derives(client):
     marks = client.get("/api/session").json()["marks"]
     start = marks["rallies"][1]["start_frame"]
@@ -370,6 +377,13 @@ def test_the_events_page_and_its_files_load(client):
     assert page.status_code == 200
     assert "events.js" in page.text
     assert client.get("/static/events.js").status_code == 200
+
+
+def test_the_page_script_wires_the_save_button(client):
+    # This checks the script's source text, not the button's behaviour, because the studio has
+    # no browser tests. Cmd+S saved, but the button had no click handler, so a click did nothing.
+    script = client.get("/static/events.js").text
+    assert '$("save").addEventListener("click", save)' in script
 
 
 # ---- the video and its frames from R2 ----

@@ -603,7 +603,7 @@
           "title": "Receiver"
         },
         "conf": {
-          "description": "Confidence, 0 to 1. Gold labels use 1.",
+          "description": "Confidence in the server's identity. Below 0.5 the server is unknown: `server` is the team's best guess, and stats leave the serve out.",
           "maximum": 1,
           "minimum": 0,
           "title": "Conf",
