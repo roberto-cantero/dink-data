@@ -32,7 +32,6 @@ import numpy as np
 from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.games import Segment, SegmentType
 from dinkdata.players.rallies import ServeCall
-from dinkdata.players.unknown import KNOWN_CONF
 
 RUN_GAP_S = 120.0
 """Serves this far apart or farther fall in separate runs. Set on dev (#190) from 90, the first
@@ -76,9 +75,7 @@ def _is_drill(calls: Sequence[ServeCall]) -> bool:
     if median(gaps) < MIN_RHYTHM_S:
         return True
     named = [
-        (before, after)
-        for before, after in pairs
-        if before.conf >= KNOWN_CONF and after.conf >= KNOWN_CONF
+        (before, after) for before, after in pairs if before.server_known and after.server_known
     ]
     repeats = sum(
         after.server == before.server and after.side == before.side for before, after in named
