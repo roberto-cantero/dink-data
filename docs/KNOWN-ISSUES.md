@@ -257,8 +257,8 @@ The prototype's problems are summarised in ADR 0001.
   last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end null
   are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
   ships for no one (K10). Without players.parquet each team's half comes from where the serve
-  landed, as the stats read it, so
-  a serve that bounces on the server's own side can't be told from one on the receivers' half.
+  landed, as the stats read it, so a serve that bounces on the server's own side can't be told
+  from one on the receivers' half.
 - Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
