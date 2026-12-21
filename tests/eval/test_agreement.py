@@ -113,6 +113,21 @@ def test_agreement_appends_to_its_csv_with_the_conditional_write(bucket, monkeyp
     assert len(from_csv((bucket.store.root / CSV).read_text())) == 2 * len(rows) + 1
 
 
+@pytest.mark.parametrize(("start_t", "used"), [(10.0, True), (20.0, False)])
+def test_gold_versions_names_rally_gold_only_when_a_scored_game_overlaps_it(bucket, start_t, used):
+    """Robby's rally gold game starts inside the scored g1, or with g2, which marti left open."""
+    rallies = example("rallies") | {"video_id": V1, "labeller": "robby"}
+    rallies["games"][0]["start_t"] = start_t
+    bucket.write_json(f"labels/gold-rallies/{V1}/robby/v1.json", rallies)
+    result = agreement(bucket)
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / CSV).read_text())
+    named = f"{V1} gold-rallies robby v1; " if used else ""
+    assert {r.gold_versions for r in rows} == {
+        f"{V1} gold-events robby v1; {named}{V1} run-gold-events marti v1"
+    }
+
+
 @pytest.mark.parametrize("labellers", [("robby", "lee"), ("lee", "marti")])
 def test_a_video_without_both_labellers_is_refused(bucket, labellers):
     result = agreement(bucket, V1, *labellers)

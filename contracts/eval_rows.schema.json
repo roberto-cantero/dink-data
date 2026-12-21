@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/roberto-cantero/dink-data/contracts/eval_rows.schema.json",
-  "title": "DinkData eval results (eval/{run_id}.csv rows)",
+  "title": "DinkData eval results (eval/{run_id}.csv and eval/agreement/{video_id}.csv rows)",
   "$comment": "Generated from src/dinkdata/contracts/ by `uv run dink contracts export`. Don't edit by hand. Rules JSON Schema can't express, such as ordering, ids and the gold score, are checked by the pydantic models.",
   "$defs": {
     "EvalRow": {
       "additionalProperties": false,
-      "description": "One metric for one camera setup, or for every video of the split.",
+      "description": "One metric for one camera setup, or for every video scored. A row of\n`eval/{run_id}.csv` scores a run. A row of `eval/agreement/{video_id}.csv` scores one\nlabeller's gold against another's on one video.",
       "properties": {
         "schema": {
           "const": "dinkdata.eval_rows/v1",
@@ -14,7 +14,7 @@
           "type": "string"
         },
         "run_id": {
-          "description": "A pipeline run, as in runs/.",
+          "description": "A pipeline run, as in runs/, or 'agreement' in eval/agreement/{video_id}.csv.",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
           "title": "Run Id",
           "type": "string"
