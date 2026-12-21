@@ -277,7 +277,7 @@ as section 10 describes.
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
 | Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
-| Partner identity | The server's identity is right at a high rate, set after the M0 spike, for the near and the far team separately | Hand-labelled serves, then the rally-level gold set |
+| Partner identity | The server's identity is right at 95% or more of the serves where the pipeline names a server, for the near and the far team and each framing, with the share of unknown serves under a ceiling per framing | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
 
 "Off by at most 1" is easy to meet for stats that are often 0 to 3 per player-game, such as
@@ -634,11 +634,17 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    named the server at 58 of 58 serves. On a camera whose near baseline corners fall outside
    the frame, the near server was missing at 17 of 61 serves and named right at 37 of the
    other 44, while the far team stayed at 66 of 66. So the framing, not the far team's size,
-   is the risk. M2 gives a serve with an unseen or cut-off near server an unknown identity
-   instead of a guess. Calibration records whether all four corners are in frame, and the
-   eval reports partner identity per framing, for the near and far team. Per-player serve
-   stats ship only for the camera setups that pass. On the others, rally winners lean on the
-   ball from M3.
+   is the risk. M2 gives a serve an unknown identity instead of a guess when the server has
+   no id, or when their colours fit their partner's profile better than their own. A cut-off
+   server isn't unknown for that alone: on dev, near servers behind the baseline were cut off
+   at about 60% of serves on every framing, and those serves were named right at 169 of 171
+   (#189). The serve keeps the team's best guess in `server` with a `serve.conf` below 0.5,
+   and the rally's `conf` takes the team-level serve confidence, so an unknown partner never
+   drops a rally whose team, side and winner are known. The framing, whether all four court
+   corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
+   field of its own. The eval reports partner identity per framing, for the near and far team,
+   with the share of unknown serves next to it. Per-player serve stats ship only for the
+   framings that pass. On the others, rally winners lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from
    which side and who receives. Internally it also notes whether each team stands on its
    starting sides, which hints at score parity. Players who lose track of the score and teams
@@ -657,8 +663,9 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on
    in view, so this end is usually late on purpose: every event must fall inside the rally. The
    events stage then moves `end_frame` back to the deciding event when the grammar finds one
-   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, tuned on train ball
-   labels. The gap is tuned on train or dev, and the eval table reports both end rules
+   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting
+   value of 0.5, kept because its version scored better on dev (#155). The gap is tuned on dev
+   (#188), and the eval table reports both end rules
    (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
@@ -829,7 +836,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 
 | Mode | Milestone | Keys |
 |---|---|---|
-| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. R moves the nearest rally start or end. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
+| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. S moves the nearest rally start, D the nearest rally end and R whichever is nearer. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
 | Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
@@ -937,7 +944,7 @@ catalog/catalog.parquet, catalog/id_map.parquet (private)
 videos/{video_id}.mp4, videos/{video_id}.frames.parquet
 cameras/{camera_id}/v{n}/camera.json and clicks.json
 labels/gold-events/{video_id}/{labeller}/v{n}.json
-labels/gold-drafts/{video_id}/claude/v{n}.json
+labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/claude/rallies/v{n}.json
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
@@ -1013,8 +1020,9 @@ To label a full-event game, label its rallies in rally mode first, because event
 on them. Then open it with `dink studio --label <video_id> --labeller <handle>`. Rally gold
 keeps the rallies, games and serves, so fix those in rally mode and reopen. Until the camera is
 calibrated, each bounce keeps the pixel you clicked.
-1. In a rally pass at 2× speed, press R at each serve contact and again when the ball is dead.
-   R moves the nearest rally start or end, and Enter accepts one that is already right.
+1. In a rally pass at 2× speed, press S at each serve contact and D when the ball is dead.
+   S moves the nearest rally start, D the nearest rally end, and R whichever of the two is
+   nearer. Enter accepts one that is already right.
 2. In an event pass, step frame by frame. Press H and a player number at each contact, B and
    a click at each bounce, X if the bounce is out of view, and N for the net.
 3. Confirm the proposed end reason and winner of each rally, or press E and a number for the
@@ -1114,7 +1122,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Gate | Requirement | Milestone |
 |---|---|---|
 | Partner identity | Accuracy at the serve measured for near and far teams, and a target agreed before M2 starts | M0 spike |
-| Serve states | Server identity at or above the target set after the M0 spike, for near and far teams | M2 |
+| Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
 | Game boundaries | A target set after the first measurement on dev | M2 |

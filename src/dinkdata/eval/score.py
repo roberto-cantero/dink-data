@@ -27,7 +27,7 @@ from dinkdata.eval.bounces import score_bounces, uncalibrated_notes
 from dinkdata.eval.calibration import review_notes, score_calibration
 from dinkdata.eval.events import score_attribution, score_events
 from dinkdata.eval.feet import feet_notes, score_feet
-from dinkdata.eval.games import score_games
+from dinkdata.eval.games import game_notes, score_games
 from dinkdata.eval.gpu_time import gpu_time_notes, score_gpu_time
 from dinkdata.eval.highlights import highlight_notes, score_highlights
 from dinkdata.eval.load import EvalSet
@@ -88,6 +88,7 @@ def notes(eval_set: EvalSet) -> list[str]:
         *uncalibrated_notes(eval_set),
         *unmapped_notes(eval_set),
         *unfinished_notes(eval_set),
+        *game_notes(eval_set),
         *partner_notes(eval_set),
         *feet_notes(eval_set),
         *highlight_notes(eval_set),

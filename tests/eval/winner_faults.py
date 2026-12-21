@@ -17,7 +17,7 @@ import json
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
-from tests.eval.bucket import RUN, V2, Bucket
+from tests.eval.bucket import RUN, V1, V2, Bucket
 
 _GOLD = f"labels/gold-rallies/{V2}/marti/v1.json"
 _RUN = f"runs/{RUN}/{V2}/events.json"
@@ -61,7 +61,7 @@ WINNER_TABLE = """\
 | 1 (1 to 1), n=2 |
 | games | boundaries_right | 1 (1 to 1), n=3 | 1 (1 to 1), n=1 | 1 (1 to 1), n=2 |
 | games | missed_games | 0 (0 to 0), n=3 | 0 (0 to 0), n=1 | 0 (0 to 0), n=2 |
-| games | extra_games | 0 (0 to 0), n=3 | 0 (0 to 0), n=1 | 0 (0 to 0), n=2 |
+| games | extra_games | not measured | not measured | not measured |
 """
 
 _NO_LABELS = "dtl_low: no game has rally gold, which records rule deviations"
@@ -73,7 +73,13 @@ _UNMEASURED = {
 }
 """Why V1's setup has no value: its matched rally is settled and its game has no rally gold."""
 
-WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items())
+_NOT_COVERED = "no recording has gold over every game"
+WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items()) + (
+    f"- games extra_games: {_NOT_COVERED}\n"
+    f"- games extra_games: dtl_low: {_NOT_COVERED}\n"
+    f"- games extra_games: diagonal: {_NOT_COVERED}\n"
+)
+"""The reasons of the rally-winner rows, then of the game-boundary rows."""
 
 _VALUES: list[tuple[str, tuple[float, float, float], int, tuple[float, float, float], int]] = [
     ("accuracy", (4 / 5, 1 / 2, 1), 1, (3 / 4, 1 / 2, 1), 4),
@@ -113,8 +119,23 @@ WINNER_ROWS = [
 """The CSV rows, as test_smoke.py lists them."""
 
 GAME_ROWS = [
-    (setup, "games", metric, value, value, value, n, "ok", None)
-    for metric, value in (("boundaries_right", 1), ("missed_games", 0), ("extra_games", 0))
-    for setup, n in (("all", 3), ("dtl_low", 1), ("diagonal", 2))
+    *(
+        (setup, "games", metric, value, value, value, n, "ok", None)
+        for metric, value in (("boundaries_right", 1), ("missed_games", 0))
+        for setup, n in (("all", 3), ("dtl_low", 1), ("diagonal", 2))
+    ),
+    *(
+        (setup, "games", "extra_games", None, None, None, 0, "not_measured", reason)
+        for setup, reason in (
+            ("all", _NOT_COVERED),
+            ("dtl_low", f"dtl_low: {_NOT_COVERED}"),
+            ("diagonal", f"diagonal: {_NOT_COVERED}"),
+        )
+    ),
 ]
-"""Every gold game's run game starts at gold's first serve and ends on gold's last rally."""
+"""Every gold game's run game starts at gold's first serve and ends on gold's last rally. Gold
+leaves both recordings 11 minutes or more uncovered, so extra games aren't judged."""
+GAME_NOTES = (
+    f"- {V1}: the extra-game row leaves it out, because gold leaves 13 minutes uncovered.\n"
+    f"- {V2}: the extra-game row leaves it out, because gold leaves 11 minutes uncovered.\n"
+)

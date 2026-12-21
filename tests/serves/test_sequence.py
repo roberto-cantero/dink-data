@@ -2,9 +2,9 @@
 
 import pytest
 
+from dinkdata.contracts.games import KNOWN_SERVER_CONF
 from dinkdata.players.rallies import ServeCall
 from dinkdata.serves.sequence import (
-    KNOWN_CONF,
     RULES_CONF,
     SETTLED_CONF,
     rally_winners,
@@ -15,8 +15,8 @@ from dinkdata.serves.sequence import (
 def serve(
     t: float, server: str, side: str = "right", half: str | None = None, conf: float = 1.0
 ) -> ServeCall:
-    """A serve as the rallies stage calls it, with `serve.conf`. Team A stands near unless
-    `half` says otherwise."""
+    """A serve as the rallies stage calls it, with `serve.conf` and a known serving team. Team A
+    stands near unless `half` says otherwise."""
     team_a_near = server in ("p1", "p2")
     return ServeCall(
         t=t,
@@ -26,6 +26,7 @@ def serve(
         frame=int(t * 10),
         receiver=None,
         conf=conf,
+        team_conf=1.0,
         formation_start_t=t - 1.0,
     )
 
@@ -104,7 +105,7 @@ def test_the_other_team_serving_next_settles_the_rally_even_with_unknown_servers
 
 
 def test_a_server_at_exactly_the_known_confidence_is_known():
-    first, _ = rally_winners([serve(0, "p1", conf=KNOWN_CONF), serve(20, "p1", "left")])
+    first, _ = rally_winners([serve(0, "p1", conf=KNOWN_SERVER_CONF), serve(20, "p1", "left")])
     assert first.conf == pytest.approx(SETTLED_CONF)
 
 

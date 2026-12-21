@@ -32,8 +32,6 @@ SETTLED_CONF = 0.9
 RULES_CONF = 0.5
 """Confidence of a winner only the rules give: the partner serves next, or the same team serves
 next and a server is unknown."""
-KNOWN_CONF = 0.5
-"""A serve whose `serve.conf` is below this has an unknown server (`Serve.conf`)."""
 
 
 @dataclass(frozen=True)

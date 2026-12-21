@@ -41,10 +41,10 @@ def match_games(gold: Sequence[G], run: Sequence[R]) -> list[tuple[G, R]]:
     Games that only touch or don't overlap stay unpaired. Pairs come in gold order.
     """
     overlaps = [
-        (_overlap(g, r), i, j)
+        (overlap_length(g, r), i, j)
         for i, g in enumerate(gold)
         for j, r in enumerate(run)
-        if _overlap(g, r) > 0
+        if overlap_length(g, r) > 0
     ]
     overlaps.sort(key=lambda o: (-o[0], o[1], o[2]))
     used_gold: set[int] = set()
@@ -121,8 +121,9 @@ def times(item: Timed) -> tuple[float, float]:
 
 def overlaps(a: Timed, b: Timed) -> bool:
     """True when two spans share some time. Spans that only touch don't."""
-    return _overlap(a, b) > 0
+    return overlap_length(a, b) > 0
 
 
-def _overlap(a: Timed, b: Timed) -> float:
+def overlap_length(a: Timed, b: Timed) -> float:
+    """Seconds two spans share, negative when they are apart."""
     return min(a.end_t, b.end_t) - max(a.start_t, b.start_t)

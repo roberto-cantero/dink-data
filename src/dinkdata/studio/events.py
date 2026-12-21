@@ -7,8 +7,9 @@ only. Every `t` here comes from the video's frame times, so a `t` can't drift fr
 
 A rally's start, end and winner start as suggestions from rally gold. The labeller accepts or
 replaces each one, and a rally is reviewed once all three are settled and it has an end reason.
-No camera is calibrated yet, so a bounce keeps the pixel the labeller clicked, and `court_xy`
-and `in` stay null until a calibration maps them.
+Events mode doesn't use a calibration, so a bounce keeps the pixel the labeller clicked, and
+`court_xy` and `in` stay null. Eval maps the bounces to feet with the video's calibration
+(`eval/gold_log.py`).
 """
 
 import bisect
@@ -189,9 +190,12 @@ class Basis:
         )
 
 
-def boundary_near(marks: Marks, basis: Basis, frame: int) -> tuple[int, Boundary]:
-    """The rally and boundary that R moves: the start or end nearest `frame`. A boundary the
-    labeller rejected counts at its suggestion."""
+def boundary_near(
+    marks: Marks, basis: Basis, frame: int, only: Boundary | None = None
+) -> tuple[int, Boundary]:
+    """The rally and boundary that R moves: the start or end nearest `frame`. S and D pass
+    `only`, so they move the nearest start or the nearest end. A boundary the labeller rejected
+    counts at its suggestion."""
     best: tuple[int, int, Boundary] | None = None
     for i, r in enumerate(marks.rallies):
         g = basis.rally(r.id)
@@ -200,6 +204,8 @@ def boundary_near(marks: Marks, basis: Basis, frame: int) -> tuple[int, Boundary
             ("end", r.end_frame, g.end if g else None),
         )
         for name, value, fallback in candidates:
+            if only is not None and name != only:
+                continue
             at = value if value is not None else fallback
             if at is None:
                 continue
