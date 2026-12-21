@@ -97,7 +97,7 @@ def game_notes(eval_set: EvalSet) -> list[str]:
                 f"{video.video_id}: the extra-game row leaves it out, because the catalog has no "
                 "length for it."
             )
-        elif gap > UNCOVERED_S + _TOLERANCE_S:
+        elif not _covered(gap):
             notes.append(
                 f"{video.video_id}: the extra-game row leaves it out, because gold leaves "
                 f"{gap / 60:.0f} minutes uncovered."
@@ -117,11 +117,13 @@ def uncovered_s(video: VideoInputs) -> float | None:
 
 def _judge(video: VideoInputs) -> list[_Judged]:
     gold = [g for _, g in gold_games(video)]
+    if not gold:
+        return []
     run = [] if video.run.events is None else video.run.events.games
     pairs = match_games(gold, run)
     run_of = {id(g): r for g, r in pairs}
     gap = uncovered_s(video)
-    covered = gap is not None and gap <= UNCOVERED_S + _TOLERANCE_S
+    covered = gap is not None and _covered(gap)
     extras = {id(g): 0 for g in gold}
     paired = {id(r) for _, r in pairs}
     for game in run:
@@ -138,6 +140,10 @@ def _judge(video: VideoInputs) -> list[_Judged]:
             )
         )
     return judged
+
+
+def _covered(uncovered: float) -> bool:
+    return uncovered <= UNCOVERED_S + _TOLERANCE_S
 
 
 def _closest(gold: Sequence[GoldGame], run: Game) -> GoldGame:

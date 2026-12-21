@@ -173,7 +173,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
   can't settle. `last_rally_accuracy` covers each game's last rally, which has no next serve. A
   replay's serve counts as the next serve of the rally before it. The M2 rally-winner gate reads
-  `settled_accuracy`.
+  `settled_accuracy`. Gold always names the server, so a rally the run left unsettled because
+  its server is unknown still counts here when gold settles it.
 - `settled_share` is the share of gold rallies with a known winner that are settled, matched or
   not, with `n` those gold rallies. It says how much of the game the M2 gate covers. It is
   information, with no better direction.

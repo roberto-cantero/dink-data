@@ -48,6 +48,7 @@ METRICS = [
 
 _NO_LABELS = "no game has rally gold, which records rule deviations"
 _NO_DEVIATION = "no game has a gold rule deviation"
+_NO_GOLD_WINNER = "no gold rally has a known winner"
 _ALL_DEVIATED = "every game has a gold rule deviation"
 
 
@@ -72,8 +73,7 @@ def score_rally_winners(eval_set: EvalSet) -> list[EvalRow]:
             games[metric].append(GameRatio(setup, sum(right), len(right), empty))
         groups = _gold_groups(game)
         settled = sum(g == "settled" for g in groups)
-        no_winner = "no gold rally has a known winner"
-        games[SETTLED_SHARE].append(GameRatio(setup, settled, len(groups), no_winner))
+        games[SETTLED_SHARE].append(GameRatio(setup, settled, len(groups), _NO_GOLD_WINNER))
         with_deviations, without_deviations = _by_deviations(game, judged)
         games[WITH_DEVIATIONS].append(with_deviations)
         games[WITHOUT_DEVIATIONS].append(without_deviations)
