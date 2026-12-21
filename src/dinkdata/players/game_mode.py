@@ -10,8 +10,9 @@ side, which only a replay or a missed serve allows. So each run gets one label.
 
 A run is a `drill` when its serves come less than `MIN_RHYTHM_S` apart at the median, or when at
 least `REPEAT_SHARE` of its serve pairs repeat the server and side. Serve practice looks like
-this. Only pairs where both servers are known count, because an unknown server's id is the
-team's best guess (#187 decision 3). A run that isn't a drill is a `game` when it has at least
+this. A repeat counts only when both servers are known, because an unknown server's id is the
+team's best guess (#187 decision 3). The share is of every pair, so unknown servers never push
+a game towards `drill`. A run that isn't a drill is a `game` when it has at least
 `MIN_GAME_SERVES` serves. Every other run is a `warmup`: a few formations while the players warm
 up.
 
@@ -46,8 +47,8 @@ MIN_RHYTHM_S = 8.0
 """Serves closer than this at the median leave no time for a rally, so the run is a drill. Dev
 game runs have medians from 11.4 to 43.2 s."""
 REPEAT_SHARE = 0.75
-"""A run where at least this share of serve pairs with two known servers repeat the server and
-side is a drill.
+"""A run is a drill when repeats of the server and side between two known servers make up at
+least this share of all its serve pairs.
 Set on dev (#190) from 0.5, the first guess. Partner swaps (K7) and missed serves make repeats in
 real games too: one dev game run reached 0.46."""
 IDLE_S = 120.0
@@ -74,13 +75,12 @@ def _is_drill(calls: Sequence[ServeCall]) -> bool:
     gaps = [after.t - before.t for before, after in pairs]
     if median(gaps) < MIN_RHYTHM_S:
         return True
-    named = [
-        (before, after) for before, after in pairs if before.server_known and after.server_known
-    ]
     repeats = sum(
-        after.server == before.server and after.side == before.side for before, after in named
+        after.server == before.server and after.side == before.side
+        for before, after in pairs
+        if before.server_known and after.server_known
     )
-    return bool(named) and repeats >= REPEAT_SHARE * len(named)
+    return repeats >= REPEAT_SHARE * len(pairs)
 
 
 def label_runs(calls: Sequence[ServeCall]) -> list[Run]:

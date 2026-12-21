@@ -109,6 +109,14 @@ def test_an_unknown_server_doesnt_count_as_a_repeat():
     assert types(named) == ["drill"]
 
 
+def test_one_known_repeat_among_unknown_servers_doesnt_make_a_drill():
+    """Repeats count against every pair, so unknown servers never push a game towards drill."""
+    calls = game(0.0)
+    calls[11] = replace(calls[11], server=calls[10].server, side=calls[10].side)
+    calls = [c if i in (10, 11) else replace(c, conf=0.25) for i, c in enumerate(calls)]
+    assert types(calls) == ["game"]
+
+
 def test_a_missed_serve_or_two_doesnt_break_a_game():
     calls = game(0.0)
     del calls[5:7]
