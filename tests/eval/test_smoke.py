@@ -193,6 +193,21 @@ def test_a_per_kind_gold_labeller_changes_only_that_kind(bucket):
 
 
 @pytest.mark.parametrize(
+    "values",
+    [
+        ["robby", "gold-rallies=marti"],
+        ["gold-rallies=marti", "robby"],
+    ],
+)
+def test_a_per_kind_gold_labeller_wins_over_a_bare_handle_in_either_order(bucket, values):
+    args = [arg for value in values for arg in ("--gold-labeller", value)]
+    result = run_eval(bucket, "--split", "dev", *args)
+    assert result.exit_code == 0, result.output
+    rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())
+    assert rows[-1].gold_versions == ROBBY_GOLD.replace("gold-rallies robby", "gold-rallies marti")
+
+
+@pytest.mark.parametrize(
     "value", ["events=robby", "gold-events=", "=robby", "gold-events=Robby", "robby marti"]
 )
 def test_a_malformed_gold_labeller_is_refused(bucket, value):
