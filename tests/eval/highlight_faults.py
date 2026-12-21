@@ -2,14 +2,15 @@
 
 Every clip holds its run rally and ends before the run's next serve, as the loader requires.
 
-V1's clips: the matched first rally passes. The second rally has no gold match, because the
-run ends it 0.8 s late, so its clip fails. The clip of the run game at 21 to 29 s is outside
-gold, and the clip inside the unfinished gold game counts nowhere.
+V1's clips: the matched first rally passes. The run ends the second rally 0.8 s late, so the
+rally rows don't pair it, but its clip is judged on the gold rally it overlaps and holds all of
+it, so it passes. The clip of the run game at 21 to 29 s is outside gold, and the clip inside
+the unfinished gold game counts nowhere.
 
 V2's clips: both clips of the event gold game pass. In the rally gold game, the first clip
 starts at the run's serve, after the gold serve, and fails. The second rally has two clips: p1's
-passes and p3's runs into the next gold serve. The clip of the run rally that matches no gold
-rally fails.
+passes and p3's runs into the next gold serve. The run's third rally is a short piece of the
+gold rally at 121 to 129 s, so its clip misses most of that rally and fails.
 """
 
 from tests.eval.bucket import RUN, V1, V2, Bucket
@@ -36,18 +37,18 @@ def add_highlight_faults(bucket: Bucket) -> None:
 
 
 HIGHLIGHT_TABLE = """\
-| highlights | clips_with_whole_rally | 0.5 (0.25 to 1), n=8 | 0.5 (0.5 to 0.5), n=2 \
+| highlights | clips_with_whole_rally | 0.625 (0.25 to 1), n=8 | 1 (1 to 1), n=2 \
 | 0.5 (0.25 to 1), n=6 |
 | highlights | outside_gold_games | 1 (0 to 2), n=2 | 1 (1 to 1), n=1 | 0 (0 to 0), n=1 |
 """
 
 HIGHLIGHT_ROWS = [
-    ("all", "highlights", "clips_with_whole_rally", 4 / 8, 1 / 4, 1, 8, "ok", None),
-    ("dtl_low", "highlights", "clips_with_whole_rally", 1 / 2, 1 / 2, 1 / 2, 2, "ok", None),
+    ("all", "highlights", "clips_with_whole_rally", 5 / 8, 1 / 4, 1, 8, "ok", None),
+    ("dtl_low", "highlights", "clips_with_whole_rally", 1, 1, 1, 2, "ok", None),
     ("diagonal", "highlights", "clips_with_whole_rally", 3 / 6, 1 / 4, 1, 6, "ok", None),
     ("all", "highlights", "outside_gold_games", 1, 0, 2, 2, "ok", None),
     ("dtl_low", "highlights", "outside_gold_games", 1, 1, 1, 1, "ok", None),
     ("diagonal", "highlights", "outside_gold_games", 0, 0, 0, 1, "ok", None),
 ]
-"""The CSV rows, as test_smoke.py lists them. The share pools V1's game (1 of 2 clips) and
+"""The CSV rows, as test_smoke.py lists them. The share pools V1's game (2 of 2 clips) and
 V2's games (2 of 2 and 1 of 4). The outside count's `n` is the videos with a highlights.json."""

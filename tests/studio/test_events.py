@@ -101,6 +101,14 @@ def test_r_moves_the_rally_boundary_nearest_the_playhead(basis, t, expected):
     assert events.boundary_near(basis.suggested(), basis, nearest(t)) == expected
 
 
+@pytest.mark.parametrize(
+    ("t", "field", "expected"),
+    [(0.65, "start", (1, "start")), (0.75, "end", (0, "end")), (0.15, "end", (0, "end"))],
+)
+def test_s_and_d_move_only_the_nearest_start_or_end(basis, t, field, expected):
+    assert events.boundary_near(basis.suggested(), basis, nearest(t), only=field) == expected
+
+
 def test_r_finds_a_rejected_boundary_at_its_suggestion(basis):
     marks = basis.suggested()
     marks.rallies[1].start_frame = None

@@ -95,6 +95,14 @@ def test_a_rally_won_on_the_players_own_serve_scores_for_that_player_only():
     assert not [p for p in picks_of(selection, "p2") if "serve_won" in p.reasons]
 
 
+def test_a_win_on_an_unknown_servers_serve_earns_no_serve_bonus():
+    """Below 0.5, `serve.server` is only the team's best guess (#189)."""
+    game = log([(0, 5, "p1", "A"), (20, 25, "p1", "B")])
+    game.games[0].rallies[0].serve.conf = 0.25
+    selection = select_rallies(game)
+    assert not [p for p in picks_of(selection, "p1") if "serve_won" in p.reasons]
+
+
 def test_a_win_known_only_from_the_side_out_rules_earns_no_serve_bonus():
     """The partner serving next can't tell a loss from a forgotten swap (DESIGN 6.9), so the
     rally's confidence is at most RULES_CONF and the win doesn't count for the reel."""

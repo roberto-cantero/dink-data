@@ -220,8 +220,9 @@ async function addEvent(type, extra) {
   changed();
 }
 
-async function moveBoundary() {
-  const body = playing() ? { marks, t: video.currentTime } : { marks, frame };
+async function moveBoundary(field) {
+  const at = playing() ? { t: video.currentTime } : { frame };
+  const body = { marks, ...at, ...(field ? { field } : {}) };
   const { ok, data } = await api("/api/boundary", body);
   if (!ok) return say(data.detail || "Couldn't move a boundary.", true);
   const r = marks.rallies[data.rally];
@@ -385,6 +386,8 @@ $("strip").addEventListener("click", (event) => {
 
 // ---- keys ----
 
+$("save").addEventListener("click", save);
+
 document.addEventListener("keydown", (event) => {
   if (!session || event.target.closest?.("input, select, textarea")) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -416,7 +419,9 @@ document.addEventListener("keydown", (event) => {
     ArrowDown: () => stepRally(1),
     "[": () => rate(-1),
     "]": () => rate(1),
-    r: moveBoundary,
+    r: () => moveBoundary(),
+    s: () => moveBoundary("start"),
+    d: () => moveBoundary("end"),
     h: () => { pending = "h"; },
     b: () => { pause(); pending = "b"; },
     w: () => { pending = "w"; },

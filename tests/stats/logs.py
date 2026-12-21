@@ -61,12 +61,13 @@ def rally(
     replay: bool = False,
     reviewed: bool = False,
     conf: float = 0.9,
+    serve_conf: float = 0.95,
 ) -> dict:
     """One rally. A replay gets no winner, as the contract requires."""
     if replay:
         winner = None
     return {
-        "serve": {"server": server, "side": side, "receiver": receiver, "conf": 0.95},
+        "serve": {"server": server, "side": side, "receiver": receiver, "conf": serve_conf},
         "winner_team": winner,
         "winner_source": None if winner is None else "ball",
         "replay": replay,

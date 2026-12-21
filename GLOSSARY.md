@@ -105,6 +105,9 @@ Knowing which of a team's two players is which, especially at the serve.
 **Serve state**:
 What the cameras show at a serve: the serving team, the serving player, the side they serve from and who receives.
 
+**Unknown server**:
+A serve whose server the pipeline can't name, with `serve.conf` below 0.5. The serve keeps the team's best guess, and stats and the partner-identity accuracy leave it out.
+
 ## Footage
 
 **Recording**:
@@ -121,6 +124,9 @@ One fixed PickleCam camera filming one court.
 **Camera setup**:
 How a camera is mounted: down-the-line low (2 m or below), down-the-line high (above 2 m), or diagonal.
 _Avoid_: angle, view
+
+**Framing**:
+Whether all four court corners are in frame for a camera's calibration: `all_corners` or `corners_cut`.
 
 **Down-the-line**:
 A camera behind one baseline, looking down the centre line.
