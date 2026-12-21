@@ -23,7 +23,7 @@ hand. `docs/DESIGN.md` section 7 lists every format, and ADR 0005 records the de
 | `run.schema.json` | `run.RunRecord`, each stage's status, device and seconds in one run of one video (`run.json`) | Both |
 | `stats.schema.json` | `stats.Stats`, one entry per game, subject and stat | Robby |
 | `patch.schema.json` | `patch.Patch`, corrections to one run. `patch.apply_patch` gives the patched `events.json` | Robby |
-| `eval_rows.schema.json` | `eval_rows.EvalRow`, rows of `eval/{run_id}.csv`. `eval_rows.to_csv` and `eval_rows.from_csv` write and read the file | Both |
+| `eval_rows.schema.json` | `eval_rows.EvalRow`, rows of `eval/{run_id}.csv` and `eval/agreement/{video_id}.csv`. `eval_rows.to_csv` and `eval_rows.from_csv` write and read the file | Both |
 
 Each `*.example.json` is a synthetic example that validates against its schema. The pydantic
 models also check rules JSON Schema can't express, such as ordering, ids and the score as

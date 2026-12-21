@@ -54,7 +54,10 @@ SOURCES: dict[str, tuple[Any, str]] = {
     "run": (RunRecord, "DinkData run record (run.json)"),
     "stats": (Stats, "DinkData per-player stats (stats.json)"),
     "patch": (Patch, "DinkData corrections to a run (patch.json)"),
-    "eval_rows": (list[EvalRow], "DinkData eval results (eval/{run_id}.csv rows)"),
+    "eval_rows": (
+        list[EvalRow],
+        "DinkData eval results (eval/{run_id}.csv and eval/agreement/{video_id}.csv rows)",
+    ),
 }
 
 
