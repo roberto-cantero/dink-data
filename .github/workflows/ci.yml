@@ -24,6 +24,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # gitleaks reads the whole history
+      # The pre-commit gitleaks hook reads only staged changes, and CI has none (K1). This scans
+      # every commit behind the PR, so a secret added and later removed still fails.
+      # Keep the version equal to the one in .pre-commit-config.yaml.
+      - name: Scan commits for secrets (gitleaks 8.30.0)
+        timeout-minutes: 3
+        env:
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.0
+          GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+        run: |
+          tgz="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 \
+            -o "$tgz" "$GITLEAKS_URL/gitleaks_8.30.0_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $tgz" | sha256sum --check --strict
+          tar -xzf "$tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts=HEAD --redact --no-banner .
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
