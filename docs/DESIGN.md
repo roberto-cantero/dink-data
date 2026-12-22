@@ -1300,7 +1300,7 @@ dedicated GPU servers.
 ```
 src/dinkdata/  contracts data video court ball players events serves stats report highlights eval studio, cli.py
 studio-ui/     contracts/ (generated)    tests/ (synthetic fixtures)
-docs/          DESIGN.md and its PDF, STATS COURT DATA LABELLING EVAL OPERATIONS KNOWN-ISSUES, adr/, agents/, diagrams/
+docs/          DESIGN STATS COURT DATA LABELLING EVAL OPERATIONS KNOWN-ISSUES, adr/, agents/, diagrams/
 GLOSSARY.md  CLAUDE.md  README.md  LICENSE (AGPL-3.0)  pyproject.toml  uv.lock  Makefile  .github/
 ```
 
