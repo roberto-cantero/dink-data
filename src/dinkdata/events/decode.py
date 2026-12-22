@@ -8,8 +8,7 @@ hitter's own half, ends the rally. M3 replaces this with Viterbi behind the same
 
 The end reason comes from what follows the last hit (docs/LABELLING.md, End reasons), and no
 event after the one that decides it is kept. The rally keeps the rallies stage's end, because v0
-guesses the deciding event badly: moving the end to it took matched rallies on dev from 79 to 61
-of 853 (#214). Every event stays inside the rally.
+guesses the deciding event badly (DESIGN 6.8, #214). Every event stays inside the rally.
 
 The rally's `conf` is the confidence in its boundaries and winner, and v0 keeps the rallies
 stage's value. Each event keeps its own `conf`, and a stat item takes the lowest of the rally's
@@ -146,7 +145,8 @@ def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -
     reason, deciding = _end(placed, scene)
     if deciding is not None:
         # The one place to move the rally's end to `deciding`, once a dev table shows that its
-        # end is better than the rallies stage's (#214).
+        # end is better than the rallies stage's (#214). The stage reads back its own
+        # events.json, so a second run would then decode inside the moved end.
         kept = [e for e in placed.events if e.frame <= deciding.frame]
         placed = placed.model_copy(update={"events": kept})
     return Rally.model_validate(

@@ -438,9 +438,10 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it may set the
-winner from the ball when the ball winner passes its threshold (section 6.8). Highlights runs
-last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
+events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower
+`conf` and set the winner from the ball when the ball winner passes its threshold (section
+6.8). Highlights runs last, so the reels cut the final rallies. A stage whose files
+exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
 earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
@@ -711,8 +712,8 @@ first hit within 3 s of the rally's start, by the known server. A serve or retur
 hit with no bounce gets a bounce inserted with `conf` 0.1. A second bounce needs twice the
 evidence of a hit, because it ends the rally. The end reason comes from what follows the last
 hit, and no event after the deciding one is kept. The rally keeps the rallies stage's end.
-Moving it back to the deciding event follows the labelling rule, but v0 guesses that event
-badly: on dev it moved 280 of 902 ends earlier and took matched rallies from 79 to 61 of 853
+The labelling rule ends a rally at the deciding event, but v0 guesses that event badly. Moving
+the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
 (#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
 null. Without a camera bounces have no `court_xy` or `in`, and the end reason is null. v0 never
 writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder interface.

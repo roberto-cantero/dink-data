@@ -52,13 +52,17 @@ def test_serve_return_third_shot_and_net_error(tmp_path, played):
     assert rally.conf == played.log.games[0].rallies[0].conf
 
 
-def test_the_rally_keeps_its_end_and_no_event_after_the_deciding_one(tmp_path, played):
-    before = played.log.games[0].rallies[0]
-    rally = stage(tmp_path, played).games[0].rallies[0]
+def test_the_rally_keeps_its_end_and_no_event_after_the_deciding_one(tmp_path):
+    """The serve lands out and bounces again before the rallies stage's end."""
+    wide = play([Shot("p1", 0.0, (14.0, 9.0), 1.1)], seconds=2.5)
+    before = wide.log.games[0].rallies[0]
+    first, second = (frame for frame, _ in wide.truth.bounces[:2])
+    assert second < before.end_frame
 
-    assert rally.end_reason == "net"
-    assert rally.events[-1].type == "net"
-    assert rally.events[-1].frame < before.end_frame
+    rally = stage(tmp_path, wide).games[0].rallies[0]
+
+    assert rally.end_reason == "out"
+    assert abs(rally.events[-1].frame - first) <= NEAR
     assert (rally.end_frame, rally.end_t) == (before.end_frame, before.end_t)
 
 
