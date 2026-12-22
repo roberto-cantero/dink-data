@@ -61,6 +61,8 @@ class Clip:
     """Frames x 2. NaN where the crop doesn't show a ball."""
     judged: np.ndarray
     """Frames, bool. A frame a person judged."""
+    masked: int
+    """Balls a person saw where the crop is black, so no tracker with this crop can find them."""
     radius: np.ndarray
     """The gate's radius in crop pixels, across and down."""
 
@@ -112,8 +114,12 @@ def load_clips(
     def load(file: LabelFile) -> list[Clip]:
         return _video_clips(folder, videos, file, height, width)
 
+    found: list[Clip] = []
     with ThreadPoolExecutor(READERS) as pool:
-        found = [clip for clips in pool.map(load, labels) for clip in clips]
+        for done, clips in enumerate(pool.map(load, labels), 1):
+            found += clips
+            if done % 10 == 0 or done == len(labels):
+                log(f"read the clips of {done} of {len(labels)} videos")
     clips = [c for c in found if len(c) >= frames]
     if not clips:
         raise ClipError(f"no clip has {frames} labelled frames in a row")
@@ -123,6 +129,7 @@ def load_clips(
     log(
         f"{len(clips)} clips of {len({c.video_id for c in clips})} train videos: {total} frames, "
         f"{judged} judged by a person, {balls} of them with a ball. "
+        f"{sum(c.masked for c in clips)} more balls are where the crop is black. "
         f"{len(found) - len(clips)} shorter clips left out"
     )
     return clips
@@ -154,7 +161,8 @@ def _video_clips(
             read = reader.iter_frames(int(index[part[0]]), int(index[part[-1]]) + 1)
             pictures = np.stack([crop.picture(frame.image) for frame in read])
         places = crop.to_crop(xy[part])
-        places[~crop.shows(places)] = np.nan
+        shown = crop.shows(places)
+        places[~shown] = np.nan
         clips.append(
             Clip(
                 video_id=file.video_id,
@@ -162,6 +170,7 @@ def _video_clips(
                 background=crop.picture(empty),
                 xy=places,
                 judged=judged[part],
+                masked=int((visible[part] & ~shown).sum()),
                 radius=RADIUS_PX * empty.shape[0] * crop.scale,
             )
         )

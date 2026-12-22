@@ -26,6 +26,7 @@ labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_fo
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
 runs/{run_id}/{video_id}/                            pipeline outputs, and run.json with each stage's status, device and seconds
 models/{name}/{version}/                             checkpoint, config, eval results
+models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
 eval/{run_id}.csv                                    metric history
 eval/agreement/{video_id}.csv                        agreement between two labellers on one video
 ```

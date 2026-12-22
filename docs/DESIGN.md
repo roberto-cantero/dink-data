@@ -569,7 +569,11 @@ start and end in milliseconds. A last window shorter than 1 minute joins the one
 1. The tracker crops the frame to the court, with room above for lobs and margin outside the
    lines for out balls. The far ball keeps more pixels than if the whole frame were shrunk. It
    masks the overlays.
-2. The input is 3 to 8 consecutive crops plus the background crop, at 288×512 to start.
+2. The input is 3 to 8 consecutive crops plus the background crop, at 576×1024 to start. At
+   288×512, the first plan, a far ball would be too small to find. On our three synthetic
+   cameras the crop saves almost nothing, because the space for lobs fills the picture. A ball
+   at the far baseline is about 4.4 px wide in the video, 1.2 px at 288×512 and 2.3 px at
+   576×1024. We haven't measured this on real cameras.
 3. A TrackNet-style encoder-decoder outputs a heat map per frame. It trains with weighted
    cross-entropy on small Gaussian targets. We write it from scratch, so the architecture can
    change later.
@@ -585,6 +589,13 @@ This is the best recipe in the 2025 benchmark, and fixed cameras suit it. The WA
 and self-training wait until v1 stops improving. On low cameras the far ball is tiny, which
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
+
+The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's
+ball is the strongest peak of its heat map when that scores at least 0.5, and `peaks` holds the
+best 3. It doesn't link peaks yet, so step 4 is open and no frame is `interpolated`.
+`dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
+until a trained one wins on dev. `ball_tracker.txt` in a run's folder names the tracker that made
+its `ball.parquet`.
 
 The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
 from the calibration, and links them into flights with constant acceleration. A flight ends at a
