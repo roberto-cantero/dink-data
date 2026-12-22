@@ -49,7 +49,8 @@ FAR_FAULT = rally(hit("p3", 1), bounce(5, 36), end="out", server="p3", receiver=
 def view(log: EventLog, framing: Framing, *a_halves: Half) -> ServeView:
     """Team A's half in each rally of the log, near for the rallies `a_halves` doesn't reach."""
     rallies = [r for g in log.games for r in g.rallies]
-    rest: list[Half] = ["near"] * (len(rallies) - len(a_halves))
+    near: Half = "near"
+    rest = [near] * (len(rallies) - len(a_halves))
     a_half = zip(rallies, [*a_halves, *rest], strict=True)
     return ServeView(framing, {r.id: {"A": a, "B": other_half(a)} for r, a in a_half})
 
@@ -129,6 +130,12 @@ def test_the_far_teams_landing_map_loses_its_serves_and_keeps_its_returns():
     assert isinstance(s.value, LandingMap)
     assert (s.value.serve, s.value.return_) == ([], [(12, 38)])
     assert (s.shipped, s.conf) == (True, 0.9)
+
+
+def test_a_far_landing_map_with_only_serves_says_the_server_is_unsure():
+    stats = run("corners_cut", NEAR_SERVE, FAR_SERVE)
+    s = stat(stats, "landing_map", "p4")
+    assert (s.shipped, s.reason) == (False, "low_attribution_conf")
 
 
 def test_how_often_the_far_team_served_doesnt_decide_whether_its_landing_map_ships():

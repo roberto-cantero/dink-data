@@ -29,7 +29,7 @@ SERVE_STATS_SHIP: frozenset[tuple[Framing, Half]] = frozenset(
 )
 """The framing and end pairs whose serve stats ship. From dev (K7): with the corners cut, the far
 server is named right at 118 of 126 serves (93.7%), and the other three pairs pass. The M2 test
-read (#224) sets the final list."""
+read (#224) checks each pair against the same 95% and sets the final list."""
 
 
 @dataclass(frozen=True)

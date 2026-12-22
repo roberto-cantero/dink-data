@@ -788,6 +788,7 @@ def stats(
     dump(result, out)
     shipped = sum(s.shipped for s in result.stats)
     typer.echo(f"Wrote {out}: {shipped} of {len(result.stats)} stats shipped.")
+    typer.echo("Serve stats aren't checked against the camera's framing. `dink run` does that.")
 
 
 ball_app = typer.Typer(help="Ball clicks in CVAT: clip folders and the converter (DESIGN 9).")

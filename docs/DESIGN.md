@@ -215,7 +215,8 @@ prototype's games, the labeller gains a scoring format.
 
 ### 3.2 Stats (Robby)
 
-Every stat is a pure function of `events.json`, with unit tests built from hand-written logs.
+Every stat is a pure function of `events.json`, with unit tests built from hand-written logs. The
+rule that leaves out serve stats also takes the camera's framing and each team's half (6.6 step 6).
 `docs/STATS.md` will hold the full definitions and becomes the authority for the code.
 
 | Stat | Definition |

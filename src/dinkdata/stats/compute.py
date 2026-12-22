@@ -79,6 +79,9 @@ MAX_LEFT_OUT = 0.15
 """The share of a game's rallies that can be left out of one count. Past it, that count ships
 for no one. Provisional until real games set it."""
 
+UNSURE: Reason = "low_attribution_conf"
+"""Why a team gets no serve stats when its end misses the partner-identity target."""
+
 NO_ATTRIBUTION: set[Reason] = {"low_attribution_conf", "winner_unknown", "events_missing"}
 """Reasons that mean the item isn't known to be this player's, so no landing map point."""
 
@@ -172,18 +175,9 @@ def game_stats(game: Game, view: ServeView | None = None) -> list[Stat]:
                     mine(counts[name]) + no_hits + no_end,
                     fallback,
                     len(rallies),
-                    blocked[name],
+                    blocked[name] or (UNSURE if unsure and name == "serve_faults" else None),
                 )
-                for name in ("net_errors", "out_errors")
-            ),
-            _count(
-                game.id,
-                p,
-                "serve_faults",
-                mine(counts["serve_faults"]) + no_hits + no_end,
-                fallback,
-                len(rallies),
-                blocked["serve_faults"] or ("low_attribution_conf" if unsure else None),
+                for name in ("net_errors", "out_errors", "serve_faults")
             ),
             _count(
                 game.id,
@@ -201,6 +195,7 @@ def game_stats(game: Game, view: ServeView | None = None) -> list[Stat]:
                 mine(returns),
                 mine(counts["out_errors"]),
                 fallback,
+                UNSURE if unsure else "no_bounces",
             ),
         ]
     return out
@@ -213,7 +208,7 @@ def _team(item: Item) -> Team:
 
 def _server_unsure(serve: Item) -> Item:
     """The serve left out for both partners, as when its server is unknown."""
-    return replace(serve, players=team(_team(serve)), left_out="low_attribution_conf")
+    return replace(serve, players=team(_team(serve)), left_out=UNSURE)
 
 
 def unknown_counts(game: Game) -> set[tuple[PlayerId, StatName]]:
@@ -552,6 +547,7 @@ def _landing_map(
     returns: list[Item],
     out_errors: list[Item],
     fallback: float,
+    no_points: Reason,
 ) -> Stat:
     """Where the player's serves, returns and out errors bounced, when the camera saw it.
 
@@ -574,7 +570,7 @@ def _landing_map(
                 left.append(replace(i, left_out="bounces_not_visible"))
     value = LandingMap.model_validate(points)
     conf = _confidence(counted, left, fallback)
-    blocked = None if counted else _most_common(left, "no_bounces")
+    blocked = None if counted else _most_common(left, no_points)
     return _stat(game, player, "landing_map", value, conf, left, blocked)
 
 

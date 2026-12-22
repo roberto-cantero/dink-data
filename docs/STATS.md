@@ -142,8 +142,8 @@ right (`docs/DESIGN.md` 6.6 step 6). These pairs ship, from the dev results in K
 | All four corners in frame | Ships, 107 of 111 | Ships, 120 of 120 |
 | Corners cut | Ships, 123 of 125 | Left out, 118 of 126 (93.7%) |
 
-The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. The M2 test read (#224) sets
-the final list. Robby decided on 22 December 2026 to leave out only the team at the failing end
+The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. The M2 test read (#224)
+checks each pair against the same 95% and sets the final list. Robby decided on 22 December 2026 to leave out only the team at the failing end
 (#203, decision 3).
 
 - A team that serves from an end that doesn't ship gets no serve in %, serve depth or serve
@@ -154,9 +154,11 @@ the final list. Robby decided on 22 December 2026 to leave out only the team at 
 - A team's end is the half its players' feet show during the rallies it serves. A serve where
   the feet don't show it is skipped. When no serve of the team shows it, both ends must ship.
 - Return stats, net errors, out errors, winners and `serve_won` clips don't change.
-- The reason is `low_attribution_conf`, as for an unknown server.
-- The rule never looks at who won (ADR 0019). A serve fault left out by this rule doesn't count
-  toward the 15% limit, so the far team's faults can't stop the near team's count. The serves
+- The reason is `low_attribution_conf`, as for an unknown server. The landing map has it too
+  when it has no returns or out errors to show.
+- The rule never looks at who won (ADR 0019). A serve fault left out only by this rule doesn't
+  count toward the 15% limit, so it can't stop the other team's count. One with an unknown server
+  still counts, as before. The serves
   taken off the landing map don't lower its confidence. If they did, the map would ship only for
   a team that served little, and only the serving team scores, so it would show who lost.
 
