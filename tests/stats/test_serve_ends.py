@@ -1,4 +1,4 @@
-"""Which team gets serve stats, by the camera's framing and the end the team serves from
+"""Which team gets serve stats, by the camera's framing and the end the team plays from
 (docs/STATS.md, "Serve stats by framing and end").
 
 In these logs team A (p1, p2) stands at the near end and team B (p3, p4) at the far end. On dev
