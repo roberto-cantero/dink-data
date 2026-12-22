@@ -35,7 +35,12 @@ from dinkdata.eval.marker import marker_notes, score_marker
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import missed_notes
 from dinkdata.eval.partners import partner_notes, score_partners
-from dinkdata.eval.rallies import score_rallies, score_serve_states, unfinished_notes
+from dinkdata.eval.rallies import (
+    score_rallies,
+    score_serve_states,
+    swap_notes,
+    unfinished_notes,
+)
 from dinkdata.eval.rally_winners import score_rally_winners
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
 
@@ -88,6 +93,7 @@ def notes(eval_set: EvalSet) -> list[str]:
         *uncalibrated_notes(eval_set),
         *unmapped_notes(eval_set),
         *unfinished_notes(eval_set),
+        *swap_notes(eval_set),
         *game_notes(eval_set),
         *partner_notes(eval_set),
         *feet_notes(eval_set),
