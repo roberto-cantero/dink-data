@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.common import load
 from dinkdata.contracts.events import Bounce, Hit, Net
@@ -47,9 +48,45 @@ def test_serve_return_third_shot_and_net_error(tmp_path, played):
     assert len(nets) == 1 and played.truth.net is not None
     assert abs(nets[0].frame - played.truth.net) <= NEAR
     assert rally.end_reason == "net"
-    assert rally.end_frame == nets[0].frame
     assert rally.events[-1] is nets[0]
     assert rally.conf == played.log.games[0].rallies[0].conf
+
+
+def test_the_rally_keeps_its_end_and_no_event_after_the_deciding_one(tmp_path):
+    """The serve lands out and bounces again before the rallies stage's end."""
+    wide = play([Shot("p1", 0.0, (14.0, 9.0), 1.1)], seconds=2.5)
+    before = wide.log.games[0].rallies[0]
+    first, second = (frame for frame, _ in wide.truth.bounces[:2])
+    assert second < before.end_frame
+
+    rally = stage(tmp_path, wide).games[0].rallies[0]
+
+    assert rally.end_reason == "out"
+    assert abs(rally.events[-1].frame - first) <= NEAR
+    assert (rally.end_frame, rally.end_t) == (before.end_frame, before.end_t)
+
+
+def test_running_the_stage_twice_writes_the_same_file(tmp_path, played):
+    stage(tmp_path, played)
+    once = (tmp_path / "run" / "events.json").read_bytes()
+
+    run_events(tmp_path / "run", played.frames, played.cam, log=print)
+
+    assert (tmp_path / "run" / "events.json").read_bytes() == once
+
+
+def test_a_new_ball_track_is_decoded_as_if_the_stage_had_not_run_before(tmp_path, played):
+    """The first track shows a serve that lands out, so an early end. The second shows the
+    whole rally."""
+    wide = play([Shot("p1", 0.0, (14.0, 9.0), 1.1)], seconds=4.0)
+    first = Played(played.frames, wide.ball, played.players, played.log, played.truth, played.cam)
+    folder = tmp_path / "again" / "run"
+    assert stage(tmp_path / "again", first).games[0].rallies[0].end_reason == "out"
+
+    BALL.write(played.ball, folder / "ball.parquet")
+    run_events(folder, played.frames, played.cam, log=print)
+
+    assert load(EventLog, folder / "events.json") == stage(tmp_path / "fresh", played)
 
 
 def test_a_win_on_the_players_serve_keeps_serve_won_after_the_events_stage(tmp_path, played):
@@ -74,7 +111,7 @@ def test_a_rally_that_ends_before_the_ball_dies_keeps_its_end(tmp_path, played):
 
     found = stage(tmp_path, short).games[0].rallies[0]
 
-    assert found.end_frame <= end
+    assert found.end_frame == end
     assert all(found.start_frame <= e.frame <= found.end_frame for e in found.events)
     assert all(found.start_t <= e.t <= found.end_t for e in found.events)
     assert not any(isinstance(e, Net) for e in found.events)
@@ -113,7 +150,7 @@ def test_a_serve_into_the_wrong_box_is_out(tmp_path):
 
     assert bounces[0].in_ is False
     assert rally.end_reason == "out"
-    assert rally.end_frame == bounces[0].frame
+    assert rally.events[-1] is bounces[0]
     assert abs(bounces[0].frame - wide.truth.bounces[0][0]) <= NEAR
 
 
@@ -125,7 +162,7 @@ def test_an_unreturned_serve_bounces_twice(tmp_path):
     # The second bounce is past the far baseline. It isn't a shot's first, so the lines judge it.
     assert [b.in_ for b in bounces] == [True, False]
     assert rally.end_reason == "double_bounce"
-    assert rally.end_frame == bounces[1].frame
+    assert rally.events[-1] is bounces[1]
     assert abs(bounces[1].frame - ace.truth.bounces[1][0]) <= NEAR
 
 
