@@ -591,13 +591,13 @@ and self-training wait until v1 stops improving. On low cameras the far ball is 
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
 
-The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's
-ball is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the
-best 3. The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet,
-so step 4 is open and no frame is `interpolated`. On 36 of the 38 dev clips v1 has F1 0.759 at
-10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2 clips' videos. On the held-out train videos about half of the right balls
-scored below 0.5, so they don't count as real detections until `REAL_DETECTION_CONF` is set for
-this tracker.
+The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's ball
+is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the best 3.
+The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet, so step 4
+is open and no frame is `interpolated`. On 36 of the 38 dev clips v1 has F1 0.759 at 10 px, against
+0.691 for the rules tracker. It hasn't tracked the other 2 clips' videos. On the held-out train
+videos about half of the right balls scored below 0.5, so they don't count as real detections until
+`REAL_DETECTION_CONF` is set for this tracker.
 
 `dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
