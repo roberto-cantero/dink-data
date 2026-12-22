@@ -9,7 +9,7 @@ feet with the calibration the run's events.json names.
 
 The marker is on a person when that person's visible click is the nearest one and within
 `REACH_FT`. For each game, each run id pairs one to one with the gold person it is on most
-often, so a naming swap that lasts the whole game counts only in the partner-identity rows. On
+often, so a naming swap that lasts the whole game counts in the serve-state rows, not here. On
 each frame, each id is judged against its paired person: a pass when the marker is on them, a
 fail when it is on someone else, on no one, missing or off the floor. A paired person hidden or
 out of frame is left out, and `marker_player_not_visible` counts how often. A click the

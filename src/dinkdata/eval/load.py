@@ -221,6 +221,9 @@ class EvalSet:
     evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     run_gold: list[GoldFile[Any]] = field(default_factory=list)
     """The gold that stands in for the run in `dink eval agreement`. Empty for a real run."""
+    match_teams: bool = True
+    """Whether each recording takes one A/B team choice (`dinkdata.eval.teams`). False in `dink
+    eval agreement`, where a team swap between two labellers is a labelling mistake to see."""
 
     @property
     def gold_versions(self) -> str:

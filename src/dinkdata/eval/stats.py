@@ -2,10 +2,11 @@
 
 Gold stats come from the pipeline's own stat code run on the mapped gold log, so a difference
 comes from the events and not from a second implementation. Games pair by time overlap and
-players by id. The interval resamples whole games, each with up to 4 player-games.
+players by id, after the recording's one team choice (`dinkdata.eval.teams`). The interval
+resamples whole games, each with up to 4 player-games.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import median
 
@@ -19,7 +20,9 @@ from dinkdata.eval.load import GOLD_EVENTS, EvalSet, VideoInputs
 from dinkdata.eval.match import match_games
 from dinkdata.eval.metrics import Better, Metric
 from dinkdata.eval.missed import STATS_STAGE
+from dinkdata.eval.rallies import team_choices
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
+from dinkdata.eval.teams import AS_NAMED, TeamChoice
 from dinkdata.eval.unfinished import unfinished_games
 from dinkdata.stats.compute import STAT_NAMES, compute_stats, unknown_counts
 
@@ -83,10 +86,11 @@ def score_stats(eval_set: EvalSet) -> list[EvalRow]:
     skipped = _unscored(eval_set)
     if skipped is not None:
         return skipped
-    games = _stat_games(eval_set.videos, eval_set.run_id)
+    games = _stat_games(eval_set.videos, eval_set.run_id, team_choices(eval_set))
     dev = games
     if eval_set.split != "dev":
-        dev = _stat_games(eval_set.baseline_videos, eval_set.run_id)
+        # Only gold counts in the baseline, so these videos need no team choice.
+        dev = _stat_games(eval_set.baseline_videos, eval_set.run_id, {})
     rows: list[EvalRow] = []
     for name in JUDGED:
         rows += _accuracy_rows(eval_set, name, games)
@@ -133,8 +137,11 @@ def _unscored(eval_set: EvalSet) -> list[EvalRow] | None:
     return None if stats is None or coverage is None else stats + coverage
 
 
-def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
-    """Every finished gold game of `videos`. A game the run didn't find has nothing shipped."""
+def _stat_games(
+    videos: Iterable[VideoInputs], run_id: str, choices: Mapping[str, TeamChoice]
+) -> list[StatGame]:
+    """Every finished gold game of `videos`. A game the run didn't find has nothing shipped.
+    Shipped stats carry the player's name under the video's team choice, by video id."""
     games = []
     for video in videos:
         if video.gold_events is None:
@@ -142,6 +149,7 @@ def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
         mapped = mapped_gold(video)
         log = mapped or video.gold_events.data
         gold_stats = compute_stats(log, run_id)
+        teams = choices.get(video.video_id, AS_NAMED)
         run_games: list[Game] = [] if video.run.events is None else video.run.events.games
         run_ids = {gold.id: run.id for gold, run in match_games(log.games, run_games)}
         left_out = unfinished_games(log)
@@ -159,7 +167,11 @@ def _stat_games(videos: Iterable[VideoInputs], run_id: str) -> list[StatGame]:
             shipped: PlayerStats = {}
             if video.run.stats is not None and game.id in run_ids:
                 found = _of_game(video.run.stats, run_ids[game.id])
-                shipped = {key: stat for key, stat in found.items() if stat.shipped}
+                shipped = {
+                    (teams.player(player), name): stat
+                    for (player, name), stat in found.items()
+                    if stat.shipped
+                }
             games.append(StatGame(video, gold, shipped))
     return games
 

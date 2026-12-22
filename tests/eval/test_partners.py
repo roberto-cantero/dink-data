@@ -1,9 +1,12 @@
 """The partner-identity rows (docs/EVAL.md, "Partner identity rows")."""
 
+from dataclasses import replace
+
 import pytest
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.eval.partners import pair_ids, partner_notes, score_partners
+from dinkdata.eval.rallies import rally_games
 from tests.court.cameras import SETUPS, looking_at
 from tests.eval.formations import formations
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
@@ -85,6 +88,19 @@ def test_the_pairing_follows_the_majority_of_named_serves():
     assert paired["p2"] == "p1"
     assert paired["p1"] == "p2"
     assert paired["p3"] == "p3"
+
+
+def test_the_recordings_team_choice_doesnt_change_these_rows():
+    """The run swaps the teams for the whole recording. These rows pair people per game, so they
+    are the same with and without the choice the serve-state rows take."""
+    gold = rally_labels(V1, [at(10, 18, "p1"), at(20, 28, "p2"), at(30, 38, "p3")])
+    run = event_log(V1, [at(10, 18, "p3"), at(20, 28, "p3"), at(30, 38, "p1")])
+    players = formations((10, "near"), (20, "near"), (30, "far"))
+    es = eval_set(video(1, run=run, rallies=gold, players=players))
+    assert rally_games(es)[0].teams.swapped
+    rows = score_partners(es)
+    assert table(rows) == {NEAR: (0.5, 2), FAR: (1, 1)}
+    assert table(rows) == table(score_partners(replace(es, match_teams=False)))
 
 
 def test_with_no_named_serve_every_id_pairs_with_itself():

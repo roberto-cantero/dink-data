@@ -9,7 +9,7 @@ from dinkdata.contracts.events import Hit, Net
 from dinkdata.eval.events import match_events, score_attribution, score_events
 from dinkdata.eval.missed import missed_notes
 from tests.eval.event_logs import camera as make_camera
-from tests.eval.event_logs import edited, eval_set, late, studio_gold, video
+from tests.eval.event_logs import edited, eval_set, late, studio_gold, team_swapped, video
 from tests.stats.logs import bounce, game_log, hit, net, rally
 
 
@@ -198,6 +198,22 @@ def test_hitter_accuracy_is_over_matched_hits_with_a_known_gold_hitter():
         ("all", "hitter_accuracy"): (5 / 7, 7, "ok"),
         ("dtl_high", "hitter_accuracy"): (5 / 7, 7, "ok"),
     }
+
+
+def test_hitters_are_judged_after_the_recordings_team_swap():
+    # The run swaps the teams for the whole recording. It also calls e5's hitter the partner,
+    # and doesn't know e7's.
+    gold = game_log([RALLY, RALLY])
+    run = edited(team_swapped(gold), {"e5": {"player": "p4"}, "e7": {"player": None}})
+    got = values(score_attribution(eval_set(video(1, gold, run))))
+    assert got[("all", "hitter_accuracy")] == (pytest.approx(4 / 6), 6, "ok")
+
+
+def test_a_team_flip_partway_through_counts_against_the_hitters():
+    gold = game_log([RALLY, RALLY, RALLY])
+    run = team_swapped(gold, ["g1_r3"])
+    got = values(score_attribution(eval_set(video(1, gold, run))))
+    assert got[("all", "hitter_accuracy")] == (pytest.approx(6 / 9), 9, "ok")
 
 
 # Unfinished gold games

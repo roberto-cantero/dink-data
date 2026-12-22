@@ -72,6 +72,7 @@ RALLY_TABLE = """\
 | serve_states | server_accuracy | 0.8 (0 to 1), n=5 | 0 (0 to 0), n=1 | 1 (1 to 1), n=4 |
 | serve_states | side_accuracy | 0.8 (0.5 to 1), n=5 | 1 (1 to 1), n=1 | 0.75 (0.5 to 1), n=4 |
 | serve_states | team_accuracy | 1 (1 to 1), n=5 | 1 (1 to 1), n=1 | 1 (1 to 1), n=4 |
+| serve_states | swapped_recordings | 0 (0 to 0), n=2 | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 |
 """
 
 _VALUES: list[tuple[str, str, tuple[float, float, float], float, tuple[float, float, float]]] = [
@@ -82,15 +83,17 @@ _VALUES: list[tuple[str, str, tuple[float, float, float], float, tuple[float, fl
     ("serve_states", "server_accuracy", (4 / 5, 0, 1), 0, (1, 1, 1)),
     ("serve_states", "side_accuracy", (4 / 5, 1 / 2, 1), 1, (3 / 4, 1 / 2, 1)),
     ("serve_states", "team_accuracy", (1, 1, 1), 1, (1, 1, 1)),
+    ("serve_states", "swapped_recordings", (0, 0, 0), 0, (0, 0, 0)),
 ]
 """Stage, metric, (value, lo, hi) over both videos, V1's value, then V2's (value, lo, hi)."""
 _N = {"rallies": (2, 5), "serve_states": (1, 4)}
-"""V1's and V2's `n`: gold rallies, or matched rallies. The outside row counts videos."""
+"""V1's and V2's `n`: gold rallies, or matched rallies. The outside and swapped rows
+count videos."""
 
 RALLY_ROWS = [
     row
     for stage, metric, both, v1, v2 in _VALUES
-    for n1, n2 in [(1, 1) if metric == "outside_gold_games" else _N[stage]]
+    for n1, n2 in [(1, 1) if metric in ("outside_gold_games", "swapped_recordings") else _N[stage]]
     for row in (
         ("all", stage, metric, *both, n1 + n2, "ok", None),
         ("dtl_low", stage, metric, v1, v1, v1, n1, "ok", None),

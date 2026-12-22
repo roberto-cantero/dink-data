@@ -134,9 +134,13 @@ The prototype's problems are summarised in ADR 0001.
   111 near serves with all four corners in frame, and at 118 of 126 far and 123 of 125 near
   serves with corners cut. Before, they were 128 of 138, 115 of 119, 118 of 133 and 151 of
   154.
+- #201: a run can still name the two teams the other way round for a whole recording. The eval now
+  allows one team swap per recording in the serve-state, rally-winner, hitter, stat and coverage
+  rows. Swapped partners still count as wrong there.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
+  that team gets no serve stats (#215, `docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
@@ -211,7 +215,9 @@ The prototype's problems are summarised in ADR 0001.
   `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
 - Limit of that guard: it covers the three counts and the out-error marks, not the rest of the
   landing map. An out error by an unknown hitter is left out of the map for the losing team only,
-  so a map that ships for one team and not the other can still show which team won.
+  so a map that ships for one team and not the other can still show which team won. #215 takes
+  the serves off the map of a team that gets no serve stats. That map has fewer bounces, so a few
+  such out errors are enough to stop it.
 - Fix: none yet. Leaving these rallies out for all 4 players would fix it. That changes a stat
   definition, so both owners decide.
 
