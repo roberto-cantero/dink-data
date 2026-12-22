@@ -12,8 +12,9 @@
 | highlights | Marti | highlights.json, reels/ |
 
 A stage not built yet has `run=None`. Robby's stages fill their slots with functions that take
-the same `RunContext`. The events stage may also move a rally's end and confidence, and from M3
-set its winner from the ball. Highlights runs last, so the reels cut the final rallies.
+the same `RunContext`. The events stage keeps each rally's start and end (#214), and from M3
+may lower its confidence and set its winner from the ball. Highlights runs last, so the reels
+cut the final rallies.
 
 Before the first stage that runs, `check_camera` compares the calibration with the video's
 paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
