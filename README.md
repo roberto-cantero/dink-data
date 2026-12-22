@@ -12,7 +12,7 @@ runs on its own for now. Sending stats and reels with PickleCam's video emails c
 
 | Read | For |
 |---|---|
-| [`docs/DESIGN.md`](docs/DESIGN.md), or the [PDF](docs/DinkData-Design.pdf) | What we build, how and why: requirements, architecture, every pipeline stage, costs and the roadmap |
+| [`docs/DESIGN.md`](docs/DESIGN.md), or the [PDF](https://github.com/roberto-cantero/dink-data/actions/workflows/design-pdf.yml?query=branch%3Amain) (download `DinkData-Design` from the latest run) | What we build, how and why: requirements, architecture, every pipeline stage, costs and the roadmap |
 | [`GLOSSARY.md`](GLOSSARY.md) | The words we use for the game, the footage and our data |
 | [`docs/adr/`](docs/adr) | Decisions and the reasons behind them |
 | [`CLAUDE.md`](CLAUDE.md) | Rules for working in the repo, for people and Claude Code |

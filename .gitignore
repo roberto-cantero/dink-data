@@ -29,6 +29,9 @@ build/
 *.parquet
 !tests/fixtures/**/*.parquet
 
+# Built by `make design-pdf` and by the Design PDF workflow, never committed
+/docs/DinkData-Design.pdf
+
 # Local Claude Code state
 .claude/settings.local.json
 .claude/worktrees/
