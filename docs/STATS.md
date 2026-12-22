@@ -143,24 +143,27 @@ right (`docs/DESIGN.md` 6.6 step 6). These pairs ship, from the dev results in K
 | Corners cut | Ships, 123 of 125 | Left out, 118 of 126 (93.7%) |
 
 The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. The M2 test read (#224)
-checks each pair against the same 95% and sets the final list. Robby decided on 22 December 2026 to leave out only the team at the failing end
-(#203, decision 3).
+checks each pair against the same 95% and sets the final list. Robby decided on 22 December 2026
+to leave out only the team at the failing end (#203, decision 3).
 
-- A team that serves from an end that doesn't ship gets no serve in %, serve depth or serve
+- A team that plays from an end that doesn't ship gets no serve in %, serve depth or serve
   faults in that game, for both partners. Its landing map leaves out its serves and is judged on
   its returns and out errors alone. The other team keeps its serve stats.
-- A team that serves from both ends in a game, because the teams changed ends, needs both to
-  ship. One serve from a failing end leaves out its serve stats for the whole game.
-- A team's end is the half its players' feet show during the rallies it serves. A serve where
-  the feet don't show it is skipped. When no serve of the team shows it, both ends must ship.
+- When the teams change ends during a game, both teams play from both ends, so both ends must
+  ship. One rally at a failing end leaves out a team's serve stats for the whole game.
+- A team's end is the half its players' feet show during a rally. It is read from every rally of
+  the game, not only those the team serves, because which rallies a team serves depends on which
+  it won. A rally where the feet don't show the halves is skipped. When no rally shows them, both
+  ends must ship.
 - Return stats, net errors, out errors, winners and `serve_won` clips don't change.
-- The reason is `low_attribution_conf`, as for an unknown server. The landing map has it too
-  when it has no returns or out errors to show.
-- The rule never looks at who won (ADR 0019). A serve fault left out only by this rule doesn't
-  count toward the 15% limit, so it can't stop the other team's count. One with an unknown server
-  still counts, as before. The serves
-  taken off the landing map don't lower its confidence. If they did, the map would ship only for
-  a team that served little, and only the serving team scores, so it would show who lost.
+- The reason is `low_attribution_conf`, as for an unknown server, even when the team never served.
+  The landing map has it too when it has no returns or out errors to show.
+- The rule never looks at who served or won (ADR 0019). A serve fault left out only by this rule
+  doesn't count toward the 15% limit, so it can't stop the other team's count. One with an unknown
+  server still counts, as before.
+- The serves taken off the landing map don't lower its confidence. If they did, the map would
+  ship only for a team that served little. Only the serving team scores, so that would show who
+  lost.
 
 ### Reasons
 
@@ -174,7 +177,7 @@ A stat that doesn't ship has one of these reasons.
 | `no_bounces` | The landing map has no points |
 | `bounces_not_visible` | The camera didn't see the bounces the stat needs |
 | `close_call_review` | A close call waits for a person's review |
-| `low_attribution_conf` | The hitter is unknown, or the team serves from an end where partners aren't told apart well enough |
+| `low_attribution_conf` | The hitter is unknown, or the team plays from an end where partners aren't told apart well enough |
 | `winner_unknown` | The rally's winner is unknown |
 | `events_missing` | The rally has no hits in the game log |
 | `end_unknown` | The rally has hits, but how it ended is `null` or `unexplained` |

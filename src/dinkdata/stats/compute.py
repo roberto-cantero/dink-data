@@ -10,7 +10,7 @@ every game. It reads no video and runs no model. Each stat collects items of evi
   whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
   of the serving team, in serve in %, serve depth, serve faults, winners and the landing map.
 
-A team that serves from an end where the camera's framing misses the partner-identity target gets
+A team that plays from an end where the camera's framing misses the partner-identity target gets
 no serve in %, serve depth or serve faults, and its landing map leaves out its serves
 (`dinkdata.stats.serve_ends`). Its other stats and the other team's stats don't change.
 
@@ -158,13 +158,14 @@ def game_stats(game: Game, view: ServeView | None = None) -> list[Stat]:
     out: list[Stat] = []
     for p in PLAYERS:
         unsure = team_of(p) in no_serve_stats
+        no_serves = UNSURE if unsure else "no_serves"
 
         def mine(items: list[Item], player: PlayerId = p) -> list[Item]:
             return [i for i in items if player in i.players]
 
         out += [
-            _ratio(game.id, p, "serve_in_pct", mine(serves), fallback, "no_serves"),
-            _depth(game.id, p, "serve_depth", mine(serves), fallback, "no_serves"),
+            _ratio(game.id, p, "serve_in_pct", mine(serves), fallback, no_serves),
+            _depth(game.id, p, "serve_depth", mine(serves), fallback, no_serves),
             _ratio(game.id, p, "return_in_pct", mine(returns), fallback, "no_returns"),
             _depth(game.id, p, "return_depth", mine(returns), fallback, "no_returns"),
             *(

@@ -45,7 +45,7 @@ def run_stats(
     for game in game_log.games:
         for team in sorted(teams_without_serve_stats(counted_rallies(game), view)):
             log(
-                f"stats: {game.id} team {team} gets no serve stats, from the end it serves from "
+                f"stats: {game.id} team {team} gets no serve stats, from an end it plays from "
                 f"with framing {view.framing}"
             )
     return stats

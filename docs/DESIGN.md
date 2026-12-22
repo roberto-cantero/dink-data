@@ -645,7 +645,7 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
    field of its own. The eval reports partner identity per framing, for the near and far team,
    with the share of unknown serves next to it. A team gets serve stats only when the end it
-   serves from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
+   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
    framings that miss, rally winners lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from
    which side and who receives. Internally it also notes whether each team stands on its

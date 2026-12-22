@@ -91,14 +91,22 @@ def test_both_teams_keep_their_serve_stats_when_all_corners_are_in_frame():
 
 
 def test_a_team_that_serves_from_both_ends_loses_its_serve_stats_when_one_end_fails():
-    # The teams change ends after two rallies, so team A serves from both ends. Team B serves
-    # only from the near end, after the change.
-    stats = run("corners_cut", NEAR_SERVE, NEAR_SERVE, NEAR_SERVE, FAR_SERVE,
-                a_halves=("near", "near", "far", "far"))  # fmt: skip
+    # The teams change ends after two rallies, and both serve before and after.
+    rallies = [NEAR_SERVE, FAR_SERVE, NEAR_SERVE, FAR_SERVE]
+    stats = run("corners_cut", *rallies, a_halves=("near", "near", "far", "far"))
+    for name in SERVE_STATS:
+        for player in ("p1", "p2", "p3", "p4"):
+            assert stat(stats, name, player).reason == "low_attribution_conf"
+
+
+def test_a_team_that_never_serves_from_the_failing_end_it_moved_to_loses_its_serve_stats_too():
+    # Only a team that wins rallies keeps serving. If team A kept its serve stats here, that would
+    # show it won none after the change of ends (ADR 0019).
+    rallies = [NEAR_SERVE, NEAR_SERVE, FAR_SERVE, FAR_SERVE]
+    stats = run("corners_cut", *rallies, a_halves=("near", "near", "far", "far"))
     for name in SERVE_STATS:
         assert stat(stats, name, "p1").reason == "low_attribution_conf"
-        assert stat(stats, name, "p2").reason == "low_attribution_conf"
-    assert stat(stats, "serve_in_pct", "p3").shipped
+        assert stat(stats, name, "p3").reason == "low_attribution_conf"
 
 
 def test_a_team_that_serves_from_both_ends_keeps_its_serve_stats_when_both_ends_pass():
@@ -169,12 +177,13 @@ def test_a_team_whose_end_was_never_seen_needs_both_ends_to_pass():
     assert stat(compute_stats(log, RUN, ServeView("all_corners", {})), "serve_in_pct", "p1").shipped
 
 
-def test_a_serve_whose_end_wasnt_seen_takes_the_end_of_the_teams_other_serves():
+def test_a_rally_whose_ends_werent_seen_takes_the_ends_of_the_games_other_rallies():
     log = game_log([NEAR_SERVE, NEAR_SERVE])
     seen = ServeView("corners_cut", {"g1_r2": {"A": "near", "B": "far"}})
     assert stat(compute_stats(log, RUN, seen), "serve_in_pct", "p1").den == 2
 
 
-def test_a_far_team_that_never_served_has_no_serves():
+def test_a_far_team_that_never_served_gets_the_same_reason_as_one_that_did():
     stats = run("corners_cut", NEAR_SERVE)
-    assert stat(stats, "serve_in_pct", "p3").reason == "no_serves"
+    for name in SERVE_STATS:
+        assert stat(stats, name, "p3").reason == "low_attribution_conf"
