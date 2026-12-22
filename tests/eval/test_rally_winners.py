@@ -313,3 +313,37 @@ def test_with_no_rally_or_event_gold_every_row_is_not_measured():
     assert [(r.metric, r.status, r.reason) for r in rows] == [
         (m, "not_measured", "no video has rally gold or full-event gold") for m in METRICS
     ]
+
+
+# One A/B team choice per recording
+
+SERVERS = ["p1", "p1", "p3"]
+
+
+def recording(servers: list[str], *calls: str | None) -> EventLog:
+    """A run of three rallies at CLEAN's times, with these servers and winners."""
+    times = [(10, 18), (20, 28), (30, 38)]
+    specs = [at(a, b, p) for (a, b), p in zip(times, servers, strict=True)]
+    return winners(event_log(V1, specs), *calls)
+
+
+def test_a_swapped_recording_has_its_winners_swapped_too():
+    # Gold's winners are A, B, B. The run says the same with A and B the other way round.
+    run = recording(["p3", "p3", "p1"], "B", "A", "A")
+    got = scored(video(1, run=run, rallies=labels(CLEAN)))
+    assert got["accuracy"] == (1, 3)
+    assert got["settled_accuracy"] == (1, 2)
+    assert got["last_rally_accuracy"] == (1, 1)
+    assert got["games_without_deviations_accuracy"] == (1, 3)
+
+
+def test_an_unknown_winner_in_a_swapped_recording_is_still_wrong():
+    run = recording(["p3", "p3", "p1"], "B", None, "A")
+    assert scored(video(1, run=run, rallies=labels(CLEAN)))["accuracy"] == (pytest.approx(2 / 3), 3)
+
+
+@pytest.mark.parametrize("servers", [SERVERS, ["p1", "p3", "p3"]])
+def test_the_winners_never_affect_the_choice(servers):
+    # Every winner would be right with a swap, but the serving teams fit better as named.
+    run = recording(servers, "B", "A", "A")
+    assert scored(video(1, run=run, rallies=labels(CLEAN)))["accuracy"] == (0, 3)

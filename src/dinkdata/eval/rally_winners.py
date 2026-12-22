@@ -1,12 +1,13 @@
 """The rally-winner rows (docs/EVAL.md, "Rally-winner rows").
 
-Each accuracy row is the share of matched rallies whose run winner is gold's winner. The gold
-next serve puts a rally in a group: settled when the other team or the same server serves next,
-unsettled when the partner does, and the game's last rally, which has no next serve. A second
-split puts each game with or without a rule deviation in its rally gold. The settled share is
-the share of gold rallies with a known winner that the next serve settles, matched or not,
-which tells how much of the game the M2 gate covers. Every row is a share, so nothing here
-counts rallies won, points, games or deviations (ADR 0019).
+Each accuracy row is the share of matched rallies whose run winner is gold's winner, read
+through the recording's one A/B team choice (`dinkdata.eval.teams`). The gold next serve puts a
+rally in a group: settled when the other team or the same server serves next, unsettled when the
+partner does, and the game's last rally, which has no next serve. A second split puts each game
+with or without a rule deviation in its rally gold. The settled share is the share of gold
+rallies with a known winner that the next serve settles, matched or not, which tells how much of
+the game the M2 gate covers. Every row is a share, so nothing here counts rallies won, points,
+games or deviations (ADR 0019).
 """
 
 from collections.abc import Sequence
@@ -98,10 +99,14 @@ def _by_deviations(
 
 
 def _judged(game: RallyGame) -> list[tuple[Group, bool]]:
-    """Each matched rally with a gold winner: its group, and whether the run named that winner."""
+    """Each matched rally with a gold winner: its group, and whether the run named that winner
+    under the recording's team choice."""
     groups = _groups(game)
     return [
-        (groups[gold.id], run.winner_team == gold.winner_team)
+        (
+            groups[gold.id],
+            run.winner_team is not None and game.teams.team(run.winner_team) == gold.winner_team,
+        )
         for gold, run in game.pairs
         if _has_winner(gold)
     ]

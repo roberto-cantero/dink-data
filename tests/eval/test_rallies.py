@@ -3,7 +3,13 @@
 import pytest
 
 from dinkdata.eval.missed import missed_notes
-from dinkdata.eval.rallies import rally_games, score_rallies, score_serve_states, unfinished_notes
+from dinkdata.eval.rallies import (
+    rally_games,
+    score_rallies,
+    score_serve_states,
+    swap_notes,
+    unfinished_notes,
+)
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
 
 V1, V2 = "v_5eed00000000e001", "v_5eed00000000e002"
@@ -13,7 +19,7 @@ RALLY_METRICS = [
     "extra_rallies",
     "outside_gold_games",
 ]
-SERVE_METRICS = ["server_accuracy", "side_accuracy", "team_accuracy"]
+SERVE_METRICS = ["server_accuracy", "side_accuracy", "team_accuracy", "swapped_recordings"]
 
 
 def table(rows, setup="all"):
@@ -37,6 +43,7 @@ def test_a_run_that_finds_every_rally_scores_full_marks():
         "server_accuracy": (1, 2),
         "side_accuracy": (1, 2),
         "team_accuracy": (1, 2),
+        "swapped_recordings": (0, 1),
     }
 
 
@@ -215,3 +222,103 @@ def test_a_run_rally_in_the_part_of_a_rally_gold_game_that_event_gold_left_uncov
     got = scored(video(1, run=run, events=events, rallies=rallies))
     assert got["extra_rallies"] == (0, 1)
     assert got["outside_gold_games"] == (1, 1)
+
+
+# One A/B team choice per recording
+
+
+def serves(*servers: str) -> list:
+    """Rallies 10 s apart, one for each server."""
+    return [at(10 * n, 10 * n + 8, server) for n, server in enumerate(servers, start=1)]
+
+
+def serve_rows(gold: list, run: list) -> dict:
+    """The serve-state rows of one recording, from its gold and run servers in time order."""
+    es = eval_set(
+        video(1, run=event_log(V1, serves(*run)), rallies=rally_labels(V1, serves(*gold)))
+    )
+    return table(score_serve_states(es))
+
+
+def test_a_recording_whose_teams_are_all_swapped_is_scored_with_the_swap():
+    # The run calls gold's p1 and p2 its p3 and p4, for the whole recording.
+    got = serve_rows(["p1", "p2", "p3", "p4"], ["p3", "p4", "p1", "p2"])
+    assert got["team_accuracy"] == (1, 4)
+    assert got["server_accuracy"] == (1, 4)
+    assert got["swapped_recordings"] == (1, 1)
+
+
+def test_a_recording_with_the_right_team_names_keeps_them():
+    got = serve_rows(["p1", "p2", "p3"], ["p1", "p2", "p3"])
+    assert got["team_accuracy"] == (1, 3)
+    assert got["server_accuracy"] == (1, 3)
+    assert got["swapped_recordings"] == (0, 1)
+
+
+def test_a_tie_keeps_the_teams_as_named():
+    # As named, the first serve is right. Swapped, the second would be.
+    got = serve_rows(["p1", "p2"], ["p1", "p4"])
+    assert got["team_accuracy"] == (0.5, 2)
+    assert got["server_accuracy"] == (0.5, 2)
+    assert got["swapped_recordings"] == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("run", "swapped"),
+    [(["p1", "p2", "p3", "p3", "p4"], 0), (["p3", "p4", "p1", "p1", "p2"], 1)],
+)
+def test_a_team_flip_partway_through_a_recording_still_counts_wrong(run, swapped):
+    # The names flip after the third serve, so one choice can only fix one side of the flip.
+    got = serve_rows(["p1", "p2", "p3", "p1", "p2"], run)
+    assert got["team_accuracy"] == (pytest.approx(3 / 5), 5)
+    assert got["server_accuracy"] == (pytest.approx(3 / 5), 5)
+    assert got["swapped_recordings"] == (swapped, 1)
+
+
+def test_a_flip_between_two_games_still_counts_wrong_because_the_choice_is_per_recording():
+    gold = rally_labels(V1, [at(10, 18), at(20, 28), at(30, 38)], [at(50, 58), at(60, 68)])
+    run = event_log(V1, [at(10, 18), at(20, 28), at(30, 38)], [at(50, 58, "p3"), at(60, 68, "p3")])
+    got = scored(video(1, run=run, rallies=gold))
+    assert got["team_accuracy"] == (pytest.approx(3 / 5), 5)
+    assert got["swapped_recordings"] == (0, 1)
+
+
+@pytest.mark.parametrize(("run", "swapped"), [(["p2", "p1", "p3"], 0), (["p4", "p3", "p1"], 1)])
+def test_a_partner_swap_still_counts_wrong_in_server_accuracy(run, swapped):
+    # The run mixes up gold's p1 and p2, in a recording as named and in a swapped one.
+    got = serve_rows(["p1", "p2", "p3"], run)
+    assert got["team_accuracy"] == (1, 3)
+    assert got["server_accuracy"] == (pytest.approx(1 / 3), 3)
+    assert got["swapped_recordings"] == (swapped, 1)
+
+
+def test_each_recording_makes_its_own_choice_and_one_with_no_matched_rally_makes_none():
+    def recording(n: int, run: list[str], start: float = 0, setup: str = "dtl_low"):
+        moved = [(a + start, b + start, p, s) for a, b, p, s in serves(*run)]
+        gold = rally_labels(V1, serves("p1", "p1"))
+        return video(n, run=event_log(V1, moved), rallies=gold, setup=setup)
+
+    rows = score_serve_states(
+        eval_set(
+            recording(1, ["p1", "p1"]),
+            recording(2, ["p3", "p3"], setup="diagonal"),
+            recording(3, ["p3", "p3"], start=5),
+        )
+    )
+    assert table(rows)["team_accuracy"] == (1, 4)
+    assert table(rows)["swapped_recordings"] == (1, 2)
+    assert table(rows, "dtl_low")["swapped_recordings"] == (0, 1)
+    assert table(rows, "diagonal")["swapped_recordings"] == (1, 1)
+
+
+def test_the_notes_give_the_serve_counts_behind_each_swap():
+    swapped = video(
+        1,
+        run=event_log(V1, serves("p3", "p4", "p1")),
+        rallies=rally_labels(V1, serves("p1", "p2", "p1")),
+    )
+    named = video(2, run=event_log(V2, serves("p1")), rallies=rally_labels(V2, serves("p1")))
+    assert swap_notes(eval_set(swapped, named)) == [
+        f"{V1}: the run's teams A and B are swapped before scoring. The serving team matches gold "
+        "on 2 of 3 matched rallies with the swap, and on 1 without it."
+    ]

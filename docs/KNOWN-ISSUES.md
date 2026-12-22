@@ -134,6 +134,9 @@ The prototype's problems are summarised in ADR 0001.
   111 near serves with all four corners in frame, and at 118 of 126 far and 123 of 125 near
   serves with corners cut. Before, they were 128 of 138, 115 of 119, 118 of 133 and 151 of
   154.
+- #201: a run can still name the two teams the other way round for a whole recording. The eval now
+  allows one team swap per recording in the serve-state, rally-winner, hitter, stat and coverage
+  rows. Swapped partners still count as wrong there.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
   a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
