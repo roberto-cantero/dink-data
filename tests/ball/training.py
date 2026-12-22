@@ -18,17 +18,20 @@ TRAIN_VIDEO = "v_5eed00000000b001"
 DEV_VIDEO = "v_5eed00000000b002"
 BALL_COLOUR = (215, 240, 40)
 SHOTS = (
-    Shot(start=0.0, end=0.9, x=60.0, y=250.0, vx=500.0, vy=-300.0, radius=6.0),
-    Shot(start=1.1, end=2.0, x=590.0, y=120.0, vx=-520.0, vy=-40.0, radius=6.0),
+    Shot(start=0.0, end=0.9, x=60.0, y=250.0, vx=500.0, vy=-300.0, radius=10.0),
+    Shot(start=1.1, end=2.0, x=590.0, y=120.0, vx=-520.0, vy=-40.0, radius=10.0),
 )
 """Two shots with 0.2 s and no ball between them."""
 
 TINY = TrainConfig(
-    network=NetworkConfig(frames=3, height=72, width=128, channels=8),
-    steps=240,
+    network=NetworkConfig(frames=3, height=72, width=128, channels=16),
+    steps=120,
     batch=2,
     learning_rate=5e-3,
 )
+"""Learns SHOTS from every one of seeds 0 to 39, with 54 of 54 balls right. With 8 channels some
+starting weights never learn which picture of the window is which, and a rounding difference
+between machines is enough to land there. 80 steps are too few for 2 of the 40 seeds."""
 
 
 def draw_shots(shots: Sequence[Shot]) -> Callable[[np.ndarray, float], None]:

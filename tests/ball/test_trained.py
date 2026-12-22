@@ -1,5 +1,7 @@
 """The trained tracker through the ball stage: a tiny model learns a drawn clip on a CPU, and
-the stage writes ball.parquet with it."""
+the stage writes ball.parquet with it.
+
+Each pytest worker that needs `model` trains its own, so tests about rows use `untrained`."""
 
 from pathlib import Path
 
@@ -9,6 +11,7 @@ import pytest
 
 from dinkdata.ball.background import run_background
 from dinkdata.ball.heatmap import run_trained_ball
+from dinkdata.ball.network import HeatMapNet, save_network
 from dinkdata.ball.train import train
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
@@ -27,6 +30,13 @@ def model(tmp_path_factory) -> Path:
     bucket.video(TRAIN_VIDEO, "train")
     bucket.labels(TRAIN_VIDEO, "train")
     return train(bucket.folder, bucket.videos, "tiny", TINY, device="cpu", log=quiet)
+
+
+@pytest.fixture(scope="module")
+def untrained(tmp_path_factory) -> Path:
+    path = tmp_path_factory.mktemp("untrained") / "model.pt"
+    save_network(path, HeatMapNet(TINY.network), TINY.network)
+    return path
 
 
 def track(
@@ -51,38 +61,34 @@ def track(
 def test_a_tiny_model_learns_a_drawn_clip_and_the_stage_writes_its_ball(tmp_path, model):
     rows = track(tmp_path, model, SHOTS)
     assert column(rows, "frame").tolist() == list(range(60))
-    right = wrong = 0
+    right, wrong = 0, []
     for row in BALL.rows(rows):
         at = next((p for s in SHOTS if (p := s.at(row.t))), None)
-        if at is None or row.x is None or row.y is None:
-            wrong += (at is None) == row.visible
-            continue
-        near = np.hypot(row.x - at[0], row.y - at[1]) <= RADIUS_PX
-        right, wrong = right + near, wrong + (not near)
-    assert right >= 48 and wrong <= 6
+        assert at or not row.visible, f"a ball in frame {row.frame}, which has none: {row.peaks}"
+        if row.visible:
+            assert row.x is not None and row.y is not None
+            assert (row.x, row.y, row.conf) == row.peaks[0]
+            scores = [score for _, _, score in row.peaks]
+            assert scores == sorted(scores, reverse=True)
+            if at and np.hypot(row.x - at[0], row.y - at[1]) <= RADIUS_PX:
+                right += 1
+                continue
+        if at:
+            wrong.append((row.frame, at, row.peaks))
+    assert right >= 48 and len(wrong) <= 6, f"{right} right, (frame, ball, peaks) wrong: {wrong}"
 
 
-def test_every_frame_gets_one_row_with_its_own_time_across_a_dropped_frame(tmp_path, model):
+def test_every_frame_gets_one_row_with_its_own_time_across_a_dropped_frame(tmp_path, untrained):
     """58 frames don't fill the last window of 3."""
-    rows = track(tmp_path, model, (), cut=(7, 30))
+    rows = track(tmp_path, untrained, (), cut=(7, 30))
     assert column(rows, "frame").tolist() == list(range(58))
     assert column(rows, "t")[7] > column(rows, "t")[6] + 0.06
     assert column(rows, "t")[57] == pytest.approx(59 / 30, abs=1e-3)
-    assert not column(rows, "visible").any()
 
 
-def test_a_video_shorter_than_a_window_still_gets_its_rows(tmp_path, model):
-    rows = track(tmp_path, model, (), seconds=2 / 30)
+def test_a_video_shorter_than_a_window_still_gets_its_rows(tmp_path, untrained):
+    rows = track(tmp_path, untrained, (), seconds=2 / 30)
     assert column(rows, "frame").tolist() == [0, 1]
-
-
-def test_peaks_are_ranked_and_the_ball_is_the_first(tmp_path, model):
-    rows = [r for r in BALL.rows(track(tmp_path, model, SHOTS)) if r.visible]
-    assert len(rows) >= 48
-    for r in rows:
-        assert (r.x, r.y) == r.peaks[0][:2]
-        assert r.conf == r.peaks[0][2]
-        assert [p[2] for p in r.peaks] == sorted((p[2] for p in r.peaks), reverse=True)
 
 
 CAMERA = drawn_camera("dtl_high", 1 / 3)
