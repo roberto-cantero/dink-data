@@ -594,8 +594,8 @@ event spotter also uses wrist keypoints and heat map peaks.
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's
 ball is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the
 best 3. The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet,
-so step 4 is open and no frame is `interpolated`. On the 19 dev clips v1 has F1 0.807 at 10 px,
-against 0.716 for the rules tracker. On the held-out train videos about half of the right balls
+so step 4 is open and no frame is `interpolated`. On 36 of the 38 dev clips v1 has F1 0.759 at
+10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2 clips' videos. On the held-out train videos about half of the right balls
 scored below 0.5, so they don't count as real detections until `REAL_DETECTION_CONF` is set for
 this tracker.
 
