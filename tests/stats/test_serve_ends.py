@@ -49,10 +49,9 @@ FAR_FAULT = rally(hit("p3", 1), bounce(5, 36), end="out", server="p3", receiver=
 def view(log: EventLog, framing: Framing, *a_halves: Half) -> ServeView:
     """Team A's half in each rally of the log, near for the rallies `a_halves` doesn't reach."""
     rallies = [r for g in log.games for r in g.rallies]
-    near: Half = "near"
-    rest = [near] * (len(rallies) - len(a_halves))
-    a_half = zip(rallies, [*a_halves, *rest], strict=True)
-    return ServeView(framing, {r.id: {"A": a, "B": other_half(a)} for r, a in a_half})
+    a_half: dict[str, Half] = {r.id: "near" for r in rallies}
+    a_half |= zip((r.id for r in rallies), a_halves, strict=False)
+    return ServeView(framing, {r: {"A": a, "B": other_half(a)} for r, a in a_half.items()})
 
 
 def run(framing: Framing, *rallies: dict, a_halves: tuple[Half, ...] = ()) -> Stats:
