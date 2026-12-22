@@ -135,7 +135,14 @@ def _events(ctx: RunContext) -> None:
 
 
 def _stats(ctx: RunContext) -> None:
-    run_stats(ctx.out / EVENTS_FILE, ctx.out / STATS_FILE, run_id=ctx.run_id, log=ctx.log)
+    run_stats(
+        ctx.out / EVENTS_FILE,
+        ctx.out / STATS_FILE,
+        run_id=ctx.run_id,
+        camera=ctx.camera,
+        players=ctx.out / PLAYERS_FILE,
+        log=ctx.log,
+    )
 
 
 def _report(ctx: RunContext) -> None:

@@ -771,7 +771,11 @@ def stats(
     run_id: Annotated[str, typer.Option(help="The pipeline run the game log came from.")],
     out: Annotated[Path, typer.Option(help="Where to write stats.json.")] = Path("stats.json"),
 ) -> None:
-    """Compute every v1 stat for every player from events.json (docs/STATS.md)."""
+    """Compute every v1 stat for every player from events.json (docs/STATS.md).
+
+    It knows neither the camera's framing nor where the teams stand, so it doesn't leave out serve
+    stats by framing and end. `dink run --stages stats` does.
+    """
     from dinkdata.contracts.common import dump, load
     from dinkdata.contracts.game_log import EventLog
     from dinkdata.stats.compute import compute_stats

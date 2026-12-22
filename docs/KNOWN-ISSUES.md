@@ -136,7 +136,8 @@ The prototype's problems are summarised in ADR 0001.
   154.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
+  that team gets no serve stats (#215, `docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 

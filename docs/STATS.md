@@ -7,7 +7,8 @@ definition means updating this file, its tests and its code in one PR that both 
 
 ## Rules for every stat
 
-- A stat is a pure function of `events.json`. It reads no video and runs no model.
+- A stat is a pure function of `events.json`. It reads no video and runs no model. One shipping
+  rule also takes the camera's framing and each team's half (Serve stats by framing and end).
 - Every stat returns a value, a numerator and denominator where they apply, a confidence, a
   shipped flag and, when not shipped, a reason.
 - A stat ships only if its confidence passes its threshold and the events it needs were
@@ -129,6 +130,38 @@ rallies left out of that count.
 The 15% stands until real games set it. In made-up games at the limit, net and out errors meet
 the 90% target at up to 50 rallies and miss it at 60, with about 85% off by at most 1.
 
+### Serve stats by framing and end
+
+A serve stat is only right when the pipeline tells the server from their partner. How often it
+does depends on the camera's framing, whether all four court corners are in frame, and on the end
+the serving team stands at, near the camera or far from it. The target is 95% of named servers
+right (`docs/DESIGN.md` 6.6 step 6). These pairs ship, from the dev results in K7:
+
+| Framing | Near team | Far team |
+|---|---|---|
+| All four corners in frame | Ships, 107 of 111 | Ships, 120 of 120 |
+| Corners cut | Ships, 123 of 125 | Left out, 118 of 126 (93.7%) |
+
+The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. The M2 test read (#224) sets
+the final list. Robby decided on 22 December 2026 to leave out only the team at the failing end
+(#203, decision 3).
+
+- A team that serves from an end that doesn't ship gets no serve in %, serve depth or serve
+  faults in that game, for both partners. Its landing map leaves out its serves and is judged on
+  its returns and out errors alone. The other team keeps its serve stats.
+- A team that serves from both ends in a game, because the teams changed ends, needs both to
+  ship. One serve from a failing end leaves out its serve stats for the whole game.
+- A team's end is the half its players' feet show during the rallies it serves. A serve where
+  the feet don't show it is skipped. When no serve of the team shows it, both ends must ship.
+- Return stats, net errors, out errors, winners and `serve_won` clips don't change.
+- The reason is `low_attribution_conf`, as for an unknown server.
+- The rule never looks at who won (ADR 0019). A serve fault left out by this rule doesn't count
+  toward the 15% limit, so the far team's faults can't stop the near team's count. The serves
+  taken off the landing map don't lower its confidence. If they did, the map would ship only for
+  a team that served little, and only the serving team scores, so it would show who lost.
+
+### Reasons
+
 A stat that doesn't ship has one of these reasons.
 
 | Reason | Meaning |
@@ -139,7 +172,7 @@ A stat that doesn't ship has one of these reasons.
 | `no_bounces` | The landing map has no points |
 | `bounces_not_visible` | The camera didn't see the bounces the stat needs |
 | `close_call_review` | A close call waits for a person's review |
-| `low_attribution_conf` | The hitter is unknown |
+| `low_attribution_conf` | The hitter is unknown, or the team serves from an end where partners aren't told apart well enough |
 | `winner_unknown` | The rally's winner is unknown |
 | `events_missing` | The rally has no hits in the game log |
 | `end_unknown` | The rally has hits, but how it ended is `null` or `unexplained` |
