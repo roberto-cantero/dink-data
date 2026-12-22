@@ -43,7 +43,7 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Name and click the 4 players on 25 rally frames, the marker gold | `uv run --env-file .env dink studio --named-feet <video_id> --labeller <handle>` |
 | Make a 2-second clip folder for a CVAT ball task | `uv run dink ball clip <video_id> --start <frame> --split <split>` |
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
-| Rebuild the design PDF after editing `docs/DESIGN.md` | `make design-pdf` |
+| Build the design PDF to read it locally. Git ignores it and the `Design PDF` workflow builds it, so a PR never needs this | `make design-pdf` |
 | Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`, catalog and calibrations in `data/r2`) | `uv run dink run <video_id> --run-id <run_id>` |
 | Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
 | Before and after table of two scored runs, for an accuracy PR | `uv run dink eval --run <new> --against <old>` |
