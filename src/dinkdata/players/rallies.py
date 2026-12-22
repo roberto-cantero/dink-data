@@ -11,8 +11,8 @@ the next formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a
 rally before the break to the next game.
 
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
-end is usually late. That is on purpose: the window must hold every event, and the events stage
-moves the end back to the deciding event when it finds one.
+end is usually late. That is on purpose: the window must hold every event. The events stage
+keeps this end (#214).
 
 Times come from the video's frame timestamps, so a rally's frames are looked up, never
 computed from a frame rate (ADR 0005).

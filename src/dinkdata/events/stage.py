@@ -2,7 +2,8 @@
 
 `run_events` reads the rallies stage's events.json, ball.parquet and, when it is there,
 players.parquet. It writes every candidate to candidates.parquet, then decodes each rally and
-writes events.json again with its events, end reason, trimmed end and `conf`.
+writes events.json again with its events and end reason. Each rally keeps its start, end and
+`conf` from the rallies stage, so running this stage again gives the same file.
 
 Without players.parquet every hitter is null, with a lower `conf`. Without a camera nothing
 maps to the floor, so every bounce has a null `court_xy` and `in`, nothing is at the net, and
