@@ -384,9 +384,9 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   people: the pairing that puts the most finished frames on their paired person wins. When
   pairings tie, the run's own names win if they are among the tied ones. So a naming swap that
   lasts the whole game counts in the serve-state rows, not here, because the reel still shows one
-  person throughout. A swap of the two teams that lasts the whole recording counts in neither. An id switch in the middle of a game fails the frames after it.
-  An id that is never on anyone still pairs with the person left over, so its frames fail
-  wherever that person is visible.
+  person throughout. A swap of the two teams that lasts the whole recording counts in neither.
+  An id switch in the middle of a game fails the frames after it. An id that is never on anyone
+  still pairs with the person left over, so its frames fail wherever that person is visible.
 - `marker_on_right_player` is the share of judged player-frames where the marker is on the
   paired person. A frame for an id is judged when its paired person is visible. It fails when
   the marker is on someone else or on no one, including a marker left behind when its track
