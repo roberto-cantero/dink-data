@@ -75,8 +75,8 @@ def test_a_bounce_on_the_hitters_own_half_ends_the_rally_unreturned():
     decoded = decode_greedy(rally(), candidates, scene())
 
     assert decoded.end_reason == "unreturned"
-    assert decoded.end_frame == 100 and decoded.end_t == TIMES[100]
     assert decoded.events[-1].frame == 100
+    assert decoded.end_frame == END and decoded.end_t == TIMES[END]
 
 
 def test_hits_alternate_teams_and_a_later_hit_before_a_bounce_is_a_volley():
@@ -122,8 +122,8 @@ def test_a_net_touch_then_a_bounce_nobody_could_place_is_no_end_reason():
     decoded = decode_greedy(rally(), [hit(40, 1, (14, 44)), net, unplaced], scene())
     stopped = decode_greedy(rally(), [hit(40, 1, (14, 44)), net], scene())
 
-    assert decoded.end_reason is None and decoded.end_frame == END
-    assert stopped.end_reason == "net" and stopped.end_frame == 60
+    assert decoded.end_reason is None and decoded.events[-1].frame == 80
+    assert stopped.end_reason == "net" and stopped.events[-1].frame == 60
 
 
 def test_the_rally_keeps_a_lower_conf_from_the_rallies_stage():
