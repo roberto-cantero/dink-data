@@ -176,6 +176,12 @@ uv run --env-file .env rclone copy r2:dinkdata/models/ball/v2 data/r2/models/bal
 uv run dink run <video_id> --run-id <run_id> --ball-tracker v2
 ```
 
+Pass the same `--ball-tracker` every time you run that run id again. Without it, `dink run` tracks
+the ball again with the rules tracker and replaces the trained tracker's `ball.parquet`.
+
+`dink run` warns when a run uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set
+for one yet. Don't tune rallies on such a run.
+
 ## The pod template
 
 The template was made once with this command. Change it with

@@ -205,12 +205,18 @@ def _same_tracker(ctx: RunContext) -> bool:
 
 def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
     """Say when `only` leaves out the ball stage and ball.parquet is from another tracker than
-    the one this run asks for."""
+    the one this run asks for, and warn when the ball this run uses is a trained tracker's."""
     keeps = only is not None and "ball" not in only and (ctx.out / BALL_FILE).exists()
     if keeps and not _same_tracker(ctx):
         ctx.log(
             f"ball.parquet is from the {_tracker_name(_ball_from(ctx))}, not the "
             f"{_tracker_name(ctx.ball_tracker)}. Add ball to --stages to track the ball again"
+        )
+    used = _ball_from(ctx) if keeps else ctx.ball_tracker
+    if used != RULES:
+        ctx.log(
+            f"WARNING: REAL_DETECTION_CONF isn't set for the {_tracker_name(used)}, so the rallies "
+            "and events stages ignore many balls it got right. Don't use this run to tune rallies"
         )
 
 
