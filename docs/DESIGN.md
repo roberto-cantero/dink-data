@@ -438,8 +438,8 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and may move a rally's `end_frame` and `conf`, and from M3 set its
-winner from the ball when the ball winner passes its threshold (section 6.8). Highlights runs
+events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower `conf`
+and set the winner when the ball winner passes its threshold (section 6.8). Highlights runs
 last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
@@ -672,12 +672,11 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    start of the next serve formation in its game. Without `ball.parquet`, or with no gap, the
    rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
    ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on
-   in view, so this end is usually late on purpose: every event must fall inside the rally. The
-   events stage then moves `end_frame` back to the deciding event when the grammar finds one
-   (section 6.8). The floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting
-   value of 0.5, kept because its version scored better on dev (#155). The gap is tuned on dev
-   (#188), and the eval table reports both end rules
-   (`dink run --rally-end ball` or `serve`).
+   in view, so this end is usually late on purpose: every event must fall inside the rally. This
+   end is the one the game log keeps. The events stage doesn't move it (section 6.8, #214). The
+   floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting value of 0.5, kept
+   because its version scored better on dev (#155). The gap is tuned on dev (#188), and the
+   eval table reports both end rules (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
@@ -722,7 +721,10 @@ one whose probability, for a kind the grammar allows next, is at least 0.25. The
 first hit within 3 s of the rally's start, by the known server. A serve or return followed by a
 hit with no bounce gets a bounce inserted with `conf` 0.1. A second bounce needs twice the
 evidence of a hit, because it ends the rally. The end reason comes from what follows the last
-hit, and the rally's end moves back to the deciding event. Without `players.parquet` hitters are
+hit, and no event after the deciding one is kept. The rally keeps the rallies stage's end.
+The labelling rule ends a rally at the deciding event, but v0 guesses that event badly. Moving
+the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
+(#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
 null. Without a camera bounces have no `court_xy` or `in`, and the end reason is null. v0 never
 writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder interface.
 
