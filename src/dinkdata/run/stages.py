@@ -30,6 +30,7 @@ run.json says about the run itself.
 import os
 import re
 import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -183,11 +184,26 @@ def _highlights(ctx: RunContext) -> None:
     )
 
 
-def _same_tracker(ctx: RunContext) -> bool:
-    """Whether ball.parquet came from the tracker this run asks for. A file with no name beside
-    it is from before the option, when there was only the rules tracker."""
+def _ball_from(ctx: RunContext) -> str:
+    """The tracker that made ball.parquet. A file with no name beside it is from before the
+    option, when there was only the rules tracker."""
     path = ctx.out / TRACKER_FILE
-    return (path.read_text().strip() if path.exists() else RULES) == ctx.ball_tracker
+    return path.read_text().strip() if path.exists() else RULES
+
+
+def _same_tracker(ctx: RunContext) -> bool:
+    return _ball_from(ctx) == ctx.ball_tracker
+
+
+def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
+    """Say when `only` leaves out the ball stage and ball.parquet is from another tracker than
+    the one this run asks for."""
+    keeps = only is not None and "ball" not in only and (ctx.out / BALL_FILE).exists()
+    if keeps and not _same_tracker(ctx):
+        ctx.log(
+            f"ball.parquet is from the {_tracker_name(_ball_from(ctx))}, not the "
+            f"{_tracker_name(ctx.ball_tracker)}. Add ball to --stages to track the ball again"
+        )
 
 
 def _reels_done(ctx: RunContext) -> bool:

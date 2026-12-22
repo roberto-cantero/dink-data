@@ -24,7 +24,7 @@ labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
 labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
-runs/{run_id}/{video_id}/                            pipeline outputs, and run.json with each stage's status, device and seconds
+runs/{run_id}/{video_id}/                            pipeline outputs, run.json with each stage's status, device and seconds, and ball_tracker.txt with the tracker that made ball.parquet
 models/{name}/{version}/                             checkpoint, config, eval results
 models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
 eval/{run_id}.csv                                    metric history

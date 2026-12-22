@@ -34,7 +34,7 @@ OWNER = "robby"
 """Whose clicks count when two people labelled one video, as in `dink eval`."""
 READERS = 3
 """Clips decoded at once. Each holds up to 120 full frames for its empty court, about 1.5 GB."""
-RADIUS_PX = 10 / 1080
+RADIUS_SHARE = 10 / 1080
 """The radius of the ball gate (docs/EVAL.md), as a share of the video's height."""
 
 
@@ -61,8 +61,11 @@ class Clip:
     """Frames x 2. NaN where the crop doesn't show a ball."""
     judged: np.ndarray
     """Frames, bool. A frame a person judged."""
-    masked: int
-    """Balls a person saw where the crop is black, so no tracker with this crop can find them."""
+    masked: np.ndarray
+    """Frames, bool. A person saw the ball where the crop is black, so no tracker with this crop
+    can find it."""
+    mask: np.ndarray
+    """`CourtCrop.mask`."""
     radius: np.ndarray
     """The gate's radius in crop pixels, across and down."""
 
@@ -129,7 +132,7 @@ def load_clips(
     log(
         f"{len(clips)} clips of {len({c.video_id for c in clips})} train videos: {total} frames, "
         f"{judged} judged by a person, {balls} of them with a ball. "
-        f"{sum(c.masked for c in clips)} more balls are where the crop is black. "
+        f"{sum(int(c.masked.sum()) for c in clips)} more balls are where the crop is black. "
         f"{len(found) - len(clips)} shorter clips left out"
     )
     return clips
@@ -170,8 +173,9 @@ def _video_clips(
                 background=crop.picture(empty),
                 xy=places,
                 judged=judged[part],
-                masked=int((visible[part] & ~shown).sum()),
-                radius=RADIUS_PX * empty.shape[0] * crop.scale,
+                masked=visible[part] & ~shown,
+                mask=crop.mask,
+                radius=RADIUS_SHARE * empty.shape[0] * crop.scale,
             )
         )
     return clips

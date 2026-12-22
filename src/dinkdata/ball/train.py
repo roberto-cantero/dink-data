@@ -6,10 +6,10 @@ is cross-entropy weighted by the square of each pixel's error, so the many empty
 already right don't drown the few that hold a ball.
 
 `models/ball/{version}/` in the local bucket folder gets three files. `model.pt` is what
-`dink run` loads. `training.json` records the settings, the label files, the commit and the
-scores. `resume.pt` holds everything needed to go on after a stop, and is saved every
-`SAVE_EVERY_S` seconds. The random choices of a step depend only on the seed and the step's
-number, so a resumed run makes the choices the stopped one would have made.
+`dink run` loads. `training.json` records the settings, the label files, the commit and
+device of each session, and the scores. `resume.pt` holds everything needed to go on after a
+stop, and is saved every `SAVE_EVERY_S` seconds. The random choices of a step depend only on the
+seed and the step's number, so a resumed run makes the choices the stopped one would have made.
 """
 
 import json
@@ -76,7 +76,10 @@ class TrainConfig(StrictModel):
     )
     seed: int = Field(default=0, ge=0)
     holdout: int = Field(
-        default=0, ge=0, description="Train videos kept out of training and scored at every save."
+        default=0,
+        ge=0,
+        description="Train videos kept out of training and scored at every save. The "
+        "same court can be on both sides, so the scores read a little high.",
     )
 
 
@@ -114,8 +117,7 @@ def train(
     record: dict[str, Any] = {
         "config": config.model_dump(),
         "labels": [file.path for file in labels],
-        "commit": git_commit(),
-        "device": device,
+        "sessions": [{"commit": git_commit(), "device": device}],
     }
     state = _resume(out, record)
     shape = config.network
@@ -139,6 +141,7 @@ def train(
         network.load_state_dict(state["network"])
         optimizer.load_state_dict(state["optimizer"])
         first, seconds, scores = state["step"], state["seconds"], state["scores"]
+        record["sessions"] = state["record"]["sessions"] + record["sessions"]
         log(f"going on from step {first} of {config.steps}")
     out.mkdir(parents=True, exist_ok=True)
 
@@ -175,7 +178,7 @@ def train(
             )
             log(f"step {done}: saved")
     record |= {
-        "seconds": round(seconds + time.monotonic() - began, 1),
+        "seconds": round(seconds + time.monotonic() - began, 3),
         "held_out_videos": sorted({clip.video_id for clip in held}),
         "held_out_scores": scores,
     }
@@ -335,20 +338,21 @@ def _score(network: HeatMapNet, clips: Sequence[Clip], size: int, step: int, dev
     hits = found = balls = 0
     for clip in clips:
         background = torch.from_numpy(clip.background)[None].to(device)
+        mask = torch.from_numpy(clip.mask).to(device)
         for end in range(size, len(clip) + size, size):
             window = slice(min(end, len(clip)) - size, min(end, len(clip)))
             new = np.arange(window.start, window.stop) >= end - size
             pictures = torch.from_numpy(clip.pictures[window])[None].to(device)
             with autocast(device):
                 logits = network(stack(pictures, background))[0]
-            places, scores = find_peaks(logits.float().sigmoid())
+            places, scores = find_peaks(logits.float().sigmoid() * mask)
             counts = new & clip.judged[window]
             seen = scores[:, 0] >= VISIBLE
             ball = ~np.isnan(clip.xy[window, 0])
             off = np.linalg.norm((places[:, 0] - clip.xy[window]) / clip.radius, axis=1)
             hits += int((counts & seen & ball & (np.nan_to_num(off, nan=np.inf) <= 1)).sum())
             found += int((counts & seen).sum())
-            balls += int((counts & ball).sum())
+            balls += int((counts & (ball | clip.masked[window])).sum())
     precision, recall = hits / max(found, 1), hits / max(balls, 1)
     f1 = 2 * hits / max(found + balls, 1)
     return Score(step, precision, recall, f1)

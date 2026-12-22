@@ -95,3 +95,18 @@ def test_a_ball_on_an_overlay_is_never_reported(tmp_path, model):
     rows = track(tmp_path, model, SHOTS, camera=covered)
     places = [p for r in BALL.rows(rows) for p in r.peaks]
     assert places and all(x >= 318 for x, _, _ in places)
+
+
+def test_one_ball_with_two_equal_top_pixels_is_one_peak():
+    """A GPU's short floats often give neighbouring pixels the same score."""
+    import torch
+
+    from dinkdata.ball.heatmap import find_peaks
+
+    heat = torch.zeros(1, 40, 60)
+    heat[0, 10, 20:22] = 0.9
+    heat[0, 30, 50] = 0.4
+    xy, scores = find_peaks(heat)
+    assert scores[0].tolist() == pytest.approx([0.9, 0.4, 0.0])
+    assert xy[0, 0].tolist() == pytest.approx([21.0, 10.5])
+    assert xy[0, 1].tolist() == pytest.approx([50.5, 30.5])

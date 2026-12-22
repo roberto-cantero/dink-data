@@ -75,6 +75,8 @@ def test_a_stopped_run_goes_on_and_ends_with_the_same_model(bucket):
     lines: list[str] = []
     resumed = run(bucket, "stopped", save_every_s=0, log=lines.append)
     assert "going on from step 2 of 4" in lines
+    record = json.loads((resumed.parent / "training.json").read_text())
+    assert len(record["sessions"]) == 2
     a, b = (torch.load(m, weights_only=True)["weights"] for m in (whole, resumed))
     assert all(torch.equal(a[name], b[name]) for name in a)
 

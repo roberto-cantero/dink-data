@@ -151,7 +151,7 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
 
 - The version is a new name, such as `v2`. A finished version is never replaced.
 - It writes `data/r2/models/ball/<version>/`: `model.pt` for `dink run`, `training.json` with the
-  settings, label versions, commit and scores, and `resume.pt`.
+  settings, label versions, commits and scores, and `resume.pt`.
 - It saves `resume.pt` every 10 minutes. After a stop, the same command goes on from there. A pod
   that is deleted loses it, so upload it first if the run isn't finished.
 - `--holdout 6` keeps 6 train videos out of training and scores them at every save. Use it to

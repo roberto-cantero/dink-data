@@ -573,6 +573,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_tracker,
         default_run_id,
         open_run,
         run_info,
@@ -596,6 +597,7 @@ def run_pipeline(
             ball_tracker=ball_tracker,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
+        check_tracker(ctx, only)
 
         def check() -> None:
             if flag := check_camera(ctx):

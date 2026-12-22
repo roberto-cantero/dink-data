@@ -486,3 +486,24 @@ def test_a_ball_file_from_before_the_option_counts_as_the_rules_tracker(syntheti
     lines: list[str] = []
     run_stages(ball_stages, ctx, out=ctx.out, info=run_info(ctx), log=lines.append)
     assert "ball: running" not in lines
+
+
+def test_dink_run_says_when_it_keeps_another_trackers_ball(synthetic_clip, tmp_path):
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
+    tiny_model(paths, "v1")
+
+    def run(stages: str, tracker: str) -> str:
+        args = ["run", VIDEO_ID, "--run-id", "r1", "--stages", stages, "--ball-tracker", tracker]
+        result = CliRunner().invoke(app, [*args, *(f"--{k}={v}" for k, v in paths.items())])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    message = "ball.parquet is from the rules tracker, not the trained tracker v1"
+    assert message not in run("background,ball", "rules")
+    assert message in run("background", "v1")
+    assert message not in run("background", "rules")
+    assert message not in run("ball", "v1")

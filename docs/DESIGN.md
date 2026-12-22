@@ -959,7 +959,7 @@ labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/cl
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
-runs/{run_id}/{video_id}/  run.json, backgrounds, ball, players, candidates, events, stats, report, highlights
+runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv, eval/agreement/{video_id}.csv
 ```

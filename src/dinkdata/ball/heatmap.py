@@ -39,7 +39,10 @@ VISIBLE = 0.5
 LEAST_PEAK = 0.01
 """A weaker peak isn't listed in `peaks`."""
 APART = 4
-"""Two peaks of one frame are more than this many crop pixels apart, across or down."""
+"""Two peaks of one frame are more than this many crop pixels apart, across or down. Like
+`AROUND`, it goes with the size of the spots a network is trained on, which is in crop pixels."""
+CANDIDATES = 12
+"""Peaks looked at before those that are one ball are joined."""
 AROUND = 2
 """A peak's place is the mean of the pixels up to this far from it, weighted by their scores."""
 
@@ -133,14 +136,15 @@ def _ahead(items: Iterator[T]) -> Iterator[T]:
 
 
 def find_peaks(heat: "torch.Tensor") -> Peaks:
-    """The best peaks of each heat map. `heat` is frames x height x width, 0 to 1."""
+    """The best peaks of each heat map. `heat` is frames x height x width, 0 to 1. A frame with
+    fewer peaks has scores of 0 in their place."""
     import torch
     import torch.nn.functional as F
 
     count, _, width = heat.shape
     highest = F.max_pool2d(heat[None], 2 * APART + 1, stride=1, padding=APART)[0]
     tops = torch.where(heat == highest, heat, 0).flatten(1)
-    scores, places = tops.topk(MAX_PEAKS, dim=1)
+    scores, places = tops.topk(CANDIDATES, dim=1)
     row, col = places // width, places % width
     near = torch.arange(-AROUND, AROUND + 1, device=heat.device)
     down, across = torch.meshgrid(near, near, indexing="ij")
@@ -153,7 +157,24 @@ def find_peaks(heat: "torch.Tensor") -> Peaks:
     total = patch.sum((-1, -2)).clamp_min(1e-9)
     x = col + 0.5 + (patch * across).sum((-1, -2)) / total
     y = row + 0.5 + (patch * down).sum((-1, -2)) / total
-    return torch.stack([x, y], dim=-1).cpu().double().numpy(), scores.cpu().double().numpy()
+    xy = torch.stack([x, y], dim=-1).cpu().double().numpy()
+    return _separate(xy, torch.stack([col, row], dim=-1).cpu().numpy(), scores.cpu().double())
+
+
+def _separate(xy: np.ndarray, pixels: np.ndarray, scores: "torch.Tensor") -> Peaks:
+    """The best `MAX_PEAKS` of each frame, without a second peak for one ball: neighbouring
+    pixels can tie for the highest score."""
+    best_xy = np.zeros((len(xy), MAX_PEAKS, 2))
+    best = np.zeros((len(xy), MAX_PEAKS))
+    for frame, score in enumerate(scores.numpy()):
+        kept: list[int] = []
+        for i in np.flatnonzero(score):
+            apart = np.abs(pixels[frame, kept] - pixels[frame, i]).max(axis=-1)
+            if len(kept) < MAX_PEAKS and (apart > APART).all():
+                kept.append(int(i))
+        best_xy[frame, : len(kept)] = xy[frame, kept]
+        best[frame, : len(kept)] = score[kept]
+    return best_xy, best
 
 
 def _row(frame: int, t: float, xy: np.ndarray, scores: np.ndarray) -> BallRow:
