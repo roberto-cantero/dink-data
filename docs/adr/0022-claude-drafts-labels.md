@@ -30,7 +30,7 @@ Robby reviewed all 61 clips on 15 December 2026 and approved every one. Robby mo
 
 A second batch of 36 clips followed on 22 December 2026 for #217, 19 on dev and 17 on test, to measure the trained tracker. A seeded script picked every clip, and the rule and the seed were on #217 before it ran. The dev clips are one per calibrated dev camera, centred on a gold serve, hit or rally end. The test clips are random moments in or close to a rally, spread across the camera setups. Nobody opened tracker output while picking, drafting or reviewing, and drafting test clips trains and tunes nothing.
 
-Robby reviewed all 36 on 22 December 2026. Robby approved 35 without moving a mark and marked the test clip `v_c74939f440f3fab6` from frame 1668 again in full, because the draft followed a ball on another court. Robby's marks show the ball in 43 of its 60 frames. So a draft can be tidy in every frame and still follow the wrong ball. In a clip with more than one ball, the reviewer first checks which ball is ours. The reviewed files go to `labels/ball/<video_id>/robby/` in R2 as new versions, and the drafts stay on Robby's Mac.
+Robby reviewed all 36 on 22 December 2026. Robby approved 35 without moving a mark and marked the test clip `v_c74939f440f3fab6` from frame 1668 again in full, because the draft followed a ball on another court. Robby's marks show the ball in 43 of its 60 frames. So a draft can pass all of Claude's own checks and still follow the wrong ball. In a clip with more than one ball, the reviewer first checks which ball is ours. The reviewed files go to `labels/ball/<video_id>/robby/` in R2 as new versions, and the drafts stay on Robby's Mac.
 
 ## Full-event gold
 
