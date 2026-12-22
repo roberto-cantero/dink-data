@@ -61,7 +61,7 @@ jobs:
       # keeps its environment and the Claude token, are denied. `--setting-sources user` skips
       # the repo's .claude/settings.json, whose allowed commands and hooks would run PR code.
       - id: claude
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ github.event.pull_request.user.login == 'probablynotmarti' && secrets.CLAUDE_TOKEN_MARTI || secrets.CLAUDE_TOKEN_ROBBY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
