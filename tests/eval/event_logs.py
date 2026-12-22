@@ -16,6 +16,8 @@ from dinkdata.court.floor import court_to_image
 from dinkdata.eval.load import EvalSet, GoldFile, RunFiles, VideoInputs
 from tests.court.cameras import BARREL, SETUPS, looking_at
 
+OTHER = {"p1": "p3", "p2": "p4", "p3": "p1", "p4": "p2", "A": "B", "B": "A"}
+
 
 def camera(setup: str = "dtl_high", camera_id: str = "c_5eed00000000c101") -> CameraCalibration:
     made = looking_at(**SETUPS[setup], **BARREL)
@@ -36,6 +38,22 @@ def edited(
             rally["events"] = [
                 e | changes.get(e["id"], {}) for e in rally["events"] if e["id"] not in drop
             ]
+    return EventLog.model_validate(data)
+
+
+def team_swapped(log: EventLog, rallies: Collection[str] | None = None) -> EventLog:
+    """The log with teams A and B the other way round, p1 for p3 and p2 for p4, in every rally or
+    in the rally ids given."""
+    data = log.model_dump(mode="json", by_alias=True)
+    for game in data["games"]:
+        for rally in game["rallies"]:
+            if rallies is None or rally["id"] in rallies:
+                for key in ("server", "receiver"):
+                    rally["serve"][key] = OTHER.get(rally["serve"][key])
+                rally["winner_team"] = OTHER.get(rally["winner_team"])
+                for e in rally["events"]:
+                    if e["type"] == "hit":
+                        e["player"] = OTHER.get(e["player"])
     return EventLog.model_validate(data)
 
 

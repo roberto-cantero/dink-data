@@ -78,8 +78,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
 - A rally matches when its start and its end are both within 0.5 seconds, compared by time.
   Rally rows use rally-level gold, and finished full-event gold where a game has it (see Rally
-  rows). Games match by the largest overlap in time, and players by id, so a partner swap counts
-  as an error.
+  rows). Games match by the largest overlap in time. Players match by id after the recording's
+  one team choice (see Team names), so a partner swap counts as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
   negative. "Ball rows" below says which frames count toward the gate.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
@@ -95,6 +95,34 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   court lines. Eval works out gold's `in` this way, and the run must use the same meaning.
 - A run bounce whose `in` is null counts as a wrong call when gold has one, so leaving out hard
   bounces can't raise in/out accuracy. A bounce where gold's `in` is null is left out.
+
+## Team names
+
+p1 is the recording's first server, so a run that misses that serve can call gold's team A its team
+B for the whole recording. Players find themselves by photo (DESIGN 3.1), so no output
+depends on which team is called A. Eval scores whether the players are the same people, not whether
+the two teams have the same names.
+
+- Each recording takes one of two namings of the run's teams: as named, or with A and B swapped. A
+  swap trades p1 with p3, p2 with p4 and winner A with winner B. It never swaps partners.
+- Eval takes the naming whose serving team agrees with gold on more of the recording's matched
+  rallies. A tie, or a recording with no matched rally, stays as named.
+- The choice reads only the serving team. It never reads rally winners, because the rally-winner
+  gate reads rows that use the choice.
+- There is one choice per recording, never one per game. A run whose team names flip partway
+  through is still wrong on one side of the flip.
+- The server and team rows, the rally-winner rows, hitter accuracy, and the stat, baseline and
+  coverage rows read the run through this choice. The partner identity and marker rows pair people
+  per game instead.
+- A swapped recording can also have a team's partners the other way round, because p3 is whoever
+  received the first serve the run found. Its team and winner rows are then right, and its server,
+  hitter and stat rows are still wrong for that team.
+- `serve_states / swapped_recordings` counts the recordings where eval took the swap, with `n` the
+  recordings that have a matched rally. It is information, and its interval resamples recordings.
+  The better of two namings flatters a recording with few matched serves, so the notes give the
+  serve counts behind each swap.
+- `dink eval agreement` compares names as labelled. Both labellers follow the same naming rule, so
+  a team swap between them is a labelling mistake.
 
 ## Unfinished gold
 
@@ -123,7 +151,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve over serves with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy |
+| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
@@ -171,8 +199,9 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A video with rally or event gold but no `events.json` counts as all missed. The serve-state
   rows leave it out.
 - `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays
-  included. Side is the side of the court the server stood on. Players match by id, so a run
-  that swaps two partners gets their serves wrong in server accuracy and right in team accuracy.
+  included. Side is the side of the court the server stood on. Server and team are judged after
+  the recording's one team choice (see Team names), so a run that swaps two partners gets their
+  serves wrong in server accuracy and right in team accuracy.
 
 ## Rally-winner rows
 
@@ -181,8 +210,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
-- `accuracy` is the share of judged rallies whose run winner matches gold. The M3 rally-winner
-  gate reads it.
+- `accuracy` is the share of judged rallies whose run winner matches gold, after the recording's
+  one team choice (see Team names). The M3 rally-winner gate reads it.
 - The next gold rally in the same game decides the group, whether or not the run matched it.
   `settled_accuracy` covers rallies where the other team or the same server serves next.
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
@@ -227,6 +256,8 @@ Gold stats come from the pipeline's stat code, run on the gold `events.json` wit
 feet. The run's stats come from its `stats.json`, whose games get their times from
 `events.json`. A `stats.json` without an `events.json`, or for other games, stops the command.
 
+- Gold's p1 is compared with the run's p1, or with its p3 when eval swapped the recording's team
+  names (see Team names). The accuracy, baseline and coverage rows all use that pairing.
 - A player-game's error is the largest difference among the numbers "off by at most 1" compares
   (see Rules). For a percentage it is the larger of the numerator's and the denominator's
   difference, and for a depth stat the largest bucket difference. So the mean error is always in
@@ -262,8 +293,9 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   server. A tie keeps the most ids as they are. A swap that lasts a whole game isn't an error,
   because each person keeps their own photo, stats and reel. A switch in the middle of a game
   is. Like the marker rows, the pairing may cross teams, so a whole-game swap of the two teams'
-  ids isn't an error here either. The serve-state rows pair by id, so a whole-game swap still
-  counts there.
+  ids isn't an error here either. These rows don't use the recording's one team choice (see Team
+  names). The serve-state rows do, so there a partner swap that lasts a whole game still counts,
+  and so does a team swap that doesn't last the whole recording.
 - Gold doesn't say which half a team stands in. Each gold game takes it from the serve
   formations in the run's `players.parquet`, from 1 to 0.15 seconds before each gold serve: the
   receiver's partner waits at the kitchen, so the half with nobody near the net serves. The
@@ -351,8 +383,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   gold spans count as one game. For each game, the run's p1 to p4 pair one to one with the gold
   people: the pairing that puts the most finished frames on their paired person wins. When
   pairings tie, the run's own names win if they are among the tied ones. So a naming swap that
-  lasts the whole game counts in the partner identity rows, not here, because the reel still
-  shows one person throughout. An id switch in the middle of a game fails the frames after it.
+  lasts the whole game counts in the serve-state rows, not here, because the reel still shows one
+  person throughout. A swap of the two teams that lasts the whole recording counts in neither. An id switch in the middle of a game fails the frames after it.
   An id that is never on anyone still pairs with the person left over, so its frames fail
   wherever that person is visible.
 - `marker_on_right_player` is the share of judged player-frames where the marker is on the

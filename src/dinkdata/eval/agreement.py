@@ -7,6 +7,7 @@ it, so these rows are the run's rows.
 
 Only games that both labellers finished in full-event gold count. Both logs map their bounces
 with the latest calibration of the video's catalog camera, because neither names one.
+Player and team names compare as labelled, without the one team choice a run gets.
 
 Foot clicks from both labellers add one row of agreement's own, `foot_click_agreement_ft`. It
 maps both labellers' clicks with the same calibration. A video with foot clicks from both
@@ -166,6 +167,7 @@ def load_agreement_set(
         videos=[video],
         notes=notes,
         run_gold=run_gold,
+        match_teams=False,
         eval_commit=eval_commit,
         evaluated_at=evaluated_at or datetime.now(UTC),
     )

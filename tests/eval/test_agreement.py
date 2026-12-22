@@ -18,7 +18,7 @@ from dinkdata.court.floor import court_to_image
 from dinkdata.data.folder import FolderStore
 from tests.contracts.examples import example
 from tests.eval.bucket import C1, V1, V2, Bucket
-from tests.eval.event_logs import edited, reviewed, studio_gold
+from tests.eval.event_logs import edited, reviewed, studio_gold, team_swapped
 from tests.stats.logs import bounce, game_log, hit, net, rally
 
 runner = CliRunner()
@@ -83,6 +83,17 @@ def test_agreement_scores_one_labeller_against_the_other(bucket):
     left_out = f"- {V1} g2 of robby: left out, because marti hasn't finished its event gold."
     assert left_out in result.output
     assert f"mapped with {C1} v2, the latest calibration" in result.output
+
+
+def test_two_labellers_who_name_the_teams_the_other_way_round_disagree(bucket):
+    # A run would be scored after a swap. Labellers follow one naming rule, so this is a mistake
+    # to see.
+    write_gold(bucket, "marti", team_swapped(TRUTH), ())
+    result = agreement(bucket)
+    assert result.exit_code == 0, result.output
+    assert "| attribution | hitter_accuracy | 0 (0 to 0), n=9 |" in result.output
+    assert "| rally_winners | accuracy | 0 (0 to 0), n=3 |" in result.output
+    assert "swapped" not in result.output
 
 
 def test_agreement_appends_to_its_csv_with_the_conditional_write(bucket, monkeypatch):

@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from dinkdata.contracts.catalog import SETUPS
+from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.eval_rows import EvalRow, Status
 from dinkdata.contracts.events import Event, Hit
 from dinkdata.contracts.game_log import EventLog
@@ -19,6 +20,7 @@ from dinkdata.eval.load import GOLD_EVENTS, EvalSet, VideoInputs
 from dinkdata.eval.match import TimeSpan, split_by_spans
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import EVENTS_STAGE, Stage, stage_has_run
+from dinkdata.eval.rallies import team_choices
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 from dinkdata.eval.unfinished import unfinished_games
 
@@ -234,18 +236,21 @@ def _outside_rows(eval_set: EvalSet, videos: Sequence[ScoredVideo]) -> list[Eval
 
 
 def score_attribution(eval_set: EvalSet) -> list[EvalRow]:
-    """Hitter accuracy over matched hits whose gold hitter is known. A null hitter is wrong."""
+    """Hitter accuracy over matched hits whose gold hitter is known, after the recording's one
+    team choice. A null hitter is wrong."""
     skipped = unscored(eval_set, "attribution", [HITTER])
     if skipped is not None:
         return skipped
     hitters = []
+    choices = team_choices(eval_set)
     for g in scored_games(eval_set):
-        known = [
+        teams = choices[g.video.video_id]
+        known: list[tuple[PlayerId, PlayerId | None]] = [
             (gold.player, run.player)
             for gold, run in g.pairs
             if isinstance(gold, Hit) and isinstance(run, Hit) and gold.player is not None
         ]
-        right = sum(gold == run for gold, run in known)
+        right = sum(run is not None and teams.player(run) == gold for gold, run in known)
         empty = "no matched hit has a known gold hitter"
         hitters.append(GameRatio(g.video.setup, right, len(known), empty))
     return ratio_rows(eval_set, "attribution", HITTER, hitters)

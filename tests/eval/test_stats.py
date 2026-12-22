@@ -15,7 +15,7 @@ from dinkdata.contracts.stats import Stats
 from dinkdata.eval.load import VideoInputs
 from dinkdata.eval.stats import baseline_notes, beats_baseline, score_stats, unmapped_notes
 from dinkdata.stats.compute import compute_stats
-from tests.eval.event_logs import camera, edited, eval_set, studio_gold, video
+from tests.eval.event_logs import camera, edited, eval_set, studio_gold, team_swapped, video
 from tests.stats.logs import bounce, game_log, hit, net, rally, stat, unseen_bounce
 
 CAM = camera()
@@ -395,3 +395,46 @@ def test_a_video_with_no_finished_game_gets_no_calibration_note():
     log = game_log([DEEP])
     blind = video(1, studio_gold(log, CAM), log, unreviewed=["g1_r1"])
     assert unmapped_notes(replace(eval_set(blind), baseline_videos=[blind])) == []
+
+
+# One A/B team choice per recording
+
+
+def test_a_swapped_recordings_stats_go_to_the_same_person():
+    # Gold's p1 has 3 net errors and p4 has 2. The run calls them p3 and p2.
+    gold = game_log(net_errors(p1=3, p4=2))
+    got = values(score_stats(eval_set(scored(1, gold, team_swapped(gold)))))
+    assert got[("all", "net_errors_off_by_1")] == (1, 4)
+    assert got[("all", "net_errors_mean_error")] == (0, 4)
+    assert got[("all", "serve_in_pct_mean_error")] == (0, 2)
+
+
+def test_a_swapped_recordings_coverage_and_baseline_follow_the_swap():
+    # Only gold's p1 serves in, so only the run's p3 has serve stats. The run doesn't ship the
+    # net errors of its p3, who is gold's p1.
+    gold = game_log(net_errors(p1=3))
+    other = scored(2, game_log(net_errors(p1=1, p2=1, p3=1, p4=1)), None)
+    swapped = scored(1, gold, team_swapped(gold), unshipped=[("p3", "net_errors")])
+    rows = score_stats(eval_set(swapped, other))
+    assert values(rows, "coverage")[("all", "serve_depth")] == (pytest.approx(1 / 5), 5)
+    # The baseline predicts 1 for the three players the run shipped, who made no net error.
+    assert values(rows)[("all", "net_errors_baseline_mean_error")] == (1, 3)
+    assert values(rows)[("all", "net_errors_mean_error")] == (0, 3)
+
+
+def test_a_partner_swap_in_a_swapped_recording_still_counts_against_the_stats():
+    # The run also gives p1's 3 net errors to the partner: its p4 stands for gold's p2.
+    gold = game_log(net_errors(p1=3))
+    run = team_swapped(game_log(net_errors(p2=3)))
+    got = values(score_stats(eval_set(scored(1, gold, run))))
+    assert got[("all", "net_errors_off_by_1")] == (0.5, 4)
+    assert got[("all", "net_errors_mean_error")] == (1.5, 4)
+
+
+def test_scoring_test_applies_the_swap_and_takes_the_median_from_dev_as_labelled():
+    gold = game_log(net_errors(p1=3))
+    dev = scored(2, game_log(net_errors(p1=1, p2=1, p3=1, p4=1)), None)
+    es = eval_set(scored(1, gold, team_swapped(gold)))
+    got = values(score_stats(replace(es, split="test", baseline_videos=[dev])))
+    assert got[("all", "net_errors_mean_error")] == (0, 4)
+    assert got[("all", "net_errors_baseline_mean_error")] == (pytest.approx(5 / 4), 4)

@@ -620,10 +620,13 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    the baselines, become the players. Fragments of one person merge by side and appearance.
 5. Ids follow one convention in the pipeline and in gold labels. p1 is the first server in
    the recording and p2 is p1's partner. p3 receives the first serve and p4 is p3's partner.
-   Team A is p1 and p2, and team B is p3 and p4. Colour profiles carry ids across games and end
-   switches. Each player is enrolled from their clearest sighting in the first rallies, and a
-   box cut by the frame edge is never used. Keeping partners apart matters most, so each serve
-   checks the server against both stored profiles.
+   Team A is p1 and p2, and team B is p3 and p4. The convention holds within a recording. A run
+   that misses the first serve can name the two teams the other way round, which no player sees,
+   so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
+   trades partners. Colour profiles carry ids across games and end switches. Each player is
+   enrolled from their clearest sighting in the first rallies, and a box cut by the frame edge is
+   never used. Keeping partners apart matters most, so each serve checks the server against both
+   stored profiles.
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
@@ -1107,7 +1110,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy |
+| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
