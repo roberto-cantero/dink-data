@@ -10,6 +10,10 @@ every game. It reads no video and runs no model. Each stat collects items of evi
   whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
   of the serving team, in serve in %, serve depth, serve faults, winners and the landing map.
 
+A team that plays from an end where the camera's framing misses the partner-identity target gets
+no serve in %, serve depth or serve faults, and its landing map leaves out its serves
+(`dinkdata.stats.serve_ends`). Its other stats and the other team's stats don't change.
+
 A stat's confidence is the mean confidence of its counted items times the share of its evidence
 that was counted. For a percentage, a depth or the landing map, that is the share of its items.
 For the four counts it is the share of the game's rallies, because every rally that was judged
@@ -52,6 +56,7 @@ from dinkdata.court.zones import (
     in_service_court,
     other_half,
 )
+from dinkdata.stats.serve_ends import ServeView, teams_without_serve_stats
 from dinkdata.stats.shots import (
     counted_rallies,
     first_bounce,
@@ -73,6 +78,9 @@ SHIP_THRESHOLD: dict[StatName, float] = dict.fromkeys(STAT_NAMES, 0.5)
 MAX_LEFT_OUT = 0.15
 """The share of a game's rallies that can be left out of one count. Past it, that count ships
 for no one. Provisional until real games set it."""
+
+UNSURE: Reason = "low_attribution_conf"
+"""Why a team gets no serve stats when its end misses the partner-identity target."""
 
 NO_ATTRIBUTION: set[Reason] = {"low_attribution_conf", "winner_unknown", "events_missing"}
 """Reasons that mean the item isn't known to be this player's, so no landing map point."""
@@ -101,8 +109,12 @@ def other_team(name: Team) -> Team:
     return "B" if name == "A" else "A"
 
 
-def compute_stats(log: EventLog, run_id: str) -> Stats:
+def compute_stats(log: EventLog, run_id: str, view: ServeView | None = None) -> Stats:
     """Every v1 stat for every player in every game of the log.
+
+    `view` holds the camera's framing and each team's half, for the rule that leaves out a team's
+    serve stats (`dinkdata.stats.serve_ends`). Without it that rule is skipped, as for gold, where
+    a person named every server.
 
     Raises ValueError if the result breaks a rule between stats.json and events.json, which
     would be a bug here.
@@ -112,7 +124,7 @@ def compute_stats(log: EventLog, run_id: str) -> Stats:
             "schema": "dinkdata.stats/v2",
             "video_id": log.video.id,
             "run_id": run_id,
-            "stats": [s for game in log.games for s in game_stats(game)],
+            "stats": [s for game in log.games for s in game_stats(game, view)],
         }
     )
     problems = check_stats(stats, log)
@@ -121,7 +133,7 @@ def compute_stats(log: EventLog, run_id: str) -> Stats:
     return stats
 
 
-def game_stats(game: Game) -> list[Stat]:
+def game_stats(game: Game, view: ServeView | None = None) -> list[Stat]:
     """One game's stats, for each player in turn, in the order of `StatName`."""
     rallies = counted_rallies(game)
     if not rallies:
@@ -140,16 +152,20 @@ def game_stats(game: Game) -> list[Stat]:
     ]
 
     blocked = {name: _too_many_left_out(rallies, name) for name in counts}
+    no_serve_stats = frozenset() if view is None else teams_without_serve_stats(rallies, view)
+    serves = [_server_unsure(i) if _team(i) in no_serve_stats else i for i in serves]
 
     out: list[Stat] = []
     for p in PLAYERS:
+        unsure = team_of(p) in no_serve_stats
+        no_serves = UNSURE if unsure else "no_serves"
 
         def mine(items: list[Item], player: PlayerId = p) -> list[Item]:
             return [i for i in items if player in i.players]
 
         out += [
-            _ratio(game.id, p, "serve_in_pct", mine(serves), fallback, "no_serves"),
-            _depth(game.id, p, "serve_depth", mine(serves), fallback, "no_serves"),
+            _ratio(game.id, p, "serve_in_pct", mine(serves), fallback, no_serves),
+            _depth(game.id, p, "serve_depth", mine(serves), fallback, no_serves),
             _ratio(game.id, p, "return_in_pct", mine(returns), fallback, "no_returns"),
             _depth(game.id, p, "return_depth", mine(returns), fallback, "no_returns"),
             *(
@@ -160,7 +176,7 @@ def game_stats(game: Game) -> list[Stat]:
                     mine(counts[name]) + no_hits + no_end,
                     fallback,
                     len(rallies),
-                    blocked[name],
+                    blocked[name] or (UNSURE if unsure and name == "serve_faults" else None),
                 )
                 for name in ("net_errors", "out_errors", "serve_faults")
             ),
@@ -176,13 +192,24 @@ def game_stats(game: Game) -> list[Stat]:
             _landing_map(
                 game.id,
                 p,
-                mine(serves),
+                [] if unsure else mine(serves),
                 mine(returns),
                 mine(counts["out_errors"]),
                 fallback,
+                UNSURE if unsure else "no_bounces",
             ),
         ]
     return out
+
+
+def _team(item: Item) -> Team:
+    """The team of an item that belongs to one team, such as a serve."""
+    return team_of(item.players[0])
+
+
+def _server_unsure(serve: Item) -> Item:
+    """The serve left out for both partners, as when its server is unknown."""
+    return replace(serve, players=team(_team(serve)), left_out=UNSURE)
 
 
 def unknown_counts(game: Game) -> set[tuple[PlayerId, StatName]]:
@@ -521,6 +548,7 @@ def _landing_map(
     returns: list[Item],
     out_errors: list[Item],
     fallback: float,
+    no_points: Reason,
 ) -> Stat:
     """Where the player's serves, returns and out errors bounced, when the camera saw it.
 
@@ -543,7 +571,7 @@ def _landing_map(
                 left.append(replace(i, left_out="bounces_not_visible"))
     value = LandingMap.model_validate(points)
     conf = _confidence(counted, left, fallback)
-    blocked = None if counted else _most_common(left, "no_bounces")
+    blocked = None if counted else _most_common(left, no_points)
     return _stat(game, player, "landing_map", value, conf, left, blocked)
 
 

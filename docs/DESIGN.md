@@ -215,7 +215,8 @@ prototype's games, the labeller gains a scoring format.
 
 ### 3.2 Stats (Robby)
 
-Every stat is a pure function of `events.json`, with unit tests built from hand-written logs.
+Every stat is a pure function of `events.json`, with unit tests built from hand-written logs. The
+rule that leaves out serve stats also takes the camera's framing and each team's half (6.6 step 6).
 `docs/STATS.md` will hold the full definitions and becomes the authority for the code.
 
 | Stat | Definition |
@@ -643,8 +644,9 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    drops a rally whose team, side and winner are known. The framing, whether all four court
    corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
    field of its own. The eval reports partner identity per framing, for the near and far team,
-   with the share of unknown serves next to it. Per-player serve stats ship only for the
-   framings that pass. On the others, rally winners lean on the ball from M3.
+   with the share of unknown serves next to it. A team gets serve stats only when the end it
+   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
+   framings that miss, rally winners lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from
    which side and who receives. Internally it also notes whether each team stands on its
    starting sides, which hints at score parity. Players who lose track of the score and teams
