@@ -438,10 +438,9 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower
-`conf` and set the winner from the ball when the ball winner passes its threshold (section
-6.8). Highlights runs last, so the reels cut the final rallies. A stage whose files
-exist is skipped, so a stopped run
+events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower `conf`
+and set the winner when the ball winner passes its threshold (section 6.8). Highlights runs
+last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
 earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
