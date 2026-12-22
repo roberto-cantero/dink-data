@@ -35,7 +35,7 @@ class NetworkConfig(StrictModel):
     @model_validator(mode="after")
     def _shape(self) -> "NetworkConfig":
         if self.width < self.height:
-            raise ValueError("the input is wider than it is high, like the video")
+            raise ValueError("the input must be at least as wide as it is high, like the video")
         return self
 
 
