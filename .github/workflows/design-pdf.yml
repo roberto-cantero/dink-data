@@ -1,0 +1,51 @@
+name: Design PDF
+
+# Builds the PDF of docs/DESIGN.md and uploads it as the artifact `DinkData-Design`. The PDF isn't
+# in git, because Git can't merge it when two PRs rebuild it. Artifacts expire after 90 days. Run
+# this workflow by hand to make a new one.
+# Don't make this a required check: it would block every PR that the path filter skips.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/DESIGN.md
+      - docs/diagrams/**
+      - scripts/render_design.py
+      - Makefile
+      - .github/workflows/design-pdf.yml
+  pull_request:
+    paths:
+      - docs/DESIGN.md
+      - docs/diagrams/**
+      - scripts/render_design.py
+      - Makefile
+      - .github/workflows/design-pdf.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  design-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # This job would share CI's cache key. If it saved first, CI couldn't save its full cache.
+          enable-cache: false
+      # The runner image includes Chrome, which prints the PDF.
+      - run: make design-pdf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DinkData-Design
+          path: docs/DinkData-Design.pdf
+          if-no-files-found: error
