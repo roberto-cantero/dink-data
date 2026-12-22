@@ -107,7 +107,10 @@ runpodctl pod create --name dinkdata-<handle> --template-id w9rs32bv7m \
 
 - `--cloud-type COMMUNITY` matters, because `runpodctl` picks Secure Cloud by default. Use
   `SECURE` when no community GPU is free.
-- `runpodctl ssh info <pod-id>` prints the SSH command once the pod is running.
+- `runpodctl ssh info <pod-id>` prints the SSH command once the pod is running. Version 3.0.1
+  kept saying `pod not ready` for a pod that was up (#219). `runpodctl pod get <pod-id>` shows the
+  SSH address and port, and `runpodctl pod logs <pod-id>` says `SSH is up`. A new host takes about
+  4 minutes to pull the image.
 - Check a new image on a pod with these commands. The first runs everything CI runs, and the
   second runs the GPU smoke test.
 
