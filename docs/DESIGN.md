@@ -591,8 +591,8 @@ the crop, larger inputs and more labels address. At a hit the ball is often hidd
 event spotter also uses wrist keypoints and heat map peaks.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's
-ball is the strongest peak of its heat map when that scores at least 0.5, and `peaks` holds the
-best 3. It doesn't link peaks yet, so step 4 is open and no frame is `interpolated`.
+ball is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the
+best 3. The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet, so step 4 is open and no frame is `interpolated`.
 `dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
 until a trained one wins on dev. `ball_tracker.txt` in a run's folder names the tracker that made
 its `ball.parquet`.

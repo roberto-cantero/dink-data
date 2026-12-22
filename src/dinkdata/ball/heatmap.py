@@ -34,8 +34,11 @@ MODELS = "models/ball"
 MODEL_FILE = "model.pt"
 VERSION = r"v[1-9][0-9]*"
 """The name of a trained tracker's version, such as v1."""
-VISIBLE = 0.5
-"""The lowest score of a frame's best peak that counts as the ball. Untuned."""
+VISIBLE = 0.1
+"""The lowest score of a frame's best peak that counts as the ball. The loss leaves scores low,
+because it hardly corrects a pixel that is nearly right. 0.1 had the highest F1 of 0.05 to 0.5 on
+6 train videos (360 frames) kept out of a training run: 0.83, against 0.62 at 0.5. Dev wasn't
+used."""
 LEAST_PEAK = 0.01
 """A weaker peak isn't listed in `peaks`."""
 APART = 4
