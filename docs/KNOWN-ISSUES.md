@@ -139,7 +139,8 @@ The prototype's problems are summarised in ADR 0001.
   rows. Swapped partners still count as wrong there.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
+  that team gets no serve stats (#215, `docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
@@ -162,6 +163,9 @@ The prototype's problems are summarised in ADR 0001.
   between rallies. 56 (9.0%) start after the gold serve, and 16 (2.6%) cut a run rally that joins
   two gold rallies. Longer pads alone reach 70% at 2 s and 3.5 s, so the 95% reel gate needs
   better rally ends and fewer extra rallies, not padding.
+- Events stage (#214): until #214 the events stage moved some of these ends earlier. On the same
+  player and ball files, keeping them took matched rallies on dev from 61 to 79 of 853 (9.3%)
+  and clips with the whole rally from 358 of 657 (54.5%) to 423 of 583 (72.6%).
 
 ## K9 · The lens model can't fit one camera
 
@@ -211,7 +215,9 @@ The prototype's problems are summarised in ADR 0001.
   `src/dinkdata/report/build.py`). `stats.json` stays internal and still has the gap.
 - Limit of that guard: it covers the three counts and the out-error marks, not the rest of the
   landing map. An out error by an unknown hitter is left out of the map for the losing team only,
-  so a map that ships for one team and not the other can still show which team won.
+  so a map that ships for one team and not the other can still show which team won. #215 takes
+  the serves off the map of a team that gets no serve stats. That map has fewer bounces, so a few
+  such out errors are enough to stop it.
 - Fix: none yet. Leaving these rallies out for all 4 players would fix it. That changes a stat
   definition, so both owners decide.
 
@@ -302,15 +308,12 @@ The prototype's problems are summarised in ADR 0001.
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Four more limits of v0, to follow up after #156:
+Three more limits of v0, to follow up after #156:
 
 - Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
   lands at frame 34, where the run with players finds it at frame 27.
 - A drop serve bounces near the server's wrist before the serve. That bounce may be taken as the
   serve and the real serve as the return. No test covers it.
-- `dink run --only events` decodes inside the rally ends an earlier events run already trimmed,
-  because the stage reads back its own events.json. After a new ball track, run the rallies stage
-  again first.
 - v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
   the two dev games no stat ships, because more than 15% of rallies are left out of each count
   (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.

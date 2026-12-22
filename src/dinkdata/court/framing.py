@@ -2,9 +2,10 @@
 
 The partner-identity spike (#31) named the server at every serve when all four corners were in
 frame, and missed the near server at many serves when the near baseline corners fell outside
-it. The eval reports partner identity per framing, and per-player serve stats ship per framing
-(gap E on #187). Framing comes from `camera.json` alone: the four corners are projected with
-`court_to_image` and checked against `image_size`, so it needs no field of its own.
+it. The eval reports partner identity per framing, and a team's serve stats ship by framing
+and the end it plays from (`dinkdata.stats.serve_ends`, #215). Framing comes from `camera.json`
+alone: the four corners are projected with `court_to_image` and checked against `image_size`, so
+it needs no field of its own.
 
 `court_to_image` returns NaN for a point behind the camera or past `max_radius`, where radial
 distortion stops growing and folds far points back into the image. Such a corner is out of
