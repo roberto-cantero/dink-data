@@ -261,7 +261,8 @@ The prototype's problems are summarised in ADR 0001.
   player's arm. A dink that covers under 4 ball widths at under 4 ft/s in the picture is missed.
   The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
   found the ball on at most 5% of the frames.
-- Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Masking only
+- Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
+  (#219) finds 81% of the balls on the dev clips, against 63%, but isn't the default yet. Masking only
   what is drawn over the video, and not the floor, would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels
