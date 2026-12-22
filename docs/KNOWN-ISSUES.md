@@ -159,6 +159,9 @@ The prototype's problems are summarised in ADR 0001.
   between rallies. 56 (9.0%) start after the gold serve, and 16 (2.6%) cut a run rally that joins
   two gold rallies. Longer pads alone reach 70% at 2 s and 3.5 s, so the 95% reel gate needs
   better rally ends and fewer extra rallies, not padding.
+- Events stage (#214): until #214 the events stage moved some of these ends earlier. On the same
+  player and ball files, keeping them took matched rallies on dev from 61 to 79 of 853 (9.3%)
+  and clips with the whole rally from 358 of 657 (54.5%) to 423 of 583 (72.6%).
 
 ## K9 · The lens model can't fit one camera
 
