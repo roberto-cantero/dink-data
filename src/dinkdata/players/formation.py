@@ -1,17 +1,30 @@
 """The rule-based serve detector: serves from where people stand (DESIGN 6.6 steps 7 and 9).
 
 Before every serve the four players hold a formation. The serving team stands back at its
-baseline. On the receiving team the receiver stands back, diagonal from the server, and the
-receiver's partner waits at the kitchen line. `stance` reads that formation from one frame's
-foot points in court feet. `find_serves` finds runs of frames with the same formation, and a
-run that lasts long enough is a serve.
+baseline. On the receiving team the receiver stands behind the baseline, diagonal from the
+server, and the receiver's partner waits in front of them, often at the kitchen line. `stance`
+reads that formation from one frame's foot points in court feet. A low camera often cuts off the
+near receiver, so the receiver may be missing: their partner alone in front of a team that
+stands back still says who serves and from which side. Everyone else must be seen. The server's
+id and the time of the hit come from the serving players. A receiver with no partner in view
+says little: on dev that reading named the wrong half or side at 18 of the 21 serves it found
+whose half gold gives, because the team that stands back may also be receiving (#233).
+
+`find_serves` finds runs of frames with the same formation, and a run that lasts long enough is
+a serve. Players also pass through formations between rallies, on the way back to their places.
+Two serves can't follow each other faster than a rally and the walk back, so when two runs are
+too close, the later one is the serve.
 
 The formation lasts past the serve hit: the serving team waits for the return to bounce, and
 the receiver only runs to the kitchen after the return. So the serve is put `lead` seconds
-before the run's last frame. The constants below were tuned on dev rally gold (K6, #160) with
-a small grid. The pick has the best F1 of detected serves paired with gold serves within 0.5 s
-on 14 of the 19 calibrated dev cameras, and it was checked on the other 5. Test stays the
-held-out check.
+before the run's last frame.
+
+All constants but `SERVE_LEAD_S` were tuned together on dev rally gold (K6, #233) with a grid.
+The score is the F1 of detected serves paired one to one with gold serves within 3 s, on 14 of
+the 19 calibrated dev cameras (602 gold serves). The pick scores 0.790, and the F1 values below
+change one constant and keep the others. The top of the grid is flat, and settings with a
+higher `KITCHEN_FT` name the wrong half more often. The other 5 cameras were scored once, for
+the final pick. Test stays the held-out check.
 
 Court coordinates follow docs/COURT.md, and sides follow `serve_check.split_server`: each
 player's own left and right. Every threshold is in feet or seconds of frame time, never pixels.
@@ -25,28 +38,36 @@ from dinkdata.court.zones import CENTRE_X, NET_Y, Half, Point, other_half
 from dinkdata.players.serve_check import halves, split_server
 
 DEEP_FT = 19.0
-"""A player this far from the net or farther stands back for the serve. The baseline is 22 ft
-from the net, and the kitchen line 7 ft. Tuned on dev (K6) from 14, the first guess. Values
-from 12 to 20 were tried, and 19 did best."""
-KITCHEN_FT = 17.0
-"""The receiver's partner waits this close to the net or closer. Tuned on dev (K6) from 11, the
-first guess. Values from 9 to 17 were tried, and 16 and 17 did about as well: the partner
-stands anywhere in front of the back players, not only at the kitchen line. It must stay below
-`DEEP_FT`, or one player could count as both back and front."""
+"""Both serving players stand this far from the net or farther. The baseline is 22 ft from the
+net, and the kitchen line 7 ft. Tuned on dev (#233) over 17 to 22, and it kept its value from
+#160: F1 is 0.781 at 18 and 0.788 at 20."""
+RECEIVER_FT = 22.0
+"""The receiver stands this far from the net or farther, on the baseline or behind it. A
+receiver steps back for a deep serve, and a cut below the baseline lets in people who stand
+around between rallies. Tuned on dev (#233) over 19 to 23: F1 is 0.771 at 21 and 0.785 at 23.
+Before, `DEEP_FT` also set the receiver's place."""
+KITCHEN_FT = 20.0
+"""The receiver's partner waits this close to the net or closer. They stand anywhere in front of
+the receiver, and a far partner often reads several feet too deep. Tuned on dev (#233) from 17
+over 15 to 21: F1 is 0.774 at 17 and 0.792 at 21, which names the wrong half more often. It must
+stay below `RECEIVER_FT`, or one player could count as both back and in front."""
 MIN_FORMATION_S = 1.25
 """A formation must hold this long to count as a serve, from its first frame to its last.
-Tuned on dev (K6) from 1.0, the first guess. Values from 0.5 to 2.0 were tried, and 1.25 did
-best."""
-MAX_GAP_S = 2.0
-"""A formation run survives frames without it for up to this long, such as a missed detection.
-Tuned on dev (K6) from 0.5, the first guess. Values from 0.25 to 2.0 were tried. With the
-other tuned constants, F1 within 0.5 s rose from 0.27 at 0.5 s to 0.29 at 2.0 s, on the tune
-cameras and the held-out ones alike: a wider gap joins runs that missed detections split."""
+Tuned on dev (#233) over 0.5 to 2.0, and it kept its value from #160: F1 is 0.780 at 1.0 and
+0.792 at 1.5, which finds fewer serves."""
+MAX_GAP_S = 3.0
+"""A formation run survives frames without it for up to this long, such as missed detections.
+Tuned on dev (#233) from 2.0 over 1.0 to 4.0: F1 is 0.778 at 2.0 and 0.788 at 4.0."""
+MIN_SERVE_GAP_S = 7.0
+"""Two serves are at least this far apart. Of two formations that are closer, the later one is
+the serve. 99% of dev gold serves come 7.9 s or more after the one before. Tuned on dev (#233)
+over 5 to 8: F1 is 0.786 at 6 and 0.788 at 8. Without this rule 73% of detected serves are
+correct, not 79%."""
 SERVE_LEAD_S = 2.25
-"""Seconds from the serve hit to the formation's last frame. Tuned on dev (K6) from 1.5, the
-first guess. Values from 0.5 to 3.0 were tried. On dev the formation's last frame comes 0.9 to
-4.3 s after the serve (10th to 90th percentile), so no single lead puts most serves within
-0.5 s."""
+"""Seconds from the serve hit to the formation's last frame. Tuned on dev (#160) from 1.5,
+the first guess, over 0.5 to 3.0. With #160's rules the formation's last frame came 0.9 to 4.3 s
+after the serve on dev (10th to 90th percentile), so no single lead puts most serves within
+0.5 s. #233 changed the rules and left the lead alone, and #223 tunes serve times on them."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +81,7 @@ class People:
 
 @dataclass(frozen=True)
 class Stance:
-    """One frame's serve formation. The four people are indices into that frame's feet."""
+    """One frame's serve formation. The people are indices into that frame's feet."""
 
     half: Half
     """The serving team's half."""
@@ -68,7 +89,8 @@ class Stance:
     """The server's side."""
     server: int
     partner: int
-    receiver: int
+    receiver: int | None
+    """None when the receiver is out of view, or the detector missed them."""
     receiver_partner: int
 
 
@@ -98,21 +120,35 @@ def _side(point: Point, half: Half) -> Side:
 def stance(feet: Sequence[Point]) -> Stance | None:
     """The serve formation in one frame's foot points, or None when there is none."""
     by_half = halves(feet)
-    if len(by_half["near"]) != 2 or len(by_half["far"]) != 2:
-        return None
     for half in ("near", "far"):
         serving, receiving = by_half[half], by_half[other_half(half)]
-        if not all(_from_net(feet[i]) >= DEEP_FT for i in serving):
+        if len(serving) != 2 or not all(_from_net(feet[i]) >= DEEP_FT for i in serving):
             continue
-        back = [i for i in receiving if _from_net(feet[i]) >= DEEP_FT]
+        back = [i for i in receiving if _from_net(feet[i]) >= RECEIVER_FT]
         front = [i for i in receiving if _from_net(feet[i]) <= KITCHEN_FT]
-        if len(back) != 1 or len(front) != 1:
+        if len(front) != 1 or len(back) != len(receiving) - 1:
             continue
-        receiver = back[0]
-        side = _side(feet[receiver], other_half(half))
+        receiver = back[0] if back else None
+        if receiver is not None:
+            side = _side(feet[receiver], other_half(half))
+        else:  # the receiver stands on the other side from their partner
+            side = "left" if _side(feet[front[0]], other_half(half)) == "right" else "right"
         s, p = split_server([feet[i][0] for i in serving], half, side)
         return Stance(half, side, serving[s], serving[p], receiver, front[0])
     return None
+
+
+def _drop_too_close(serves: list[FoundServe]) -> list[FoundServe]:
+    """The serves with no two closer than `MIN_SERVE_GAP_S`. The closest pair goes first, and
+    loses its earlier serve."""
+    kept = list(serves)
+    while len(kept) > 1:
+        gaps = [after.t - before.t for before, after in zip(kept, kept[1:], strict=False)]
+        closest = min(range(len(gaps)), key=gaps.__getitem__)
+        if gaps[closest] >= MIN_SERVE_GAP_S - 1e-9:
+            break
+        del kept[closest]
+    return kept
 
 
 def find_serves(frames: Sequence[People], *, lead: float = SERVE_LEAD_S) -> list[FoundServe]:
@@ -157,4 +193,4 @@ def find_serves(frames: Sequence[People], *, lead: float = SERVE_LEAD_S) -> list
             close()
         run.append((i, found))
     close()
-    return serves
+    return _drop_too_close(serves)

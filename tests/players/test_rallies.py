@@ -146,7 +146,7 @@ def test_an_unknown_server_before_the_same_team_serves_again_leaves_the_rally_un
 
 # Serves from players.parquet ---------------------------------------------------------------
 
-NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+NEAR_RIGHT = [(15.0, 43.0), (5.0, 43.0), (5.0, -1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 
 
@@ -282,3 +282,27 @@ def test_serve_calls_keep_each_formation_frames_rows():
     ids = table.column("player_id").to_pylist()
     assert serve.formation_rows
     assert all([ids[r] for r in rows] == ["p1", "p2", "p3", "p4"] for rows in serve.formation_rows)
+
+
+def test_a_serve_with_the_receiver_out_of_view_has_no_receiver():
+    cut = [NEAR_RIGHT[0], NEAR_RIGHT[1], NEAR_RIGHT[3]]
+    table = players([(3.0, cut, ["p1", "p2", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert (serve.server, serve.side, serve.receiver) == ("p1", "right", None)
+    assert serve.server_known
+    assert all(rows[2] is None and rows[3] is not None for rows in serve.formation_rows)
+
+
+def test_a_games_last_rally_stops_where_the_next_games_first_formation_starts():
+    """Seen on a real recording: two serves on the other end start a new game 40 s after the
+    first game's last serve, sooner than a rally's cap of 60 s."""
+    calls = [
+        call(20.0, "p1"),
+        call(50.0, "p3"),
+        call(90.0, "p3", half="near"),
+        call(120.0, "p1", half="far"),
+    ]
+    first, second = build_games(calls, TIMES, None, last_t=599.9)
+    assert first.end_t == 86.0
+    assert first.end_frame < second.start_frame
+    assert first.rallies[-1].winner_team is None
