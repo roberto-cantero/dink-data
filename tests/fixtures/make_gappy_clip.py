@@ -46,23 +46,32 @@ def read_number(image: np.ndarray) -> int:
     return sum(1 << bit for bit, on in enumerate(bits) if on)
 
 
-def make_gappy_clip(path: Path) -> Path:
-    """Write the clip to `path` and return it."""
+def write_clip(
+    path: Path, pictures: list[tuple[int, np.ndarray]], codec: str, options: dict[str, str]
+) -> Path:
+    """Write (camera frame number, RGB picture) pairs as a 30 fps MP4 and return its path."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with av.open(str(path), "w") as out:
-        stream = out.add_stream("mpeg4", rate=30)
-        stream.width, stream.height, stream.pix_fmt = WIDTH, HEIGHT, "yuv420p"
+        stream = out.add_stream(codec, rate=30, options=options)
+        assert isinstance(stream, av.VideoStream)
+        stream.height, stream.width = pictures[0][1].shape[:2]
+        stream.pix_fmt = "yuv420p"
         stream.time_base = TIME_BASE
         stream.codec_context.time_base = TIME_BASE
-        # No scene-cut keyframes, so keyframes fall every 12 frames.
-        stream.options = {"g": "12", "bf": "2", "sc_threshold": "1000000000"}
-        for number in KEPT:
-            frame = av.VideoFrame.from_ndarray(paint(number), format="rgb24")
+        for number, picture in pictures:
+            frame = av.VideoFrame.from_ndarray(picture, format="rgb24")
             frame.pts = number * TICKS
             frame.time_base = TIME_BASE
             out.mux(stream.encode(frame))
         out.mux(stream.encode())
     return path
+
+
+def make_gappy_clip(path: Path) -> Path:
+    """Write the clip to `path` and return it."""
+    # No scene-cut keyframes, so keyframes fall every 12 frames.
+    options = {"g": "12", "bf": "2", "sc_threshold": "1000000000"}
+    return write_clip(path, [(n, paint(n)) for n in KEPT], "mpeg4", options)
 
 
 if __name__ == "__main__":
