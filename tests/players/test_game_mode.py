@@ -105,6 +105,16 @@ def test_a_false_formation_before_some_serves_doesnt_make_a_game_a_drill():
     assert types(calls) == ["game"]
 
 
+def test_a_walk_through_before_most_serves_doesnt_make_a_game_a_drill():
+    """The short gap from a walk-through to its serve says nothing about the pace. The time from
+    a serve to the next formation does, and a rally fits in it."""
+    match = game(0.0)
+    every_other = [replace(c, dropped_t=(c.t - 5.0,)) if i % 2 else c for i, c in enumerate(match)]
+    every_one = [replace(c, dropped_t=(c.t - 5.0,)) for c in match]
+    assert types(every_other) == ["game"]
+    assert types(every_one) == ["game"]
+
+
 def test_too_few_serves_for_a_game_are_a_warmup():
     calls = game(0.0) + game(20 * 25.0 + RUN_GAP_S + 1.0, serves=MIN_GAME_SERVES - 1)
     assert types(calls) == ["game", "warmup"]

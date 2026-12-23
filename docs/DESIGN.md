@@ -675,8 +675,8 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    score and teams that stack both make that hint wrong, so it only breaks a tie when the
    appearance check can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
-   `drill` or `idle`. The rhythm counts the formations that step 7 drops, or quick serve
-   practice would look like a game.
+   `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
+   formations that step 7 drops, or quick serve practice would look like a game.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the last

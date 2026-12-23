@@ -8,14 +8,18 @@ Serves less than `RUN_GAP_S` apart form a run. A game's serves follow each other
 of a rally and the walk back, and the same player rarely serves twice in a row from the same
 side, which only a replay or a missed serve allows. So each run gets one label.
 
-A run is a `drill` when its serves come less than `MIN_RHYTHM_S` apart at the median, counting
-the formations the detector dropped for coming too close together (#233), or when at
-least `REPEAT_SHARE` of its serve pairs repeat the server and side. Serve practice looks like
-this. A repeat counts only when both servers are known, because an unknown server's id is the
-team's best guess (#187 decision 3). The share is of every pair, so unknown servers never push
-a game towards `drill`. A run that isn't a drill is a `game` when it has at least
-`MIN_GAME_SERVES` serves. Every other run is a `warmup`: a few formations while the players warm
-up.
+A run is a `drill` when less than `MIN_RHYTHM_S` passes from a serve to the next formation at the
+median. That counts the formations the detector dropped for coming too close together (#233), but
+not the gap from a dropped formation to its own serve, where no rally fits even in a game. A run
+with one serve has only those gaps, so there they count.
+
+A run is also a `drill` when at least `REPEAT_SHARE` of its serve pairs repeat the server and
+side. Serve practice looks like this. A repeat counts only when both servers are known, because an
+unknown server's id is the team's best guess (#187 decision 3). The share is of every pair, so
+unknown servers never push a game towards `drill`.
+
+A run that isn't a drill is a `game` when it has at least `MIN_GAME_SERVES` serves. Every other
+run is a `warmup`: a few formations while the players warm up.
 
 Every recording holds at least one game. If no run qualifies, the warmup run with the most
 serves becomes the game, so a recording whose game the detector mostly missed keeps its
@@ -45,8 +49,9 @@ MIN_GAME_SERVES = 8
 the detector misses some (K6). With `RUN_GAP_S` at 120, values from 4 to 10 dropped no serve
 inside a dev gold game."""
 MIN_RHYTHM_S = 8.0
-"""Serves closer than this at the median leave no time for a rally, so the run is a drill. Dev
-game runs have medians from 11.4 to 43.2 s."""
+"""When the next formation comes sooner than this after a serve, at the median, there is no time for
+a rally, so the run is a drill. Game runs on the 14 cameras that tuned the formation rules have
+medians from 12.0 to 22.4 s (#233)."""
 REPEAT_SHARE = 0.75
 """A run is a drill when repeats of the server and side between two known servers make up at
 least this share of all its serve pairs.
@@ -70,8 +75,15 @@ class Run:
 
 
 def _is_drill(calls: Sequence[ServeCall]) -> bool:
-    times = sorted(t for c in calls for t in (*c.dropped_t, c.t))
-    gaps = [after - before for before, after in zip(times, times[1:], strict=False)]
+    """Whether the time-ordered serves of one run come too fast, or repeat too often, for a game."""
+    if len(calls) == 1:
+        times = [*calls[0].dropped_t, calls[0].t]
+        gaps = [after - before for before, after in zip(times, times[1:], strict=False)]
+    else:
+        gaps = [
+            min((*after.dropped_t, after.t)) - before.t
+            for before, after in zip(calls, calls[1:], strict=False)
+        ]
     if gaps and median(gaps) < MIN_RHYTHM_S:
         return True
     pairs = list(zip(calls, calls[1:], strict=False))

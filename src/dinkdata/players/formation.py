@@ -149,7 +149,8 @@ def _serving_from(feet: Sequence[Point], half: Half) -> Stance | None:
 
 def _drop_too_close(serves: list[FoundServe]) -> list[FoundServe]:
     """The serves with no two closer than `MIN_SERVE_GAP_S`. The closest pair goes first, and
-    loses its earlier serve. The later one takes over its time and those it held."""
+    loses its earlier serve. The later one keeps its own time, and adds the dropped serve's time
+    and any it held to `dropped_t`."""
     kept = list(serves)
     while len(kept) > 1:
         gaps = [after.t - before.t for before, after in zip(kept, kept[1:], strict=False)]
