@@ -8,7 +8,8 @@ Serves less than `RUN_GAP_S` apart form a run. A game's serves follow each other
 of a rally and the walk back, and the same player rarely serves twice in a row from the same
 side, which only a replay or a missed serve allows. So each run gets one label.
 
-A run is a `drill` when its serves come less than `MIN_RHYTHM_S` apart at the median, or when at
+A run is a `drill` when its serves come less than `MIN_RHYTHM_S` apart at the median, counting
+the formations the detector dropped for coming too close together (#233), or when at
 least `REPEAT_SHARE` of its serve pairs repeat the server and side. Serve practice looks like
 this. A repeat counts only when both servers are known, because an unknown server's id is the
 team's best guess (#187 decision 3). The share is of every pair, so unknown servers never push
@@ -69,12 +70,13 @@ class Run:
 
 
 def _is_drill(calls: Sequence[ServeCall]) -> bool:
-    if len(calls) < 2:
-        return False
-    pairs = list(zip(calls, calls[1:], strict=False))
-    gaps = [after.t - before.t for before, after in pairs]
-    if median(gaps) < MIN_RHYTHM_S:
+    times = sorted(t for c in calls for t in (*c.dropped_t, c.t))
+    gaps = [after - before for before, after in zip(times, times[1:], strict=False)]
+    if gaps and median(gaps) < MIN_RHYTHM_S:
         return True
+    pairs = list(zip(calls, calls[1:], strict=False))
+    if not pairs:
+        return False
     repeats = sum(
         after.server == before.server and after.side == before.side
         for before, after in pairs

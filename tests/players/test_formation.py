@@ -55,6 +55,13 @@ def test_a_receiver_inside_the_baseline_is_no_formation():
     assert stance([(15.0, 43.0), (5.0, 43.0), (5.0, 2.0), (15.0, 14.0)]) is None
 
 
+def test_a_frame_where_either_team_could_be_serving_is_no_formation():
+    """In each half one player stands 23 ft from the net and the other 19.5 ft. Each half fits
+    both a serving pair and a receiver with their partner in front, so nobody can say who
+    serves."""
+    assert stance([(15.0, -1.0), (5.0, 2.5), (5.0, 45.0), (15.0, 41.5)]) is None
+
+
 def test_a_missing_receiver_is_read_from_their_partner_at_the_front():
     """A low camera often cuts off the near receiver. The far team stands back to serve, and the
     receiver's partner waits in front on the near right, so the serve goes to the near left."""
@@ -206,3 +213,20 @@ def test_the_closest_pair_of_formations_is_settled_first():
         + [(7.0, 9.0, RALLY), (9.0, 11.0, FAR_SERVES_LEFT), (11.0, 15.0, RALLY)]
     )
     assert [s.formation_start_t for s in find_serves(timeline, lead=1.0)] == [0.0, 9.0]
+
+
+def test_a_serve_keeps_the_times_of_the_formations_dropped_for_it():
+    """Game mode reads the pace of every formation, so a dropped one leaves its time behind.
+    Formations at 0, 5 and 9.5 s end 2 s later, and the lead is 1 s."""
+    timeline = frames(
+        [(0.0, 2.0, FAR_SERVES_LEFT), (2.0, 5.0, RALLY), (5.0, 7.0, NEAR_SERVES_RIGHT)]
+        + [(7.0, 9.5, RALLY), (9.5, 11.5, FAR_SERVES_LEFT), (11.5, 12.5, RALLY)]
+        + [(12.5, 14.5, NEAR_SERVES_RIGHT), (14.5, 18.0, RALLY)]
+    )
+    every = [1.0, 6.0, 10.5, 13.5]
+    serves = find_serves(timeline, lead=1.0)
+    kept = [s.t for s in serves]
+    dropped = [t for s in serves for t in s.dropped_t]
+    assert len(kept) < len(every)
+    assert sorted(kept + dropped) == pytest.approx(every, abs=0.11)
+    assert all(t < s.t for s in serves for t in s.dropped_t)

@@ -58,6 +58,8 @@ class ServeCall(SeenServe):
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
     the formation's frames, for the colour rule. The receiver's is None where they are out of
     view."""
+    dropped_t: tuple[float, ...] = ()
+    """The times of the formations dropped for this serve, which game mode needs for the pace."""
 
     @property
     def server_known(self) -> bool:
@@ -158,6 +160,7 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
                     )
                     for r, s in ((rows[i], s) for i, s in serve.stances)
                 ),
+                dropped_t=serve.dropped_t,
             )
         )
     return calls
@@ -200,7 +203,7 @@ def build_games(
     for n, game_calls in enumerate(split, start=1):
         winners = rally_winners(game_calls)
         rallies: list[Rally] = []
-        next_game = split[n][0] if n < len(split) else None
+        next_game = split[n][0] if n < len(split) else None  # n counts from 1
         followers = [*game_calls[1:], next_game]
         for r, (call, winner, following) in enumerate(
             zip(game_calls, winners, followers, strict=True), start=1

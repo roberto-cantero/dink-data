@@ -1,9 +1,9 @@
 """When a serve is hit, from the ball (DESIGN 6.6 steps 7 and 9, K6).
 
 The serve formation lasts past the hit: the serving team waits for the return to bounce, and the
-receiver only runs to the kitchen after the return. On dev its last frame comes 0.9 to 4.3 s
-after the hit, so `formation.SERVE_LEAD_S` alone puts few serves within 0.5 s. This module
-looks for a signal at the hit itself, inside the formation.
+receiver only runs to the kitchen after the return. With #160's rules its last frame came 0.9
+to 4.3 s after the hit on dev, so `formation.SERVE_LEAD_S` alone puts few serves within 0.5 s.
+This module looks for a signal at the hit itself, inside the formation.
 
 The ball comes first. The serve is the first ball flight that leaves the server's area during
 the formation: a real detection near the server's box, followed by detections that move away
