@@ -8,10 +8,11 @@ Without Chrome they skip, as on a GPU pod. In CI a missing Chrome fails them, so
 running without anyone noticing.
 """
 
+import math
 import os
 import socket
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 import cv2
@@ -35,13 +36,17 @@ from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.studio.server import create_app, create_calibrate_app
 from tests.fixtures.folder_store import FolderStore
 from tests.fixtures.make_browser_clip import (
+    BALL_COLOUR,
+    BALL_START,
+    BALL_STEP,
     DURATION,
-    FEET,
+    FLOOR_POINTS,
+    KEPT,
     MARKERS,
     PLAYER_COLOURS,
     make_browser_clip,
 )
-from tests.fixtures.make_gappy_clip import KEPT, camera_t
+from tests.fixtures.make_gappy_clip import camera_t
 from tests.studio.test_calibrate import CAMERA, clicks_body
 from tests.studio.test_server_events import GOLD, VIDEO_ID, frames_table, gold_labels
 
@@ -90,11 +95,13 @@ def open_page(chrome: Browser) -> Iterator[OpenPage]:
         page.goto(f"http://127.0.0.1:{listener.getsockname()[1]}/")
         return page
 
-    yield open_
-    context.close()
-    for server, thread in running:
-        server.should_exit = True
-        thread.join(timeout=10)
+    try:
+        yield open_
+        context.close()
+    finally:
+        for server, thread in running:
+            server.should_exit = True
+            thread.join(timeout=10)
     assert errors == [], "the page logged JavaScript errors"
     assert not any(thread.is_alive() for _, thread in running), "the server didn't stop"
 
@@ -142,15 +149,23 @@ class Picture:
     def __init__(self, page: Page) -> None:
         self.page = page
         self.stage = page.locator("#stage")
-        page.wait_for_function("document.querySelector('#stage img').naturalWidth > 0")
-        shot = cv2.imdecode(np.frombuffer(self.stage.screenshot(), np.uint8), cv2.IMREAD_COLOR)
-        assert shot is not None
+        shot = self._screenshot()
         (a, seen_a), (b, seen_b) = (
-            (np.array(centre), _centre_of(shot[:, :, ::-1], colour))
-            for centre, colour in MARKERS.items()
+            (np.array(centre), _centre_of(shot, colour)) for centre, colour in MARKERS.items()
         )
         self.scale = (seen_b - seen_a) / (b - a)
         self.offset = seen_a - a * self.scale
+
+    def frame(self) -> int:
+        """The index of the frame on screen, read from where its ball is."""
+        x, _ = (_centre_of(self._screenshot(), BALL_COLOUR) - self.offset) / self.scale
+        return round((x - BALL_START) / BALL_STEP)
+
+    def _screenshot(self) -> np.ndarray:
+        self.page.evaluate("document.querySelector('#stage img').decode()")  # waits for the load
+        shot = cv2.imdecode(np.frombuffer(self.stage.screenshot(), np.uint8), cv2.IMREAD_COLOR)
+        assert shot is not None
+        return np.asarray(shot)[:, :, ::-1]  # BGR to RGB
 
     def click(self, x: float, y: float) -> None:
         """Click on a point given in video pixels."""
@@ -166,6 +181,10 @@ def _centre_of(image: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
     assert near.any(), f"no {colour} marker on the page"
     ys, xs = np.nonzero(near)
     return np.array([xs.mean() + 0.5, ys.mean() + 0.5])
+
+
+def assert_same_point(saved: Sequence[float], clicked: Sequence[float]) -> None:
+    assert math.dist(saved, clicked) <= WITHIN_A_PIXEL, f"saved {saved}, clicked {clicked}"
 
 
 def test_rally_page_saves_a_game_and_a_rally(open_page, clip, tmp_path, r2):
@@ -230,7 +249,8 @@ def test_events_page_saves_a_hit_and_a_bounce(open_page, clip, frames, labels, r
     expect(frame_no).to_have_text(f"frame {start + 3}")
     page.keyboard.press("b")
     expect(page.locator("#hint")).to_be_visible()
-    picture.click(*FEET["p3"])
+    assert picture.frame() == start + 3
+    picture.click(*FLOOR_POINTS["p3"])
     expect(marks).to_have_count(2)
 
     page.locator("#save").click()
@@ -241,8 +261,9 @@ def test_events_page_saves_a_hit_and_a_bounce(open_page, clip, frames, labels, r
     assert isinstance(hit, Hit) and isinstance(bounce, Bounce)
     assert (hit.frame, hit.player) == (start + 1, "p1")
     assert bounce.frame == start + 3
-    assert bounce.t == pytest.approx(TIMES[start + 3])
-    assert bounce.image_xy == pytest.approx(FEET["p3"], abs=WITHIN_A_PIXEL)
+    assert [hit.t, bounce.t] == pytest.approx([TIMES[hit.frame], TIMES[bounce.frame]])
+    assert bounce.image_xy is not None
+    assert_same_point(bounce.image_xy, FLOOR_POINTS["p3"])
 
 
 def test_foot_page_saves_a_visible_foot_and_a_hidden_player(open_page, clip, frames, labels, r2):
@@ -253,9 +274,12 @@ def test_foot_page_saves_a_visible_foot_and_a_hidden_player(open_page, clip, fra
     )
     status, view = page.locator("#status"), page.locator("#view")
     expect(status).to_have_text("Version 0 loaded.")
+    page.locator("#frames li").last.click()  # the first serve frame is before the dropped ones
+    expect(view).to_contain_text("2 of 2")
     picture = Picture(page)
+    shown = picture.frame()
 
-    picture.click(*FEET["p2"])
+    picture.click(*FLOOR_POINTS["p2"])
     expect(view).to_contain_text("1 of 4 marked")
     page.keyboard.press("h")
     expect(view).to_contain_text("2 of 4 marked (hidden)")
@@ -265,10 +289,10 @@ def test_foot_page_saves_a_visible_foot_and_a_hidden_player(open_page, clip, fra
 
     visible, hidden = FOOT_LABELS.read(labels / f"feet/{VIDEO_ID}/marti/v1.parquet").to_pylist()
     assert visible["status"] == "visible"
-    assert (visible["x"], visible["y"]) == pytest.approx(FEET["p2"], abs=WITHIN_A_PIXEL)
-    assert visible["t"] == pytest.approx(TIMES[visible["frame"]])
+    assert_same_point((visible["x"], visible["y"]), FLOOR_POINTS["p2"])
     assert (hidden["status"], hidden["x"], hidden["y"]) == ("hidden", None, None)
-    assert hidden["frame"] == visible["frame"]
+    assert [visible["frame"], hidden["frame"]] == [shown, shown]
+    assert [visible["t"], hidden["t"]] == pytest.approx([TIMES[shown]] * 2)
 
 
 @pytest.fixture
@@ -291,7 +315,7 @@ def named_page(open_page: OpenPage, clip: Path, frames: Path, labels: Path, r2: 
 
 def mark_all_four(page: Page, picture: Picture, hidden: str | None = None) -> None:
     """Mark p1 to p4 where the clip draws them, and `hidden` with H."""
-    for count, (player, foot) in enumerate(FEET.items(), start=1):
+    for count, (player, foot) in enumerate(FLOOR_POINTS.items(), start=1):
         page.keyboard.press(player[1])
         expect(page.locator("#players .picked")).to_have_text(player)
         if player == hidden:
@@ -302,7 +326,9 @@ def mark_all_four(page: Page, picture: Picture, hidden: str | None = None) -> No
 
 
 def test_named_foot_page_saves_all_four_players(named_page, labels):
-    mark_all_four(named_page, Picture(named_page), hidden="p2")
+    picture = Picture(named_page)
+    shown = picture.frame()
+    mark_all_four(named_page, picture, hidden="p2")
 
     named_page.locator("#save").click()
     expect(named_page.locator("#status")).to_contain_text("Saved version 1: 1 of 4 frames")
@@ -314,9 +340,9 @@ def test_named_foot_page_saves_all_four_players(named_page, labels):
     for player in ("p1", "p3", "p4"):
         row = rows[player]
         assert row["status"] == "visible"
-        assert (row["x"], row["y"]) == pytest.approx(FEET[player], abs=WITHIN_A_PIXEL)
-    assert len({row["frame"] for row in rows.values()}) == 1
-    assert [row["t"] for row in rows.values()] == pytest.approx([TIMES[rows["p1"]["frame"]]] * 4)
+        assert_same_point((row["x"], row["y"]), FLOOR_POINTS[player])
+    assert [row["frame"] for row in rows.values()] == [shown] * 4
+    assert [row["t"] for row in rows.values()] == pytest.approx([TIMES[shown]] * 4)
 
 
 def test_named_foot_clip_stays_hidden_until_play_is_pressed(named_page):
@@ -372,7 +398,8 @@ def test_calibrate_page_fits_and_saves_the_clicked_court(open_page, clip, frames
     expect(hint).to_contain_text("Every step is placed or skipped")
 
     page.locator("#fit").click()
-    expect(status).to_contain_text("Held-back error")
+    # The first fit in a process is the slowest step here, and CI shares its cores with Chrome.
+    expect(status).to_contain_text("Held-back error", timeout=3 * WAIT_MS)
     expect(page.locator("#setup")).to_have_value("dtl_high")
     page.locator("#save").click()
     expect(status).to_contain_text("Saved v1")
@@ -381,6 +408,6 @@ def test_calibrate_page_fits_and_saves_the_clicked_court(open_page, clip, frames
     saved = {**clicks.keypoints, **clicks.net_tops}
     assert set(saved) == set(points)
     for name, point in points.items():
-        assert saved[name] == pytest.approx(point, abs=WITHIN_A_PIXEL), name
+        assert_same_point(saved[name], point)
     camera = load(CameraCalibration, cameras / CAMERA / "v1" / "camera.json")
     assert (camera.camera_id, camera.setup) == (CAMERA, "dtl_high")
