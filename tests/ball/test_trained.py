@@ -212,20 +212,6 @@ def test_a_flight_goes_on_across_dropped_frames_at_its_own_speed(tmp_path, model
     assert not column(rows, "interpolated").any()
 
 
-def test_a_gap_with_dropped_frames_is_filled_by_the_clock(tmp_path, model):
-    """The ball is hidden for 6 camera frames and 3 of them are missing. Spread evenly over the
-    3 rows that are left, the ball would be 17 px off in one of them."""
-
-    def pillar(image: np.ndarray, t: float) -> None:
-        cv2.rectangle(image, (266, 0), (347, 360), PERSON, -1)
-
-    rows = track(tmp_path, model, (RALLY,), cut=(25, 26, 27), camera=CLOSE, front=pillar)
-    hidden = np.array([bool(p := RALLY.at(t)) and 277 < p[0] < 336 for t in column(rows, "t")])
-    assert hidden.sum() == 3
-    assert column(rows, "interpolated")[hidden].all()
-    assert near(rows, RALLY).mean() == 1.0
-
-
 def test_a_ball_that_leaves_the_picture_is_not_filled_in_outside_it(tmp_path, model):
     lob = Shot(start=0.2, end=1.47, x=80.0, y=200.0, vx=300.0, vy=-700.0, g=1100.0, radius=10.0)
     rows = track(tmp_path, model, (lob,), camera=CLOSE)
@@ -294,12 +280,13 @@ def test_a_neighbours_ball_in_the_air_at_the_same_time_does_not_hide_ours(tmp_pa
     assert np.mean(found) >= 0.8
 
 
-def linked(xy: np.ndarray, seen: np.ndarray) -> list[BallRow]:
-    """The rows of one clean peak a frame at `xy`, where `seen`, in a 1080p video at 30 fps."""
+def linked(xy: np.ndarray, seen: np.ndarray, times: np.ndarray | None = None) -> list[BallRow]:
+    """The rows of one clean peak a frame at `xy`, where `seen`, in a 1080p video. It has 30 fps
+    unless `times` are given."""
     places, scores = np.zeros((len(xy), MAX_PEAKS, 2)), np.zeros((len(xy), MAX_PEAKS))
     places[:, 0], scores[:, 0] = xy, np.where(seen, 0.8, 0.0)
     view = ball_view(None, (1920, 1080))
-    times = np.arange(len(xy)) / 30
+    times = np.arange(len(xy)) / 30 if times is None else times
     return ball_rows(places, scores, times, view, pixel=1.875, least_peak=0.01)[0]
 
 
@@ -318,3 +305,17 @@ def test_a_ball_that_flies_along_the_pictures_edge_is_still_filled():
     k = np.arange(30)
     xy = np.column_stack([400 + 15 * k, np.full(30, 4)]).astype(float)
     assert linked(xy, k != 15)[15].interpolated
+
+
+def test_a_gap_with_dropped_frames_is_filled_by_the_clock():
+    """The ball is hidden for 6 camera frames and 3 of them are missing. Spread evenly over the
+    3 rows that are left, the ball would be over 20 px off in one of them. The peaks are given,
+    because the tiny model sees false balls on whatever hides the drawn one."""
+    k = np.delete(np.arange(33), [13, 14, 15])
+    xy = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.5 * k**2]).astype(float)
+    hidden = (k >= 12) & (k <= 17)
+    assert hidden.sum() == 3
+    rows = linked(xy, ~hidden, k / 30)
+    for i in np.flatnonzero(hidden):
+        assert rows[i].interpolated and rows[i].x is not None and rows[i].y is not None
+        assert np.hypot(rows[i].x - xy[i, 0], rows[i].y - xy[i, 1]) <= 10
