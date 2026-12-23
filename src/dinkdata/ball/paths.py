@@ -1,0 +1,280 @@
+"""Linking the trained tracker's heat map peaks into the ball's path (DESIGN 6.5 step 4).
+
+A frame's strongest peak is often not the ball. A head can score 0.8 while the ball beside it
+scores 0.5. So the path is chosen over the whole video at once. A path takes at most one peak a
+frame, and of every possible set of paths the one with the best total wins. A peak adds the more
+the higher it scores. A path pays for its start, for each frame it skips, for turning, and most
+of all for hardly moving, because a head drifts and a ball doesn't. A hit turns the ball once, so
+its cost grows slowly with the size of the turn and the path goes on through it. This is a
+dynamic program, and the turn needs the last two peaks of a path, not only the last one.
+
+The path is then cut into flights where the ball turns sharply, at a hit or a bounce. `flights`
+drops those of a ball that never crosses our net and fills short gaps.
+
+Speeds are in feet a second from frame timestamps. The heat map doesn't give the ball's width, so
+the scale at a peak is that of a ball between the smallest and the largest `view` allows there.
+
+The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.836. They
+aren't sharp: 80 random settings around them had a median F1 of 0.828. Settings picked without
+some of the cameras had 0.820 on those cameras.
+"""
+
+from collections import deque
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from dinkdata.ball.flights import MAX_GAP_FRAMES, Flight, fill, our_flights
+from dinkdata.ball.view import BALL_FT, BallView, VideoSize
+from dinkdata.contracts.ball import MAX_PEAKS, BallRow
+
+LEAST_LINKED = 0.02
+"""A peak that scores less isn't part of any path."""
+PAYS_FROM = 0.08
+"""A peak adds log(score / this), so one below it costs its path a little."""
+START_COST = 8.0
+"""What a path pays to begin. The best peak adds 2.5, so a path has at least 4 peaks."""
+SKIP_COST = 0.5
+"""For each frame inside a path without its peak."""
+SLOW_COST = 1.5
+SLOW_FT_S = 2.0
+"""A step pays SLOW_COST when the peak stands still, 37% of it at this speed and almost nothing
+at twice this speed. A ball at the top of its arc pays for a few steps, a head for all. The speed
+is higher where the error of a peak's place alone could look like motion."""
+TURN_COST = 0.5
+TURN_FT_S = 2.0
+PLACE_ERROR = 1.5
+"""A turn is a change of velocity from one step to the next. Up to `_looseness` it says little:
+that is TURN_FT_S, plus what this many of the network's input pixels of error in each step come
+to. A turn of that size costs 0.35, and one 10 times as large, a hard hit, 2.3."""
+MAX_SPEED_FT_S = 100.0
+"""Faster than hard amateur drives, about 60 mph off the paddle."""
+CONTACT = 3.0
+"""A path is cut into two flights at a turn of more than this many times `_looseness`."""
+MIN_POINTS = 3
+"""The fewest peaks in a flight, enough for a curve."""
+
+SCORES = (0.0, 0.3, 0.5, 1.0)
+SHARE_RIGHT = (0.7, 0.75, 0.95, 0.98)
+"""`conf` of a linked peak by its score: the share of such rows within 10 px of the ball on the
+dev clips, rounded. A trained version whose scores mean something else needs new numbers."""
+NO_BALL_CONF = 0.9
+"""`conf` of a frame with no ball and no peak at all. A strong peak outside every path lowers it."""
+
+REACH = MAX_GAP_FRAMES + 1
+"""How many frames ahead the next peak of a path can be."""
+SLOTS = MAX_PEAKS * REACH
+"""The most peaks that can come just before one."""
+
+
+@dataclass(frozen=True)
+class _Peaks:
+    """Every peak that can be the ball, in frame order."""
+
+    frame: np.ndarray
+    t: np.ndarray
+    xy: np.ndarray
+    size: np.ndarray
+    """The ball's width there, in pixels."""
+    score: np.ndarray
+    first: np.ndarray
+    """The first peak of each frame, then the number of peaks."""
+
+
+def ball_rows(
+    xy: np.ndarray,
+    scores: np.ndarray,
+    times: np.ndarray,
+    view: BallView,
+    *,
+    pixel: float,
+    least_peak: float,
+) -> tuple[list[BallRow], int, int]:
+    """One row a frame, how many flights are ours and how many were dropped.
+
+    `xy` is frames x MAX_PEAKS x 2 in video pixels and `scores` frames x MAX_PEAKS, best first.
+    `pixel` is the width of one pixel of the network's input, in video pixels. A peak that scores
+    less than `least_peak` isn't listed in a row's `peaks`.
+    """
+    peaks = _usable(xy, scores, times, view)
+    flights = [f for path in _paths(peaks, len(times), pixel) for f in _flights(peaks, path, pixel)]
+    ours = our_flights(flights, view)
+    chosen: list[tuple[Flight, int] | None] = [None] * len(times)
+    conf = {}
+    for flight in ours:
+        conf[id(flight)] = np.interp(flight.score, SCORES, SHARE_RIGHT)
+        for i, frame in enumerate(flight.frames):
+            chosen[frame] = (flight, i)
+    filled = fill(chosen, conf, times, view.video_size)
+    for k in _out_of_picture(chosen, view.video_size):
+        filled.pop(k, None)
+    rows = []
+    for k, pick in enumerate(chosen):
+        x = y = None
+        sure = NO_BALL_CONF * (1 - float(scores[k, 0]))
+        if pick is not None:
+            flight, i = pick
+            (x, y), sure = flight.xy[i], conf[id(flight)][i]
+        elif k in filled:
+            x, y, sure = filled[k]
+        rows.append(
+            BallRow(
+                frame=k,
+                t=float(times[k]),
+                x=None if x is None else float(x),
+                y=None if y is None else float(y),
+                visible=x is not None,
+                conf=float(sure),
+                interpolated=pick is None and k in filled,
+                peaks=[
+                    (float(p[0]), float(p[1]), float(s))
+                    for p, s in zip(xy[k], scores[k], strict=True)
+                    if s >= least_peak
+                ],
+            )
+        )
+    return rows, len(ours), len(flights) - len(ours)
+
+
+def _out_of_picture(chosen: Sequence[tuple[Flight, int] | None], size: VideoSize) -> Iterator[int]:
+    """The frames of each gap that has the picture's edge on both sides: the ball left and came
+    back. Its last peaks are on the part that still shows, so their curve stays inside."""
+    seen = [k for k, pick in enumerate(chosen) if pick is not None]
+    for left, right in zip(seen, seen[1:], strict=False):
+        if right - left > 1 and all(_at_edge(chosen[k], size) for k in (left, right)):
+            yield from range(left + 1, right)
+
+
+def _at_edge(pick: tuple[Flight, int] | None, size: VideoSize) -> bool:
+    if pick is None:
+        return False
+    flight, i = pick
+    room = np.minimum(flight.xy[i], np.array(size) - flight.xy[i]).min()
+    return bool(room < flight.size[i])
+
+
+def _usable(xy: np.ndarray, scores: np.ndarray, times: np.ndarray, view: BallView) -> _Peaks:
+    smallest, largest = view.sizes(xy.reshape(-1, 2))
+    size = np.sqrt(smallest * largest).reshape(scores.shape)
+    frame, rank = np.nonzero((scores >= LEAST_LINKED) & np.isfinite(size))
+    first = np.searchsorted(frame, np.arange(len(times) + 1))
+    return _Peaks(
+        frame, times[frame], xy[frame, rank], size[frame, rank], scores[frame, rank], first
+    )
+
+
+def _paths(peaks: _Peaks, count: int, pixel: float) -> list[np.ndarray]:
+    """The set of paths with the best total, none sharing a frame. Each is a row of peaks.
+
+    `total[j, s]` is the best path that ends at peak j and came from the peak in slot s, counted
+    from the first peak within REACH frames before j. The last slot is a path that starts at j.
+    """
+    gain = np.log(peaks.score / PAYS_FROM)
+    came_from = np.zeros((len(gain), SLOTS + 1), np.int8)
+    best = np.zeros(count + 1)
+    """The best total of the frames before each frame."""
+    ends: list[tuple[int, int] | None] = [None] * (count + 1)
+    """The peak and slot that end a path in the frame before, when `best` uses it."""
+    totals: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1))], maxlen=REACH)
+    velocities: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1, 2))], maxlen=REACH)
+    errors: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1))], maxlen=REACH)
+    """Of the velocities, in feet a second."""
+    for k in range(count):
+        now = np.arange(peaks.first[k], peaks.first[k + 1])
+        old = np.arange(peaks.first[max(0, k - REACH)], peaks.first[k])
+        total = np.full((len(now), SLOTS + 1), -np.inf)
+        velocity = np.full((len(now), SLOTS + 1, 2), np.nan)
+        wrong = np.zeros((len(now), SLOTS + 1))
+        total[:, SLOTS] = best[k] - START_COST
+        if len(now) and len(old):
+            step = _velocity(peaks, old[None, :], now[:, None])
+            speed = np.linalg.norm(step, axis=-1)
+            turn = np.linalg.norm(step[:, :, None] - np.concatenate(velocities), axis=-1)
+            error = _step_error(peaks, old[None, :], now[:, None], pixel)
+            loose = _looseness(error[:, :, None], np.concatenate(errors))
+            # A path's first step turns from nothing, so it has no turn to pay for.
+            turned = np.nan_to_num(TURN_COST * np.log1p((turn / loose) ** 2))
+            through = np.concatenate(totals) - turned
+            slot = through.argmax(axis=-1)
+            cost = SLOW_COST * np.exp(-(speed**2) / (SLOW_FT_S**2 + error**2))
+            cost += SKIP_COST * (k - peaks.frame[old] - 1)
+            cost[speed > MAX_SPEED_FT_S] = np.inf
+            total[:, : len(old)] = through.max(axis=-1) - cost
+            velocity[:, : len(old)] = step
+            wrong[:, : len(old)] = error
+            came_from[now, : len(old)] = slot
+        total += gain[now, None]
+        totals.append(total)
+        velocities.append(velocity)
+        errors.append(wrong)
+        best[k + 1] = best[k]
+        if len(now) and total.max() > best[k]:
+            best[k + 1] = total.max()
+            row, slot = divmod(int(total.argmax()), SLOTS + 1)
+            ends[k + 1] = (int(now[row]), slot)
+    return _walk_back(peaks, ends, came_from)
+
+
+def _walk_back(
+    peaks: _Peaks, ends: Sequence[tuple[int, int] | None], came_from: np.ndarray
+) -> list[np.ndarray]:
+    paths = []
+    k = len(ends) - 1
+    while k > 0:
+        end = ends[k]
+        if end is None:
+            k -= 1
+            continue
+        peak, slot = end
+        path = [peak]
+        while slot != SLOTS:
+            before = int(peaks.first[max(0, peaks.frame[peak] - REACH)]) + slot
+            peak, slot = before, int(came_from[peak, slot])
+            path.append(peak)
+        paths.append(np.array(path[::-1]))
+        k = int(peaks.frame[peak])
+    return paths[::-1]
+
+
+def _velocity(peaks: _Peaks, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Feet a second from peaks `a` to the later peaks `b`, across and down the picture."""
+    pixels = (peaks.xy[b] - peaks.xy[a]) / (peaks.t[b] - peaks.t[a])[..., None]
+    return pixels * BALL_FT / peaks.size[b][..., None]
+
+
+def _step_error(peaks: _Peaks, a: np.ndarray, b: np.ndarray, pixel: float) -> np.ndarray:
+    """How wrong `_velocity` can be, because a heat map places a peak only so well."""
+    return PLACE_ERROR * pixel * BALL_FT / peaks.size[b] / (peaks.t[b] - peaks.t[a])
+
+
+def _looseness(error: np.ndarray, next_error: np.ndarray) -> np.ndarray:
+    """The turn between two steps that says nothing, in feet a second."""
+    return np.sqrt(TURN_FT_S**2 + error**2 + next_error**2)
+
+
+@dataclass
+class _LinkedFlight(Flight):
+    score: np.ndarray | None = None
+
+
+def _flights(peaks: _Peaks, path: np.ndarray, pixel: float) -> list[_LinkedFlight]:
+    """The path, cut where its velocity jumps."""
+    steps = _velocity(peaks, path[:-1], path[1:])
+    turns = np.linalg.norm(np.diff(steps, axis=0), axis=1)
+    error = _step_error(peaks, path[:-1], path[1:], pixel)
+    turns = turns / _looseness(error[:-1], error[1:])
+    cuts = [0]
+    for i in np.flatnonzero(turns > CONTACT) + 2:
+        if i - cuts[-1] >= MIN_POINTS and len(path) - i >= MIN_POINTS:
+            cuts.append(int(i))
+    return [
+        _LinkedFlight(
+            frames=[int(f) for f in peaks.frame[part]],
+            t=[float(t) for t in peaks.t[part]],
+            xy=list(peaks.xy[part]),
+            size=[float(s) for s in peaks.size[part]],
+            score=peaks.score[part],
+        )
+        for part in np.split(path, cuts[1:])
+    ]

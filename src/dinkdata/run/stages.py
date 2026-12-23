@@ -216,7 +216,7 @@ def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
     if used != RULES:
         ctx.log(
             f"WARNING: REAL_DETECTION_CONF isn't set for the {_tracker_name(used)}, so the rallies "
-            "and events stages ignore many balls it got right. Don't use this run to tune rallies"
+            "and events stages may count a wrong ball as sure. Don't use this run to tune rallies"
         )
 
 

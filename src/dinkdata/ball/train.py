@@ -29,7 +29,6 @@ from dinkdata.ball.clips import Clip, load_clips, train_labels
 from dinkdata.ball.heatmap import (
     MODEL_FILE,
     MODELS,
-    VISIBLE,
     autocast,
     find_peaks,
 )
@@ -61,6 +60,12 @@ BLUR_SHARE = 0.3
 """The share of windows that are blurred."""
 BLUR = (0.4, 1.2)
 """The blur's standard deviation, in crop pixels."""
+
+VISIBLE = 0.1
+"""The lowest score of a frame's best peak that counts as the ball when training scores a network
+on the held-out clips. The ball stage links peaks instead (`paths`). 0.1 had the highest F1 of
+0.05 to 0.5 on 6 train videos (360 frames) kept out of a training run: 0.83, against 0.62 at 0.5.
+The loss leaves scores low, because it hardly corrects a pixel that is nearly right."""
 
 
 class TrainConfig(StrictModel):

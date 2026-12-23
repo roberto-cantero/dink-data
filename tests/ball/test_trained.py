@@ -3,8 +3,10 @@ the stage writes ball.parquet with it.
 
 Each pytest worker that needs `model` trains its own, so tests about rows use `untrained`."""
 
+from collections.abc import Callable
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pyarrow as pa
 import pytest
@@ -16,12 +18,20 @@ from dinkdata.ball.train import train
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
-from tests.ball.clips import Shot, frame_table, quiet, write_clip
-from tests.ball.training import SHOTS, TINY, TRAIN_VIDEO, DrawnBucket, draw_shots
+from dinkdata.court.floor import court_to_image
+from tests.ball.clips import HEIGHT, WIDTH, Shot, dot, frame_table, quiet, write_clip
+from tests.ball.training import BALL_COLOUR, SHOTS, TINY, TRAIN_VIDEO, DrawnBucket, draw_shots
 from tests.court.drawn import camera as drawn_camera
 
 RADIUS_PX = 10 * 360 / 1080
 """The eval's 10 px radius at 1080p, in this clip's pixels."""
+
+PERSON = (150, 40, 40)
+Draw = Callable[[np.ndarray, float], None]
+
+
+def nothing(image: np.ndarray, t: float) -> None:
+    pass
 
 
 @pytest.fixture(scope="module")
@@ -47,8 +57,17 @@ def track(
     seconds: float = 2.0,
     cut: tuple[int, ...] = (),
     camera: CameraCalibration | None = None,
+    behind: Draw = nothing,
+    front: Draw = nothing,
 ) -> pa.Table:
-    video = write_clip(tmp_path / "clip.mp4", seconds, draw_shots(shots), cut)
+    """The stage's rows for a clip of `shots`, with more drawn behind and in front of the ball."""
+
+    def draw(image: np.ndarray, t: float) -> None:
+        behind(image, t)
+        draw_shots(shots)(image, t)
+        front(image, t)
+
+    video = write_clip(tmp_path / "clip.mp4", seconds, draw, cut)
     frames = frame_table(video)
     run_background(video, frames, tmp_path / "backgrounds", log=quiet)
     out = tmp_path / "ball.parquet"
@@ -64,10 +83,12 @@ def test_a_tiny_model_learns_a_drawn_clip_and_the_stage_writes_its_ball(tmp_path
     right, wrong = 0, []
     for row in BALL.rows(rows):
         at = next((p for s in SHOTS if (p := s.at(row.t))), None)
+        if row.interpolated:  # the gap between the shots is short enough to fill
+            continue
         assert at or not row.visible, f"a ball in frame {row.frame}, which has none: {row.peaks}"
         if row.visible:
             assert row.x is not None and row.y is not None
-            assert (row.x, row.y, row.conf) == row.peaks[0]
+            assert (row.x, row.y) in [(x, y) for x, y, _ in row.peaks]
             scores = [score for _, _, score in row.peaks]
             assert scores == sorted(scores, reverse=True)
             if at and np.hypot(row.x - at[0], row.y - at[1]) <= RADIUS_PX:
@@ -116,3 +137,133 @@ def test_one_ball_with_two_equal_top_pixels_is_one_peak():
     assert scores[0].tolist() == pytest.approx([0.9, 0.4, 0.0])
     assert xy[0, 0].tolist() == pytest.approx([21.0, 10.5])
     assert xy[0, 1].tolist() == pytest.approx([50.5, 30.5])
+
+
+RALLY = Shot(start=0.2, end=1.6, x=80.0, y=250.0, vx=330.0, vy=-280.0, radius=10.0)
+
+
+CLOSE = CAMERA.model_copy(
+    update={
+        "intrinsics": CAMERA.intrinsics.model_copy(
+            update={"fx": 5 * CAMERA.intrinsics.fx, "fy": 5 * CAMERA.intrinsics.fy}
+        )
+    }
+)
+"""CAMERA zoomed in on our net, so that a ball is as wide as the drawn one, about 20 px."""
+ON_THE_BALL = 10.0
+"""A peak on the drawn ball, in pixels. The tiny model saw no people, and beside one it places a
+ball up to one of its input pixels off, which is 5 px here."""
+
+
+def near(rows: pa.Table, *shots: Shot) -> np.ndarray:
+    """Whether each frame of the shots has a ball on the drawn one."""
+    found = zip(*(column(rows, c) for c in ("t", "x", "y", "visible")), strict=True)
+    truth = [(next((p for s in shots if (p := s.at(t))), None), x, y, v) for t, x, y, v in found]
+    return np.array(
+        [v and np.hypot(x - p[0], y - p[1]) <= ON_THE_BALL for p, x, y, v in truth if p]
+    )
+
+
+def test_a_strong_peak_that_hardly_moves_does_not_become_the_ball(tmp_path, model):
+    """A head can look like the ball. Here it looks exactly like it, and drifts."""
+    head = Shot(start=0.0, end=2.0, x=540.0, y=60.0, vx=12.0, vy=6.0, g=0.0, radius=10.0)
+    rows = track(tmp_path, model, (RALLY, head), camera=CLOSE)
+    assert near(rows, RALLY).mean() >= 0.9
+    flying = np.array([RALLY.at(t) is not None for t in column(rows, "t")])
+    assert not column(rows, "visible")[~flying].any()
+
+
+def test_a_ball_that_passes_in_front_of_a_person_is_kept(tmp_path, model):
+    """K14: the rules tracker loses a ball that touches a player in the picture."""
+
+    def person(image: np.ndarray, t: float) -> None:
+        left = round(230 + 30 * t)
+        cv2.rectangle(image, (left, 60), (left + 110, 340), PERSON, -1)
+
+    rows = track(tmp_path, model, (RALLY,), behind=person, camera=CLOSE)
+    over = np.array(
+        [230 + 30 * t < p[0] < 340 + 30 * t for t in column(rows, "t") if (p := RALLY.at(t))]
+    )
+    assert over.sum() >= 8
+    assert near(rows, RALLY)[over].mean() >= 0.9
+
+
+def test_a_short_gap_is_filled_with_the_curve_and_marked_interpolated(tmp_path, model):
+    def pillar(image: np.ndarray, t: float) -> None:
+        cv2.rectangle(image, (270, 0), (335, 360), PERSON, -1)
+
+    rows = track(tmp_path, model, (RALLY,), front=pillar, camera=CLOSE)
+    hidden = np.array([bool(p := RALLY.at(t)) and 281 < p[0] < 324 for t in column(rows, "t")])
+    assert 3 <= hidden.sum() <= 10
+    filled = column(rows, "interpolated")
+    assert filled[hidden].sum() >= 3  # the model has a faint peak on the ball in one frame
+    assert near(rows, RALLY).mean() >= 0.9
+    seen = column(rows, "visible") & ~filled
+    assert column(rows, "conf")[filled].max() < column(rows, "conf")[seen].min()
+
+
+def test_a_flight_goes_on_across_dropped_frames_at_its_own_speed(tmp_path, model):
+    """The clock runs on through the 3 missing frames, so the ball isn't faster there."""
+    rows = track(tmp_path, model, (RALLY,), cut=(20, 21, 22), camera=CLOSE)
+    assert column(rows, "frame").tolist() == list(range(57))
+    assert near(rows, RALLY).mean() >= 0.9
+    assert not column(rows, "interpolated").any()
+
+
+def test_a_gap_with_dropped_frames_is_filled_by_the_clock(tmp_path, model):
+    """The ball is hidden for 6 camera frames and 3 of them are missing. Spread evenly over the
+    3 rows that are left, the ball would be 17 px off in one of them."""
+
+    def pillar(image: np.ndarray, t: float) -> None:
+        cv2.rectangle(image, (266, 0), (347, 360), PERSON, -1)
+
+    rows = track(tmp_path, model, (RALLY,), cut=(25, 26, 27), camera=CLOSE, front=pillar)
+    hidden = np.array([bool(p := RALLY.at(t)) and 277 < p[0] < 336 for t in column(rows, "t")])
+    assert hidden.sum() == 3
+    assert column(rows, "interpolated")[hidden].all()
+    assert near(rows, RALLY).mean() == 1.0
+
+
+def test_a_ball_that_leaves_the_picture_is_not_filled_in_outside_it(tmp_path, model):
+    lob = Shot(start=0.2, end=1.47, x=80.0, y=200.0, vx=300.0, vy=-700.0, g=1100.0, radius=10.0)
+    rows = track(tmp_path, model, (lob,), camera=CLOSE)
+    outside = np.array([bool(p := lob.at(t)) and p[1] < -lob.radius for t in column(rows, "t")])
+    assert 3 <= outside.sum() <= 10
+    assert not column(rows, "visible")[outside].any()
+    inside = np.array([p[1] > 2 * lob.radius for t in column(rows, "t") if (p := lob.at(t))])
+    assert near(rows, lob)[inside].mean() >= 0.9
+
+
+def flight(
+    start: tuple[float, ...], end: tuple[float, ...], t0: float, t1: float, rise: float
+) -> Callable[[float], tuple[float, float] | None]:
+    """A path in court feet (x, y, height) that rises `rise` feet on the way, in image pixels."""
+
+    def at(t: float) -> tuple[float, float] | None:
+        if not t0 <= t < t1:
+            return None
+        s = (t - t0) / (t1 - t0)
+        x, y, h = (a + (b - a) * s for a, b in zip(start, end, strict=True))
+        point = np.array([[x, y, h + 4 * rise * s * (1 - s)]])
+        px, py = court_to_image(CAMERA, point, video_size=(WIDTH, HEIGHT))[0]
+        return float(px), float(py)
+
+    return at
+
+
+def test_a_neighbours_ball_is_dropped_and_ours_is_kept(tmp_path, model):
+    """The neighbour's ball flies beside ours and never crosses our net."""
+    ours = flight((14, 40, 3), (6, 6, 3), 0.3, 1.5, rise=5)
+    beside = flight((26, 43, 3), (26, 30, 3), 1.6, 2.6, rise=2)
+
+    def balls(image: np.ndarray, t: float) -> None:
+        for path in (ours, beside):
+            if at := path(t):
+                dot(image, *at, 10.0, BALL_COLOUR)
+
+    for camera, kept in ((None, True), (CAMERA, False)):
+        (folder := tmp_path / str(kept)).mkdir()
+        rows = track(folder, model, (), seconds=3.0, camera=camera, front=balls)
+        t, seen = column(rows, "t"), column(rows, "visible")
+        assert seen[(t >= 0.3) & (t < 1.5)].mean() >= 0.9
+        assert seen[t >= 1.65].any() == kept
