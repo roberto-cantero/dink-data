@@ -591,13 +591,24 @@ and self-training wait until v1 stops improving. On low cameras the far ball is 
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
 
-The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's ball
-is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the best 3.
-The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet, so step 4
-is open and no frame is `interpolated`. On 36 of the 38 dev clips v1 has F1 0.759 at 10 px, against
-0.691 for the rules tracker. It hasn't tracked the other 2 clips' videos. On the held-out train
-videos about half of the right balls scored below 0.5, so they don't count as real detections until
-`REAL_DETECTION_CONF` is set for this tracker.
+The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
+the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
+gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2
+clips' videos.
+
+Linking (#220) does step 4 and brings v1 to F1 0.836 on the same clips. The strongest wrong peaks
+are often heads, which drift where a ball flies, so the tracker picks the peaks of the whole video
+together. A path adds the more the higher its peaks score, and pays to start, to skip a frame, to
+turn and to move slowly. It is cut into flights where it turns sharply. The flights then follow
+the net rule and the gap filling of the rules tracker below, except that a gap with the picture's
+edge on both sides stays empty. The half of step 4 about bounces outside our court waits for the
+event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
+the court, because it doesn't cross the net then either.
+
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98.
+A filled frame gets half the lower `conf` beside its gap. These values fit v1's scores, so a new
+version needs them checked, and the rallies and events stages can't rely on them until
+`REAL_DETECTION_CONF` is set for this tracker (#222).
 
 `dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made

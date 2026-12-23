@@ -21,7 +21,7 @@ some of the cameras had 0.820 on those cameras.
 
 from collections import deque
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -255,7 +255,8 @@ def _looseness(error: np.ndarray, next_error: np.ndarray) -> np.ndarray:
 
 @dataclass
 class _LinkedFlight(Flight):
-    score: np.ndarray | None = None
+    score: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    """The heat map's score at each point."""
 
 
 def _flights(peaks: _Peaks, path: np.ndarray, pixel: float) -> list[_LinkedFlight]:
