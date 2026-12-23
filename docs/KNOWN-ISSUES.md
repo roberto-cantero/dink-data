@@ -116,16 +116,18 @@ The prototype's problems are summarised in ADR 0001.
   between rallies. So a formation now counts without the receiver, the receiver stands on the
   baseline or behind it, their partner may stand up to 20 ft from the net, and of two
   formations less than 7 s apart only the later one is a serve. With formation times, the share
-  of gold serves found within 3 s went from 67% to 79% of 602 on those cameras: 54% to 71% on
+  of gold serves found within 3 s went from 67% to 79% of 602 on those cameras: 54% to 72% on
   low down-the-line cameras, 72% to 82% on high ones, and 88% on diagonal ones, as before. The
   share of detected serves inside gold games that are correct went from 68% to 79%. On the 5
   held-out cameras, all high ones, found went from 78% to 88% of 217 and correct from 78% to
-  88%. With ball times, on all 23 videos, found went from 70% to 79%, correct from 70% to 80%,
-  and found within 0.5 s from 39% to 44%.
-- What is left after #233: on the 14 tune cameras 128 gold serves are still missed. In 60 a
-  player is missing for half the window or more, 43 of them on low cameras. In 51 all four are
-  seen but no formation lasts long enough. In 17 the formation is found more than 3 s off. Of
-  the 124 false serves, 100 are between rallies. The rules now end a formation earlier, so
+  88%. They were scored just before a last fix that moved 1 of their 221 serves. With ball
+  times, on all 23 videos, found went from 70% to 79%, correct from 70% to 80%, and found within
+  0.5 s from 39% to 44%. The new serves on low cameras are harder to read: of the serves found
+  there with ball times, 149 of 164 name the right team, against 124 of 130 before.
+- What is left after #233: on the 14 tune cameras 127 gold serves are still missed. In 61 a
+  player is missing for half the window or more, 44 of them on low cameras. In 50 all four are
+  seen but no formation lasts long enough. In 16 the formation is found more than 3 s off. Of
+  the 123 false serves, 100 are between rallies. The rules now end a formation earlier, so
   `SERVE_LEAD_S` puts serves too early. With formation times, found within 0.5 s fell from 29%
   to 27%. #223 tunes the times.
 - Not used (#233): reading a formation without the receiver's partner. It matched 27 more gold
