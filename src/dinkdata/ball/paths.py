@@ -2,11 +2,12 @@
 
 A frame's strongest peak is often not the ball. A head can score 0.8 while the ball beside it
 scores 0.5. So the path is chosen over the whole video at once. A path takes at most one peak a
-frame, and of every possible set of paths the one with the best total wins. A peak adds the more
-the higher it scores. A path pays for its start, for each frame it skips, for turning, and most
-of all for hardly moving, because a head drifts and a ball doesn't. A hit turns the ball once, so
-its cost grows slowly with the size of the turn and the path goes on through it. This is a
-dynamic program, and the turn needs the last two peaks of a path, not only the last one.
+frame, and of every possible set of paths the one with the best total wins. A peak with a higher
+score adds more to its path. A path pays for its start, for each frame it skips and for each turn.
+It also pays for each step in which it hardly moves, which adds up for a head that drifts and not
+for a ball. A hit turns the ball once. The cost of a turn grows slowly with its size, so the path
+goes on through a hit. This is a dynamic program over the last two peaks of a path, because a turn
+needs both.
 
 The path is then cut into flights where the ball turns sharply, at a hit or a bounce. `flights`
 drops those of a ball that never crosses our net and fills short gaps.
@@ -81,6 +82,13 @@ class _Peaks:
     first: np.ndarray
     """The first peak of each frame, then the number of peaks."""
 
+    def without(self, gone: np.ndarray, count: int) -> "_Peaks":
+        """The other peaks of a video of `count` frames."""
+        left = np.delete(np.arange(len(self.frame)), gone)
+        frame = self.frame[left]
+        first = np.searchsorted(frame, np.arange(count + 1))
+        return _Peaks(frame, self.t[left], self.xy[left], self.size[left], self.score[left], first)
+
 
 def ball_rows(
     xy: np.ndarray,
@@ -98,8 +106,7 @@ def ball_rows(
     less than `least_peak` isn't listed in a row's `peaks`.
     """
     peaks = _usable(xy, scores, times, view)
-    flights = [f for path in _paths(peaks, len(times), pixel) for f in _flights(peaks, path, pixel)]
-    ours = our_flights(flights, view)
+    ours, dropped = _our_ball(peaks, len(times), pixel, view)
     chosen: list[tuple[Flight, int] | None] = [None] * len(times)
     conf = {}
     for flight in ours:
@@ -134,24 +141,46 @@ def ball_rows(
                 ],
             )
         )
-    return rows, len(ours), len(flights) - len(ours)
+    return rows, len(ours), dropped
+
+
+def _our_ball(
+    peaks: "_Peaks", count: int, pixel: float, view: BallView
+) -> tuple[list["_LinkedFlight"], int]:
+    """The flights of our ball, and how many were dropped.
+
+    A neighbour's ball in the air at the same time can have the better path. So once its flights
+    are dropped, the search runs again without their peaks, until it finds only our ball.
+    """
+    dropped = 0
+    while True:
+        flights = [f for path in _paths(peaks, count, pixel) for f in _flights(peaks, path, pixel)]
+        ours = our_flights(flights, view)
+        kept = {id(f) for f in ours}
+        others = [f.peaks for f in flights if id(f) not in kept]
+        if not others:
+            return ours, dropped
+        dropped += len(others)
+        peaks = peaks.without(np.concatenate(others), count)
 
 
 def _out_of_picture(chosen: Sequence[tuple[Flight, int] | None], size: VideoSize) -> Iterator[int]:
-    """The frames of each gap that has the picture's edge on both sides: the ball left and came
-    back. Its last peaks are on the part that still shows, so their curve stays inside."""
-    seen = [k for k, pick in enumerate(chosen) if pick is not None]
-    for left, right in zip(seen, seen[1:], strict=False):
-        if right - left > 1 and all(_at_edge(chosen[k], size) for k in (left, right)):
+    """The frames of each gap in which the ball flew out over an edge of the picture and came back.
+    Its last peaks are on the part that still shows, so their curve stays inside."""
+    seen = [(k, pick) for k, pick in enumerate(chosen) if pick is not None]
+    for (left, (a, i)), (right, (b, j)) in zip(seen, seen[1:], strict=False):
+        if right - left == 1:
+            continue
+        before, after = _room(a.xy[i], size), _room(b.xy[j], size)
+        out = before < _room(a.xy[max(0, i - 2)], size)
+        back = after < _room(b.xy[min(j + 2, len(b.xy) - 1)], size)
+        if (out & back & (before < a.size[i]) & (after < b.size[j])).any():
             yield from range(left + 1, right)
 
 
-def _at_edge(pick: tuple[Flight, int] | None, size: VideoSize) -> bool:
-    if pick is None:
-        return False
-    flight, i = pick
-    room = np.minimum(flight.xy[i], np.array(size) - flight.xy[i]).min()
-    return bool(room < flight.size[i])
+def _room(xy: np.ndarray, size: VideoSize) -> np.ndarray:
+    """How far (x, y) is from the left, top, right and bottom edges, in pixels."""
+    return np.concatenate([xy, np.array(size) - xy])
 
 
 def _usable(xy: np.ndarray, scores: np.ndarray, times: np.ndarray, view: BallView) -> _Peaks:
@@ -179,7 +208,7 @@ def _paths(peaks: _Peaks, count: int, pixel: float) -> list[np.ndarray]:
     totals: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1))], maxlen=REACH)
     velocities: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1, 2))], maxlen=REACH)
     errors: deque[np.ndarray] = deque([np.zeros((0, SLOTS + 1))], maxlen=REACH)
-    """Of the velocities, in feet a second."""
+    """How wrong each velocity can be."""
     for k in range(count):
         now = np.arange(peaks.first[k], peaks.first[k + 1])
         old = np.arange(peaks.first[max(0, k - REACH)], peaks.first[k])
@@ -257,16 +286,20 @@ def _looseness(error: np.ndarray, next_error: np.ndarray) -> np.ndarray:
 class _LinkedFlight(Flight):
     score: np.ndarray = field(default_factory=lambda: np.zeros(0))
     """The heat map's score at each point."""
+    peaks: np.ndarray = field(default_factory=lambda: np.zeros(0, int))
+    """Which peak each point is."""
 
 
 def _flights(peaks: _Peaks, path: np.ndarray, pixel: float) -> list[_LinkedFlight]:
-    """The path, cut where its velocity jumps."""
+    """The path, cut where its velocity jumps. A jump beside skipped frames happened in them."""
     steps = _velocity(peaks, path[:-1], path[1:])
     turns = np.linalg.norm(np.diff(steps, axis=0), axis=1)
     error = _step_error(peaks, path[:-1], path[1:], pixel)
     turns = turns / _looseness(error[:-1], error[1:])
+    skips = np.diff(peaks.frame[path]) > 1
     cuts = [0]
-    for i in np.flatnonzero(turns > CONTACT) + 2:
+    for turn in np.flatnonzero(turns > CONTACT):
+        i = turn + 1 if skips[turn] and not skips[turn + 1] else turn + 2
         if i - cuts[-1] >= MIN_POINTS and len(path) - i >= MIN_POINTS:
             cuts.append(int(i))
     return [
@@ -276,6 +309,7 @@ def _flights(peaks: _Peaks, path: np.ndarray, pixel: float) -> list[_LinkedFligh
             xy=list(peaks.xy[part]),
             size=[float(s) for s in peaks.size[part]],
             score=peaks.score[part],
+            peaks=part,
         )
         for part in np.split(path, cuts[1:])
     ]

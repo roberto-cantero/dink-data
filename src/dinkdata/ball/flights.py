@@ -4,8 +4,8 @@ A ball between two contacts follows a smooth curve, and a flight is the points o
 trackers cut their points into flights, each in its own way, and share the rest: which flights
 can be one ball, which are a neighbour's, and how a short gap is filled.
 
-Lengths are in ball widths and times are frame timestamps, so nothing depends on the video's
-size or its frame rate.
+Lengths are in ball widths and times are frame timestamps, so they don't depend on the video's
+size or its frame rate. Only the longest gap to fill is a number of frames.
 """
 
 from collections.abc import Sequence
@@ -26,6 +26,7 @@ the same speed covers more pixels."""
 CHAIN_REACH = 3.0
 """Extra ball widths allowed between such flights."""
 MAX_GAP_FRAMES = 10
+"""The longest gap that is filled (DESIGN 6.5 step 4)."""
 MEET = 3.0
 """Two flights meet at a hit or a bounce when their curves come this close, in ball widths."""
 

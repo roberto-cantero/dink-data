@@ -596,10 +596,11 @@ the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame'
 gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2
 clips' videos.
 
-Linking (#220) does step 4 and brings v1 to F1 0.836 on the same clips. The strongest wrong peaks
-are often heads, which drift where a ball flies, so the tracker picks the peaks of the whole video
-together. A path adds the more the higher its peaks score, and pays to start, to skip a frame, to
-turn and to move slowly. It is cut into flights where it turns sharply. The flights then follow
+Linking (#220) does step 4 and brings v1 to F1 0.836 on the same clips. Its settings were chosen on
+those clips. Settings chosen without some of the cameras had F1 0.820 on them. The strongest wrong
+peaks are often heads, which drift where a ball flies, so the tracker picks the peaks of the whole
+video together. A peak with a higher score adds more to its path, and a path pays to start, to
+skip a frame, to turn and to move slowly. It is cut into flights where it turns sharply. The flights then follow
 the net rule and the gap filling of the rules tracker below, except that a gap with the picture's
 edge on both sides stays empty. The half of step 4 about bounces outside our court waits for the
 event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside

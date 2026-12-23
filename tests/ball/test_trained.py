@@ -14,8 +14,10 @@ import pytest
 from dinkdata.ball.background import run_background
 from dinkdata.ball.heatmap import run_trained_ball
 from dinkdata.ball.network import HeatMapNet, save_network
+from dinkdata.ball.paths import ball_rows
 from dinkdata.ball.train import train
-from dinkdata.contracts.ball import BALL
+from dinkdata.ball.view import ball_view
+from dinkdata.contracts.ball import BALL, MAX_PEAKS, BallRow
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
 from dinkdata.court.floor import court_to_image
@@ -267,3 +269,52 @@ def test_a_neighbours_ball_is_dropped_and_ours_is_kept(tmp_path, model):
         t, seen = column(rows, "t"), column(rows, "visible")
         assert seen[(t >= 0.3) & (t < 1.5)].mean() >= 0.9
         assert seen[t >= 1.65].any() == kept
+
+
+def test_a_neighbours_ball_in_the_air_at_the_same_time_does_not_hide_ours(tmp_path, model):
+    """Their rally is longer, so on its own it looks like the better path."""
+    ours = flight((14, 40, 3), (6, 6, 3), 0.8, 1.9, rise=5)
+    theirs = (
+        flight((26, 43, 3), (26, 30, 3), 0.1, 1.0, rise=2),
+        flight((26, 30, 3), (28, 42, 3), 1.0, 2.0, rise=2),
+        flight((28, 42, 3), (26, 30, 3), 2.0, 2.9, rise=2),
+    )
+
+    def balls(image: np.ndarray, t: float) -> None:
+        for path in (ours, *theirs):
+            if at := path(t):
+                dot(image, *at, 10.0, BALL_COLOUR)
+
+    rows = track(tmp_path, model, (), seconds=3.0, camera=CAMERA, front=balls)
+    found = [
+        r.x is not None and r.y is not None and np.hypot(r.x - p[0], r.y - p[1]) <= ON_THE_BALL
+        for r in BALL.rows(rows)
+        if (p := ours(r.t))
+    ]
+    assert np.mean(found) >= 0.8
+
+
+def linked(xy: np.ndarray, seen: np.ndarray) -> list[BallRow]:
+    """The rows of one clean peak a frame at `xy`, where `seen`, in a 1080p video at 30 fps."""
+    places, scores = np.zeros((len(xy), MAX_PEAKS, 2)), np.zeros((len(xy), MAX_PEAKS))
+    places[:, 0], scores[:, 0] = xy, np.where(seen, 0.8, 0.0)
+    view = ball_view(None, (1920, 1080))
+    times = np.arange(len(xy)) / 30
+    return ball_rows(places, scores, times, view, pixel=1.875, least_peak=0.01)[0]
+
+
+def test_a_bounce_inside_a_gap_keeps_its_corner():
+    """Too exact for the tiny model, so the peaks are given."""
+    k = np.arange(30)
+    xy = np.column_stack([400 + 15 * k, 500 + 20 * np.minimum(k, 28 - k)]).astype(float)
+    hidden = (k >= 12) & (k <= 14)
+    rows = linked(xy, ~hidden)
+    for i in np.flatnonzero(hidden):
+        assert rows[i].interpolated and rows[i].x is not None and rows[i].y is not None
+        assert np.hypot(rows[i].x - xy[i, 0], rows[i].y - xy[i, 1]) <= 10
+
+
+def test_a_ball_that_flies_along_the_pictures_edge_is_still_filled():
+    k = np.arange(30)
+    xy = np.column_stack([400 + 15 * k, np.full(30, 4)]).astype(float)
+    assert linked(xy, k != 15)[15].interpolated
