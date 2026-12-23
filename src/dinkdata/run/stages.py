@@ -4,7 +4,7 @@
 |---|---|---|
 | players | Marti | players.parquet, crops/ |
 | background | Robby | backgrounds/ |
-| ball | Robby | ball.parquet |
+| ball | Robby | ball.parquet, ball_tracker.txt |
 | rallies | Marti | events.json with games, rallies, serves and winners, and no events |
 | events | Robby | candidates.parquet, and events.json again with events and end reasons |
 | stats | Robby | stats.json |
@@ -19,6 +19,9 @@ cut the final rallies.
 Before the first stage that runs, `check_camera` compares the calibration with the video's
 paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
 
+`ball_tracker.txt` names the tracker that made ball.parquet, `rules` or a trained version. A run
+that goes on with another tracker tracks the ball again.
+
 `open_run` gathers the inputs from local folders only. The prototype's `dink run` never reads
 R2 (docs/DATA.md). The calibration comes from `cameras/` in the local copy of the bucket, through
 the lookup `dink eval` uses, so a run and its eval agree on the camera. `run_info` gathers what
@@ -26,6 +29,9 @@ run.json says about the run itself.
 """
 
 import os
+import re
+import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -34,6 +40,7 @@ import pyarrow as pa
 from pydantic import TypeAdapter, ValidationError
 
 from dinkdata.ball.background import run_background
+from dinkdata.ball.heatmap import MODEL_FILE, MODELS, VERSION, run_trained_ball
 from dinkdata.ball.track import run_ball
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
@@ -67,6 +74,9 @@ from dinkdata.stats.stage import STATS_FILE, run_stats
 from dinkdata.video.median import median_picture, sample_frames
 
 BACKGROUNDS = "backgrounds"
+RULES = "rules"
+"""The ball tracker without a model, and the default until a trained one wins on dev (#203)."""
+TRACKER_FILE = "ball_tracker.txt"
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
 """Set in the Docker image (docs/OPERATIONS.md)."""
 
@@ -93,6 +103,10 @@ class RunContext:
     """The machine's best device, for a stage that runs a model. The player models pick the
     same one themselves."""
     log: Log
+    ball_tracker: str = RULES
+    """`RULES`, or the version of a trained tracker."""
+    ball_model: Path | None = None
+    """The trained tracker's file. None with `RULES`."""
 
     @property
     def bucket_prefix(self) -> str:
@@ -107,15 +121,27 @@ def _background(ctx: RunContext) -> None:
     run_background(ctx.video, ctx.frames, ctx.out / BACKGROUNDS, log=ctx.log)
 
 
+def _tracker_name(tracker: str) -> str:
+    return "rules tracker" if tracker == RULES else f"trained tracker {tracker}"
+
+
 def _ball(ctx: RunContext) -> None:
-    run_ball(
-        ctx.video,
-        ctx.frames,
-        ctx.camera,
-        ctx.out / BACKGROUNDS,
-        ctx.out / BALL_FILE,
-        log=ctx.log,
-    )
+    backgrounds, out = ctx.out / BACKGROUNDS, ctx.out / BALL_FILE
+    ctx.log(f"ball: using the {_tracker_name(ctx.ball_tracker)}")
+    if ctx.ball_model is None:
+        run_ball(ctx.video, ctx.frames, ctx.camera, backgrounds, out, log=ctx.log)
+    else:
+        run_trained_ball(
+            ctx.video,
+            ctx.frames,
+            ctx.camera,
+            backgrounds,
+            out,
+            ctx.ball_model,
+            device=ctx.device,
+            log=ctx.log,
+        )
+    (ctx.out / TRACKER_FILE).write_text(f"{ctx.ball_tracker}\n")
 
 
 def _rallies(ctx: RunContext) -> None:
@@ -166,6 +192,34 @@ def _highlights(ctx: RunContext) -> None:
     )
 
 
+def _ball_from(ctx: RunContext) -> str:
+    """The tracker that made ball.parquet. A file with no name beside it is from before the
+    option, when there was only the rules tracker."""
+    path = ctx.out / TRACKER_FILE
+    return path.read_text().strip() if path.exists() else RULES
+
+
+def _same_tracker(ctx: RunContext) -> bool:
+    return _ball_from(ctx) == ctx.ball_tracker
+
+
+def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
+    """Say when `only` leaves out the ball stage and ball.parquet is from another tracker than
+    the one this run asks for, and warn when the ball this run uses is a trained tracker's."""
+    keeps = only is not None and "ball" not in only and (ctx.out / BALL_FILE).exists()
+    if keeps and not _same_tracker(ctx):
+        ctx.log(
+            f"ball.parquet is from the {_tracker_name(_ball_from(ctx))}, not the "
+            f"{_tracker_name(ctx.ball_tracker)}. Add ball to --stages to track the ball again"
+        )
+    used = _ball_from(ctx) if keeps else ctx.ball_tracker
+    if used != RULES:
+        ctx.log(
+            f"WARNING: REAL_DETECTION_CONF isn't set for the {_tracker_name(used)}, so the rallies "
+            "and events stages ignore many balls it got right. Don't use this run to tune rallies"
+        )
+
+
 def _reels_done(ctx: RunContext) -> bool:
     """Every MP4 highlights.json names belongs to this run, not one it was copied from. With
     `render`, every reel has its MP4 in reels/."""
@@ -181,7 +235,14 @@ def _reels_done(ctx: RunContext) -> bool:
 STAGES: list[Stage[RunContext]] = [
     Stage("players", "Marti", (PLAYERS_FILE,), _players, uses_gpu=True),
     Stage("background", "Robby", (BACKGROUNDS,), _background),
-    Stage("ball", "Robby", (BALL_FILE,), _ball),
+    Stage(
+        "ball",
+        "Robby",
+        (BALL_FILE,),
+        _ball,
+        complete=_same_tracker,
+        uses_gpu=lambda ctx: ctx.ball_model is not None,
+    ),
     Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
     Stage("events", "Robby", (CANDIDATES_FILE, EVENTS_FILE), _events),
     Stage("stats", "Robby", (STATS_FILE,), _stats),
@@ -275,6 +336,25 @@ def _calibration(
     return camera
 
 
+def _ball_model(folder: Path, tracker: str) -> Path | None:
+    """The trained tracker's file in the local bucket folder, or None for the rules tracker."""
+    if tracker == RULES:
+        return None
+    if not re.fullmatch(VERSION, tracker):
+        raise RunInputError(
+            f"the ball tracker must be {RULES}, or a trained version such as v1, not {tracker!r}"
+        )
+    path = folder / MODELS / tracker / MODEL_FILE
+    if not path.exists():
+        raise RunInputError(
+            f"{path} is missing. Copy it from R2 with\n"
+            f"  uv run --env-file .env rclone copy r2:dinkdata/{MODELS}/{tracker} "
+            f"{shlex.quote(str(path.parent))}\n"
+            f"or run the tracker that needs no model with --ball-tracker {RULES}"
+        )
+    return path
+
+
 def run_info(ctx: RunContext) -> RunInfo:
     """What run.json says about this command's run."""
     return RunInfo(
@@ -296,10 +376,12 @@ def open_run(
     render: bool,
     use_ball: bool,
     log: Log,
+    ball_tracker: str = RULES,
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
-    in `folder`."""
+    in `folder`. `ball_tracker` is `RULES` or a trained version, whose model must be in `folder`
+    too."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:
@@ -311,6 +393,7 @@ def open_run(
     for path in (video, frames_path):
         if not path.exists():
             raise RunInputError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
+    model = _ball_model(folder, ball_tracker)
     row = catalog_row(folder, video_id)
     camera = _calibration(folder, video_id, camera_id, row)
     recorded = row.uploaded_at.date() if row and row.uploaded_at else None
@@ -327,4 +410,6 @@ def open_run(
         use_ball=use_ball,
         device=pick_device(),
         log=log,
+        ball_tracker=ball_tracker,
+        ball_model=model,
     )
