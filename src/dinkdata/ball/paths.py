@@ -62,7 +62,9 @@ SHARE_RIGHT = (0.7, 0.75, 0.95, 0.98)
 """`conf` of a linked peak by its score: the share of such rows within 10 px of the ball on the
 dev clips, rounded. A trained version whose scores mean something else needs new numbers."""
 NO_BALL_CONF = 0.9
-"""`conf` of a frame with no ball and no peak at all. A strong peak outside every path lowers it."""
+"""`conf` of a frame with no ball and no peak at all. A strong peak outside every path lowers it.
+A placeholder: neither this number nor how a peak lowers it was measured on dev. Measure the share
+of such rows that really have no ball before #222 sets `REAL_DETECTION_CONF`."""
 
 REACH = MAX_GAP_FRAMES + 1
 """How many frames ahead the next peak of a path can be."""
