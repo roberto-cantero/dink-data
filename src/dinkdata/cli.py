@@ -882,6 +882,10 @@ def ball_train(
     holdout: Annotated[
         int, typer.Option(help="Train videos to keep out of training and score at every save.")
     ] = 0,
+    half: Annotated[
+        bool,
+        typer.Option(help="Train on half of the clips, with the same mix of camera setups."),
+    ] = False,
     frames: Annotated[int, typer.Option(help="Frames in a window, 3 to 8.")] = 8,
     height: Annotated[int, typer.Option(help="The crop's height, a multiple of 8.")] = 576,
     width: Annotated[int, typer.Option(help="The crop's width, a multiple of 8.")] = 1024,
@@ -908,7 +912,9 @@ def ball_train(
         raise typer.Exit(code=1)
     try:
         shape = NetworkConfig(frames=frames, height=height, width=width, channels=channels)
-        config = TrainConfig(network=shape, steps=steps, batch=batch, seed=seed, holdout=holdout)
+        config = TrainConfig(
+            network=shape, steps=steps, batch=batch, seed=seed, holdout=holdout, half=half
+        )
         used = device or pick_device()
         model = train(folder, videos, version, config, device=used, only=only or (), log=typer.echo)
     except ValueError as error:
