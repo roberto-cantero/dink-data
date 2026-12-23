@@ -20,6 +20,7 @@ from dinkdata.eval import (
     partners,
     rallies,
     rally_winners,
+    serves,
     stats,
 )
 from dinkdata.eval.ball import score_ball, unsized_notes
@@ -42,6 +43,7 @@ from dinkdata.eval.rallies import (
     unfinished_notes,
 )
 from dinkdata.eval.rally_winners import score_rally_winners
+from dinkdata.eval.serves import score_serves
 from dinkdata.eval.stats import baseline_notes, score_stats, unmapped_notes
 
 SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
@@ -53,6 +55,7 @@ SCORERS: list[Callable[[EvalSet], list[EvalRow]]] = [
     score_stats,
     score_rallies,
     score_serve_states,
+    score_serves,
     score_rally_winners,
     score_games,
     score_partners,
@@ -68,6 +71,7 @@ METRICS: list[Metric] = [
     *bounces.METRICS,
     *stats.METRICS,
     *rallies.METRICS,
+    *serves.METRICS,
     *rally_winners.METRICS,
     *games.METRICS,
     *partners.METRICS,

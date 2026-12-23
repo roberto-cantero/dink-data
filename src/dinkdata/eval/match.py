@@ -65,6 +65,27 @@ def match_rallies(gold: Sequence[G], run: Sequence[R]) -> list[tuple[G, R]]:
     ends. A rally whose start matches but whose end doesn't stays unpaired. Pairs come in gold
     order.
     """
+    return _match(gold, run, MAX_RALLY_GAP_S, lambda r: (r.start_t, r.end_t))
+
+
+def match_starts(gold: Sequence[G], run: Sequence[R], within_s: float) -> list[tuple[G, R]]:
+    """Pair rallies one to one when their starts, the serves, are within `within_s` seconds, by
+    `t`, whatever their ends.
+
+    It makes as many pairs as possible, and among those the smallest total gap. Pairs come in
+    gold order.
+    """
+    return _match(gold, run, within_s, lambda r: (r.start_t,))
+
+
+def _match(
+    gold: Sequence[G],
+    run: Sequence[R],
+    within_s: float,
+    compared: Callable[[Timed], tuple[float, ...]],
+) -> list[tuple[G, R]]:
+    """The most pairs whose `compared` times are each within `within_s`, then the smallest total
+    gap of those times."""
     golds = sorted(gold, key=times)
     runs = sorted(run, key=times)
     # Rallies don't overlap, so some best assignment keeps both lists in time order, as two
@@ -75,10 +96,12 @@ def match_rallies(gold: Sequence[G], run: Sequence[R]) -> list[tuple[G, R]]:
     for i, g in enumerate(golds, 1):
         for j, r in enumerate(runs, 1):
             options = [best[i - 1][j], best[i][j - 1]]
-            start, end = abs(g.start_t - r.start_t), abs(g.end_t - r.end_t)
-            if max(start, end) <= MAX_RALLY_GAP_S + _TOLERANCE_S:
+            gaps = [abs(a - b) for a, b in zip(compared(g), compared(r), strict=True)]
+            if max(gaps) <= within_s + _TOLERANCE_S:
                 count, total = best[i - 1][j - 1]
-                options.append((count - 1, total + start + end))
+                for gap in gaps:  # not sum(), whose float rounding would break ties differently
+                    total += gap
+                options.append((count - 1, total))
             best[i][j] = min(options)
     pairs: list[tuple[G, R]] = []
     i, j = len(golds), len(runs)
