@@ -100,10 +100,17 @@ _N = {"rallies": (2, 5), "serve_states": (1, 4)}
 count videos, and the serve-detection rows count gold or detected serves."""
 
 
+_SERVE_DETECTION = (
+    "serves_found_within_3s",
+    "serves_correct_within_3s",
+    "serves_found_within_0_5s",
+)
+
+
 def _n(stage: str, metric: str) -> tuple[int, int]:
     if metric in ("outside_gold_games", "swapped_recordings"):
         return 1, 1
-    return _N["rallies"] if metric.startswith("serves_") else _N[stage]
+    return _N["rallies"] if metric in _SERVE_DETECTION else _N[stage]
 
 
 RALLY_ROWS = [

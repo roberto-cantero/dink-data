@@ -11,6 +11,7 @@ move a serve row. Outside those games it is left out, because it may be real pla
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import Game
@@ -31,6 +32,16 @@ WITHIN_S = 3.0
 CLOSE_S = 0.5
 
 
+@dataclass(frozen=True)
+class _GameServes:
+    """One scored gold game's serves, paired within some number of seconds."""
+
+    gold: int
+    paired: int
+    unpaired_run: int
+    """The detected serves without a pair that start inside the game."""
+
+
 def score_serves(eval_set: EvalSet) -> list[EvalRow]:
     """The share of gold serves found within 3 s, the share of detected serves that are real, then
     the share of gold serves found within 0.5 s.
@@ -48,13 +59,11 @@ def score_serves(eval_set: EvalSet) -> list[EvalRow]:
     no_gold, no_run = "the gold games have no serves", "the run has no serves in gold games"
     for video in eval_set.videos:
         games = [g for _, g in gold_games(video)]
-        near = _count(video, games, WITHIN_S)
-        nearest = _count(video, games, CLOSE_S)
-        for game, (paired, false), (paired_close, _) in zip(games, near, nearest, strict=True):
-            gold = len(game.rallies)
-            found.append(GameRatio(video.setup, paired, gold, no_gold))
-            correct.append(GameRatio(video.setup, paired, paired + false, no_run))
-            close.append(GameRatio(video.setup, paired_close, gold, no_gold))
+        for g in _pair_serves(video, games, WITHIN_S):
+            found.append(GameRatio(video.setup, g.paired, g.gold, no_gold))
+            correct.append(GameRatio(video.setup, g.paired, g.paired + g.unpaired_run, no_run))
+        for g in _pair_serves(video, games, CLOSE_S):
+            close.append(GameRatio(video.setup, g.paired, g.gold, no_gold))
     return [
         *ratio_rows(eval_set, SERVE_STATES, FOUND, found),
         *ratio_rows(eval_set, SERVE_STATES, CORRECT, correct),
@@ -62,11 +71,11 @@ def score_serves(eval_set: EvalSet) -> list[EvalRow]:
     ]
 
 
-def _count(
+def _pair_serves(
     video: VideoInputs, games: Sequence[Game | LabelGame], within_s: float
-) -> list[tuple[int, int]]:
-    """For each gold game, its gold serves with a pair, and the unpaired detected serves that
-    start inside it."""
+) -> list[_GameServes]:
+    """Pair the video's gold and detected serves within `within_s` seconds, and count them per
+    gold game."""
     run = [] if video.run.events is None else [r for g in video.run.events.games for r in g.rallies]
     pairs = match_starts([r for g in games for r in g.rallies], run, within_s)
     # Event gold and rally gold number their rallies separately, so a gold serve is known by the
@@ -74,9 +83,10 @@ def _count(
     paired_gold = {id(g) for g, _ in pairs}
     paired_run = {r.id for _, r in pairs}
     unpaired = [r for r in run if r.id not in paired_run]
-    counts = []
+    counted = []
     for game in games:
         span = TimeSpan(game.start_t, game.end_t)
-        false, _ = split_by_spans(unpaired, [span], lambda r: (r.start_t, r.start_t))
-        counts.append((sum(id(r) in paired_gold for r in game.rallies), len(false)))
-    return counts
+        inside, unpaired = split_by_spans(unpaired, [span], lambda r: (r.start_t, r.start_t))
+        paired = sum(id(r) in paired_gold for r in game.rallies)
+        counted.append(_GameServes(len(game.rallies), paired, len(inside)))
+    return counted

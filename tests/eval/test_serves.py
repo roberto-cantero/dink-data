@@ -114,6 +114,18 @@ def test_an_unpaired_serve_before_the_gold_game_is_out_though_its_rally_reaches_
     assert scored(video(1, run=run, rallies=gold))[CORRECT] == (1, 1)
 
 
+def test_a_false_serve_where_two_gold_games_touch_counts_once():
+    # The gold games span 9 to 19 s and 19 to 29 s. The serve at 20.2 s is nearer to gold's at 20 s,
+    # so the one at 19 s is false.
+    gold = rally_labels(V1, [at(10, 18)], [at(20, 28)])
+    run = event_log(V1, [at(10, 18), at(19, 19.5), at(20.2, 28)])
+    assert scored(video(1, run=run, rallies=gold)) == {
+        FOUND: (1, 2),
+        CORRECT: (pytest.approx(2 / 3), 3),
+        FOUND_CLOSE: (1, 2),
+    }
+
+
 def test_a_gold_video_the_run_skipped_is_all_missed_and_left_out_of_correct():
     gold = [at(10, 18), at(30, 38)]
     found = video(1, run=event_log(V1, gold), rallies=rally_labels(V1, gold))

@@ -151,7 +151,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve over serves with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves that are real, as information only |
+| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
@@ -197,8 +197,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
   rally in the part of a rally gold game that a full-event gold game replaced but didn't cover
   counts here too. It is information, and its interval resamples videos.
 - A video with rally or event gold but no `events.json` counts as all missed. The serve-state
-  rows over matched rallies leave it out. Of the serve-detection rows, the two found rows count it
-  as all missed, and the correct row leaves it out because it has no detected serves.
+  rows over matched rallies leave it out (see Serve-detection rows for the others).
 - `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays
   included. Side is the side of the court the server stood on. Server and team are judged after
   the recording's one team choice (see Team names), so a run that swaps two partners gets their
@@ -223,7 +222,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - An unpaired detected serve is inside a gold game by its start time, not by the middle of its
   rally as in the rally rows. Otherwise a wrong rally end could change a serve row.
 - Unpaired detected serves outside every scored gold game are left out, because they may be real
-  play nobody labelled.
+  play nobody labelled. No row counts them.
 - The two found rows count a video with rally or event gold but no `events.json` as all missed. The
   correct row leaves it out because it has no detected serves, and leaves out a game where the run
   has none for the same reason.
