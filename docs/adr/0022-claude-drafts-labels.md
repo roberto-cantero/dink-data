@@ -32,6 +32,12 @@ A second batch of 36 clips followed on 22 December 2026 for #217, 19 on dev and 
 
 Robby reviewed all 36 on 22 December 2026. Robby approved 35 without moving a mark and marked the test clip `v_c74939f440f3fab6` from frame 1668 again in full, because the draft followed a ball on another court. Robby's marks show the ball in 43 of its 60 frames. So a draft can mark a ball and still follow the wrong one. In a clip with more than one ball, the reviewer first checks which ball is ours. The reviewed files go to `labels/ball/<video_id>/robby/` in R2 as new versions, and the drafts stay on Robby's Mac.
 
+A third batch of 25 clips, all on train, followed on 22 December 2026 for #218, to train the tracker on the moments it needs most: 10 rally ends, 7 serves, 5 hits near a player and 3 far balls. 18 come from low down-the-line cameras, 4 from high ones and 3 from diagonal ones. Train games have no gold, so Claude found the moments by looking at frames, and opened no tracker output while picking or drafting. #218 lists each clip's kind and camera setup.
+
+Robby reviewed all 25 on 22 December 2026 and approved every one, 24 of them without moving a mark. In `v_4f0de0e191a4ddbf` from frame 8930, Robby marked the ball in 13 frames where the draft had said it couldn't be seen. So a draft can also miss a ball that a person can find, and the reviewer checks the frames marked as not visible too. The reviewed files are `labels/ball/<video_id>/robby/v1.parquet` in R2, and the drafts stay on Robby's Mac.
+
+Six of the 42 train clips Robby approved on 15 December were missing from R2 until 22 December 2026, because the upload took label files from before those clips were added. The first trained tracker, v1 in #230, was trained without them. They are now in R2 as `v2` files that keep every reviewed `v1` row, so R2 holds 67 reviewed train clips, 4,020 frames.
+
 ## Full-event gold
 
 DESIGN 9 had the two owners label 12 full-event games by hand, 6 each, at 3 to 5 hours a game. Claude now drafts 11 of them, including Marti's share. Robby watches every rally, fixes the marks and confirms each winner. In the first game Robby changed 1 of 258 marks, and the review of one 28-rally game took about 20 minutes.
