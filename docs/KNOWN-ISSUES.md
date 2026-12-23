@@ -269,7 +269,7 @@ The prototype's problems are summarised in ADR 0001.
   found the ball on at most 5% of the frames.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
   (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%. With its peaks linked (#220)
-  it finds 80%, and 88% of what it reports is right, against 82%. It isn't the default yet (#222).
+  it finds 81%, and 87% of what it reports is right, against 82%. It isn't the default yet (#222).
   Masking only what is drawn over the video, and not the floor, would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels

@@ -10,14 +10,15 @@ goes on through a hit. This is a dynamic program over the last two peaks of a pa
 needs both.
 
 The path is then cut into flights where the ball turns sharply, at a hit or a bounce. `flights`
-drops those of a ball that never crosses our net and fills short gaps.
+drops those of a ball that never crosses our net, the search runs again without their peaks, and
+short gaps are filled.
 
 Speeds are in feet a second from frame timestamps. The heat map doesn't give the ball's width, so
 the scale at a peak is that of a ball between the smallest and the largest `view` allows there.
 
-The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.836. They
-aren't sharp: 80 random settings around them had a median F1 of 0.828. Settings picked without
-some of the cameras had 0.820 on those cameras.
+The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.837. They
+aren't sharp: 80 random settings around them had a median F1 of 0.829. Settings picked without
+some of the cameras had 0.815 on those cameras.
 """
 
 from collections import deque
