@@ -1,5 +1,5 @@
-"""Device choice and the model wrappers. The wrappers load pretrained weights, so their tests
-download them and are marked `data`."""
+"""Device choice and the model wrappers. The wrappers load pretrained weights, so the tests that
+download them are marked `data`."""
 
 import numpy as np
 import pytest
@@ -59,6 +59,22 @@ def test_pose_runs_on_a_box():
     keypoints = models.RTMPose()(image, np.array([[20.0, 20.0, 170.0, 240.0]]))
     assert keypoints.shape == (1, 17, 3)
     assert ((keypoints[..., 2] >= 0) & (keypoints[..., 2] <= 1)).all()
+
+
+def test_the_embedder_runs_on_the_installed_transformers(monkeypatch):
+    """The test on real weights is marked `data`, so CI skips it. This one swaps in a tiny random
+    DINOv2, and fails when the `cv` extra is installed without a working `transformers`."""
+    pytest.importorskip("torch")
+    from transformers import Dinov2Config, Dinov2Model
+
+    model = Dinov2Model(
+        Dinov2Config(hidden_size=384, num_hidden_layers=1, num_attention_heads=6, patch_size=14)
+    )
+    monkeypatch.setattr(Dinov2Model, "from_pretrained", lambda *args, **kwargs: model)
+    image = np.full((256, 192, 3), 120, dtype=np.uint8)
+    embedding = models.DinoEmbedder(device="cpu")(image, np.array([[20.0, 20.0, 170.0, 240.0]]))
+    assert embedding.shape == (1, 384)
+    assert np.linalg.norm(embedding[0]) == pytest.approx(1, abs=1e-4)
 
 
 @pytest.mark.data

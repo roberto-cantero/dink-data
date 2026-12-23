@@ -1329,7 +1329,7 @@ other docs, such as `docs/DATA.md` and `docs/OPERATIONS.md`, alone.
 
 The core dependencies are numpy, pydantic, pyarrow, polars, typer, httpx, boto3 and jinja2,
 enough for stats, the report, contracts and eval. The `cv` extra adds torch, torchvision, rfdetr, rtmlib,
-supervision, av, opencv-headless, scipy and scikit-learn. The `cpu` and `cu126` extras pick the PyTorch build,
+supervision, transformers, av, opencv-headless, scipy and scikit-learn. The `cpu` and `cu126` extras pick the PyTorch build,
 and the `studio` extra adds fastapi and uvicorn. This list is the target. Each
 library joins `pyproject.toml` with the ticket that first uses it, and new dependencies need the
 other owner's approval.
