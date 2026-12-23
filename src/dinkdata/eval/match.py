@@ -99,7 +99,9 @@ def _match(
             gaps = [abs(a - b) for a, b in zip(compared(g), compared(r), strict=True)]
             if max(gaps) <= within_s + _TOLERANCE_S:
                 count, total = best[i - 1][j - 1]
-                options.append((count - 1, sum(gaps, total)))
+                for gap in gaps:  # not sum(), whose float rounding would break ties differently
+                    total += gap
+                options.append((count - 1, total))
             best[i][j] = min(options)
     pairs: list[tuple[G, R]] = []
     i, j = len(golds), len(runs)
