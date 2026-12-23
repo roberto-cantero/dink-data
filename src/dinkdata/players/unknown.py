@@ -51,7 +51,8 @@ class FormationColours:
     serving: np.ndarray
     """2 x d: the server, then their partner."""
     receiving: np.ndarray | None
-    """2 x d: the receiver, then their partner. None when the receiver has no id."""
+    """2 x d: the receiver, then their partner. None when the receiver has no id or
+    is out of view."""
 
 
 def colour_margins(serves: Sequence[FormationColours]) -> list[float]:

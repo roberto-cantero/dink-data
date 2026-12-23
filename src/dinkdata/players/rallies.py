@@ -5,10 +5,10 @@ the formation's time when no flight leaves the server. It ends when the ball is 
 rule-based version reads from the ball track: the last ball seen before a gap of `BALL_GAP_S`
 with no ball. Only real detections count, visible, not interpolated and at least
 `REAL_DETECTION_CONF` confident, because a background-subtraction track also finds paddles and
-people. The rally never runs past the start of the next serve formation in its game, by which
-time the players are walking back. Without a ball track, or with no gap, the rally ends where
-the next formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last
-rally before the break to the next game.
+people. The rally never runs past the start of the next serve formation, by which time the
+players are walking back. Without a ball track, or with no gap, the rally ends where the next
+formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in the
+break to the next game.
 
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is usually late. That is on purpose: the window must hold every event. The events stage
@@ -38,7 +38,7 @@ BALL_GAP_S = 1.5
 """Seconds with no ball seen after which the ball counts as dead. Tuned on dev for #188 with
 real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
 MAX_RALLY_S = 60.0
-"""The longest any rally runs. It ends a game's last rally, which no serve in its game follows."""
+"""The longest any rally runs. It ends a game's last rally when the next game starts later."""
 
 
 @dataclass(frozen=True)
@@ -54,9 +54,12 @@ class ServeCall(SeenServe):
     formation_start_t: float
     timed_by: Source = "formation"
     """What put the serve's time: the ball, or the formation alone."""
-    formation_rows: tuple[tuple[int, int, int, int], ...] = ()
+    formation_rows: tuple[tuple[int, int, int | None, int], ...] = ()
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
-    the formation's frames, for the colour rule."""
+    the formation's frames, for the colour rule. The receiver's is None where they are out of
+    view."""
+    dropped_t: tuple[float, ...] = ()
+    """The times of the formations dropped for this serve, which game mode needs for the pace."""
 
     @property
     def server_known(self) -> bool:
@@ -72,9 +75,9 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
     formation's confidence times the share whose server id agrees. When the server has no id,
     the partner's partner is the best guess and the server is unknown, with `conf` at most
     `UNKNOWN_CONF` (`dinkdata.players.unknown`). The colour rule comes later
-    (`mark_colour_unknown`). A serve whose serving team has no id is left out, and a receiver on
-    the server's team is unknown. Each serve's time comes from `serve_time`, with `ball` when
-    there is a ball track."""
+    (`mark_colour_unknown`). A serve whose serving team has no id is left out. A receiver who is
+    never in view, or who is on the server's team, is unknown. Each serve's time comes from
+    `serve_time`, with `ball` when there is a ball track."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
@@ -96,7 +99,10 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
     for serve in find_serves(people):
 
         def named(role: str, serve=serve) -> tuple[PlayerId | None, float]:
-            votes = Counter(ids[rows[i][getattr(s, role)]] for i, s in serve.stances)
+            seen = [(rows[i], getattr(s, role)) for i, s in serve.stances]
+            votes = Counter(ids[r[k]] for r, k in seen if k is not None)
+            if not votes:
+                return None, 0.0
             player, n = votes.most_common(1)[0]
             return player, n / len(serve.stances)
 
@@ -146,9 +152,15 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
                 formation_start_t=serve.formation_start_t,
                 timed_by=when.source,
                 formation_rows=tuple(
-                    (r[s.server], r[s.partner], r[s.receiver], r[s.receiver_partner])
+                    (
+                        r[s.server],
+                        r[s.partner],
+                        None if s.receiver is None else r[s.receiver],
+                        r[s.receiver_partner],
+                    )
                     for r, s in ((rows[i], s) for i, s in serve.stances)
                 ),
+                dropped_t=serve.dropped_t,
             )
         )
     return calls
@@ -187,10 +199,12 @@ def build_games(
     """The game log's games from time-ordered serves. `times` is every frame's t, from
     frames.parquet, and `last_t` the time the recording's last rally can run to."""
     games: list[Game] = []
-    for n, game_calls in enumerate(split_games(list(calls)), start=1):
+    split = split_games(list(calls))
+    for n, game_calls in enumerate(split, start=1):
         winners = rally_winners(game_calls)
         rallies: list[Rally] = []
-        followers = [*game_calls[1:], None]
+        next_game = split[n][0] if n < len(split) else None  # n counts from 1
+        followers = [*game_calls[1:], next_game]
         for r, (call, winner, following) in enumerate(
             zip(game_calls, winners, followers, strict=True), start=1
         ):
