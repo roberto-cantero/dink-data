@@ -1,4 +1,4 @@
-"""match_games, match_rallies and the gold game spans."""
+"""match_games, match_rallies, match_starts and the gold game spans."""
 
 import itertools
 import random
@@ -6,7 +6,13 @@ from dataclasses import dataclass
 
 import pytest
 
-from dinkdata.eval.match import TimeSpan, match_games, match_rallies, split_by_spans
+from dinkdata.eval.match import (
+    TimeSpan,
+    match_games,
+    match_rallies,
+    match_starts,
+    split_by_spans,
+)
 
 
 @dataclass
@@ -132,3 +138,38 @@ def test_rally_matching_is_optimal_against_brute_force():
 
 def _close(g, r):
     return abs(g.start_t - r.start_t) <= 0.5 and abs(g.end_t - r.end_t) <= 0.5
+
+
+def test_starts_pair_by_start_time_alone():
+    gold = [G("g1", 10.0, 20.0), G("g2", 30.0, 40.0)]
+    run = [G("r1", 12.0, 29.0), G("r2", 33.5, 40.0)]
+    assert ids(match_starts(gold, run, 3.0)) == [("g1", "r1")]
+
+
+def test_the_start_gap_includes_its_edge_on_the_times_as_written():
+    # 125.87 - 125.37 is a hair over 0.5 in floating point.
+    assert ids(match_starts([G("g", 125.37, 135)], [G("r", 125.87, 128)], 0.5)) == [("g", "r")]
+
+
+def test_more_start_pairs_beat_a_smaller_gap_and_then_the_nearer_start_wins():
+    gold = [G("g1", 10.0, 11.0), G("g2", 12.0, 13.0)]
+    run = [G("r1", 11.9, 12.5), G("r2", 14.0, 15.0)]
+    assert ids(match_starts(gold, run, 3.0)) == [("g1", "r1"), ("g2", "r2")]
+    assert ids(match_starts(gold[:1], [G("r1", 8.0, 9.0), G("r2", 10.5, 11.0)], 3.0)) == [
+        ("g1", "r2")
+    ]
+
+
+def test_start_matching_is_optimal_against_brute_force():
+    rng = random.Random(1)
+    for _ in range(200):
+        gold, run = rallies(rng, "g", rng.randint(1, 4)), rallies(rng, "r", 4)
+
+        def score(pairs):
+            return (-len(pairs), round(sum(abs(g.start_t - r.start_t) for g, r in pairs), 9))
+
+        tried = [
+            [(g, r) for g, r in zip(gold, chosen, strict=True) if abs(g.start_t - r.start_t) <= 0.5]
+            for chosen in itertools.permutations(run, len(gold))
+        ]
+        assert score(match_starts(gold, run, 0.5)) == min(score(pairs) for pairs in tried)
