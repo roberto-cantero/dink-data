@@ -599,19 +599,19 @@ clips' videos.
 Linking (#220) does step 4 and brings v1 to F1 0.837 on the same clips. Its settings were chosen on
 those clips. Settings chosen without some of the cameras had F1 0.815 on them. The strongest wrong
 peaks are often heads, which drift where a ball flies, so the tracker picks the peaks of the whole
-video together. A peak with a higher score adds more to its path, and a path pays to start, to
-skip a frame, to turn and to move slowly. It is cut into flights where it turns sharply. The flights then follow
-the net rule and the gap filling of the rules tracker below, with two differences. The search runs
-again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
-which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces outside our court waits for the
-event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
-the court, because it doesn't cross the net then either.
+video together. A peak with a higher score adds more to its path, and a path pays to start, to skip
+a frame, to turn and to move slowly. It is cut into flights where it turns sharply. The flights then
+follow the net rule and the gap filling of the rules tracker below, with two differences. The search
+runs again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
+which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces
+outside our court waits for the event spotter here too. The net rule also drops our own ball when it
+is rolled back or lies beside the court, because it doesn't cross the net then either.
 
-`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98.
-A filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 53% of
-filled frames were right. These values fit v1's scores, so a new
-version needs them checked, and the rallies and events stages can't rely on them until
-`REAL_DETECTION_CONF` is set for this tracker (#222).
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
+filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 53% of filled
+frames were right. These values fit v1's scores, so a new version needs them checked, and the
+rallies and events stages can't rely on them until `REAL_DETECTION_CONF` is set for this tracker
+(#222).
 
 `dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
