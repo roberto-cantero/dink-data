@@ -50,6 +50,13 @@ PLACE_ERROR = 1.5
 """A turn is a change of velocity from one step to the next. Up to `_looseness` it says little:
 that is TURN_FT_S, plus what this many of the network's input pixels of error in each step come
 to. A turn of that size costs 0.35, and one 10 times as large, a hard hit, 2.3."""
+STILL_S = 0.5
+STILL_FT = 1.0
+STILL_SHARE = 0.6
+"""A peak isn't the ball, whatever it scores, when at least STILL_SHARE of the frames up to
+STILL_S before and after it have a peak within STILL_FT. SLOW_COST alone can't tell: a peak above
+0.36 adds more than it costs to stand still, and one that jumps by a pixel or two of the network's
+input looks fast from frame to frame."""
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
 CONTACT = 3.0
@@ -109,6 +116,7 @@ def ball_rows(
     less than `least_peak` isn't listed in a row's `peaks`.
     """
     peaks = _usable(xy, scores, times, view)
+    peaks = peaks.without(_still(peaks, times), len(times))
     ours, dropped = _our_ball(peaks, len(times), pixel, view)
     chosen: list[tuple[Flight, int] | None] = [None] * len(times)
     conf = {}
@@ -165,6 +173,23 @@ def _our_ball(
             return ours, dropped
         dropped += len(others)
         peaks = peaks.without(np.concatenate(others), count)
+
+
+def _still(peaks: _Peaks, times: np.ndarray) -> np.ndarray:
+    """The peaks that stand still. Peaks below PAYS_FROM don't count as neighbours, because the
+    network leaves faint ones in fixed places."""
+    strong = peaks.score >= PAYS_FROM
+    still = np.zeros(len(peaks.frame), bool)
+    starts = np.searchsorted(times, times - STILL_S)
+    ends = np.searchsorted(times, times + STILL_S, side="right")
+    for j, k in enumerate(peaks.frame.tolist()):
+        around = np.arange(int(peaks.first[starts[k]]), int(peaks.first[ends[k]]))
+        around = around[strong[around]]
+        away = np.linalg.norm(peaks.xy[around] - peaks.xy[j], axis=1)
+        near = around[away * BALL_FT <= STILL_FT * peaks.size[j]]
+        frames = len(np.unique(peaks.frame[near]))
+        still[j] = frames >= STILL_SHARE * (ends[k] - starts[k])
+    return np.flatnonzero(still)
 
 
 def _out_of_picture(chosen: Sequence[tuple[Flight, int] | None], size: VideoSize) -> Iterator[int]:

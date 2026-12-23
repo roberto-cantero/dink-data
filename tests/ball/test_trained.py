@@ -166,15 +166,6 @@ def near(rows: pa.Table, *shots: Shot) -> np.ndarray:
     )
 
 
-def test_a_strong_peak_that_hardly_moves_does_not_become_the_ball(tmp_path, model):
-    """A head can look like the ball. Here it looks exactly like it, and drifts."""
-    head = Shot(start=0.0, end=2.0, x=540.0, y=60.0, vx=12.0, vy=6.0, g=0.0, radius=10.0)
-    rows = track(tmp_path, model, (RALLY, head), camera=CLOSE)
-    assert near(rows, RALLY).mean() >= 0.9
-    flying = np.array([RALLY.at(t) is not None for t in column(rows, "t")])
-    assert not column(rows, "visible")[~flying].any()
-
-
 def test_a_ball_that_passes_in_front_of_a_person_is_kept(tmp_path, model):
     """K14: the rules tracker loses a ball that touches a player in the picture."""
 
@@ -319,3 +310,46 @@ def test_a_gap_with_dropped_frames_is_filled_by_the_clock():
     for i in np.flatnonzero(hidden):
         assert rows[i].interpolated and rows[i].x is not None and rows[i].y is not None
         assert np.hypot(rows[i].x - xy[i, 0], rows[i].y - xy[i, 1]) <= 10
+
+
+def two_peaks(ball: np.ndarray, head: np.ndarray, score: float) -> list[BallRow]:
+    """The rows of a ball that scores 0.8 where it isn't NaN, and a head at `score`, at 30 fps."""
+    places, scores = np.zeros((len(ball), MAX_PEAKS, 2)), np.zeros((len(ball), MAX_PEAKS))
+    flying = np.isfinite(ball[:, 0])
+    places[:, 0], scores[:, 0] = np.nan_to_num(ball), np.where(flying, 0.8, 0.0)
+    places[:, 1], scores[:, 1] = head, score
+    best_first = np.argsort(-scores, axis=1)
+    places = np.take_along_axis(places, best_first[..., None], axis=1)
+    scores = np.take_along_axis(scores, best_first, axis=1)
+    view = ball_view(None, (1920, 1080))
+    return ball_rows(places, scores, np.arange(len(ball)) / 30, view, pixel=1.875, least_peak=0.01)[
+        0
+    ]
+
+
+@pytest.mark.parametrize("score", [0.4, 0.8, 0.98])
+@pytest.mark.parametrize(
+    "jitter", [[(0, 0)], [(-4, -4), (0, 0), (6, 2)]], ids=["steady", "jumps between pixels"]
+)
+def test_a_peak_that_hardly_moves_is_never_the_ball(score, jitter):
+    """A head can look exactly like the ball. It drifts, or its peak jumps by a pixel or two of
+    the network's input, and it stays in the picture for 4 s after our ball's last flight."""
+    k = np.arange(180)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    ball[(k < 5) | (k >= 60)] = np.nan
+    head = np.array([1500.0, 300.0]) + np.column_stack([0.4 * k, 0.2 * k])
+    head += np.array(jitter)[k % len(jitter)]
+    rows = two_peaks(ball, head, score)
+    flying = np.isfinite(ball[:, 0])
+    assert [r.visible for r in rows] == flying.tolist()
+    for i in np.flatnonzero(flying):
+        assert [rows[i].x, rows[i].y] == pytest.approx(ball[i].tolist())
+
+
+def test_our_ball_is_kept_where_it_flies_across_a_head():
+    k = np.arange(60)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    rows = two_peaks(ball, np.tile(ball[30], (60, 1)), 0.9)
+    for row, at in zip(rows, ball, strict=True):
+        assert row.x is not None and row.y is not None
+        assert np.hypot(row.x - at[0], row.y - at[1]) <= 10
