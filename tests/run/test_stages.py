@@ -511,5 +511,4 @@ def test_dink_run_says_whose_ball_it_keeps_and_warns_about_a_trained_one(synthet
     assert message not in run("background", "rules")
     trained = run("ball", "v1")
     assert message not in trained and warning in trained
-    assert warning in run("ball", "v1"), "the ball stage is skipped, and the ball is still v1's"
     assert warning in run("background", "rules"), "v1's ball is kept"
