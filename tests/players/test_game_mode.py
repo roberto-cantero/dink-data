@@ -86,6 +86,35 @@ def test_serves_too_quick_for_a_rally_are_a_drill_even_when_the_servers_change()
     assert types(calls) == ["drill"]
 
 
+def test_quick_practice_stays_a_drill_when_the_detector_dropped_every_other_serve():
+    """The detector keeps no two serves under 7 s apart, so practice at 5 s a serve shows a
+    serve every 10 s. The dropped formations still give its pace."""
+    kept = [replace(c, dropped_t=(c.t - 5.0,)) for c in game(0.0, serves=20, every=10.0)]
+    assert types(kept) == ["drill"]
+
+
+def test_one_serve_kept_from_quick_practice_is_a_drill():
+    quick = replace(call(100.0, "p1"), dropped_t=tuple(80.0 + 4.0 * i for i in range(5)))
+    assert types([quick, *game(400.0)]) == ["drill", "game"]
+
+
+def test_a_false_formation_before_some_serves_doesnt_make_a_game_a_drill():
+    calls = [
+        replace(c, dropped_t=(c.t - 5.0,)) if i % 4 == 0 else c for i, c in enumerate(game(0.0))
+    ]
+    assert types(calls) == ["game"]
+
+
+def test_a_walk_through_before_most_serves_doesnt_make_a_game_a_drill():
+    """The short gap from a walk-through to its serve says nothing about the pace. The time from
+    a serve to the next formation does, and a rally fits in it."""
+    match = game(0.0)
+    every_other = [replace(c, dropped_t=(c.t - 5.0,)) if i % 2 else c for i, c in enumerate(match)]
+    every_one = [replace(c, dropped_t=(c.t - 5.0,)) for c in match]
+    assert types(every_other) == ["game"]
+    assert types(every_one) == ["game"]
+
+
 def test_too_few_serves_for_a_game_are_a_warmup():
     calls = game(0.0) + game(20 * 25.0 + RUN_GAP_S + 1.0, serves=MIN_GAME_SERVES - 1)
     assert types(calls) == ["game", "warmup"]

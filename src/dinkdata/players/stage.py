@@ -173,7 +173,7 @@ def formation_colours(
 ) -> list[FormationColours]:
     """Each serve's four people as mean colour features over the `COLOUR_FRAMES` formation
     frames nearest the serve, read from the video with the boxes and keypoints in
-    players.parquet."""
+    players.parquet. The receiving two are left out when those frames never show the receiver."""
     frame = table.column("frame").to_numpy()
     boxes = np.asarray(table.column("box").to_pylist(), dtype=np.float64)
     keypoints = np.asarray(table.column("keypoints").to_pylist(), dtype=np.float64)
@@ -188,14 +188,20 @@ def formation_colours(
                 if rows is None:
                     continue
                 for k, r in enumerate(rows):
+                    if r is None:
+                        continue
                     features[k].append(colour_feature(seen.image, boxes[r], keypoints[r]))
-            mean = [np.mean(f, axis=0) for f in features]
+            serving, receiving = (
+                [np.mean(f, axis=0) for f in team if f] for team in (features[:2], features[2:])
+            )
             out.append(
                 FormationColours(
                     server=call.server,
                     receiver=call.receiver,
-                    serving=np.stack(mean[:2]),
-                    receiving=None if call.receiver is None else np.stack(mean[2:]),
+                    serving=np.stack(serving),
+                    receiving=np.stack(receiving)
+                    if call.receiver is not None and len(receiving) == 2
+                    else None,
                 )
             )
     return out
