@@ -1,4 +1,5 @@
-"""The rally and serve-state faults of the smoke test's bucket, and the rows they must give.
+"""The rally, serve-state and serve-detection faults of the smoke test's bucket, and the rows
+they must give.
 
 Each video's event gold is the game in event_faults.py: rallies at 1 to 9 s and 11 to 19 s,
 both served by p1 from the right. The run of V1 gives the first rally to the partner p2 and ends
@@ -9,7 +10,8 @@ counts it.
 V2 also has rally gold from marti. Its first game repeats the event gold game with the first
 start 0.6 s late, and full-event gold replaces it. Its second game has three rallies from
 101 s. The run of V2 finds the first, puts the second on the wrong side, and finds a rally in
-the middle of the third that is too short to match it.
+the middle of the third that is too short to match it. That rally starts 3 s after gold's, so
+its serve is found within 3 s but not within 0.5 s.
 """
 
 import json
@@ -73,6 +75,10 @@ RALLY_TABLE = """\
 | serve_states | side_accuracy | 0.8 (0.5 to 1), n=5 | 1 (1 to 1), n=1 | 0.75 (0.5 to 1), n=4 |
 | serve_states | team_accuracy | 1 (1 to 1), n=5 | 1 (1 to 1), n=1 | 1 (1 to 1), n=4 |
 | serve_states | swapped_recordings | 0 (0 to 0), n=2 | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 |
+| serve_states | serves_found_within_3s | 1 (1 to 1), n=7 | 1 (1 to 1), n=2 | 1 (1 to 1), n=5 |
+| serve_states | serves_correct_within_3s | 1 (1 to 1), n=7 | 1 (1 to 1), n=2 | 1 (1 to 1), n=5 |
+| serve_states | serves_found_within_0_5s | 0.857 (0.667 to 1), n=7 | 1 (1 to 1), n=2 \
+| 0.8 (0.667 to 1), n=5 |
 """
 
 _VALUES: list[tuple[str, str, tuple[float, float, float], float, tuple[float, float, float]]] = [
@@ -84,16 +90,26 @@ _VALUES: list[tuple[str, str, tuple[float, float, float], float, tuple[float, fl
     ("serve_states", "side_accuracy", (4 / 5, 1 / 2, 1), 1, (3 / 4, 1 / 2, 1)),
     ("serve_states", "team_accuracy", (1, 1, 1), 1, (1, 1, 1)),
     ("serve_states", "swapped_recordings", (0, 0, 0), 0, (0, 0, 0)),
+    ("serve_states", "serves_found_within_3s", (1, 1, 1), 1, (1, 1, 1)),
+    ("serve_states", "serves_correct_within_3s", (1, 1, 1), 1, (1, 1, 1)),
+    ("serve_states", "serves_found_within_0_5s", (6 / 7, 2 / 3, 1), 1, (4 / 5, 2 / 3, 1)),
 ]
 """Stage, metric, (value, lo, hi) over both videos, V1's value, then V2's (value, lo, hi)."""
 _N = {"rallies": (2, 5), "serve_states": (1, 4)}
 """V1's and V2's `n`: gold rallies, or matched rallies. The outside and swapped rows
-count videos."""
+count videos, and the serve-detection rows count gold or detected serves."""
+
+
+def _n(stage: str, metric: str) -> tuple[int, int]:
+    if metric in ("outside_gold_games", "swapped_recordings"):
+        return 1, 1
+    return _N["rallies"] if metric.startswith("serves_") else _N[stage]
+
 
 RALLY_ROWS = [
     row
     for stage, metric, both, v1, v2 in _VALUES
-    for n1, n2 in [(1, 1) if metric in ("outside_gold_games", "swapped_recordings") else _N[stage]]
+    for n1, n2 in [_n(stage, metric)]
     for row in (
         ("all", stage, metric, *both, n1 + n2, "ok", None),
         ("dtl_low", stage, metric, v1, v1, v1, n1, "ok", None),
@@ -101,4 +117,5 @@ RALLY_ROWS = [
     )
 ]
 """The CSV rows, as test_smoke.py lists them. The extra count's `n` is the run rallies inside
-gold games, which happen to equal the gold rallies here."""
+gold games, and the correct row's is the detected serves there. Both happen to equal the gold
+rallies here."""
