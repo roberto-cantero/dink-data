@@ -5,6 +5,7 @@ Each subcommand is built in its own ticket (docs/DESIGN.md section 14). Until th
 """
 
 import os
+import shlex
 from enum import StrEnum
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
@@ -551,6 +552,13 @@ def run_pipeline(
             "always at the next serve formation."
         ),
     ] = "ball",
+    ball_tracker: Annotated[
+        str,
+        typer.Option(
+            help="rules: the tracker that needs no model. Or a trained version, such as v1, read "
+            "from models/ball/ in --folder."
+        ),
+    ] = "rules",
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -565,6 +573,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_tracker,
         default_run_id,
         open_run,
         run_info,
@@ -585,8 +594,10 @@ def run_pipeline(
             render=render,
             use_ball=rally_end == "ball",
             log=typer.echo,
+            ball_tracker=ball_tracker,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
+        check_tracker(ctx, only)
 
         def check() -> None:
             if flag := check_camera(ctx):
@@ -850,6 +861,64 @@ def ball_convert(
     visible = sum(r.visible for r in rows)
     typer.echo(f"{len(rows)} frames: {visible} with the ball, {clicked} clicked.")
     typer.echo(f"Wrote {path}")
+
+
+@ball_app.command("train")
+def ball_train(
+    version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
+    folder: Annotated[
+        Path,
+        typer.Option(help="The local folder laid out like the R2 bucket. The model goes here."),
+    ] = Path("data/r2"),
+    videos: Annotated[
+        Path, typer.Option(help="Folder with {video_id}.mp4 and {video_id}.frames.parquet.")
+    ] = Path("data/videos"),
+    only: Annotated[
+        list[str] | None,
+        typer.Option(help="Train on this video. Repeat it for more.", show_default=False),
+    ] = None,
+    steps: Annotated[int, typer.Option(help="Training steps.")] = 6000,
+    batch: Annotated[int, typer.Option(help="Windows of frames in a step.")] = 4,
+    holdout: Annotated[
+        int, typer.Option(help="Train videos to keep out of training and score at every save.")
+    ] = 0,
+    frames: Annotated[int, typer.Option(help="Frames in a window, 3 to 8.")] = 8,
+    height: Annotated[int, typer.Option(help="The crop's height, a multiple of 8.")] = 576,
+    width: Annotated[int, typer.Option(help="The crop's width, a multiple of 8.")] = 1024,
+    channels: Annotated[int, typer.Option(help="Channels of the first convolutions.")] = 64,
+    seed: Annotated[int, typer.Option(help="Seeds the weights and the random choices.")] = 0,
+    device: Annotated[
+        str | None,
+        typer.Option(help="cuda, mps or cpu. The best one here by default.", show_default=False),
+    ] = None,
+) -> None:
+    """Train the ball tracker on the train clips, into models/ball/{version}/ (DESIGN 6.5).
+
+    The same command goes on after a stop. It reads only local files, and only the train split.
+    """
+    import re
+
+    from dinkdata.ball.heatmap import MODELS, VERSION
+    from dinkdata.ball.network import NetworkConfig
+    from dinkdata.ball.train import TrainConfig, train
+    from dinkdata.run.device import pick_device
+
+    if not re.fullmatch(VERSION, version):
+        typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        shape = NetworkConfig(frames=frames, height=height, width=width, channels=channels)
+        config = TrainConfig(network=shape, steps=steps, batch=batch, seed=seed, holdout=holdout)
+        used = device or pick_device()
+        model = train(folder, videos, version, config, device=used, only=only or (), log=typer.echo)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("Upload it with")
+    typer.echo(
+        f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
+        f"r2:dinkdata/{MODELS}/{version} --immutable --exclude resume.pt"
+    )
 
 
 highlights_app = typer.Typer(help="Reel player data and the on-request MP4 renderer (DESIGN 6.12).")

@@ -54,13 +54,24 @@ def run_background(
         old.unlink()
     windows = _windows(float(times[-1]))
     for start, end in windows:
-        wanted = np.arange(start, end, SAMPLE_S) if end > start else np.array([start])
-        indexes = np.unique(np.searchsorted(times, wanted).clip(max=len(times) - 1))
-        image = median_picture(video, frames, [int(i) for i in indexes])
+        image = _empty_court(video, frames, start, end)
         name = f"{round(start * 1000):08d}_{round(end * 1000):08d}.png"
         if not cv2.imwrite(str(folder / name), image[:, :, ::-1]):
             raise OSError(f"can't write {name}")
     log(f"background: {len(windows)} windows")
+
+
+def empty_court(video: Path, frames: pa.Table, t: float) -> np.ndarray:
+    """The image `run_background` writes for the window `t` falls in, for the trainer."""
+    windows = _windows(float(column(frames, "t")[-1]))
+    return _empty_court(video, frames, *next((w for w in windows if t < w[1]), windows[-1]))
+
+
+def _empty_court(video: Path, frames: pa.Table, start: float, end: float) -> np.ndarray:
+    times = column(frames, "t")
+    wanted = np.arange(start, end, SAMPLE_S) if end > start else np.array([start])
+    indexes = np.unique(np.searchsorted(times, wanted).clip(max=len(times) - 1))
+    return median_picture(video, frames, [int(i) for i in indexes])
 
 
 def _windows(last_t: float) -> list[tuple[float, float]]:

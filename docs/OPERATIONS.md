@@ -107,7 +107,10 @@ runpodctl pod create --name dinkdata-<handle> --template-id w9rs32bv7m \
 
 - `--cloud-type COMMUNITY` matters, because `runpodctl` picks Secure Cloud by default. Use
   `SECURE` when no community GPU is free.
-- `runpodctl ssh info <pod-id>` prints the SSH command once the pod is running.
+- `runpodctl ssh info <pod-id>` prints the SSH command once the pod is running. Version 3.0.1
+  kept saying `pod not ready` for a pod that was up (#219). `runpodctl pod get <pod-id>` shows the
+  SSH address and port, and `runpodctl pod logs <pod-id>` says `SSH is up`. A new host takes about
+  4 minutes to pull the image.
 - Check a new image on a pod with these commands. The first runs everything CI runs, and the
   second runs the GPU smoke test.
 
@@ -123,6 +126,63 @@ cd /opt/dinkdata && uv run pytest -m gpu -v
   bills for its disk.
 - For a different timer on one pod, pass `--env` with `DINK_STOP_AFTER_S` and every variable
   from the template below, because a pod's `--env` may replace the template's.
+
+## Training the ball tracker
+
+`dink ball train` trains the tracker of DESIGN 6.5 on every labelled train clip. It reads the
+catalog, the calibrations, the ball labels and the videos from local folders, and refuses labels
+of any other split. Try a new setting on a Mac first with `--steps 20 --batch 1`, which picks the
+Mac's own GPU.
+
+On a pod, copy the inputs from R2 once. List only the videos that have train labels:
+
+```bash
+cd /opt/dinkdata && for d in catalog cameras labels/ball; do rclone copy r2:dinkdata/$d data/r2/$d; done
+```
+
+```bash
+rclone copy r2:dinkdata/videos data/videos --include-from train-videos.txt --transfers 8
+```
+
+`train-videos.txt` holds two lines for each video, `<video_id>.mp4` and
+`<video_id>.frames.parquet`. Then train with `nohup`, so a lost SSH connection
+doesn't stop it:
+
+```bash
+nohup uv run dink ball train --version v2 > train.log 2>&1 &
+```
+
+- The version is a new name, such as `v2`. A finished version is never replaced.
+- It writes `data/r2/models/ball/<version>/`: `model.pt` for `dink run`, `training.json` with the
+  settings, label versions, commits and scores, and `resume.pt`.
+- It saves `resume.pt` every 10 minutes. After a stop, the same command goes on from there. A pod
+  that is deleted loses it, so upload it first if the run isn't finished.
+- `--holdout 6` keeps 6 train videos out of training and scores them at every save. Use it to
+  compare settings, so dev is only read for the final table.
+
+Upload the finished model before you delete the pod:
+
+```bash
+rclone copy data/r2/models/ball/v2 r2:dinkdata/models/ball/v2 --immutable --exclude resume.pt
+```
+
+To use it on a Mac, copy it into `data/r2/` and name it in the run:
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/models/ball/v2 data/r2/models/ball/v2
+```
+
+```bash
+uv run dink run <video_id> --run-id <run_id> --ball-tracker v2
+```
+
+Pass the same `--ball-tracker` every time you run that run id again. Without it, `dink run` tracks
+the ball again with the rules tracker and replaces the trained tracker's `ball.parquet`.
+
+`dink run` warns when a run uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set
+for one yet. Don't tune rallies on such a run.
+
+## The pod template
 
 The template was made once with this command. Change it with
 `runpodctl template update w9rs32bv7m`, which takes the same flags.
