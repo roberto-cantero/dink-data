@@ -332,7 +332,7 @@ def two_peaks(ball: np.ndarray, head: np.ndarray, score: float) -> list[BallRow]
     "jitter", [[(0, 0)], [(-4, -4), (0, 0), (6, 2)]], ids=["steady", "jumps between pixels"]
 )
 def test_a_peak_that_hardly_moves_is_never_the_ball(score, jitter):
-    """A head can look exactly like the ball. It drifts, or its peak jumps by a pixel or two of
+    """A head can look exactly like the ball. It drifts, or its peak jumps by a few pixels of
     the network's input, and it stays in the picture for 4 s after our ball's last flight."""
     k = np.arange(180)
     ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
