@@ -320,7 +320,7 @@ The prototype's problems are summarised in ADR 0001.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
   (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%. With its peaks linked (#220)
   it finds 73%, and 88% of what it reports is right, against 82%. Linking leaves out peaks that stand
-  still. A ball is followed for up to 2 s until it stops, but one that lies still for longer, or is
+  still. A ball is followed for up to 2 s after a flight, but one that lies still for longer, or is
   held before a serve, is still missed. It isn't the default yet (#222).
   Masking only what is drawn over the video, and not the floor, would fix the logos.
 

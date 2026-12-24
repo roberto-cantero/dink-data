@@ -604,7 +604,8 @@ peak with a higher score adds more to its path, and a path pays to start, to ski
 turn. A step that stands still costs more than its peak adds, whatever the score. A place with a
 peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
 can jump between the network's pixels and look fast. So a ball that hardly moves is often missed:
-58% of those are found, against 80% of the balls that move at least 1 ft in a quarter of a second. A
+Before the step below,
+58% of those were found, against 80% of the balls that move at least 1 ft in a quarter of a second. A
 path is cut into flights where it turns sharply. The flights then follow the net rule and the gap
 filling of the rules tracker below, with two differences. The search runs again without the peaks of
 dropped flights, so a neighbour's ball can't hide ours, and a gap in which the ball flew out over
@@ -612,15 +613,18 @@ the picture's edge stays empty. The half of step 4 about bounces outside our cou
 event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
 the court, because it doesn't cross the net then either.
 
-After a flight that no other follows, the ball is followed until it stops, for 2 s at most. A dead
-ball at the net or behind a player moves like a head, so the search leaves it out. But a head was
-there before the ball came. So the peaks that go on slowly from the flight's end are kept, unless
-they can also be followed back to more than 0.3 s before that end, or last less than half a second.
-On the 38 dev clips this takes the tracker trained on all 67 clips (#221) from F1 0.826 to 0.860 at
-10 px, and its recall from 0.794 to 0.854. The gain is in 3 clips from 3 cameras. In 40 random
-pieces it added to whole dev games, 36 were the ball. The rallies stage ends a rally at the last
-ball it sees, so it now ends some rallies up to 2 s later: 67 of 761 dev rallies have both ends
-within 0.5 s, against 78 without this step. #223 has to tell a ball at rest from one in play.
+After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
+the net or behind a player moves like a head, so the search leaves it out. But a head was there
+before the ball came. So the peaks that go on slowly from the flight's end are kept up to the first
+one in a place that already had peaks, or that can be followed back to before the flight's end.
+What lasts less than half a second isn't kept. On the 38 dev clips this takes the tracker trained on
+all 67 clips (#221) from F1 0.826 to 0.860 at 10 px, and its recall from 0.794 to 0.854. The
+settings were picked on the same clips. Picked with each camera left out in turn, they give the same
+0.860. The gain is on 3 cameras. In 40 random pieces it added to whole dev games, about 36 were the
+ball. A head that walks faster than about 1 ft/s where a flight ends can still be followed, as
+before. The rallies stage ends a rally at the last ball it sees, so it now ends some later: 67 of
+761 dev rallies have both ends within 0.5 s, against 78 without this step. #223 has to tell a ball
+at rest from one in play.
 
 `conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
 filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 44% of filled
