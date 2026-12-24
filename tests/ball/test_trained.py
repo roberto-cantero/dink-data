@@ -353,3 +353,11 @@ def test_our_ball_is_kept_where_it_flies_across_a_head():
     for row, at in zip(rows, ball, strict=True):
         assert row.x is not None and row.y is not None
         assert np.hypot(row.x - at[0], row.y - at[1]) <= 10
+
+
+def test_our_ball_is_seen_beside_a_head_it_flies_past():
+    """The head's own peak goes. The ball's stays, even in the frames it is as close as 15 px."""
+    k = np.arange(60)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    rows = two_peaks(ball, np.tile(ball[30] + (0, 15), (60, 1)), 0.9)
+    assert [(r.x, r.y) for r in rows] == [tuple(at) for at in ball.tolist()]

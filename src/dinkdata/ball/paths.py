@@ -4,10 +4,10 @@ A frame's strongest peak is often not the ball. A head can score 0.8 while the b
 scores 0.5. So the path is chosen over the whole video at once. A path takes at most one peak a
 frame, and of every possible set of paths the one with the best total wins. A peak with a higher
 score adds more to its path. A path pays for its start, for each frame it skips and for each turn.
-It also pays for each step in which it hardly moves, which adds up for a head that drifts and not
-for a ball. A hit turns the ball once. The cost of a turn grows slowly with its size, so the path
-goes on through a hit. This is a dynamic program over the last two peaks of a path, because a turn
-needs both.
+A step in which it hardly moves costs more than the peak adds, so a head loses and a ball doesn't.
+Places that have a peak most of the time are left out before the search. A hit turns the ball
+once. The cost of a turn grows slowly with its size, so the path goes on through a hit. This is a
+dynamic program over the last two peaks of a path, because a turn needs both.
 
 The path is then cut into flights where the ball turns sharply, at a hit or a bounce. `flights`
 drops those of a ball that never crosses our net, the search runs again without their peaks, and
@@ -16,9 +16,9 @@ short gaps are filled.
 Speeds are in feet a second from frame timestamps. The heat map doesn't give the ball's width, so
 the scale at a peak is that of a ball between the smallest and the largest `view` allows there.
 
-The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.837. They
-aren't sharp: 80 random settings around them had a median F1 of 0.829. Settings picked without
-some of the cameras had 0.815 on those cameras.
+The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.795. Leaving
+out what stands still costs recall on a ball that hardly moves, such as one in a hand: 270 of 516
+are found, against 990 of 1,246 that move at least 1 ft in a quarter of a second.
 """
 
 from collections import deque
@@ -39,24 +39,25 @@ START_COST = 8.0
 """What a path pays to begin. The best peak adds 2.5, so a path has at least 4 peaks."""
 SKIP_COST = 0.5
 """For each frame inside a path without its peak."""
-SLOW_COST = 1.5
+SLOW_COST = 0.25
 SLOW_FT_S = 2.0
-"""A step pays SLOW_COST when the peak stands still, 37% of it at this speed and almost nothing
-at twice this speed. A ball at the top of its arc pays for a few steps, a head for all. The speed
-is higher where the error of a peak's place alone could look like motion."""
+"""A step to a peak that stands still pays back all that the peak adds, and SLOW_COST more, so it
+loses whatever the peak scores. At SLOW_FT_S it pays 37% of that and at twice this speed almost
+nothing. A ball at the top of its arc pays for a few steps, a head for all. The speed is higher
+where the error of a peak's place alone could look like motion."""
 TURN_COST = 0.5
 TURN_FT_S = 2.0
 PLACE_ERROR = 1.5
 """A turn is a change of velocity from one step to the next. Up to `_looseness` it says little:
 that is TURN_FT_S, plus what this many of the network's input pixels of error in each step come
 to. A turn of that size costs 0.35, and one 10 times as large, a hard hit, 2.3."""
-STILL_S = 0.5
-STILL_FT = 1.0
-STILL_SHARE = 0.6
-"""A peak isn't the ball, whatever it scores, when at least STILL_SHARE of the frames up to
-STILL_S before and after it have a peak within STILL_FT. SLOW_COST alone can't tell: a peak above
-0.36 adds more than it costs to stand still, and one that jumps by a pixel or two of the network's
-input looks fast from frame to frame."""
+STILL_S = 2.0
+STILL_FT = 0.75
+STILL_SHARE = 0.75
+"""A place is still when at least STILL_SHARE of the frames up to STILL_S before and after a peak
+have a peak within STILL_FT of it. Those peaks aren't the ball, whatever they score. SLOW_COST
+can't tell when a head's peak jumps by a pixel or two of the network's input, because that looks
+fast from frame to frame."""
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
 CONTACT = 3.0
@@ -68,10 +69,10 @@ SCORES = (0.0, 0.3, 0.5, 1.0)
 SHARE_RIGHT = (0.7, 0.75, 0.95, 0.98)
 """`conf` of a linked peak by its score: the share of such rows within 10 px of the ball on the
 dev clips, rounded. A trained version whose scores mean something else needs new numbers."""
-NO_BALL_CONF = 0.9
-"""`conf` of a frame with no ball and no peak at all. A strong peak outside every path lowers it.
-A placeholder: neither this number nor how a peak lowers it was measured on dev. Measure the share
-of such rows that really have no ball before #222 sets `REAL_DETECTION_CONF`."""
+BEST_PEAKS = (0.0, 0.05, 0.2, 0.4, 0.6)
+SHARE_EMPTY = (0.95, 0.83, 0.64, 0.32, 0.05)
+"""`conf` of a frame with no ball by its best peak's score: the share of such dev rows that really
+had none, rounded. A strong peak that isn't in a path is mostly our ball at rest."""
 
 REACH = MAX_GAP_FRAMES + 1
 """How many frames ahead the next peak of a path can be."""
@@ -130,7 +131,7 @@ def ball_rows(
     rows = []
     for k, pick in enumerate(chosen):
         x = y = None
-        sure = NO_BALL_CONF * (1 - float(scores[k, 0]))
+        sure = np.interp(scores[k, 0], BEST_PEAKS, SHARE_EMPTY)
         if pick is not None:
             flight, i = pick
             (x, y), sure = flight.xy[i], conf[id(flight)][i]
@@ -176,7 +177,8 @@ def _our_ball(
 
 
 def _still(peaks: _Peaks, times: np.ndarray) -> np.ndarray:
-    """The peaks that stand still. Peaks below PAYS_FROM don't count as neighbours, because the
+    """The peaks that make a place still, in each frame the one nearest its middle. So our ball is
+    kept where it flies past a head. Peaks below PAYS_FROM don't make a place still, because the
     network leaves faint ones in fixed places."""
     strong = peaks.score >= PAYS_FROM
     still = np.zeros(len(peaks.frame), bool)
@@ -187,8 +189,11 @@ def _still(peaks: _Peaks, times: np.ndarray) -> np.ndarray:
         around = around[strong[around]]
         away = np.linalg.norm(peaks.xy[around] - peaks.xy[j], axis=1)
         near = around[away * BALL_FT <= STILL_FT * peaks.size[j]]
-        frames = len(np.unique(peaks.frame[near]))
-        still[j] = frames >= STILL_SHARE * (ends[k] - starts[k])
+        if len(np.unique(peaks.frame[near])) < STILL_SHARE * (ends[k] - starts[k]):
+            continue
+        middle = np.median(peaks.xy[near], axis=0)
+        nearest = near[np.argsort(np.linalg.norm(peaks.xy[near] - middle, axis=1), kind="stable")]
+        still[nearest[np.unique(peaks.frame[nearest], return_index=True)[1]]] = True
     return np.flatnonzero(still)
 
 
@@ -254,7 +259,8 @@ def _paths(peaks: _Peaks, count: int, pixel: float) -> list[np.ndarray]:
             turned = np.nan_to_num(TURN_COST * np.log1p((turn / loose) ** 2))
             through = np.concatenate(totals) - turned
             slot = through.argmax(axis=-1)
-            cost = SLOW_COST * np.exp(-(speed**2) / (SLOW_FT_S**2 + error**2))
+            stands = np.exp(-(speed**2) / (SLOW_FT_S**2 + error**2))
+            cost = (SLOW_COST + np.maximum(gain[now, None], 0)) * stands
             cost += SKIP_COST * (k - peaks.frame[old] - 1)
             cost[speed > MAX_SPEED_FT_S] = np.inf
             total[:, : len(old)] = through.max(axis=-1) - cost
