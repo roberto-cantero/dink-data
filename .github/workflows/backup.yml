@@ -66,5 +66,7 @@ jobs:
           rclone check r2:dinkdata-backup r2:dinkdata "${filters[@]}" --one-way \
             2> "$RUNNER_TEMP/check.log" || failed=1
           report "$RUNNER_TEMP/check.log"
+          # rclone compares only the size of a file with no stored hash, and still passes.
+          if grep -q "hashes could not be checked" "$RUNNER_TEMP/check.log"; then failed=1; fi
 
           exit "$failed"
