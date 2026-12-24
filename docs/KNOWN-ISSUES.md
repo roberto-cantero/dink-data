@@ -13,7 +13,7 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 70% of gold serves within 3 s but only 39% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 81% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 9% of gold rallies within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
@@ -111,6 +111,56 @@ The prototype's problems are summarised in ADR 0001.
   time, because the tracker misses the ball near the server (K14). A fallback to the server's
   fastest wrist was tried and timed fewer held-out serves within 0.5 s at every speed
   threshold, so it isn't used.
+- New formation rules (#233): on the 14 tune cameras, 54% of missed serves came from a player
+  missing from the file, mostly the near receiver, and 77% of false serves were formations
+  between rallies. So a formation now counts without the receiver, the receiver stands on the
+  baseline or behind it, their partner may stand up to 20 ft from the net, and of two
+  formations less than 7 s apart only the later one is a serve. With formation times, the share
+  of gold serves found within 3 s went from 67% to 79% of 602 on those cameras: 54% to 72% on
+  low down-the-line cameras, 72% to 82% on high ones, and 88% on diagonal ones, as before. The
+  share of detected serves inside gold games that are correct went from 68% to 79%. On the 5
+  held-out cameras, all high ones, found went from 78% to 88% of 217 and correct from 78% to
+  88%. They were scored just before a last fix that moved 1 of their 221 serves. With ball
+  times, on all 23 videos, found went from 70% to 79%, correct from 70% to 80%, and found within
+  0.5 s from 39% to 44%. The new serves on low cameras are harder to read: of the serves found
+  there with ball times, 149 of 164 name the right team, against 124 of 130 before.
+- What is left after #233: on the 14 tune cameras 127 gold serves are still missed. In 61 a
+  player is missing for half the window or more, 44 of them on low cameras. In 50 all four are
+  seen but no formation lasts long enough. In 16 the formation is found more than 3 s off. Of
+  the 123 false serves, 100 are between rallies. The rules now end a formation earlier, so
+  `SERVE_LEAD_S` puts serves too early. With formation times, found within 0.5 s fell from 29%
+  to 27%. #223 tunes the times.
+- Not used (#233): reading a formation without the receiver's partner. It matched 27 more gold
+  serves within 3 s and added none with the right half and side, because the team that stands
+  back may also be receiving. A time match alone can't show that, so check the half and
+  side when tuning on it.
+- One near serving player out of view (#239): on low cameras, 56% of serves were missed when the
+  server or their partner was out of view, against 15% when only the receiver was. So a
+  formation now also counts with one near serving player, when the far receiver is back and
+  their partner stands at most 14 ft from the net. With formation times, on the same 14
+  cameras, found within 3 s went from 475 to 485 of 602 (79% to 81%), and from 172 to 181 of 240
+  (72% to 75%) on low cameras. Correct stayed level, 79.4% to 79.8%. The rule finds 13 new serves,
+  all with the right half and side, and 11 of them are on two low cameras. It loses 3. In two, a
+  formation with one near player during the rally drops the real serve before it by the 7 s
+  rule. In the third, frames with one near player read the other side and split a short
+  formation. On the 5 held-out cameras, all high ones, found went from 190 to 196 of 217 and
+  correct from 190 of 216 to 196 of 223, with 6 new serves on the right half and side and none
+  lost. With ball times, on all 23 videos, found went from 79% to 81%, correct stayed at 80% and
+  found within 0.5 s at 44%. In the eval's partner rows for the tune cameras, near serves with
+  an unknown server went from 5 of 24 to 6 of 25.
+- Reel clips after #239: clips that show the whole rally went from 79.1% to 82.3% on the tune
+  cameras, but from 81 to 78 of 120 on the held-out ones. The drop comes from one recording. A
+  false serve there used to run on through a missed real rally, so its clip showed that rally.
+  The real serve is now found, the false one ends where it starts, and the reels still pick the
+  false one. In another clip the new serve is real, but the rally ends 4 s too early (K8).
+- How sure #239's gain is: when the limit is picked again on 13 cameras and scored on the one left
+  out, found is still higher, at 485 to 489, but correct is 79.0% to 79.3%, slightly below the
+  79.4% before. The 14 ft limit was picked after seeing the tune results.
+- What is left after #239, on the 14 tune cameras: 117 gold serves are still missed. In 51 a
+  player is missing for half the window or more, 34 of them on low cameras. In 49 all four are
+  seen but no formation lasts long enough. In 17 the formation is found more than 3 s off. Of
+  the 123 false serves, 97 are between rallies. Many near players are fully outside the picture,
+  which only the camera's place can fix.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -268,7 +318,9 @@ The prototype's problems are summarised in ADR 0001.
   The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
   found the ball on at most 5% of the frames.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
-  (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%, but isn't the default yet.
+  (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%. With its peaks linked (#220)
+  it finds 73%, and 88% of what it reports is right, against 82%. Linking leaves out peaks that stand
+  still, so it misses a ball at rest more often. It isn't the default yet (#222).
   Masking only what is drawn over the video, and not the floor, would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels

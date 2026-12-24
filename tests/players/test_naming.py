@@ -9,8 +9,8 @@ COLOUR = {p: np.eye(8, dtype=np.float32)[i] for i, p in enumerate(["p1", "p2", "
 """Each player wears a different colour, one unit vector each."""
 
 # Formation feet by role, team A near and serving from the right (see test_formation).
-NEAR_RIGHT: list[Point] = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
-NEAR_LEFT: list[Point] = [(5.0, 43.0), (15.0, 43.0), (15.0, 1.0), (5.0, 14.0)]
+NEAR_RIGHT: list[Point] = [(15.0, 43.0), (5.0, 43.0), (5.0, -1.0), (15.0, 14.0)]
+NEAR_LEFT: list[Point] = [(5.0, 43.0), (15.0, 43.0), (15.0, -1.0), (5.0, 14.0)]
 RALLY_NEAR_FAR: list[Point] = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 
 
@@ -118,8 +118,8 @@ def test_a_frame_with_nobody_in_one_half_names_the_other_half():
 
 # The far team serving: its right is smaller x. The near receiver stands diagonal, on the near
 # team's right (larger x), and the receiver's partner waits at the near kitchen line.
-FAR_RIGHT: list[Point] = [(5.0, 1.0), (15.0, 1.0), (15.0, 43.0), (5.0, 30.0)]
-FAR_LEFT: list[Point] = [(15.0, 1.0), (5.0, 1.0), (5.0, 43.0), (15.0, 30.0)]
+FAR_RIGHT: list[Point] = [(5.0, 1.0), (15.0, 1.0), (15.0, 45.0), (5.0, 30.0)]
+FAR_LEFT: list[Point] = [(15.0, 1.0), (5.0, 1.0), (5.0, 45.0), (15.0, 30.0)]
 TRACK = {"p1": 1, "p2": 2, "p3": 3, "p4": 4}
 
 
@@ -158,3 +158,76 @@ def test_a_rule_break_after_the_first_serve_doesnt_rename_the_players():
     serve(rec, ["p1", "p2", "p3", "p4"], NEAR_LEFT)
     serve(rec, ["p2", "p1", "p4", "p3"], NEAR_LEFT)
     assert name_players(rec.tracked()) == rec.truth
+
+
+def cut_serve(rec: Recording, order: list[str], feet: list[Point]) -> None:
+    """A serve formation with the receiver out of view, then a rally."""
+    server, partner, _, receiver_partner = roles(order, feet, [TRACK[p] for p in order])
+    rec.span(3.0, [server, partner, receiver_partner])
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+
+
+def test_a_serve_with_the_receiver_out_of_view_names_the_others():
+    rec = Recording()
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    cut_serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    cut_serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_first_serve_with_the_receiver_out_of_view_still_names_p1():
+    """All four colour profiles come from the first serve that shows all four players. The
+    first server stays p1, though their serve shows only three."""
+    rec = Recording()
+    cut_serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_without_a_serve_that_shows_all_four_nobody_is_named():
+    rec = Recording()
+    cut_serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    assert name_players(rec.tracked()) == [None] * len(rec.truth)
+
+
+def lone_serve(rec: Recording, order: list[str], feet: list[Point], seen: str) -> None:
+    """A near serve that shows only `seen` of the serving team, then a rally."""
+    people = roles(order, feet, [TRACK[p] for p in order])
+    rec.span(3.0, [p for p in people if p[0] in (seen, *order[2:])])
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+
+
+def test_a_serve_that_shows_one_of_the_serving_team_names_the_others():
+    """p1's side serves with only p1 in view, then with only p2."""
+    rec = Recording()
+    serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT)
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    lone_serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT, "p1")
+    lone_serve(rec, ["p1", "p2", "p4", "p3"], NEAR_LEFT, "p2")
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_first_serve_with_the_server_out_of_view_still_names_p1():
+    """The first server is never seen at their serve. Their partner is, so the server is the
+    other one of the pair, and stays p1."""
+    rec = Recording()
+    lone_serve(rec, ["p1", "p2", "p3", "p4"], NEAR_RIGHT, "p2")
+    serve(rec, ["p3", "p4", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p3", "p4", "p2", "p1"], FAR_LEFT)
+    serve(rec, ["p4", "p3", "p1", "p2"], FAR_RIGHT)
+    serve(rec, ["p1", "p2", "p4", "p3"], NEAR_RIGHT)
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_lone_player_who_crosses_the_centre_line_doesnt_enrol_as_two_people():
+    """The recording's only serve shows one near player on both sides of the centre line. That
+    is three people, so nobody is named."""
+    rec = Recording()
+    lone = roles(["p2", "p3", "p4"], NEAR_RIGHT[1:], [2, 3, 4])
+    rec.span(2.0, lone)
+    rec.span(1.0, [("p2", (10.5, 43.0), 2), *lone[1:]])
+    rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    assert name_players(rec.tracked()) == [None] * len(rec.truth)

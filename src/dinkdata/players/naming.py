@@ -1,11 +1,14 @@
 """Naming the four players p1 to p4 across a recording (DESIGN 6.6 steps 2, 4 and 5). Owner: Marti.
 
 Ids follow GLOSSARY: p1 is the recording's first server, p2 their partner, p3 the first receiver
-and p4 the receiver's partner. The first detected serve enrols each player's colour profile from
-the frames of its formation. At every later serve the two teams are named first, by which
-pairing of the two halves' pairs with the two teams' profiles fits better, so an end switch
-can't swap teams. Then each team's two people are matched to its two profiles as a pair
-(`identity.assign_pair`), and both profiles take in what they saw.
+and p4 the receiver's partner. The first detected serve that shows all four players enrols each
+player's colour profile from the frames of its formation. At every other serve the two teams
+are named first, by which pairing of the two halves' pairs with the two teams' profiles fits
+better, so an end switch can't swap teams. Then each team's two people are matched to its two
+profiles as a pair (`identity.assign_pair`), and both profiles take in what they saw. When a
+serve never shows the receiver (`formation.stance`), their partner takes the profile that fits
+better. A serving player seen without their partner is named the same way. A lone person has no
+partner to be told apart from, so the profiles don't learn from them.
 
 The first detected serve can be false, such as a formation before play starts, and the real
 first serve can be missed (K7). So the names come from the first serve that the serves after it
@@ -44,6 +47,10 @@ CONFIRM_SERVES = 6
 """How many serves, from a candidate on, the side-out rules check. The first serving team's
 first lost rally is where a wrong first serve breaks the rules, and six serves usually reach it.
 A first guess, not tuned on any split."""
+
+
+ROLES = ("server", "partner", "receiver", "receiver_partner")
+"""The people of a serve formation, as `formation.Stance` names them."""
 
 
 @dataclass(frozen=True)
@@ -88,32 +95,38 @@ def frames_of(tracked: Tracked) -> tuple[list[People], list[list[int]]]:
 
 
 def name_players(tracked: Tracked) -> list[PlayerId | None]:
-    """Every row's player id, or None for someone who isn't one of the four players."""
+    """Every row's player id, or None for someone who isn't one of the four players. Nobody is
+    named when no serve shows all four."""
     people, rows = frames_of(tracked)
-    serves = find_serves(people)
-    if not serves:
-        return [None] * len(tracked.frame)
 
-    def seen(serve: FoundServe, role: str) -> np.ndarray:
-        picked = [rows[i][getattr(s, role)] for i, s in serve.stances]
+    def seen(serve: FoundServe, role: str) -> np.ndarray | None:
+        in_frame = [(rows[i], getattr(s, role)) for i, s in serve.stances]
+        picked = [frame_rows[k] for frame_rows, k in in_frame if k is not None]
+        if not picked:
+            return None
         return tracked.colour[picked].astype(np.float64).mean(axis=0)
 
-    first = serves[0]
+    serves = find_serves(people)
+    looks = [[seen(serve, role) for role in ROLES] for serve in serves]
+    enrol = next((n for n, look in enumerate(looks) if all(f is not None for f in look)), None)
+    if enrol is None:
+        return [None] * len(tracked.frame)
     profiles: dict[PlayerId, Profile] = {
-        "p1": Profile.of([seen(first, "server")]),
-        "p2": Profile.of([seen(first, "partner")]),
-        "p3": Profile.of([seen(first, "receiver")]),
-        "p4": Profile.of([seen(first, "receiver_partner")]),
+        player: Profile.of([f])
+        for player, f in zip(("p1", "p2", "p3", "p4"), looks[enrol], strict=True)
+        if f is not None
     }
-    named = [_Seen(first, "p1", "p3")]
-    for serve in serves[1:]:
-        serving = np.stack([seen(serve, "server"), seen(serve, "partner")])
-        receiving = np.stack([seen(serve, "receiver"), seen(serve, "receiver_partner")])
+    named: list[_Seen] = []
+    for n, (serve, look) in enumerate(zip(serves, looks, strict=True)):
+        if n == enrol:
+            named.append(_Seen(serve, "p1", "p3"))
+            continue
+        serving, receiving = look[:2], look[2:]
         a_serves = _fit(serving, profiles, "A") + _fit(receiving, profiles, "B")
         b_serves = _fit(serving, profiles, "B") + _fit(receiving, profiles, "A")
         team: Team = "A" if a_serves >= b_serves else "B"
-        server = _learn(serving, PAIRS[team], profiles)[0]
-        receiver = _learn(receiving, PAIRS["B" if team == "A" else "A"], profiles)[0]
+        server = _name_first(serving, PAIRS[team], profiles)
+        receiver = _name_first(receiving, PAIRS["B" if team == "A" else "A"], profiles)
         named.append(_Seen(serve, server, receiver))
 
     names = _names_from(named[_first_serve(named)])
@@ -186,10 +199,28 @@ def _learn(
     return named
 
 
-def _fit(pair: np.ndarray, profiles: dict[PlayerId, Profile], team: Team) -> float:
-    """How well two people fit a team's two profiles, in their better pairing."""
-    a, b = (f / (np.linalg.norm(f) or 1.0) for f in pair)
+def _name_first(
+    pair: Sequence[np.ndarray | None],
+    ids: tuple[PlayerId, PlayerId],
+    profiles: dict[PlayerId, Profile],
+) -> PlayerId:
+    """The name of the first of a team's two people. With both seen, the profiles learn from
+    them. With one, that person takes the profile that fits better and the other name follows."""
+    both = [f for f in pair if f is not None]
+    if len(both) == 2:
+        return _learn(np.stack(both), ids, profiles)[0]
+    (lone,) = _name_pair(np.stack(both), ids, profiles)
+    return lone if pair[0] is not None else PARTNER[lone]
+
+
+def _fit(pair: Sequence[np.ndarray | None], profiles: dict[PlayerId, Profile], team: Team) -> float:
+    """How well two people fit a team's two profiles, in their better pairing. With only one
+    of them seen, how well that one fits the closer profile."""
+    units = [f / (np.linalg.norm(f) or 1.0) for f in pair if f is not None]
     p, q = (profiles[i].vector for i in PAIRS[team])
+    if len(units) == 1:
+        return float(max(units[0] @ p, units[0] @ q))
+    a, b = units
     return float(max(a @ p + b @ q, a @ q + b @ p))
 
 

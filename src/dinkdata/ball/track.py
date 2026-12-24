@@ -19,30 +19,16 @@ import pyarrow as pa
 
 from dinkdata.ball.background import background_at, read_backgrounds
 from dinkdata.ball.blobs import Blobs, find_blobs
-from dinkdata.ball.tracklets import (
-    CURVE_POINTS,
-    FULL_CONTRAST,
-    Tracklet,
-    choose,
-    curve_at,
-    follows,
-    link,
-    our_tracklets,
-)
+from dinkdata.ball.flights import fill, our_flights
+from dinkdata.ball.tracklets import FULL_CONTRAST, Tracklet, choose, link
 from dinkdata.ball.view import BallView, VideoSize, ball_view
 from dinkdata.contracts.ball import BALL, MAX_PEAKS, BallRow
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
 from dinkdata.video.reader import VideoReader
 
-MAX_GAP_FRAMES = 10
-MEET = 3.0
-"""Two flights meet at a hit or a bounce when their curves come this close, in ball widths."""
 LOOSE_SCORE = 0.1
 NO_BALL_CONF = 0.5
-
-Filled = tuple[float, float, float]
-"""x, y and conf of a filled frame."""
 
 
 def run_ball(
@@ -59,7 +45,7 @@ def run_ball(
     view, blobs = _find(video, frames, camera, backgrounds)
     times = column(frames, "t")
     tracks = link(blobs, times)
-    ours = our_tracklets(tracks, view)
+    ours = our_flights(tracks, view)
     table = BALL.table(_rows(blobs, ours, times, view.video_size))
     BALL.write(table, out)
     seen = column(table, "visible")
@@ -95,7 +81,7 @@ def _rows(
 ) -> list[BallRow]:
     chosen = choose(tracks, len(blobs))
     conf = {id(a): a.confidence() for a in tracks}
-    filled = _fill(chosen, conf, times, size)
+    filled = fill(chosen, conf, times, size)
     scores = [LOOSE_SCORE * np.minimum(1.0, b.contrast / FULL_CONTRAST) for b in blobs]
     for track in tracks:
         for frame, blob, score in zip(track.frames, track.blobs, conf[id(track)], strict=True):
@@ -124,52 +110,3 @@ def _rows(
             )
         )
     return rows
-
-
-def _fill(
-    chosen: Sequence[tuple[Tracklet, int] | None],
-    conf: dict[int, np.ndarray],
-    times: np.ndarray,
-    size: VideoSize,
-) -> dict[int, Filled]:
-    """A position for each frame of every short gap whose two sides are one ball. A ball whose
-    curve leaves the picture, such as a lob, stays not visible there."""
-    filled: dict[int, Filled] = {}
-    seen = [k for k, pick in enumerate(chosen) if pick is not None]
-    for left, right in zip(seen, seen[1:], strict=False):
-        before, after = chosen[left], chosen[right]
-        if not 1 < right - left <= MAX_GAP_FRAMES + 1 or before is None or after is None:
-            continue
-        gap = np.arange(left + 1, right)
-        curve = _bridge(before, after, times[gap])
-        if curve is not None:
-            sure = min(conf[id(a)][i] for a, i in (before, after)) / 2
-            inside = ((curve >= 0) & (curve <= size)).all(axis=1)
-            places = zip(gap[inside], curve[inside], strict=True)
-            filled.update((int(k), (x, y, sure)) for k, (x, y) in places)
-    return filled
-
-
-def _bridge(
-    before: tuple[Tracklet, int], after: tuple[Tracklet, int], at: np.ndarray
-) -> np.ndarray | None:
-    """The ball's place at each time of a gap, or None when its sides can't be one ball.
-
-    Inside one flight it is the curve through the points on both sides. Between two flights it
-    follows the first one's curve until the curves are closest, then the second one's.
-    """
-    (a, i), (b, j) = before, after
-    head = slice(max(0, i + 1 - CURVE_POINTS), i + 1)
-    tail = slice(j, j + CURVE_POINTS)
-    if a is b:
-        near = slice(max(0, i + 1 - CURVE_POINTS // 2), j + CURVE_POINTS // 2)
-        return curve_at(a.t[near], a.xy[near], at)
-    if not follows(a, b):
-        return None
-    ends = np.array([a.t[i], *at, b.t[j]])
-    first, second = curve_at(a.t[head], a.xy[head], ends), curve_at(b.t[tail], b.xy[tail], ends)
-    apart = np.linalg.norm(first - second, axis=1)
-    meet = int(np.argmin(apart))
-    if apart[meet] > MEET * max(a.size[i], b.size[j]):
-        return None
-    return np.where((np.arange(len(ends)) <= meet)[:, None], first, second)[1:-1]

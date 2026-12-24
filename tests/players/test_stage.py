@@ -1,13 +1,14 @@
 """The players, rallies and highlights stages on a synthetic clip, with fake models."""
 
 import numpy as np
+import pyarrow as pa
 import pytest
 
 from dinkdata.contracts.common import load
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
-from dinkdata.contracts.players import read_players
+from dinkdata.contracts.players import read_players, write_players
 from dinkdata.highlights.stage import run_highlights
 from dinkdata.players.models import Detections
 from dinkdata.players.stage import run_players, run_rallies
@@ -16,7 +17,7 @@ from tests.court.cameras import calibration
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 
 PX_PER_FT = 4.0
-SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, -1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 CAMERA = calibration((0.0, 0.0, 0.0), (0.0, 0.0, 30.0))
 """Only its id and version reach events.json; the fake floor mapping replaces it."""
@@ -103,6 +104,29 @@ def test_rallies_read_the_formations_colours_from_the_video(synthetic_clip, fram
     assert rally.serve.server == "p1"
     assert rally.serve.conf >= 0.5
     assert not any("colour rule" in line for line in lines)
+
+
+def test_rallies_read_colours_when_only_the_servers_partner_is_seen(
+    synthetic_clip, frames, tmp_path
+):
+    """The camera cuts off the server for the whole formation. The serve is still found, with an
+    unknown server, and the highlights stage still runs."""
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    table = read_players(out / "players.parquet")
+    ids, t = table["player_id"].to_pylist(), table["t"].to_pylist()
+    cut = table.filter(pa.array([p != "p1" or at > 1.5 for p, at in zip(ids, t, strict=True)]))
+    write_players(cut, out / "players.parquet")
+    log = run_rallies(
+        "v_0123456789abcdef", frames, CAMERA, 30.0, out, video=synthetic_clip, log=quiet
+    )
+    (rally,) = log.games[0].rallies
+    assert rally.serve.server == "p1"
+    assert rally.serve.conf < 0.5
+    assert rally.conf >= 0.5
+    highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, log=quiet)
+    assert sorted(r.player_id for r in highlights.reels) == ["p1", "p2", "p3", "p4"]
 
 
 @needs_ffmpeg

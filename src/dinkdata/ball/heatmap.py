@@ -1,10 +1,9 @@
 """The ball stage with the trained tracker (DESIGN 6.5): a video in, ball.parquet out.
 
 The network reads the video in windows of consecutive frames, with the window's empty court, and
-gives each frame a heat map. A frame's ball is the map's strongest peak, when that scores at
-least `VISIBLE`. `peaks` holds the best 3. `conf` is the peak's score, or 1 minus the best score
-on a frame with no ball. Nothing is `interpolated`, because peaks aren't linked over time yet
-(#220).
+gives each frame a heat map. `peaks` holds the best 3 peaks of each map with their scores.
+`paths` links the peaks of the whole video into flights, which give each frame's ball and its
+`conf`. The ball isn't always the strongest peak. Short gaps are filled and `interpolated`.
 
 A model lives in `models/ball/{version}/` of the local bucket folder. `dink run` never downloads
 it.
@@ -20,8 +19,9 @@ import pyarrow as pa
 
 from dinkdata.ball.background import background_at, read_backgrounds
 from dinkdata.ball.crop import CourtCrop, court_crop
+from dinkdata.ball.paths import ball_rows
 from dinkdata.ball.view import ball_view
-from dinkdata.contracts.ball import BALL, MAX_PEAKS, BallRow
+from dinkdata.contracts.ball import BALL, MAX_PEAKS
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.tables import column
 from dinkdata.video.reader import VideoReader
@@ -35,10 +35,11 @@ MODEL_FILE = "model.pt"
 VERSION = r"v[1-9][0-9]*"
 """The name of a trained tracker's version, such as v1."""
 VISIBLE = 0.1
-"""The lowest score of a frame's best peak that counts as the ball. The loss leaves scores low,
-because it hardly corrects a pixel that is nearly right. 0.1 had the highest F1 of 0.05 to 0.5 on
-6 train videos (360 frames) kept out of a training run: 0.83, against 0.62 at 0.5. Dev wasn't
-used."""
+"""The lowest score of a frame's best peak that counts as the ball when training scores a network
+on the held-out clips. The ball stage doesn't use it, because it links peaks (`paths`). The loss
+leaves scores low, because it hardly corrects a pixel that is nearly right. 0.1 had the highest F1
+of 0.05 to 0.5 on 6 train videos (360 frames) kept out of a training run: 0.83, against 0.62 at
+0.5. Dev wasn't used."""
 LEAST_PEAK = 0.01
 """A weaker peak isn't listed in `peaks`."""
 APART = 4
@@ -73,12 +74,12 @@ def run_trained_ball(
     network, config = load_network(model, device)
     windows = read_backgrounds(backgrounds)
     empty = windows[0].image()
-    crop = court_crop(
-        ball_view(camera, (empty.shape[1], empty.shape[0])), config.width, config.height
-    )
+    view = ball_view(camera, (empty.shape[1], empty.shape[0]))
+    crop = court_crop(view, config.width, config.height)
     empties = {w.path: crop.picture(w.image()) for w in windows}
     mask = torch.from_numpy(crop.mask).to(device)
-    rows: list[BallRow] = []
+    places: list[np.ndarray] = []
+    found: list[np.ndarray] = []
     with VideoReader(video, frames) as reader, torch.inference_mode():
         for t, new, pictures in _ahead(_windows(reader, crop, config.frames)):
             background = empties[background_at(windows, float(np.median(t))).path]
@@ -86,12 +87,23 @@ def run_trained_ball(
             with autocast(device):
                 logits = network(inputs)[0]
             xy, scores = find_peaks(logits.float().sigmoid() * mask)
-            xy = crop.to_video(xy)
-            rows += [_row(len(rows) + i, t[i], xy[i - new], scores[i - new]) for i in range(new)]
+            places.append(crop.to_video(xy[-new:]))
+            found.append(scores[-new:])
+    rows, ours, dropped = ball_rows(
+        np.concatenate(places),
+        np.concatenate(found),
+        column(frames, "t"),
+        view,
+        pixel=float((1 / crop.scale).mean()),
+        least_peak=LEAST_PEAK,
+    )
     table = BALL.table(rows)
     BALL.write(table, out)
     seen = column(table, "visible")
-    log(f"ball: a ball on {seen.mean():.0%} of {len(table)} frames, with the trained tracker")
+    log(
+        f"ball: {ours} flights, {dropped} dropped off our court, "
+        f"a ball on {seen.mean():.0%} of {len(table)} frames, with the trained tracker"
+    )
 
 
 def autocast(device: str) -> "torch.autocast":
@@ -178,23 +190,3 @@ def _separate(xy: np.ndarray, pixels: np.ndarray, scores: "torch.Tensor") -> Pea
         best_xy[frame, : len(kept)] = xy[frame, kept]
         best[frame, : len(kept)] = score[kept]
     return best_xy, best
-
-
-def _row(frame: int, t: float, xy: np.ndarray, scores: np.ndarray) -> BallRow:
-    best = float(scores[0])
-    visible = best >= VISIBLE
-    x, y = (float(v) for v in xy[0])
-    return BallRow(
-        frame=frame,
-        t=float(t),
-        x=x if visible else None,
-        y=y if visible else None,
-        visible=visible,
-        conf=best if visible else 1 - best,
-        interpolated=False,
-        peaks=[
-            (float(p[0]), float(p[1]), float(s))
-            for p, s in zip(xy, scores, strict=True)
-            if s >= LEAST_PEAK
-        ],
-    )
