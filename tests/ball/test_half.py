@@ -64,7 +64,7 @@ def clips_by_setup(folder: Path, files) -> Counter:
 def test_the_half_has_half_of_each_camera_setups_clips(folder, seed):
     half = half_labels(folder, train_labels(folder), seed)
     found = clips_by_setup(folder, half)
-    assert found["dtl_low"] in (5, 6)
+    assert found["dtl_low"] == 5
     assert found["dtl_high"] == 3
     assert found["diagonal"] == 2
     assert sum(found.values()) == 10

@@ -113,6 +113,13 @@ def test_held_out_videos_are_scored_and_not_trained_on(tmp_path):
         run(made, "b", QUICK.model_copy(update={"holdout": 2}))
 
 
+def test_a_half_cant_be_combined_with_held_out_videos(tmp_path):
+    made = DrawnBucket(tmp_path)
+    both = QUICK.model_copy(update={"half": True, "holdout": 1})
+    with pytest.raises(TrainError, match="less than half"):
+        run(made, "both", both)
+
+
 def test_half_trains_on_half_of_the_clips_and_the_record_lists_them(tmp_path):
     made = DrawnBucket(tmp_path)
     for video_id in (TRAIN_VIDEO, DEV_VIDEO):

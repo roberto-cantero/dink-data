@@ -118,6 +118,8 @@ def train(
     out = folder / MODELS / version
     if (out / MODEL_FILE).exists():
         raise TrainError(f"{out / MODEL_FILE} exists, and a finished version is never replaced")
+    if config.half and config.holdout:
+        raise TrainError("--holdout takes videos out of the half, which leaves less than half")
     labels = train_labels(folder, only)
     if config.half:
         labels = half_labels(folder, labels, config.seed)

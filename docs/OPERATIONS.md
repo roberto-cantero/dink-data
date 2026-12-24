@@ -161,8 +161,8 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   compare settings, so dev is only read for the final table.
 - `--half` trains on half of the clips, with the same mix of camera setups, and keeps a video's
   clips together. Compare it with a run on all of them to see whether more labels would help.
-  `--seed` picks the half, and `training.json` lists the label files it used. Don't combine it with
-  `--holdout`, which takes its videos out of the half and leaves less than half to train on.
+  `--seed` picks the half, and `training.json` lists the label files it used. It refuses
+  `--holdout`, which would take videos out of the half.
 
 Upload the finished model before you delete the pod:
 
