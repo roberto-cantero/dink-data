@@ -604,14 +604,13 @@ peak with a higher score adds more to its path, and a path pays to start, to ski
 turn. A step that stands still costs more than its peak adds, whatever the score. A place with a
 peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
 can jump between the network's pixels and look fast. So a ball that hardly moves is often missed:
-Before the step below,
-58% of those were found, against 80% of the balls that move at least 1 ft in a quarter of a second. A
-path is cut into flights where it turns sharply. The flights then follow the net rule and the gap
-filling of the rules tracker below, with two differences. The search runs again without the peaks of
-dropped flights, so a neighbour's ball can't hide ours, and a gap in which the ball flew out over
-the picture's edge stays empty. The half of step 4 about bounces outside our court waits for the
-event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
-the court, because it doesn't cross the net then either.
+Before the step below, 58% of those were found, against 80% of the balls that move at least 1 ft in
+a quarter of a second. A path is cut into flights where it turns sharply. The flights then follow
+the net rule and the gap filling of the rules tracker below, with two differences. The search runs
+again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
+which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces
+outside our court waits for the event spotter here too. The net rule also drops our own ball when it
+is rolled back or lies beside the court, because it doesn't cross the net then either.
 
 After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
 the net or behind a player moves like a head, so the search leaves it out. But a head was there
