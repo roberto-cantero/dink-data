@@ -673,11 +673,11 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    view, when the far receiver is back and their partner is well in front. The far receiver then
    gives the side. The near player is the server if they stand on that side for most of the
    formation, and otherwise the server is unknown. When some frames show both near players, a
-   lone one must also stand nearer to the server's place to count as the server (#239). Of two formations less than 7 s apart, only the later
-   one is a serve, because players also pass through formations on the way back to their places
-   (#233). Internally it also notes whether each team
-   stands on its starting sides, which hints at score parity. Players who lose track of the
-   score and teams that stack both make that hint wrong, so it only breaks a tie when the
+   lone one must also stand nearer to the server's place to count as the server (#239). Of two
+   formations less than 7 s apart, only the later one is a serve, because players also pass
+   through formations on the way back to their places (#233). Internally it also notes whether
+   each team stands on its starting sides, which hints at score parity. Players who lose track
+   of the score and teams that stack both make that hint wrong, so it only breaks a tie when the
    appearance check can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
