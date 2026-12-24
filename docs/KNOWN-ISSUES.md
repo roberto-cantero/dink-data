@@ -13,7 +13,7 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 79% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 81% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 9% of gold rallies within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
@@ -143,10 +143,19 @@ The prototype's problems are summarised in ADR 0001.
   all with the right half and side, and 11 of them are on two low cameras. It loses 3. In two, a
   formation with one near player during the rally drops the real serve before it by the 7 s
   rule. In the third, frames with one near player read the other side and split a short
-  formation. Near serves whose server is unknown went from 5 of 24 to 6 of 25.
+  formation. On the 5 held-out cameras, all high ones, found went from 190 to 196 of 217 and
+  correct from 190 of 216 to 196 of 223, with 6 new serves on the right half and side and none
+  lost. With ball times, on all 23 videos, found went from 79% to 81%, correct stayed at 80% and
+  found within 0.5 s at 44%. In the eval's partner rows for the tune cameras, near serves with
+  an unknown server went from 5 of 24 to 6 of 25.
+- Reel clips after #239: clips that show the whole rally went from 79.1% to 82.3% on the tune
+  cameras, but from 81 to 78 of 120 on the held-out ones. The drop comes from one recording. A
+  false serve there used to run on through a missed real rally, so its clip showed that rally.
+  The real serve is now found, the false one ends where it starts, and the reels still pick the
+  false one. In another clip the new serve is real, but the rally ends 4 s too early (K8).
 - How sure #239's gain is: when the limit is picked again on 13 cameras and scored on the one left
-  out, found is still higher, at 485 to 489, but correct is 79.0% to 79.3%, no better than before.
-  The 14 ft limit was picked after seeing the tune results.
+  out, found is still higher, at 485 to 489, but correct is 79.0% to 79.3%, slightly below the
+  79.4% before. The 14 ft limit was picked after seeing the tune results.
 - What is left after #239, on the 14 tune cameras: 117 gold serves are still missed. In 51 a
   player is missing for half the window or more, 34 of them on low cameras. In 49 all four are
   seen but no formation lasts long enough. In 17 the formation is found more than 3 s off. Of
