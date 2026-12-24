@@ -16,9 +16,10 @@ short gaps are filled.
 Speeds are in feet a second from frame timestamps. The heat map doesn't give the ball's width, so
 the scale at a peak is that of a ball between the smallest and the largest `view` allows there.
 
-The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.795. Leaving
-out what stands still costs recall on a ball that hardly moves, such as one in a hand: 270 of 516
-are found, against 990 of 1,246 that move at least 1 ft in a quarter of a second.
+The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.799. Settings
+picked without some of the cameras had 0.785 on those cameras. Leaving out what stands still costs
+recall on a ball that hardly moves, such as one in a hand: 298 of 517 are found, against 991 of
+1,245 that move at least 1 ft in a quarter of a second.
 """
 
 from collections import deque
