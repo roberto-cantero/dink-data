@@ -207,14 +207,16 @@ def test_a_flight_goes_on_across_dropped_frames_at_its_own_speed(tmp_path, model
     assert not column(rows, "interpolated").any()
 
 
-def test_a_ball_that_leaves_the_picture_is_not_filled_in_outside_it(tmp_path, model):
+def test_a_ball_that_leaves_the_picture_is_not_seen_outside_it(tmp_path, model):
+    """Whether the gap is filled depends on what the tiny model sees at the edge, so that is
+    tested with given peaks below."""
     lob = Shot(start=0.2, end=1.47, x=80.0, y=200.0, vx=300.0, vy=-700.0, g=1100.0, radius=10.0)
     rows = track(tmp_path, model, (lob,), camera=CLOSE)
     outside = np.array([bool(p := lob.at(t)) and p[1] < -lob.radius for t in column(rows, "t")])
     assert 3 <= outside.sum() <= 10
-    assert not column(rows, "visible")[outside].any()
+    assert not (column(rows, "visible") & ~column(rows, "interpolated"))[outside].any()
     inside = np.array([p[1] > 2 * lob.radius for t in column(rows, "t") if (p := lob.at(t))])
-    assert near(rows, lob)[inside].mean() >= 0.9
+    assert near(rows, lob)[inside].mean() >= KEPT
 
 
 def flight(
@@ -378,3 +380,13 @@ def test_our_ball_is_seen_beside_a_head_it_flies_past():
     ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
     rows = two_peaks(ball, np.tile(ball[30] + (0, 15), (60, 1)), 0.9)
     assert [(r.x, r.y) for r in rows] == [tuple(at) for at in ball.tolist()]
+
+
+def test_the_gap_of_a_ball_that_leaves_the_picture_stays_empty():
+    """Near the top edge the peaks slow down, because they are on the part of the ball that still
+    shows. So a curve through them stays inside the picture, where the ball isn't."""
+    up = [230, 194, 160, 128, 99, 73, 50, 32, 19, 11, 7, 5]
+    y = np.array([*up, *[np.nan] * 5, *up[::-1]])
+    xy = np.column_stack([400 + 15 * np.arange(len(y)), y])
+    outside = np.isnan(y)
+    assert [r.visible for r in linked(np.nan_to_num(xy), ~outside)] == (~outside).tolist()
