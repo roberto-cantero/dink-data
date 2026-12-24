@@ -25,7 +25,7 @@ import numpy as np
 import pyarrow as pa
 
 from dinkdata.ball import REAL_DETECTION_CONF
-from dinkdata.ball.track import MEET
+from dinkdata.ball.flights import MEET
 from dinkdata.ball.tracklets import MAX_MISS_S
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.tables import column

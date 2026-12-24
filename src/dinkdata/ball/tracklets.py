@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from dinkdata.ball.blobs import Blobs
-from dinkdata.ball.view import BALL_FT, BallView
+from dinkdata.ball.flights import CURVE_POINTS, Flight, curve_at
+from dinkdata.ball.view import BALL_FT
 
 MAX_SPEED_FT_S = 100.0
 """Faster than hard amateur drives, about 60 mph off the paddle."""
@@ -33,15 +34,6 @@ GATE_SPEED = 0.15
 MAX_MISS_S = 0.12
 """A tracklet ends when no blob has fitted it for this long."""
 MIN_POINTS = 4
-CURVE_POINTS = 6
-"""The last points of a flight that its next place is taken from."""
-CHAIN_GAP_S = 0.5
-"""Two tracklets can be the same ball when one starts within this time of the other's end."""
-CHAIN_SPEED = 1.25
-"""How much faster than its flights a ball can cross the gap between them. Nearer the camera
-the same speed covers more pixels."""
-CHAIN_REACH = 3.0
-"""Extra ball widths allowed between such tracklets."""
 FULL_CONTRAST = 40.0
 """Grey levels of contrast that count as a clear ball."""
 LENGTH_SCALE = 6.0
@@ -49,15 +41,11 @@ LENGTH_SCALE = 6.0
 
 
 @dataclass
-class Tracklet:
-    """One smooth flight. `frames` are places in the blob list, which are frame indexes."""
+class Tracklet(Flight):
+    """One smooth flight of blobs."""
 
-    frames: list[int] = field(default_factory=list)
-    t: list[float] = field(default_factory=list)
     blobs: list[int] = field(default_factory=list)
     """Which blob of each frame."""
-    xy: list[np.ndarray] = field(default_factory=list)
-    size: list[float] = field(default_factory=list)
     contrast: list[float] = field(default_factory=list)
     misfit: list[float] = field(default_factory=list)
     """How far each added blob was from its predicted place, in ball widths."""
@@ -90,18 +78,6 @@ class Tracklet:
         fit = np.exp(-(float(np.mean(self.misfit)) ** 2))
         length = 1 - np.exp(-len(self.frames) / LENGTH_SCALE)
         return fit * length * np.minimum(1.0, np.array(self.contrast) / FULL_CONTRAST)
-
-
-def curve_at(t: Sequence[float], xy: Sequence[np.ndarray], at: float | np.ndarray) -> np.ndarray:
-    """The curve through the points, at time `at`: a constant-acceleration fit, or a constant
-    velocity through 2 points. Gives (2,) for one time and (N, 2) for N."""
-    times = np.asarray(t) - t[-1]
-    degree = min(2, len(times) - 1)
-    powers = np.vander(times, degree + 1)
-    weights, *_ = np.linalg.lstsq(powers, np.asarray(xy), rcond=None)
-    return (
-        np.vander(np.atleast_1d(at) - t[-1], degree + 1).dot(weights).reshape(np.shape(at) + (2,))
-    )
 
 
 def link(frames: Sequence[Blobs], times: np.ndarray) -> list[Tracklet]:
@@ -163,48 +139,6 @@ def _seeds(k: int, times: np.ndarray, frames: Sequence[Blobs], taken: set[int]) 
 def _reach(size: float, seconds: float) -> float:
     """The farthest a ball of this width can go, in pixels."""
     return MAX_SPEED_FT_S * seconds / BALL_FT * size
-
-
-def our_tracklets(tracks: Sequence[Tracklet], view: BallView) -> list[Tracklet]:
-    """Drop the flights of a ball that never crosses our net, such as a neighbour's.
-
-    Flights that can be one ball are grouped, and a group stays when any of it is seen over our
-    net. Without a calibration every flight stays. The picture doesn't give the ball's depth, so
-    a ball on a court behind ours also looks like it is over our net, and it stays too.
-    """
-    order = sorted(tracks, key=lambda a: a.t[0])
-    group = list(range(len(order)))
-
-    def root(i: int) -> int:
-        while group[i] != i:
-            group[i] = group[group[i]]
-            i = group[i]
-        return i
-
-    for i, a in enumerate(order):
-        for j in range(i + 1, len(order)):
-            if order[j].t[0] > a.t[-1] + CHAIN_GAP_S:
-                break
-            if follows(a, order[j]):
-                group[root(j)] = root(i)
-    over = {root(i) for i, a in enumerate(order) if view.over_net(np.array(a.xy))}
-    return [a for i, a in enumerate(order) if root(i) in over]
-
-
-def follows(a: Tracklet, b: Tracklet) -> bool:
-    """Whether the ball of `a` could have reached the start of `b` in time, no faster than it
-    flew before or after."""
-    wait = b.t[0] - a.t[-1]
-    if not 0 <= wait <= CHAIN_GAP_S:
-        return False
-    speed = max(_speed(a.t[-2:], a.xy[-2:]), _speed(b.t[:2], b.xy[:2]))
-    reach = CHAIN_SPEED * speed * wait + CHAIN_REACH * max(a.size[-1], b.size[0])
-    return bool(np.linalg.norm(b.xy[0] - a.xy[-1]) <= reach)
-
-
-def _speed(t: Sequence[float], xy: Sequence[np.ndarray]) -> float:
-    """Pixels a second between two points."""
-    return float(np.linalg.norm(xy[1] - xy[0])) / (t[1] - t[0])
 
 
 def choose(tracks: Sequence[Tracklet], count: int) -> list[tuple[Tracklet, int] | None]:

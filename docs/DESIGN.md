@@ -591,13 +591,33 @@ and self-training wait until v1 stops improving. On low cameras the far ball is 
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
 event spotter also uses wrist keypoints and heat map peaks.
 
-The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window. Each frame's ball
-is the strongest peak of its heat map when that scores at least 0.1, and `peaks` holds the best 3.
-The 0.1 comes from 6 train videos kept out of a training run. It doesn't link peaks yet, so step 4
-is open and no frame is `interpolated`. On 36 of the 38 dev clips v1 has F1 0.759 at 10 px, against
-0.691 for the rules tracker. It hasn't tracked the other 2 clips' videos. On the held-out train
-videos about half of the right balls scored below 0.5, so they don't count as real detections until
-`REAL_DETECTION_CONF` is set for this tracker.
+The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
+the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
+gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2
+clips' videos.
+
+Linking (#220) does step 4 and brings v1 to F1 0.799 on the same clips: 88% of what it reports is
+right and it finds 73% of the balls. Its settings were chosen on those clips. Settings chosen
+without some of the cameras had F1 0.785 on them. The strongest wrong peaks are often heads, which
+stand or drift where a ball flies, so the tracker picks the peaks of the whole video together. A
+peak with a higher score adds more to its path, and a path pays to start, to skip a frame and to
+turn. A step that stands still costs more than its peak adds, whatever the score. A place with a
+peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
+can jump between the network's pixels and look fast. So a ball that hardly moves is often missed:
+58% of those are found, against 80% of the balls that move at least 1 ft in a quarter of a second. A
+path is cut into flights where it turns sharply. The flights then follow the net rule and the gap
+filling of the rules tracker below, with two differences. The search runs again without the peaks of
+dropped flights, so a neighbour's ball can't hide ours, and a gap in which the ball flew out over
+the picture's edge stays empty. The half of step 4 about bounces outside our court waits for the
+event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
+the court, because it doesn't cross the net then either.
+
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
+filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 44% of filled
+frames were right. In a frame with no ball, `conf` is the share of dev rows with that best peak that
+had none, from 0.95 with no peak to 0.05 with a strong one. These values fit v1's scores, so a new
+version needs them checked, and the rallies and events stages can't rely on them until
+`REAL_DETECTION_CONF` is set for this tracker (#222).
 
 `dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made

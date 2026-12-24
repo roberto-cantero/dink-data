@@ -179,6 +179,10 @@ uv run dink run <video_id> --run-id <run_id> --ball-tracker v2
 Pass the same `--ball-tracker` every time you run that run id again. Without it, `dink run` tracks
 the ball again with the rules tracker and replaces the trained tracker's `ball.parquet`.
 
+A finished ball stage isn't run again under the same run id. So a run made before a change to the
+tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
+`--stages ball` once.
+
 `dink run` warns when a run uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set
 for one yet. Don't tune rallies on such a run.
 
