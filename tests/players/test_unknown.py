@@ -17,7 +17,7 @@ def seen(server, serving, receiver=None, receiving=None):
     return FormationColours(
         server=server,
         receiver=receiver,
-        serving=np.stack(serving),
+        serving=tuple(serving),
         receiving=None if receiving is None else np.stack(receiving),
     )
 
@@ -54,4 +54,26 @@ def test_profiles_follow_the_colours_not_a_wrong_name():
     margins = colour_margins(
         [seen("p1", [RED, BLUE]), seen("p1", [BLUE, RED]), seen("p1", [RED, BLUE])]
     )
+    assert margins[2] == pytest.approx(1.0)
+
+
+def test_a_server_seen_without_their_partner_is_checked_against_both_profiles():
+    """Half the gap between the server's own profile and their partner's."""
+    first = seen("p1", [RED, BLUE])
+    assert colour_margins([first, seen("p1", [RED, None])])[1] == pytest.approx(0.5)
+    assert colour_margins([first, seen("p1", [BLUE, None])])[1] == pytest.approx(-0.5)
+
+
+def test_a_partner_seen_without_the_server_is_checked_the_same_way():
+    first = seen("p1", [RED, BLUE])
+    assert colour_margins([first, seen("p1", [None, BLUE])])[1] == pytest.approx(0.5)
+
+
+def test_a_lone_player_never_enrols_or_teaches_a_profile():
+    """A lone first sighting has nothing to compare. The next one, with both seen, is then the
+    team's first sighting."""
+    margins = colour_margins(
+        [seen("p1", [BLUE, None]), seen("p1", [RED, BLUE]), seen("p1", [RED, BLUE])]
+    )
+    assert margins[:2] == [math.inf, math.inf]
     assert margins[2] == pytest.approx(1.0)
