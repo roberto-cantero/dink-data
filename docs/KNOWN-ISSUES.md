@@ -24,7 +24,7 @@ The prototype's problems are summarised in ADR 0001.
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
-| K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Open |
+| K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -380,8 +380,8 @@ Three more limits of v0, to follow up after #156:
   every such file failed from the night after it was first copied. 353 files failed each night
   from 16 December 2026, all with matching size and hash. New files were still copied. The errors
   also printed file paths in the public log.
-- Fix: the copy compares size and hash with `--checksum`, a second step checks that no backed-up
-  file is missing or changed, and the log cuts out the paths.
+- Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
+  that no backed-up file is missing or changed, and the log cuts out the paths.
 
 ## Entry format
 
