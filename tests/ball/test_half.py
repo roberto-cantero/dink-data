@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from dinkdata.ball.clips import half_labels, train_labels
+from dinkdata.ball.clips import ClipError, half_labels, train_labels
 from dinkdata.contracts.ball import BALL_LABELS, BallLabelRow
 from dinkdata.contracts.catalog import CATALOG, CatalogRow
 from dinkdata.contracts.common import CameraSetup
 
-CLIPS: dict[CameraSetup, list[int]] = {
+CLIPS: dict[CameraSetup | None, list[int]] = {
     "dtl_low": [1, 1, 1, 1, 1, 1, 1, 2, 2],
     "dtl_high": [1, 1, 1, 1, 2],
     "diagonal": [1, 1, 1, 1],
@@ -20,10 +20,13 @@ CLIPS: dict[CameraSetup, list[int]] = {
 
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory) -> Path:
+    return bucket(tmp_path_factory.mktemp("bucket"), CLIPS)
+
+
+def bucket(root: Path, videos: dict[CameraSetup | None, list[int]]) -> Path:
     """A catalog and label files, with no videos: picking the half must not need them."""
-    root = tmp_path_factory.mktemp("bucket")
     catalog = []
-    for setup, counts in CLIPS.items():
+    for setup, counts in videos.items():
         for clips in counts:
             name = f"5eed{len(catalog):012x}"
             catalog.append(
@@ -75,3 +78,17 @@ def test_a_seed_always_picks_the_same_half_and_another_seed_another_one(folder):
     picks = [half_labels(folder, files, seed) for seed in (0, 0, 1)]
     assert picks[0] == picks[1] == half_labels(folder, files[::-1], 0)
     assert picks[0] != picks[2]
+
+
+@pytest.mark.parametrize("seed", range(3))
+def test_the_next_setup_makes_up_for_one_that_cannot_give_its_half(tmp_path, seed):
+    """The only diagonal video has 3 clips, more than half of them, so it stays out."""
+    root = bucket(tmp_path, {"diagonal": [3], "dtl_high": [1] * 5})
+    found = clips_by_setup(root, half_labels(root, train_labels(root), seed))
+    assert found == {"dtl_high": 4}
+
+
+def test_a_video_whose_camera_has_no_setup_stops_the_half(tmp_path):
+    root = bucket(tmp_path, {"dtl_high": [1, 1], None: [1]})
+    with pytest.raises(ClipError, match="v_5eed000000000002 has no camera setup"):
+        half_labels(root, train_labels(root), 0)

@@ -106,12 +106,17 @@ def half_labels(folder: Path, files: Sequence[LabelFile], seed: int) -> list[Lab
     """Half of the clips of `files`, with half of each camera setup's clips, for `dink ball train
     --half`. A video's clips stay together, and the same seed always picks the same videos."""
     catalog = CATALOG.read(folder / "catalog" / "catalog.parquet")
-    setup_of = {row.video_id: str(row.setup) for row in CATALOG.rows(catalog)}
+    setup_of = {row.video_id: row.setup for row in CATALOG.rows(catalog)}
+    for file in files:
+        if setup_of[file.video_id] is None:
+            raise ClipError(
+                f"{file.video_id} has no camera setup in the catalog, so it can't be split"
+            )
     clips = {file: len(_clip_rows(BALL_LABELS.read(folder / file.path))) for file in files}
     rng = np.random.default_rng(seed)
     half: list[LabelFile] = []
     seen = taken = 0
-    for setup in sorted(set(setup_of[file.video_id] for file in files)):
+    for setup in sorted({str(setup_of[file.video_id]) for file in files}):
         group = sorted(
             (f for f in files if setup_of[f.video_id] == setup), key=lambda f: f.video_id
         )
