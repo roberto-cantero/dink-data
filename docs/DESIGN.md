@@ -680,24 +680,28 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    with the share of unknown serves next to it. A team gets serve stats only when the end it
    plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
    framings that miss, rally winners lean on the ball from M3.
-7. At each serve formation the serve state records which team serves, which player, from
-   which side and who receives. Internally it also notes whether each team stands on its
-   starting sides, which hints at score parity. Players who lose track of the score and teams
-   that stack both make that hint wrong, so it only breaks a tie when the appearance check
-   can't tell partners apart, and it never goes into a file.
+7. At each serve formation the serve state records which team serves, which player, from which
+   side and who receives. A formation counts without the receiver, whom a low camera often cuts
+   off, and then the receiver is unknown. Of two formations less than 7 s apart, only the later
+   one is a serve, because players also pass through formations on the way back to their places
+   (#233). Internally it also notes whether each team
+   stands on its starting sides, which hints at score parity. Players who lose track of the
+   score and teams that stack both make that hint wrong, so it only breaks a tie when the
+   appearance check can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
-   `drill` or `idle`.
+   `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
+   formations that step 7 drops, or quick serve practice would look like a game.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the last
    ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
    interpolated, and above a confidence floor, because a background-subtraction tracker also
-   finds paddles and people. The end never passes the
-   start of the next serve formation in its game. Without `ball.parquet`, or with no gap, the
-   rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
-   ends before the break. Gold ends a rally at the deciding moment and the ball often rolls on
-   in view, so this end is usually late on purpose: every event must fall inside the rally. This
-   end is the one the game log keeps. The events stage doesn't move it (section 6.8, #214). The
+   finds paddles and people. The end never passes the start of the next serve formation, in its
+   game or the next one. Without `ball.parquet`, or with no gap, the rally runs to the next
+   formation. No rally runs longer than 60 s, so a game's last rally ends in the break. Gold
+   ends a rally at the deciding moment and the ball often rolls on in view, so this end is
+   usually late on purpose: every event must fall inside the rally. This end is the one the
+   game log keeps. The events stage doesn't move it (section 6.8, #214). The
    floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting value of 0.5, kept
    because its version scored better on dev (#155). The gap is tuned on dev (#188), and the
    eval table reports both end rules (`dink run --rally-end ball` or `serve`).

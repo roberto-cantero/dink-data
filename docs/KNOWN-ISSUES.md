@@ -13,7 +13,7 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 70% of gold serves within 3 s but only 39% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 79% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 9% of gold rallies within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
@@ -111,6 +111,29 @@ The prototype's problems are summarised in ADR 0001.
   time, because the tracker misses the ball near the server (K14). A fallback to the server's
   fastest wrist was tried and timed fewer held-out serves within 0.5 s at every speed
   threshold, so it isn't used.
+- New formation rules (#233): on the 14 tune cameras, 54% of missed serves came from a player
+  missing from the file, mostly the near receiver, and 77% of false serves were formations
+  between rallies. So a formation now counts without the receiver, the receiver stands on the
+  baseline or behind it, their partner may stand up to 20 ft from the net, and of two
+  formations less than 7 s apart only the later one is a serve. With formation times, the share
+  of gold serves found within 3 s went from 67% to 79% of 602 on those cameras: 54% to 72% on
+  low down-the-line cameras, 72% to 82% on high ones, and 88% on diagonal ones, as before. The
+  share of detected serves inside gold games that are correct went from 68% to 79%. On the 5
+  held-out cameras, all high ones, found went from 78% to 88% of 217 and correct from 78% to
+  88%. They were scored just before a last fix that moved 1 of their 221 serves. With ball
+  times, on all 23 videos, found went from 70% to 79%, correct from 70% to 80%, and found within
+  0.5 s from 39% to 44%. The new serves on low cameras are harder to read: of the serves found
+  there with ball times, 149 of 164 name the right team, against 124 of 130 before.
+- What is left after #233: on the 14 tune cameras 127 gold serves are still missed. In 61 a
+  player is missing for half the window or more, 44 of them on low cameras. In 50 all four are
+  seen but no formation lasts long enough. In 16 the formation is found more than 3 s off. Of
+  the 123 false serves, 100 are between rallies. The rules now end a formation earlier, so
+  `SERVE_LEAD_S` puts serves too early. With formation times, found within 0.5 s fell from 29%
+  to 27%. #223 tunes the times.
+- Not used (#233): reading a formation without the receiver's partner. It matched 27 more gold
+  serves within 3 s and added none with the right half and side, because the team that stands
+  back may also be receiving. A time match alone can't show that, so check the half and
+  side when tuning on it.
 
 ## K7 · A false or missed first serve swaps ids
 

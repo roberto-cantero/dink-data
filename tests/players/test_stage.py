@@ -16,7 +16,7 @@ from tests.court.cameras import calibration
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
 
 PX_PER_FT = 4.0
-SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, 1.0), (15.0, 14.0)]
+SERVE = [(15.0, 43.0), (5.0, 43.0), (5.0, -1.0), (15.0, 14.0)]
 RALLY = [(6.0, 29.0), (14.0, 30.0), (5.0, 15.0), (15.0, 16.0)]
 CAMERA = calibration((0.0, 0.0, 0.0), (0.0, 0.0, 30.0))
 """Only its id and version reach events.json; the fake floor mapping replaces it."""
