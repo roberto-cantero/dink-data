@@ -377,9 +377,9 @@ Three more limits of v0, to follow up after #156:
 - Where: `.github/workflows/backup.yml`, and `put_if` in `src/dinkdata/data/r2.py`
 - What: `put_if` uploads through boto3, which stores no modified time. rclone then falls back to
   each bucket's own upload date, which is always later in the backup. With `--immutable` alone,
-  every such file failed from the night after it was first copied. 353 files failed each night
-  from 16 December 2026, all with matching size and hash. New files were still copied. The errors
-  also printed file paths in the public log.
+  every such file failed from the night after it was first copied. The first 10 failed on
+  6 December 2026, and the count grew to 353 by 16 December. All had matching size and hash. New
+  files were still copied. The errors also printed file paths in the public log.
 - Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
   that no backed-up file is missing or changed, and the log cuts out the paths.
 
