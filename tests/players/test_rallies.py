@@ -183,6 +183,21 @@ def players(spans: list[tuple]) -> pa.Table:
     return players_table(rows)
 
 
+def ball_leaving_at(start_t: float) -> BallSeen:
+    """A ball that flies away from every person's box, 20 px tall, from `start_t` on."""
+    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)
+    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
+    t = np.round(start_t + np.arange(6) / 10, 3)
+    return BallSeen(
+        frame=np.array([round(x * 10) for x in t]),
+        t=t,
+        x=np.full(6, 5.0),
+        y=10.0 - step * np.arange(6),
+        clock_frame=np.arange(len(clock)),
+        clock_t=clock,
+    )
+
+
 def test_serve_calls_name_the_server_and_receiver_from_the_tracks_ids():
     table = players(
         [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
@@ -241,17 +256,8 @@ def test_a_ball_track_times_the_serve_at_the_hit():
     table = players(
         [(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, ["p1", "p2", "p3", "p4"])]
     )
-    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)  # the boxes are 20 px tall
-    flight = [(1.5 + k / 10, 5.0, 10.0 - step * k) for k in range(6)]
-    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
-    ball = BallSeen(
-        frame=np.array([round(t * 10) for t, _, _ in flight]),
-        t=np.array([round(t, 3) for t, _, _ in flight]),
-        x=np.array([x for _, x, _ in flight]),
-        y=np.array([y for _, _, y in flight]),
-        clock_frame=np.arange(len(clock)),
-        clock_t=clock,
-    )
+    ball = ball_leaving_at(1.5)
+    clock = ball.clock_t
     (without,) = serve_calls(table)
     (serve,) = serve_calls(table, ball)
     assert without.timed_by == "formation"
@@ -326,21 +332,6 @@ SERVER_ONLY = [NEAR_RIGHT[0], *NEAR_RIGHT[2:]]
 PARTNER_ONLY = NEAR_RIGHT[1:]
 
 
-def ball_leaving(x: float, start_t: float) -> BallSeen:
-    """A ball that flies away from a box at `x`, 20 px tall, from `start_t` on."""
-    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)
-    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
-    t = np.round(start_t + np.arange(6) / 10, 3)
-    return BallSeen(
-        frame=np.round(t * 10).astype(int),
-        t=t,
-        x=np.full(6, x),
-        y=10.0 - step * np.arange(6),
-        clock_frame=np.arange(len(clock)),
-        clock_t=clock,
-    )
-
-
 def test_a_server_out_of_view_is_unknown_and_named_from_the_partner():
     table = players([(3.0, PARTNER_ONLY, ["p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
     (serve,) = serve_calls(table)
@@ -372,6 +363,31 @@ def test_a_server_in_view_for_part_of_the_formation_keeps_the_team_sure():
     assert serve.team_conf == pytest.approx(1.0)
 
 
+def test_a_lone_partner_never_becomes_a_known_server():
+    """The server is seen for 1 s, just right of the centre line. Their partner is then alone,
+    still left of it, but nearer to the server's place than to their own."""
+    far = NEAR_RIGHT[2:]
+    table = players(
+        [(1.0, [(11.0, 43.0), (5.0, 43.0), *far], ["p1", "p2", "p3", "p4"])]
+        + [(2.0, [(8.5, 43.0), *far], ["p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)]
+    )
+    (serve,) = serve_calls(table)
+    assert serve.server == "p1"
+    assert not serve.server_known
+
+
+def test_one_frame_with_a_stranger_doesnt_make_a_lone_partner_the_server():
+    """For one frame someone else stands left of the partner, which makes the partner the one on
+    the serving side."""
+    far = NEAR_RIGHT[2:]
+    alone = (1.5, PARTNER_ONLY, ["p2", "p3", "p4"])
+    stranger = (0.1, [(1.0, 43.0), (5.0, 43.0), *far], [None, "p2", "p3", "p4"])
+    table = players([alone, stranger, alone, (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert not serve.server_known
+    assert serve.team_conf == pytest.approx(1.0)
+
+
 def test_a_lone_partner_with_no_id_leaves_the_serve_out():
     table = players([(3.0, PARTNER_ONLY, [None, "p3", "p4"]), (5.0, RALLY, [None] * 4)])
     assert serve_calls(table) == []
@@ -380,7 +396,7 @@ def test_a_lone_partner_with_no_id_leaves_the_serve_out():
 def test_a_server_out_of_view_keeps_the_formations_time():
     """The ball leaves the partner's box here, but the partner didn't serve, so there is no
     flight to time the serve by."""
-    ball = ball_leaving(5.0, 1.5)
+    ball = ball_leaving_at(1.5)
     ids = ["p1", "p2", "p3", "p4"]
     (seen,) = serve_calls(
         players([(3.0, SERVER_ONLY, ["p1", "p3", "p4"]), (5.0, RALLY, ids)]), ball

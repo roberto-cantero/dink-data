@@ -6,8 +6,9 @@ on a camera that cuts the near corners the near server was often cut off, and na
 keeps the team's best guess in `server` and gets a `serve.conf` below 0.5. Stats leave it out,
 and the eval counts it as unknown, not as a wrong name.
 
-A server is unknown when the formation has no id for them or never shows them, or when their
-colours fit their partner's profile better than their own. The rallies stage reads the
+A server is unknown when the formation has no id for them, when it names them in under half of
+its frames, such as when they are out of view, or when their colours fit their partner's profile
+better than their own. The rallies stage reads the
 formation's frames from the video again for the colour rule, because players.parquet keeps no
 colour, and `colour_margins` replays the serves in order with a profile per player updated at
 each serve, as the spike did.

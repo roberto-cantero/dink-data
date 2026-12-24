@@ -176,8 +176,10 @@ def _settle_lone(
 ) -> tuple[tuple[int, Stance], ...]:
     """The run with each lone serving player in one role. `stance` takes the role from the side
     of the centre line, frame by frame, so one person who steps over it would count as two.
-    Where the run also shows both players, a lone one is whoever stood nearer to that place.
-    Otherwise the run shows one person, in the role of most of its frames."""
+    Where the run also shows both players, a lone one is the server only when they are on the
+    serving side and nearer to the server's place than to the partner's. A wrong name is worse
+    than an unknown server, so this only ever turns a server into a partner. Otherwise the run
+    shows one person, in the role of most of its frames."""
     both = [(i, s) for i, s in run if s.server is not None and s.partner is not None]
     servers = sum(s.server is not None for _, s in run)
     at = {}
@@ -191,7 +193,8 @@ def _settle_lone(
             assert person is not None
             if both:
                 x = frames[i].feet[person][0]
-                serves = abs(x - at["server"]) <= abs(x - at["partner"])
+                nearer = abs(x - at["server"]) <= abs(x - at["partner"])
+                serves = s.server is not None and nearer
             else:
                 serves = servers > len(run) / 2
             s = replace(s, server=person if serves else None, partner=None if serves else person)

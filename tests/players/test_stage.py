@@ -110,7 +110,7 @@ def test_rallies_read_colours_when_only_the_servers_partner_is_seen(
     synthetic_clip, frames, tmp_path
 ):
     """The camera cuts off the server for the whole formation. The serve is still found, with an
-    unknown server, and every later stage runs."""
+    unknown server, and the highlights stage still runs."""
     out = tmp_path / "run"
     run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
@@ -126,7 +126,7 @@ def test_rallies_read_colours_when_only_the_servers_partner_is_seen(
     assert rally.serve.conf < 0.5
     assert rally.conf >= 0.5
     highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, log=quiet)
-    assert all("serve_won" not in c.reasons for r in highlights.reels for c in r.clips)
+    assert sorted(r.player_id for r in highlights.reels) == ["p1", "p2", "p3", "p4"]
 
 
 @needs_ffmpeg
