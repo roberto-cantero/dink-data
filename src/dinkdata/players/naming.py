@@ -7,8 +7,8 @@ are named first, by which pairing of the two halves' pairs with the two teams' p
 better, so an end switch can't swap teams. Then each team's two people are matched to its two
 profiles as a pair (`identity.assign_pair`), and both profiles take in what they saw. When a
 serve never shows the receiver (`formation.stance`), their partner takes the profile that fits
-better. A lone person has no partner to be told apart from, so the profiles don't learn from
-them.
+better. A serving player seen without their partner is named the same way. A lone person has no
+partner to be told apart from, so the profiles don't learn from them.
 
 The first detected serve can be false, such as a formation before play starts, and the real
 first serve can be missed (K7). So the names come from the first serve that the serves after it

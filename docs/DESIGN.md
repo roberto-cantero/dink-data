@@ -655,7 +655,8 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    the frame, the near server was missing at 17 of 61 serves and named right at 37 of the
    other 44, while the far team stayed at 66 of 66. So the framing, not the far team's size,
    is the risk. M2 gives a serve an unknown identity instead of a guess when the server has
-   no id, or when their colours fit their partner's profile better than their own. A cut-off
+   no id, when the formation names them in under half of its frames, or when their colours fit
+   their partner's profile better than their own. A cut-off
    server isn't unknown for that alone: on dev, near servers behind the baseline were cut off
    at about 60% of serves on every framing, and those serves were named right at 169 of 171
    (#189). The serve keeps the team's best guess in `server` with a `serve.conf` below 0.5,
@@ -668,11 +669,15 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    framings that miss, rally winners lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from which
    side and who receives. A formation counts without the receiver, whom a low camera often cuts
-   off, and then the receiver is unknown. Of two formations less than 7 s apart, only the later
-   one is a serve, because players also pass through formations on the way back to their places
-   (#233). Internally it also notes whether each team
-   stands on its starting sides, which hints at score parity. Players who lose track of the
-   score and teams that stack both make that hint wrong, so it only breaks a tie when the
+   off, and then the receiver is unknown. It also counts with only one near serving player in
+   view, when the far receiver is back and their partner is well in front. The far receiver then
+   gives the side. The near player is the server if they stand on that side for most of the
+   formation, and otherwise the server is unknown. When some frames show both near players, a
+   lone one must also stand nearer to the server's place to count as the server (#239). Of two
+   formations less than 7 s apart, only the later one is a serve, because players also pass
+   through formations on the way back to their places (#233). Internally it also notes whether
+   each team stands on its starting sides, which hints at score parity. Players who lose track
+   of the score and teams that stack both make that hint wrong, so it only breaks a tie when the
    appearance check can't tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the

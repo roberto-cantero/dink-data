@@ -54,10 +54,9 @@ class ServeCall(SeenServe):
     formation_start_t: float
     timed_by: Source = "formation"
     """What put the serve's time: the ball, or the formation alone."""
-    formation_rows: tuple[tuple[int, int, int | None, int], ...] = ()
+    formation_rows: tuple[tuple[int | None, int | None, int | None, int], ...] = ()
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
-    the formation's frames, for the colour rule. The receiver's is None where they are out of
-    view."""
+    the formation's frames, for the colour rule. The row of anyone out of view is None."""
     dropped_t: tuple[float, ...] = ()
     """The times of the formations dropped for this serve, which game mode needs for the pace."""
 
@@ -71,13 +70,14 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
     """Every serve in players.parquet, with the server and receiver its tracks name.
 
     `team_conf` is the formation's confidence times the share of formation frames whose server
-    or, when the server has no id, partner is named on the serving team. `conf` is the
-    formation's confidence times the share whose server id agrees. When the server has no id,
-    the partner's partner is the best guess and the server is unknown, with `conf` at most
-    `UNKNOWN_CONF` (`dinkdata.players.unknown`). The colour rule comes later
-    (`mark_colour_unknown`). A serve whose serving team has no id is left out. A receiver who is
-    never in view, or who is on the server's team, is unknown. Each serve's time comes from
-    `serve_time`, with `ball` when there is a ball track."""
+    is named on the serving team. The partner stands in for a server who is out of view in a
+    frame, or who has no id. `conf` is the formation's confidence times the share whose server
+    id agrees. When the server has no id or is never in view, the partner's partner is the best
+    guess and the server is unknown, with `conf` at most `UNKNOWN_CONF`
+    (`dinkdata.players.unknown`). The colour rule comes later (`mark_colour_unknown`). A serve
+    whose serving team has no id is left out. A receiver who is never in view, or who is on the
+    server's team, is unknown. Each serve's time comes from `serve_time`, with `ball` when there
+    is a ball track. A server who is never in view keeps the formation's time."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
@@ -106,9 +106,14 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
             player, n = votes.most_common(1)[0]
             return player, n / len(serve.stances)
 
-        def on_team(role: str, team: Team, serve=serve) -> float:
-            rows_ = [rows[i][getattr(s, role)] for i, s in serve.stances]
-            return sum(ids[r] is not None and team_of(ids[r]) == team for r in rows_) / len(rows_)
+        def on_team(team: Team, *, by_server: bool, serve=serve) -> float:
+            """The share of frames whose serving player is named on `team`: the server, or the
+            partner where the server is out of view or `by_server` is false."""
+            named_ids = []
+            for i, s in serve.stances:
+                person = s.server if by_server and s.server is not None else s.partner
+                named_ids.append(None if person is None else ids[rows[i][person]])
+            return sum(p is not None and team_of(p) == team for p in named_ids) / len(named_ids)
 
         server, agree = named("server")
         known = server is not None
@@ -118,15 +123,17 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
             if partner is None:
                 continue
             server, agree = PARTNER[partner], 0.0
-            team_agree = on_team("partner", team_of(server))
+            team_agree = on_team(team_of(server), by_server=False)
         else:
-            team_agree = on_team("server", team_of(server))
+            team_agree = on_team(team_of(server), by_server=True)
         conf = serve.conf * agree if known else min(serve.conf * agree, UNKNOWN_CONF)
         receiver, _ = named("receiver")
         if receiver is not None and team_of(receiver) == team_of(server):
             receiver = None
         views = []
         for i, s in serve.stances:
+            if s.server is None:
+                continue
             row = rows[i][s.server]
             views.append(
                 ServerView(t=float(t[row]), box=tuple(boxes[row]))  # type: ignore[arg-type]
@@ -153,8 +160,8 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
                 timed_by=when.source,
                 formation_rows=tuple(
                     (
-                        r[s.server],
-                        r[s.partner],
+                        None if s.server is None else r[s.server],
+                        None if s.partner is None else r[s.partner],
                         None if s.receiver is None else r[s.receiver],
                         r[s.receiver_partner],
                     )

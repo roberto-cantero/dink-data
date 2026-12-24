@@ -173,15 +173,17 @@ def formation_colours(
 ) -> list[FormationColours]:
     """Each serve's four people as mean colour features over the `COLOUR_FRAMES` formation
     frames nearest the serve, read from the video with the boxes and keypoints in
-    players.parquet. The receiving two are left out when those frames never show the receiver."""
+    players.parquet. A serving player those frames never show is None, and the receiving two are
+    left out when the frames never show the receiver."""
     frame = table.column("frame").to_numpy()
     boxes = np.asarray(table.column("box").to_pylist(), dtype=np.float64)
     keypoints = np.asarray(table.column("keypoints").to_pylist(), dtype=np.float64)
     out: list[FormationColours] = []
     with VideoReader(video, frames) as reader:
         for call in calls:
-            nearest = sorted(call.formation_rows, key=lambda r: abs(int(frame[r[0]]) - call.frame))
-            by_frame = {int(frame[r[0]]): r for r in nearest[:COLOUR_FRAMES]}
+            # The receiver's partner is the one person every formation frame shows.
+            nearest = sorted(call.formation_rows, key=lambda r: abs(int(frame[r[3]]) - call.frame))
+            by_frame = {int(frame[r[3]]): r for r in nearest[:COLOUR_FRAMES]}
             features: list[list[np.ndarray]] = [[], [], [], []]
             for seen in reader.iter_frames(min(by_frame), max(by_frame) + 1):
                 rows = by_frame.get(seen.index)
@@ -191,16 +193,15 @@ def formation_colours(
                     if r is None:
                         continue
                     features[k].append(colour_feature(seen.image, boxes[r], keypoints[r]))
-            serving, receiving = (
-                [np.mean(f, axis=0) for f in team if f] for team in (features[:2], features[2:])
-            )
+            server, partner, *receiving = (np.mean(f, axis=0) if f else None for f in features)
+            both_receiving = [f for f in receiving if f is not None]
             out.append(
                 FormationColours(
                     server=call.server,
                     receiver=call.receiver,
-                    serving=np.stack(serving),
-                    receiving=np.stack(receiving)
-                    if call.receiver is not None and len(receiving) == 2
+                    serving=(server, partner),
+                    receiving=np.stack(both_receiving)
+                    if call.receiver is not None and len(both_receiving) == 2
                     else None,
                 )
             )
