@@ -612,14 +612,24 @@ the picture's edge stays empty. The half of step 4 about bounces outside our cou
 event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
 the court, because it doesn't cross the net then either.
 
-`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
-filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 44% of filled
-frames were right. In a frame with no ball, `conf` is the share of dev rows with that best peak that
-had none, from 0.95 with no peak to 0.05 with a strong one. These values fit v1's scores, so a new
-version needs them checked, and the rallies and events stages can't rely on them until
-`REAL_DETECTION_CONF` is set for this tracker (#222).
+More clips didn't make the tracker better (#221). The same model was trained on half of the 67
+training clips and on all of them, twice each with other random choices. On the 38 dev clips, with
+linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to +0.017. Recall
+goes up by 0.011 and precision down by 0.012. The chosen version is v3, trained on all 67. It has
+F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rules tracker. The
+goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the balls, and
+62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right, so
+linking loses more of them than the network does. Other settings of the linking, chosen without
+some of the cameras, did no better on those cameras.
 
-`dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.3 to 0.98. A
+filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 on dev, where 20% of
+its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
+best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
+peaks fit v3's scores. A new version needs both checked, and the rallies and events stages can't
+rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+
+`dink run --ball-tracker v3` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
 its `ball.parquet`.
 

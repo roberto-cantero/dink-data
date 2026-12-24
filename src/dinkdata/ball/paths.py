@@ -67,13 +67,15 @@ MIN_POINTS = 3
 """The fewest peaks in a flight, enough for a curve."""
 
 SCORES = (0.0, 0.3, 0.5, 1.0)
-SHARE_RIGHT = (0.7, 0.75, 0.95, 0.98)
+SHARE_RIGHT = (0.3, 0.55, 0.97, 0.98)
 """`conf` of a linked peak by its score: the share of such rows within 10 px of the ball on the
-dev clips, rounded. A trained version whose scores mean something else needs new numbers."""
+dev clips, rounded. They fit the two trackers trained on all 67 clips, v3 and v5 (#221). v1's weak
+peaks were right more often. A new version whose scores mean something else needs new numbers."""
 BEST_PEAKS = (0.0, 0.05, 0.2, 0.4, 0.6)
 SHARE_EMPTY = (0.95, 0.83, 0.64, 0.32, 0.05)
 """`conf` of a frame with no ball by its best peak's score: the share of such dev rows that really
-had none, rounded. A strong peak that isn't in a path is mostly our ball at rest."""
+had none, rounded. They were set on v1. Numbers fitted to v3 and v5 were worse on cameras left out
+of the fit. A strong peak that isn't in a path is mostly our ball at rest."""
 
 REACH = MAX_GAP_FRAMES + 1
 """How many frames ahead the next peak of a path can be."""
