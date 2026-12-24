@@ -106,13 +106,15 @@ def half_labels(folder: Path, files: Sequence[LabelFile], seed: int) -> list[Lab
     """Half of the clips of `files`, with half of each camera setup's clips, for `dink ball train
     --half`. A video's clips stay together, and the same seed always picks the same videos."""
     catalog = CATALOG.read(folder / "catalog" / "catalog.parquet")
-    setup = {row.video_id: str(row.setup) for row in CATALOG.rows(catalog)}
-    clips = {file: len(_runs(BALL_LABELS.read(folder / file.path))) for file in files}
+    setup_of = {row.video_id: str(row.setup) for row in CATALOG.rows(catalog)}
+    clips = {file: len(_clip_rows(BALL_LABELS.read(folder / file.path))) for file in files}
     rng = np.random.default_rng(seed)
     half: list[LabelFile] = []
     seen = taken = 0
-    for name in sorted(set(setup[file.video_id] for file in files)):
-        group = sorted((f for f in files if setup[f.video_id] == name), key=lambda f: f.video_id)
+    for setup in sorted(set(setup_of[file.video_id] for file in files)):
+        group = sorted(
+            (f for f in files if setup_of[f.video_id] == setup), key=lambda f: f.video_id
+        )
         seen += sum(clips[file] for file in group)
         for pick in rng.permutation(len(group)):
             # Counting over all setups so far keeps an odd clip in each from adding up.
@@ -178,7 +180,7 @@ def _video_clips(
     judged = ~visible | column(rows, "clicked")
     xy = np.column_stack([column(rows, "x"), column(rows, "y")]).astype(float)
     clips = []
-    for part in _runs(rows):
+    for part in _clip_rows(rows):
         middle = float(column(rows, "t")[part[len(part) // 2]])
         empty = empty_court(video, times, middle)
         crop = court_crop(ball_view(camera, (empty.shape[1], empty.shape[0])), width, height)
@@ -203,7 +205,7 @@ def _video_clips(
     return clips
 
 
-def _runs(rows: pa.Table) -> list[np.ndarray]:
+def _clip_rows(rows: pa.Table) -> list[np.ndarray]:
     """The row numbers of each clip, a run of consecutive frames."""
     index = column(rows, "frame")
     return np.split(np.arange(len(index)), np.flatnonzero(np.diff(index) != 1) + 1)
