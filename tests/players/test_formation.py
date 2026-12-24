@@ -2,9 +2,10 @@
 
 import pytest
 
-from dinkdata.court.zones import Point
+from dinkdata.court.zones import NET_Y, Point
 from dinkdata.players.formation import (
     KITCHEN_FT,
+    LONE_KITCHEN_FT,
     MIN_SERVE_GAP_S,
     RECEIVER_FT,
     People,
@@ -86,10 +87,57 @@ def test_a_lone_receiving_player_between_back_and_front_is_no_formation():
     assert stance([*NEAR_SERVES_RIGHT[:2], (5.0, 1.0)]) is None
 
 
-def test_a_missing_serving_player_is_no_formation():
-    """Without the server nothing can name them or time the hit."""
-    assert stance(NEAR_SERVES_RIGHT[1:]) is None
-    assert stance([NEAR_SERVES_RIGHT[0], *NEAR_SERVES_RIGHT[2:]]) is None
+def test_a_near_server_whose_partner_is_out_of_view_is_still_the_server():
+    """A low camera often cuts off a near player. The far receiver is back with their partner in
+    front, so the near team serves, to the receiver's side. The one near player stands on that
+    side, so they are the server."""
+    server, _, receiver, receiver_partner = NEAR_SERVES_RIGHT
+    found = stance([server, receiver, receiver_partner])
+    assert found is not None
+    assert (found.half, found.side) == ("near", "right")
+    assert (found.server, found.partner) == (0, None)
+    assert (found.receiver, found.receiver_partner) == (1, 2)
+
+
+def test_a_near_partner_alone_leaves_the_server_out_of_view():
+    """The one near player stands on the other side from the serve, so they are the partner."""
+    found = stance(NEAR_SERVES_RIGHT[1:])
+    assert found is not None
+    assert (found.half, found.side) == ("near", "right")
+    assert (found.server, found.partner) == (None, 0)
+    assert (found.receiver, found.receiver_partner) == (1, 2)
+
+
+def test_a_lone_near_player_on_the_left_serves_to_the_far_left():
+    found = stance([(5.0, 43.0), (15.0, -1.0), (5.0, 14.0)])
+    assert found is not None
+    assert (found.half, found.side, found.server) == ("near", "left", 0)
+
+
+def test_a_lone_near_player_who_isnt_back_is_no_formation():
+    """18 ft from the net is not where a serving player stands."""
+    assert stance([(15.0, 40.0), *NEAR_SERVES_RIGHT[2:]]) is None
+
+
+def test_a_lone_near_player_needs_the_far_partner_well_in_front():
+    """With one serving player seen, the far pair carries the whole reading, so their partner
+    must stand closer to the net than with both seen."""
+    receiver, y = NEAR_SERVES_RIGHT[2], NET_Y - LONE_KITCHEN_FT
+    assert stance([(15.0, 43.0), receiver, (15.0, y + 0.1)]) is not None
+    assert stance([(15.0, 43.0), receiver, (15.0, y - 0.1)]) is None
+    assert stance([(15.0, 43.0), (5.0, 43.0), receiver, (15.0, y - 0.1)]) is not None
+
+
+def test_a_lone_near_player_and_no_far_receiver_is_no_formation():
+    """Nothing gives the side without the receiver."""
+    assert stance([NEAR_SERVES_RIGHT[0], NEAR_SERVES_RIGHT[3]]) is None
+
+
+def test_a_lone_far_player_is_no_formation():
+    """The camera stands behind the near baseline, so the edge never cuts off a far player. A
+    far player missing is a missed detection, and the rule for a lone server is near only."""
+    assert stance(FAR_SERVES_LEFT[1:]) is None
+    assert stance([FAR_SERVES_LEFT[0], *FAR_SERVES_LEFT[2:]]) is None
 
 
 def test_a_serving_pair_with_nobody_across_the_net_is_no_formation():
@@ -230,3 +278,36 @@ def test_a_serve_keeps_the_times_of_the_formations_dropped_for_it():
     assert len(kept) < len(every)
     assert sorted(kept + dropped) == pytest.approx(every, abs=0.11)
     assert all(t < s.t for s in serves for t in s.dropped_t)
+
+
+NEAR_SERVER_ONLY = [NEAR_SERVES_RIGHT[0], *NEAR_SERVES_RIGHT[2:]]
+NEAR_PARTNER_ONLY = NEAR_SERVES_RIGHT[1:]
+
+
+def test_a_near_partner_who_drops_out_of_view_keeps_one_serve():
+    timeline = frames(
+        [(0.0, 1.0, NEAR_SERVES_RIGHT), (1.0, 4.0, NEAR_SERVER_ONLY), (4.0, 10.0, RALLY)]
+    )
+    (serve,) = find_serves(timeline, lead=1.0)
+    assert (serve.half, serve.side) == ("near", "right")
+    assert serve.conf == pytest.approx(1.0)
+    assert {s.server for _, s in serve.stances} == {0}
+    assert {s.partner for _, s in serve.stances} == {1, None}
+
+
+def test_a_lone_player_who_steps_over_the_centre_line_is_one_person_in_one_role():
+    """The only near player drifts from the left to the right of centre for half a second. They
+    are one person, so the run gives them the role of most of its frames."""
+    over: list[Point] = [(10.5, 43.0), *NEAR_SERVES_RIGHT[2:]]
+    timeline = frames([(0.0, 2.0, NEAR_PARTNER_ONLY), (2.0, 2.5, over), (2.5, 8.0, RALLY)])
+    (serve,) = find_serves(timeline, lead=1.0)
+    assert {(s.server, s.partner) for _, s in serve.stances} == {(None, 0)}
+
+
+def test_a_lone_player_keeps_the_place_they_had_beside_their_partner():
+    """Both near players stand right of the centre line, and the server drops out of view. The
+    one left is still the partner, by where they stood when both were seen."""
+    both: list[Point] = [(18.0, 43.0), (11.0, 43.0), *NEAR_SERVES_RIGHT[2:]]
+    timeline = frames([(0.0, 1.0, both), (1.0, 3.0, both[1:]), (3.0, 8.0, RALLY)])
+    (serve,) = find_serves(timeline, lead=1.0)
+    assert {(s.server, s.partner) for _, s in serve.stances} == {(0, 1), (None, 0)}

@@ -5,10 +5,13 @@ baseline. On the receiving team the receiver stands behind the baseline, diagona
 server, and the receiver's partner waits in front of them, often at the kitchen line. `stance`
 reads that formation from one frame's foot points in court feet. A low camera often cuts off the
 near receiver, so the receiver may be missing: their partner alone in front of a team that
-stands back still says who serves and from which side. Everyone else must be seen. The server's
-id and the time of the hit come from the serving players. A receiver with no partner in view
-says little: on dev that reading named the wrong half or side at 18 of the 21 serves it found
-whose half gold gives, because the team that stands back may also be receiving (#233).
+stands back still says who serves and from which side. It cuts off a near serving player just
+as often, so one of those two may be missing instead. The far receiver, back with their partner
+in front, then says who serves and from which side (#239). The near player who is left is the
+server when they stand on that side, and otherwise the server is out of view. A receiver with no
+partner in view says little: on dev that reading named the wrong half or side at 18 of the 21
+serves it found whose half gold gives, because the team that stands back may also be receiving
+(#233).
 
 `find_serves` finds runs of frames with the same formation, and a run that lasts long enough is
 a serve. Players also pass through formations between rallies, on the way back to their places.
@@ -20,12 +23,13 @@ The formation lasts past the serve hit: the serving team waits for the return to
 the receiver only runs to the kitchen after the return. So the serve is put `lead` seconds
 before the run's last frame.
 
-All constants but `SERVE_LEAD_S` were tuned together on dev rally gold (K6, #233) with a grid.
-The score is the F1 of detected serves paired one to one with gold serves within 3 s, on 14 of
-the 19 calibrated dev cameras (602 gold serves). The pick scores 0.792, and the F1 values below
-change one constant and keep the others. The top of the grid is flat, and settings with a
-higher `KITCHEN_FT` name the wrong half more often. The other 5 cameras were scored once, for
-the final pick. Test stays the held-out check.
+All constants but `SERVE_LEAD_S` and `LONE_KITCHEN_FT` were tuned together on dev rally gold
+(K6, #233) with a grid, before a lone near serving player counted. The score is the F1 of
+detected serves paired one to one with gold serves within 3 s, on 14 of the 19 calibrated dev
+cameras (602 gold serves). The pick scores 0.792, and the F1 values below change one constant
+and keep the others. The top of the grid is flat, and settings with a higher `KITCHEN_FT` name
+the wrong half more often. The other 5 cameras were scored once, for the final pick. Test stays
+the held-out check.
 
 Court coordinates follow docs/COURT.md, and sides follow `serve_check.split_server`: each
 player's own left and right. Every threshold is in feet or seconds of frame time, never pixels.
@@ -33,6 +37,7 @@ player's own left and right. Every threshold is in feet or seconds of frame time
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from statistics import median
 
 from dinkdata.contracts.common import Side
 from dinkdata.court.zones import CENTRE_X, NET_Y, Half, Point, other_half
@@ -53,6 +58,12 @@ the receiver, and a far partner often reads several feet too deep. Tuned on dev 
 over 15 to 21: F1 is 0.774 at 17 and 0.795 at 21, which names the wrong half more often. It must
 stay below `RECEIVER_FT`, or one player could count as both back and in front. It is above
 `DEEP_FT`, so now and then both halves fit, and `stance` then reads no formation."""
+LONE_KITCHEN_FT = 14.0
+"""`KITCHEN_FT` when only one near serving player is seen. That frame shows one player fewer, so
+the far pair must look more clearly like a receiver and their partner. Tried on dev (#239) from
+12 to 20, and the F1 is flat: 0.798 at 12, 0.802 at 14, 0.803 at 17 and 0.806 at 20. 14 was
+picked by hand after full runs, because fewer settled rally winners were right above it: 37 of
+42 at 14, 35 of 41 at 17 and 34 of 41 at 20. The same serves chose it and scored it."""
 MIN_FORMATION_S = 1.25
 """A formation must hold this long to count as a serve, from its first frame to its last.
 Tuned on dev (#233) over 0.5 to 2.0, and it kept its value from #160: F1 is 0.781 at 1.0 and
@@ -89,8 +100,10 @@ class Stance:
     """The serving team's half."""
     side: Side
     """The server's side."""
-    server: int
-    partner: int
+    server: int | None
+    """None when the server is out of view. Then the partner is seen."""
+    partner: int | None
+    """None when the server's partner is out of view. Then the server is seen."""
     receiver: int | None
     """None when the receiver is out of view, or the detector missed them."""
     receiver_partner: int
@@ -132,19 +145,58 @@ def _serving_from(feet: Sequence[Point], half: Half) -> Stance | None:
     """The formation with the team on `half` serving, or None when the feet don't fit it."""
     by_half = halves(feet)
     serving, receiving = by_half[half], by_half[other_half(half)]
-    if len(serving) != 2 or not all(_from_net(feet[i]) >= DEEP_FT for i in serving):
+    if not serving or not all(_from_net(feet[i]) >= DEEP_FT for i in serving):
         return None
+    lone = len(serving) == 1
+    kitchen = LONE_KITCHEN_FT if lone else KITCHEN_FT
     back = [i for i in receiving if _from_net(feet[i]) >= RECEIVER_FT]
-    front = [i for i in receiving if _from_net(feet[i]) <= KITCHEN_FT]
+    front = [i for i in receiving if _from_net(feet[i]) <= kitchen]
     if len(front) != 1 or len(back) != len(receiving) - 1:
+        return None
+    if lone and (half == "far" or not back):
         return None
     receiver = back[0] if back else None
     if receiver is not None:
         side = _side(feet[receiver], other_half(half))
     else:  # the receiver stands on the other side from their partner
         side = "left" if _side(feet[front[0]], other_half(half)) == "right" else "right"
-    s, p = split_server([feet[i][0] for i in serving], half, side)
-    return Stance(half, side, serving[s], serving[p], receiver, front[0])
+    server: int | None
+    partner: int | None
+    if lone:
+        on_side = _side(feet[serving[0]], half) == side
+        server, partner = (serving[0], None) if on_side else (None, serving[0])
+    else:
+        s, p = split_server([feet[i][0] for i in serving], half, side)
+        server, partner = serving[s], serving[p]
+    return Stance(half, side, server, partner, receiver, front[0])
+
+
+def _settle_lone(
+    frames: Sequence[People], run: Sequence[tuple[int, Stance]]
+) -> tuple[tuple[int, Stance], ...]:
+    """The run with each lone serving player in one role. `stance` takes the role from the side
+    of the centre line, frame by frame, so one person who steps over it would count as two.
+    Where the run also shows both players, a lone one is whoever stood nearer to that place.
+    Otherwise the run shows one person, in the role of most of its frames."""
+    both = [(i, s) for i, s in run if s.server is not None and s.partner is not None]
+    servers = sum(s.server is not None for _, s in run)
+    at = {}
+    if both:
+        for role in ("server", "partner"):
+            at[role] = median(frames[i].feet[getattr(s, role)][0] for i, s in both)
+    settled = []
+    for i, s in run:
+        if s.server is None or s.partner is None:
+            person = s.partner if s.server is None else s.server
+            assert person is not None
+            if both:
+                x = frames[i].feet[person][0]
+                serves = abs(x - at["server"]) <= abs(x - at["partner"])
+            else:
+                serves = servers > len(run) / 2
+            s = replace(s, server=person if serves else None, partner=None if serves else person)
+        settled.append((i, s))
+    return tuple(settled)
 
 
 def _drop_too_close(serves: list[FoundServe]) -> list[FoundServe]:
@@ -186,7 +238,7 @@ def find_serves(frames: Sequence[People], *, lead: float = SERVE_LEAD_S) -> list
                     half=run[0][1].half,
                     side=run[0][1].side,
                     formation_start_t=first.t,
-                    stances=tuple(run),
+                    stances=_settle_lone(frames, run),
                     conf=len(run) / sampled,
                 )
             )

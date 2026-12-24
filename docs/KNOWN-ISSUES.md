@@ -134,6 +134,24 @@ The prototype's problems are summarised in ADR 0001.
   serves within 3 s and added none with the right half and side, because the team that stands
   back may also be receiving. A time match alone can't show that, so check the half and
   side when tuning on it.
+- One near serving player out of view (#239): on low cameras, 56% of serves were missed when the
+  server or their partner was out of view, against 15% when only the receiver was. So a
+  formation now also counts with one near serving player, when the far receiver is back and
+  their partner stands at most 14 ft from the net. With formation times, on the same 14
+  cameras, found within 3 s went from 475 to 485 of 602 (79% to 81%), and from 172 to 181 of 240
+  (72% to 75%) on low cameras. Correct stayed level, 79.4% to 79.8%. The rule finds 13 new serves,
+  all with the right half and side, and 11 of them are on two low cameras. It loses 3. In two, a
+  formation with one near player during the rally drops the real serve before it by the 7 s
+  rule. In the third, frames with one near player read the other side and split a short
+  formation. Near serves whose server is unknown went from 5 of 24 to 6 of 25.
+- How sure #239's gain is: when the limit is picked again on 13 cameras and scored on the one left
+  out, found is still higher, at 485 to 489, but correct is 79.0% to 79.3%, no better than before.
+  The 14 ft limit was picked after seeing the tune results.
+- What is left after #239, on the 14 tune cameras: 117 gold serves are still missed. In 51 a
+  player is missing for half the window or more, 34 of them on low cameras. In 49 all four are
+  seen but no formation lasts long enough. In 17 the formation is found more than 3 s off. Of
+  the 123 false serves, 97 are between rallies. Many near players are fully outside the picture,
+  which only the camera's place can fix.
 
 ## K7 · A false or missed first serve swaps ids
 

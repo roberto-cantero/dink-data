@@ -318,3 +318,104 @@ def test_a_games_last_rally_stops_where_the_next_games_first_formation_starts():
     assert first.end_t == 86.0
     assert first.end_frame < second.start_frame
     assert first.rallies[-1].winner_team is None
+
+
+# One near serving player out of view (#239) ------------------------------------------------
+
+SERVER_ONLY = [NEAR_RIGHT[0], *NEAR_RIGHT[2:]]
+PARTNER_ONLY = NEAR_RIGHT[1:]
+
+
+def ball_leaving(x: float, start_t: float) -> BallSeen:
+    """A ball that flies away from a box at `x`, 20 px tall, from `start_t` on."""
+    step = 20.0 * (NEAR_BOXES + AWAY_BOXES)
+    clock = np.round(np.arange(0.0, 8.0, 0.1), 3)
+    t = np.round(start_t + np.arange(6) / 10, 3)
+    return BallSeen(
+        frame=np.round(t * 10).astype(int),
+        t=t,
+        x=np.full(6, x),
+        y=10.0 - step * np.arange(6),
+        clock_frame=np.arange(len(clock)),
+        clock_t=clock,
+    )
+
+
+def test_a_server_out_of_view_is_unknown_and_named_from_the_partner():
+    table = players([(3.0, PARTNER_ONLY, ["p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert (serve.server, serve.receiver, serve.side, serve.half) == ("p1", "p3", "right", "near")
+    assert not serve.server_known
+    assert serve.team_conf == pytest.approx(1.0)
+    assert all(rows[0] is None and rows[1] is not None for rows in serve.formation_rows)
+
+
+def test_a_server_whose_partner_is_out_of_view_is_known():
+    table = players([(3.0, SERVER_ONLY, ["p1", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    (serve,) = serve_calls(table)
+    assert (serve.server, serve.receiver) == ("p1", "p3")
+    assert serve.server_known
+    assert serve.team_conf == pytest.approx(1.0)
+    assert all(rows[0] is not None and rows[1] is None for rows in serve.formation_rows)
+
+
+def test_a_server_in_view_for_part_of_the_formation_keeps_the_team_sure():
+    """The server is seen for 1 s of 4. Their partner shows the team in the other frames, so
+    only the server's identity is unsure."""
+    table = players(
+        [(1.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (3.0, PARTNER_ONLY, ["p2", "p3", "p4"])]
+        + [(5.0, RALLY, [None] * 4)]
+    )
+    (serve,) = serve_calls(table)
+    assert serve.server == "p1"
+    assert serve.conf == pytest.approx(0.25)
+    assert serve.team_conf == pytest.approx(1.0)
+
+
+def test_a_lone_partner_with_no_id_leaves_the_serve_out():
+    table = players([(3.0, PARTNER_ONLY, [None, "p3", "p4"]), (5.0, RALLY, [None] * 4)])
+    assert serve_calls(table) == []
+
+
+def test_a_server_out_of_view_keeps_the_formations_time():
+    """The ball leaves the partner's box here, but the partner didn't serve, so there is no
+    flight to time the serve by."""
+    ball = ball_leaving(5.0, 1.5)
+    ids = ["p1", "p2", "p3", "p4"]
+    (seen,) = serve_calls(
+        players([(3.0, SERVER_ONLY, ["p1", "p3", "p4"]), (5.0, RALLY, ids)]), ball
+    )
+    (unseen,) = serve_calls(
+        players([(3.0, PARTNER_ONLY, ["p2", "p3", "p4"]), (5.0, RALLY, ids)]), ball
+    )
+    assert (seen.timed_by, unseen.timed_by) == ("ball", "formation")
+
+
+def test_serves_with_one_serving_player_seen_still_make_a_game():
+    """Every near serve shows only the server's partner, so half the servers are unknown."""
+    ids = ["p1", "p2", "p3", "p4"]
+    ends = [(PARTNER_ONLY, ["p2", "p3", "p4"]), (FAR_LEFT, ["p3", "p4", "p1", "p2"])]
+    spans = [s for i in range(10) for s in ((3.0, *ends[i % 2]), (15.0, RALLY, ids))]
+    calls = serve_calls(players(spans))
+    assert [c.server_known for c in calls] == [False, True] * 5
+    (run,) = label_runs(calls)
+    assert run.type == "game"
+    (game,) = build_games(calls, TIMES, None, last_t=180.0)
+    assert [r.serve.server for r in game.rallies] == ["p1", "p3"] * 5
+    assert [r.winner_team for r in game.rallies] == ["B", "A"] * 4 + ["B", None]
+    assert all(r.conf == pytest.approx(0.9) for r in game.rallies[:-1])
+
+
+def test_a_games_last_rally_stops_at_a_next_game_that_opens_with_the_server_out_of_view():
+    """The teams switch ends, and team B's partner is alone in view at the next two serves."""
+    ids = ["p1", "p2", "p3", "p4"]
+    switched = ["p4", "p1", "p2"]
+    table = players(
+        [(3.0, NEAR_RIGHT, ids), (15.0, RALLY, ids), (3.0, FAR_LEFT, ["p3", "p4", "p1", "p2"])]
+        + [(15.0, RALLY, ids), (3.0, PARTNER_ONLY, switched), (15.0, RALLY, ids)]
+        + [(3.0, PARTNER_ONLY, switched), (15.0, RALLY, ids)]
+    )
+    first, second = build_games(serve_calls(table), TIMES, None, last_t=72.0)
+    assert [len(g.rallies) for g in (first, second)] == [2, 2]
+    assert first.end_frame < second.start_frame
+    assert {r.serve.server for r in second.rallies} == {"p3"}
