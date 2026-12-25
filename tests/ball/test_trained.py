@@ -126,6 +126,11 @@ def test_a_ball_on_an_overlay_is_never_reported(tmp_path, model):
     assert places and all(x >= 318 for x, _, _ in places)
 
 
+def test_a_calibration_for_another_video_size_is_refused(tmp_path, untrained):
+    with pytest.raises(ValueError, match="calibrated at 960x540"):
+        track(tmp_path, untrained, (), seconds=0.5, camera=drawn_camera("dtl_high"))
+
+
 def test_one_ball_with_two_equal_top_pixels_is_one_peak():
     """A GPU's short floats often give neighbouring pixels the same score."""
     import torch
@@ -171,7 +176,7 @@ def near(rows: pa.Table, *shots: Shot) -> np.ndarray:
 
 
 def test_a_ball_that_passes_in_front_of_a_person_is_kept(tmp_path, model):
-    """K14: the rules tracker loses a ball that touches a player in the picture."""
+    """The rule-based tracker this one replaced lost a ball that touched a player (K14)."""
 
     def person(image: np.ndarray, t: float) -> None:
         left = round(230 + 30 * t)
@@ -375,6 +380,53 @@ def test_a_peak_that_hardly_moves_is_never_the_ball(score, jitter):
     assert [r.visible for r in rows] == flying.tolist()
     for i in np.flatnonzero(flying):
         assert [rows[i].x, rows[i].y] == pytest.approx(ball[i].tolist())
+
+
+K14_HEADS = {
+    "walks at 2.5 ft/s": (75, 180, [(0, 0)], 3.0),
+    "jumps between pixels and stays 2 s": (75, 135, [(-4, -4), (0, 0), (6, 2)], 0.0),
+    "is first seen as the ball arrives": (60, 180, [(0, 0)], 0.0),
+}
+"""The frames a head is there, how its peak jumps, and the pixels it moves in a frame. A ball is
+about 9 px wide here, so 3 px a frame is 2.5 ft/s."""
+
+
+@pytest.mark.xfail(strict=True, reason="K14: these heads are still taken for the ball")
+@pytest.mark.parametrize(("start", "end", "jumps", "speed"), K14_HEADS.values(), ids=K14_HEADS)
+def test_a_head_that_looks_like_a_moving_ball_is_never_the_ball(start, end, jumps, speed):
+    k = np.arange(180)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    head = ball[59] + (4, 4) + np.column_stack([speed * (k - 59), 0 * k])
+    head += np.array(jumps)[k % len(jumps)]
+    head[(k < start) | (k >= end)] = np.nan
+    ball[(k < 5) | (k >= 60)] = np.nan
+    assert max(i for i, r in enumerate(two_peaks(ball, head, 0.8)) if r.visible) <= 61
+
+
+def test_a_smash_away_from_a_low_camera_is_found_though_its_path_bends_up():
+    """Above the camera's height, a ball that flies away drops towards the horizon ever slower."""
+    camera = drawn_camera("dtl_low", 1.0)
+    t = np.arange(14) / 30
+    points = np.column_stack([10 + 0 * t, 30 - 60 * t, 8 - 10 * t - 32.2 * t**2 / 2])
+    xy = court_to_image(camera, points, video_size=(1920, 1080))
+    assert all(r.visible for r in linked(xy, np.full(14, True)))
+
+
+def test_one_soft_dink_along_the_cameras_line_is_found():
+    """It lasts 0.6 s and rises 81 px. The ball isn't seen for 1 s before and after it."""
+    s = np.arange(-30, 48) / 18
+    flying = (s >= 0) & (s < 1)
+    ball = np.column_stack([900 - 7 * s, 450 - 4 * 81 * s * (1 - s)])
+    rows = linked(ball, flying)
+    assert np.mean([r.visible for r, up in zip(rows, flying, strict=True) if up]) >= 0.8
+
+
+@pytest.mark.xfail(strict=True, reason="K14: a place the ball keeps coming back to looks still")
+def test_soft_dinks_along_the_cameras_line_are_found():
+    """Each goes up and down by 40 px in the same place, as seen from behind the baseline."""
+    s = np.arange(300) % 30 / 30
+    ball = np.column_stack([np.full(300, 960.0), 500 - 4 * 40 * s * (1 - s)])
+    assert np.mean([r.visible for r in linked(ball, np.full(300, True))]) >= 0.8
 
 
 def dead_ball(rest: int) -> np.ndarray:

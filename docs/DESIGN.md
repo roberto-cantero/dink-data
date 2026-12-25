@@ -593,7 +593,7 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
-gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker.
+gives v1 F1 0.759 at 10 px, against 0.691 for the rule-based tracker it replaced (#222).
 
 Linking (#220) does step 4 and brings v1 to F1 0.799 on the same clips: 88% of what it reports is
 right and it finds 73% of the balls. Its settings were chosen on those clips. Settings chosen
@@ -604,12 +604,14 @@ turn. A step that stands still costs more than its peak adds, whatever the score
 peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
 can jump between the network's pixels and look fast. So a ball that hardly moves is often missed.
 Before the step below, 58% of those were found, against 80% of the balls that move at least 1 ft in
-a quarter of a second. A path is cut into flights where it turns sharply. The flights then follow
-the net rule and the gap filling of the rules tracker below, with two differences. The search runs
-again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
-which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces
-outside our court waits for the event spotter here too. The net rule also drops our own ball when it
-is rolled back or lies beside the court, because it doesn't cross the net then either.
+a quarter of a second. A path is cut into flights where it turns sharply. Flights that can be one
+ball are grouped, and a group never seen over our net is dropped as a neighbour's. The search then
+runs again without the peaks of dropped flights, so a neighbour's ball can't hide ours. A ball on a
+court behind ours can look like it is over our net, so it stays. The net rule also drops our own
+ball when it is rolled back or lies beside the court, because it doesn't cross the net then either.
+The half of step 4 about bounces outside our court waits for the event spotter. A short gap is
+filled with the curves on its two sides, but one in which the ball flew out over the picture's edge
+stays empty.
 
 After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
 the net or behind a player moves like a head, so the search leaves it out. But a head was there
@@ -631,12 +633,12 @@ training clips and on all of them, with two seeds each. A seed also picks the ha
 clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to
 +0.017. Recall goes up by 0.011 and precision down by 0.012. On the 6 low-camera videos all 67 clips
 gained 0.040 F1 (0.002 to 0.066), but two seeds are few. The numbers in this paragraph are without
-the step above. The chosen version is v3, all 67 clips with the first seed. The second seed's is v5.
-v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rules
-tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the
-balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right,
-and linking loses more of them (129) than the network misses (87). Other settings of the linking,
-chosen without some of the cameras, did no better on those cameras.
+the step above. The version chosen then was v3, all 67 clips with the first seed. The second seed's
+is v5. v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the
+rule-based tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds
+85% of the balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved
+peaks is right, and linking loses more of them (129) than the network misses (87). Other settings of
+the linking, chosen without some of the cameras, did no better on those cameras.
 
 Pretraining made the tracker more precise (#203). The rules tracker ran on 88 train games, and the
 model first learned from its sure rows, up to 10 clips of 16 frames a game. Only the rows where v3
@@ -655,10 +657,10 @@ v5's seed. With all the steps above, on the 38 dev clips at 10 px:
 Both seeds gain 0.021 F1, with a 95% interval from -0.024 to +0.060 over the dev videos. Low cameras
 don't gain. The interval is wide because 18 clips get better and 5 worse, and one of the 5 loses 53
 balls. There the network's best peak is on the ball in the frames checked, and the linking drops it.
-For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking, which
-was set on earlier versions, now loses more balls than the network. Rallies, serves and reels don't change
-by more than their intervals. v7 is the version to use next. It is v3's seed, so it wasn't picked
-between the two for its score.
+For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking,
+which was set on earlier versions, now loses more balls than the network. Rallies, serves and reels
+don't change by more than their intervals. v7 is the version `dink run` uses (#222). It is v3's
+seed, so it wasn't picked between the two for its score.
 
 Refitting the linking for v7 and v9 didn't give settings to keep (#203). Inside gold rallies v7
 already has precision 0.934 and recall 0.900 at 10 px, against 0.858 and 0.885 for v3. Outside them
@@ -676,27 +678,41 @@ filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 o
 its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
 best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
 peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
-cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or
-more are right 95% of the time, against 91% for v3, so the values stay. The rallies and events
-stages can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or more are right
+95% of the time, against 91% for v3, so the values stay.
 
-`dink run --ball-tracker v7` picks a trained version. The rules tracker below stays the default
-until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
-its `ball.parquet`.
+The rallies and events stages use only real detections: visible rows that aren't filled, with a
+`conf` of at least `dinkdata.ball.REAL_DETECTION_CONF`. It is 0.47, the lowest value from which at
+least 95% of those rows are right on the 38 dev clips (#222). The 95% interval over the dev videos is
+91% to 98%. High cameras have 97%, low ones 92% and diagonal ones 91%. A new version needs a new
+value: v9 gives 0.48 and v3 0.71.
 
-The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
-from the calibration, and links them into flights with constant acceleration. A flight ends at a
-hit or a bounce, where its curve breaks. A flight shorter than 4 ball widths or slower than
-4 ft/s, measured through the ball's width at that place, is dropped as a person, a paddle or a
-ball that rolls or is carried. Flights that can be one ball are grouped, and a group never seen over our net is
-dropped as a neighbour's. A ball on a court behind ours can look like it is over our net, so it
-stays, and the second half of rule 4, bounces outside our court, waits for the event spotter.
-`conf` combines how well the flight fits a curve, its length and the blob's contrast.
-`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection.
-Two fixed versions were scored once on 19 dev clips, one from each calibrated dev camera, and the
-better one was kept. The other, tuned on 36 train clips, added a fall rule and a size gate and
-scored lower on dev. Claude labelled the clips and Robby reviewed them (ADR 0022).
-The tracker loses a ball that touches a player in the picture, so most hits fall in a gap.
+On the 24 dev videos, with every stage run again after it, v7 replaced the rules tracker (#222):
+
+| Metric | Rules | v7 |
+|---|---|---|
+| Ball F1 at 10 px | 0.672 | 0.882 |
+| Hit F1 | 0.209 | 0.251 |
+| Bounce F1 | 0.150 | 0.270 |
+| Rallies with both ends within 0.5 s | 0.097 | 0.102 |
+| Reel clips with the whole rally | 0.793 | 0.913 |
+
+Ball F1 gains by more than its interval on low, high and diagonal cameras. The changes in rallies
+are within theirs. Three things are worse. The median error of the balls found goes from 1.13 to
+1.29 px, and on high cameras from 1.08 to 1.29 px, which is more than the interval. At 5 px it goes
+from 1.06 to 1.26 px and at 20 px from 1.16 to 1.31 px, also more than the interval. High cameras
+get worse at both, and low ones at 5 px. On low cameras 5 of 7 rally winners are right in games
+without score deviations, against 7 of 8. Rallies are longer, so fewer clips fit in a reel's 90 s:
+5.2 a reel, against 6.8.
+
+`dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
+A missing model file stops a run that would track the ball, before any stage starts, and the message
+says how to get it. `ball_tracker.txt` in a run's folder names the version that made its
+`ball.parquet`.
+
+Until #222 a tracker without a model did this step (#155). It linked moving blobs the size of a ball
+into flights. It lost a ball that touched a player in the picture, so most hits fell in a gap. Its
+runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parquet` can still be read.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
 
@@ -767,16 +783,15 @@ The tracker loses a ball that touches a player in the picture, so most hits fall
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the last
    ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
-   interpolated, and above a confidence floor, because a background-subtraction tracker also
-   finds paddles and people. The end never passes the start of the next serve formation, in its
+   interpolated, and above a confidence floor, because the tracker sometimes takes a head or a
+   paddle for the ball (K14). The end never passes the start of the next serve formation, in its
    game or the next one. Without `ball.parquet`, or with no gap, the rally runs to the next
    formation. No rally runs longer than 60 s, so a game's last rally ends in the break. Gold
    ends a rally at the deciding moment and the ball often rolls on in view, so this end is
    usually late on purpose: every event must fall inside the rally. This end is the one the
-   game log keeps. The events stage doesn't move it (section 6.8, #214). The
-   floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting value of 0.5, kept
-   because its version scored better on dev (#155). The gap is tuned on dev (#188), and the
-   eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+   game log keeps. The events stage doesn't move it (section 6.8, #214). The floor is the ball
+   stage's `REAL_DETECTION_CONF` (section 6.5). The gap is tuned on dev (#188), and the eval table
+   reports both end rules (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
@@ -798,7 +813,7 @@ players outside the frame at the serve and partners swapping ids. The appearance
 5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
    10 frames, perspective bends the path of a ball near the camera by more than a ball width.
    A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
-   The tracker loses most balls at a hit (K14), so where the curves of two flights meet within a
+   The tracker often loses the ball at a hit (K14), so where the curves of two flights meet within a
    gap is a candidate too, and so is a flight's open end. A bounce can only push the ball up,
    so an upward kick reads as a bounce. A wrist within about 3 ft of the ball raises the hit
    probability and picks the hitter. A ball that stops inside the picture of the net is a net

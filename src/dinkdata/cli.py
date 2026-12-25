@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Annotated, cast
 
 import typer
 
+from dinkdata.ball import DEFAULT_TRACKER
 from dinkdata.run.commit import git_commit
 
 if TYPE_CHECKING:
@@ -555,10 +556,9 @@ def run_pipeline(
     ball_tracker: Annotated[
         str,
         typer.Option(
-            help="rules: the tracker that needs no model. Or a trained version, such as v1, read "
-            "from models/ball/ in --folder."
+            help="The version of the ball tracker, such as v1, read from models/ball/ in --folder."
         ),
-    ] = "rules",
+    ] = DEFAULT_TRACKER,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -573,6 +573,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_model,
         check_tracker,
         default_run_id,
         open_run,
@@ -599,7 +600,8 @@ def run_pipeline(
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)
 
-        def check() -> None:
+        def check(will_run: list[str]) -> None:
+            check_model(ctx, will_run)
             if flag := check_camera(ctx):
                 flags.append(flag)
 

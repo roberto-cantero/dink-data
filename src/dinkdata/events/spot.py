@@ -2,8 +2,8 @@
 
 A ball in flight follows a smooth curve. A hit, a bounce or the net changes its velocity at
 once, so a candidate is a frame where the curves fitted on each side disagree. Each side is a
-quadratic over up to SIDE_FRAMES frames, as gravity bends the path. The tracker loses most
-balls at a hit (K14), so a hit usually sits in a gap between two flights. When the two
+quadratic over up to SIDE_FRAMES frames, as gravity bends the path. The tracker often loses
+the ball at a hit (K14), so a hit usually sits in a gap between two flights. When the two
 flights' curves meet inside the gap, the meeting point is a candidate. A flight's start or end
 that meets no other flight is a candidate too: the ball left or reached a paddle, the net or
 the floor.
@@ -26,7 +26,6 @@ import pyarrow as pa
 
 from dinkdata.ball import REAL_DETECTION_CONF
 from dinkdata.ball.flights import MEET
-from dinkdata.ball.tracklets import MAX_MISS_S
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.tables import column
 from dinkdata.events.view import CourtView
@@ -38,6 +37,9 @@ ball near the camera bends with perspective, and over 10 frames a quadratic miss
 by more than a ball width. Over 5 it misses by a fraction."""
 MIN_SIDE_POINTS = 3
 """Fewer points than this on a side give no velocity worth comparing."""
+MAX_MISS_S = 0.12
+"""A longer gap with no sure ball ends a flight. The value is from the rule-based tracker, which
+never linked across a longer one. It hasn't been tuned for the trained tracker."""
 KICK_S = 0.1
 """A kick is how far apart the two sides' curves get this long after the candidate."""
 KICK_BALLS = 1.0
@@ -143,7 +145,7 @@ def candidates_table(candidates: Sequence[Candidate]) -> pa.Table:
 
 
 def _flights(rows: np.ndarray, times: np.ndarray) -> list[np.ndarray]:
-    """Runs of sure rows with no gap longer than the tracker links across."""
+    """Runs of sure rows with no gap longer than MAX_MISS_S."""
     if not len(rows):
         return []
     breaks = np.flatnonzero(np.diff(times[rows]) > MAX_MISS_S) + 1

@@ -1,8 +1,8 @@
-"""Flights: the smooth pieces of a ball's path, and what is true of them for any tracker.
+"""Flights: the smooth pieces of a ball's path, and what is true of them however they are found.
 
-A ball between two contacts follows a smooth curve, and a flight is the points on it. Both
-trackers cut their points into flights, each in its own way, and share the rest: which flights
-can be one ball, which are a neighbour's, and how a short gap is filled.
+A ball between two contacts follows a smooth curve, and a flight is the points on it. `paths` cuts
+the ball's path into flights. This module says which flights can be one ball, which are a
+neighbour's, and how a short gap is filled.
 
 Lengths are in ball widths and times are frame timestamps, so they don't depend on the video's
 size or its frame rate. Only the longest gap to fill is a number of frames.
@@ -48,16 +48,14 @@ class Flight:
 F = TypeVar("F", bound=Flight)
 
 
-def curve_at(t: Sequence[float], xy: Sequence[np.ndarray], at: float | np.ndarray) -> np.ndarray:
-    """The curve through the points, at time `at`: a constant-acceleration fit, or a constant
-    velocity through 2 points. Gives (2,) for one time and (N, 2) for N."""
+def curve_at(t: Sequence[float], xy: Sequence[np.ndarray], at: np.ndarray) -> np.ndarray:
+    """The curve through the points, (N, 2) at N times: a constant-acceleration fit, or a constant
+    velocity through 2 points."""
     times = np.asarray(t) - t[-1]
     degree = min(2, len(times) - 1)
     powers = np.vander(times, degree + 1)
     weights, *_ = np.linalg.lstsq(powers, np.asarray(xy), rcond=None)
-    return (
-        np.vander(np.atleast_1d(at) - t[-1], degree + 1).dot(weights).reshape(np.shape(at) + (2,))
-    )
+    return np.vander(at - t[-1], degree + 1) @ weights
 
 
 def our_flights(tracks: Sequence[F], view: BallView) -> list[F]:

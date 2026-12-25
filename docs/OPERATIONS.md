@@ -167,7 +167,7 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   run holds only train games, each with `ball.parquet`, `ball_tracker.txt` and `backgrounds/`, made
   with `--stages background,ball`. It takes up to 10 clips of 16 frames from each game. Commit
   `fa12ea7` on `main` has the rules tracker that made `rules-train-203`. Check it out to make another
-  such run once the rules tracker is gone (#222).
+  such run, because #222 deleted that tracker.
 - `--sure-check v3` keeps only the sure rows where v3 has its best peak. Use it, because about 1 in
   7 sure rows is wrong, and many of those are heads.
 - `--start-from <version>` starts from the weights of a version in `models/ball/`. To pretrain,
@@ -181,7 +181,9 @@ Upload the finished model before you delete the pod:
 rclone copy data/r2/models/ball/v2 r2:dinkdata/models/ball/v2 --immutable --exclude resume.pt
 ```
 
-To use it on a Mac, copy it into `data/r2/` and name it in the run:
+`dink run` uses the version in `DEFAULT_TRACKER` (`src/dinkdata/ball/__init__.py`), and stops when
+it is about to track the ball and that model isn't in `data/r2/`. A run that doesn't track the ball
+needs no model. Copy a version there once, and name it in the run if it isn't the default:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/models/ball/v2 data/r2/models/ball/v2
@@ -192,14 +194,18 @@ uv run dink run <video_id> --run-id <run_id> --ball-tracker v2
 ```
 
 Pass the same `--ball-tracker` every time you run that run id again. Without it, `dink run` tracks
-the ball again with the rules tracker and replaces the trained tracker's `ball.parquet`.
+the ball again with the default version and replaces the `ball.parquet` that is there.
+
+The same happens to a run from the rule-based tracker, which #222 deleted. Its `ball_tracker.txt`
+says `rules` or is missing. That ball can't be made again, so name the stages you want with
+`--stages`, or use a new run id.
 
 A finished ball stage isn't run again under the same run id. So a run made before a change to the
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
 `--stages ball` once.
 
-`dink run` warns when a run uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set
-for one yet. Don't tune rallies on such a run.
+`dink run` warns when the ball isn't the default version's, because `REAL_DETECTION_CONF` is set for
+that version. Don't tune rallies on such a run.
 
 ## The pod template
 
