@@ -124,9 +124,12 @@ reads and writes the bucket directly.
 
 The `Backup` workflow (`.github/workflows/backup.yml`) runs every day at 04:17 UTC and can be
 started by hand from the Actions tab. It copies `labels/` and `cameras/` from `dinkdata` to
-`dinkdata-backup` inside R2 with `--immutable`. It never deletes, and it fails if a file it
-already backed up has changed. The repo is public, so its log shows only totals. Videos,
-runs and models aren't backed up.
+`dinkdata-backup` inside R2 with `--checksum --immutable`, so it compares size and hash, not
+dates. It never deletes or overwrites. Then it checks that `dinkdata` still has every backed-up
+file. The run fails if one has changed or is missing. The repo is public, so its log shows only
+counted messages with the file paths cut out. To see which files failed, Robby runs the same
+`rclone check` with a short-lived token that can read both buckets. Videos, runs and models
+aren't backed up.
 
 ## Ids
 

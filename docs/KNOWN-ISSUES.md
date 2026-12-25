@@ -24,6 +24,7 @@ The prototype's problems are summarised in ADR 0001.
 | K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
+| K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -376,6 +377,17 @@ Three more limits of v0, to follow up after #156:
 - v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
   the two dev games no stat ships, because more than 15% of rallies are left out of each count
   (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
+
+## K17 · The nightly backup fails on unchanged files
+
+- Where: `.github/workflows/backup.yml`, and `put_if` in `src/dinkdata/data/r2.py`
+- What: `put_if` uploads through boto3, which stores no modified time. rclone then falls back to
+  each bucket's own upload date, which is always later in the backup. With `--immutable` alone,
+  every such file failed from the night after it was first copied. The first 10 failed on
+  6 December 2026, and the count grew to 353 by 16 December. All had matching size and hash. New
+  files were still copied. The errors also printed file paths in the public log.
+- Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
+  that no backed-up file is missing or changed, and the log cuts out the paths.
 
 ## Entry format
 
