@@ -523,7 +523,7 @@ def test_a_ball_from_the_deleted_rules_tracker_is_tracked_again(synthetic_clip, 
     assert tracker.read_text() == f"{DEFAULT_TRACKER}\n"
 
 
-def test_dink_run_says_whose_ball_it_keeps(synthetic_clip, tmp_path):
+def test_dink_run_says_whose_ball_it_keeps_and_warns_about_another(synthetic_clip, tmp_path):
     from typer.testing import CliRunner
 
     from dinkdata.cli import app
@@ -539,12 +539,14 @@ def test_dink_run_says_whose_ball_it_keeps(synthetic_clip, tmp_path):
         return result.output
 
     message = f"ball.parquet is from the {{}}, not the trained tracker {DEFAULT_TRACKER}"
+    warning = f"REAL_DETECTION_CONF is set for the trained tracker {DEFAULT_TRACKER}, not the {{}}"
     first = run("background,ball")
     assert "ball.parquet is from" not in first and "WARNING" not in first
-    run("ball", "--ball-tracker", OTHER_TRACKER)
+    other = run("ball", "--ball-tracker", OTHER_TRACKER)
+    assert warning.format(f"trained tracker {OTHER_TRACKER}") in other
     kept = run("background")
-    assert message.format(f"trained tracker {OTHER_TRACKER}") in kept
+    assert message.format(f"trained tracker {OTHER_TRACKER}") in kept and "WARNING" in kept
     tracker.write_text("rules\n")
     kept = run("background")
-    assert message.format("rules tracker") in kept
+    assert message.format("rules tracker") in kept and warning.format("rules tracker") in kept
     assert tracker.read_text() == "rules\n", "a run without the ball stage keeps the old ball"

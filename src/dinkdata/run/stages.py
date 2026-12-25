@@ -205,12 +205,20 @@ def _same_tracker(ctx: RunContext) -> bool:
 
 def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
     """Say when `only` leaves out the ball stage and ball.parquet is from another tracker than
-    the one this run asks for."""
+    the one this run asks for, and warn when the ball this run uses isn't the default tracker's,
+    because `REAL_DETECTION_CONF` is set for that one."""
     keeps = only is not None and "ball" not in only and (ctx.out / BALL_FILE).exists()
     if keeps and not _same_tracker(ctx):
         ctx.log(
             f"ball.parquet is from the {_tracker_name(_ball_from(ctx))}, not the "
             f"{_tracker_name(ctx.ball_tracker)}. Add ball to --stages to track the ball again"
+        )
+    used = _ball_from(ctx) if keeps else ctx.ball_tracker
+    if used != DEFAULT_TRACKER:
+        ctx.log(
+            f"WARNING: REAL_DETECTION_CONF is set for the {_tracker_name(DEFAULT_TRACKER)}, not "
+            f"the {_tracker_name(used)}, so the rallies and events stages may count a wrong ball "
+            "as sure. Don't use this run to tune rallies"
         )
 
 
@@ -367,7 +375,7 @@ def open_run(
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
-    in `folder`. `ball_tracker` is a trained version, whose model is in `folder` too."""
+    in `folder`. `ball_tracker` is a trained version, whose model `check_model` looks for."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:

@@ -204,6 +204,9 @@ A finished ball stage isn't run again under the same run id. So a run made befor
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
 `--stages ball` once.
 
+`dink run` warns when the ball isn't the default version's, because `REAL_DETECTION_CONF` is set for
+that version. Don't tune rallies on such a run.
+
 ## The pod template
 
 The template was made once with this command. Change it with

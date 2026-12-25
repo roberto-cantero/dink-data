@@ -633,12 +633,12 @@ training clips and on all of them, with two seeds each. A seed also picks the ha
 clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to
 +0.017. Recall goes up by 0.011 and precision down by 0.012. On the 6 low-camera videos all 67 clips
 gained 0.040 F1 (0.002 to 0.066), but two seeds are few. The numbers in this paragraph are without
-the step above. The version chosen then was v3, all 67 clips with the first seed. The second seed's is v5.
-v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rule-based
-tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the
-balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right,
-and linking loses more of them (129) than the network misses (87). Other settings of the linking,
-chosen without some of the cameras, did no better on those cameras.
+the step above. The version chosen then was v3, all 67 clips with the first seed. The second seed's
+is v5. v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the
+rule-based tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds
+85% of the balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved
+peaks is right, and linking loses more of them (129) than the network misses (87). Other settings of
+the linking, chosen without some of the cameras, did no better on those cameras.
 
 Pretraining made the tracker more precise (#203). The rules tracker ran on 88 train games, and the
 model first learned from its sure rows, up to 10 clips of 16 frames a game. Only the rows where v3
@@ -657,10 +657,10 @@ v5's seed. With all the steps above, on the 38 dev clips at 10 px:
 Both seeds gain 0.021 F1, with a 95% interval from -0.024 to +0.060 over the dev videos. Low cameras
 don't gain. The interval is wide because 18 clips get better and 5 worse, and one of the 5 loses 53
 balls. There the network's best peak is on the ball in the frames checked, and the linking drops it.
-For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking, which
-was set on earlier versions, now loses more balls than the network. Rallies, serves and reels don't change
-by more than their intervals. v7 is the version `dink run` uses (#222). It is v3's seed, so it wasn't picked
-between the two for its score.
+For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking,
+which was set on earlier versions, now loses more balls than the network. Rallies, serves and reels
+don't change by more than their intervals. v7 is the version `dink run` uses (#222). It is v3's
+seed, so it wasn't picked between the two for its score.
 
 Refitting the linking for v7 and v9 didn't give settings to keep (#203). Inside gold rallies v7
 already has precision 0.934 and recall 0.900 at 10 px, against 0.858 and 0.885 for v3. Outside them
@@ -678,8 +678,8 @@ filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 o
 its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
 best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
 peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
-cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or
-more are right 95% of the time, against 91% for v3, so the values stay.
+cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or more are right
+95% of the time, against 91% for v3, so the values stay.
 
 The rallies and events stages use only real detections: visible rows that aren't filled, with a
 `conf` of at least `dinkdata.ball.REAL_DETECTION_CONF`. It is 0.47, the lowest value from which at
@@ -697,8 +697,11 @@ On the 24 dev videos, with every stage run again after it, v7 replaced the rules
 | Rallies with both ends within 0.5 s | 0.097 | 0.102 |
 | Reel clips with the whole rally | 0.793 | 0.913 |
 
-Every camera setup gains at 10 px. Two things are worse. The median error of the balls found goes from
-1.13 to 1.29 px. Rallies are longer, so fewer clips fit in a reel's 90 s: 5.2 a reel, against 6.8.
+Ball F1 gains by more than its interval on low, high and diagonal cameras. The changes in rallies
+are within theirs. Three things are worse. The median error of the balls found goes from 1.13 to
+1.29 px, and on high cameras from 1.08 to 1.29 px, which is more than the interval. On low cameras 5
+of 7 rally winners are right in games without score deviations, against 7 of 8. Rallies are longer,
+so fewer clips fit in a reel's 90 s: 5.2 a reel, against 6.8.
 
 `dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
 A missing model file stops a run that would track the ball, before any stage starts, and the message

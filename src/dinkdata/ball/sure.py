@@ -41,8 +41,8 @@ from dinkdata.video.reader import TOLERANCE
 CLIP_FRAMES = 16
 """Short, so that the memory for a clip of 2 s holds 4 moments of play instead of 1."""
 SURE_CONF = 0.5
-"""The least `conf` of a sure row. It belongs to the rules tracker's `conf`, so it stays the same
-when `REAL_DETECTION_CONF` is set for a trained tracker."""
+"""The least `conf` of a sure row. It belongs to the rules tracker's `conf`, so it
+doesn't follow `REAL_DETECTION_CONF`, which is set for the trained tracker."""
 SURE_SHARE = 0.5
 """The least share of a clip's frames that must be sure."""
 
