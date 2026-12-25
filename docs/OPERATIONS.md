@@ -187,14 +187,15 @@ the ball again with the default version and replaces the `ball.parquet` that is 
 
 The same happens to a run from the rule-based tracker, which #222 deleted. Its `ball_tracker.txt`
 says `rules` or is missing. That ball can't be made again, so name the stages you want with
-`--stages`, or use a new run id.
+`--stages`, or use a new run id. The default version's model must be there even when `--stages`
+leaves out the ball stage.
 
 A finished ball stage isn't run again under the same run id. So a run made before a change to the
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
 `--stages ball` once.
 
-`dink run` warns about the ball it uses, because `REAL_DETECTION_CONF` isn't set for the trained
-tracker yet (#222). Don't tune rallies on such a run.
+`dink run` warns when it uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set for
+one yet (#222). Don't tune rallies on such a run.
 
 ## The pod template
 

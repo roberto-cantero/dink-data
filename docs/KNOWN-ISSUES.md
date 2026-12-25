@@ -308,8 +308,9 @@ The prototype's problems are summarised in ADR 0001.
   The linking picks the peaks that move like a ball, so a moving head can win when no ball is in
   flight. These heads can still be picked. Each was tried in made-up clips on the three synthetic
   cameras, with a head that scores 0.8:
-  - A far head that walks across the picture at 2.5 ft/s or more, slower than a walk, almost always
-    becomes the ball. At 1.25 ft/s or less it never does. A head that scores 0.4 needs 3 ft/s.
+  - A far head that crosses the picture at 2.5 ft/s or more almost always becomes the ball. That is
+    slower than a walk. From the high camera 2 ft/s is enough. At 1.25 ft/s or less it never does.
+    A head that scores 0.4 needs 3 ft/s.
   - On a low camera a near head is seen over our net too, and 0.6 ft/s is enough.
   - A still head whose peak jumps between the network's pixels, if it stays less than about 3 s, or
     shows in only about half to three quarters of the frames.

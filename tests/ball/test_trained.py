@@ -403,6 +403,24 @@ def test_a_head_that_looks_like_a_moving_ball_is_never_the_ball(start, end, jump
     assert max(i for i, r in enumerate(two_peaks(ball, head, 0.8)) if r.visible) <= 61
 
 
+def test_a_smash_away_from_a_low_camera_is_found_though_its_path_bends_up():
+    """Above the camera's height, a ball that flies away drops towards the horizon ever slower."""
+    camera = drawn_camera("dtl_low", 1.0)
+    t = np.arange(14) / 30
+    points = np.column_stack([10 + 0 * t, 30 - 60 * t, 8 - 10 * t - 32.2 * t**2 / 2])
+    xy = court_to_image(camera, points, video_size=(1920, 1080))
+    assert all(r.visible for r in linked(xy, np.full(14, True)))
+
+
+def test_one_soft_dink_along_the_cameras_line_is_found():
+    """It lasts 0.6 s and rises 81 px. The ball isn't seen for 1 s before and after it."""
+    s = np.arange(-30, 48) / 18
+    flying = (s >= 0) & (s < 1)
+    ball = np.column_stack([900 - 7 * s, 450 - 4 * 81 * s * (1 - s)])
+    rows = linked(ball, flying)
+    assert np.mean([r.visible for r, up in zip(rows, flying, strict=True) if up]) >= 0.8
+
+
 @pytest.mark.xfail(strict=True, reason="K14: a place the ball keeps coming back to looks still")
 def test_soft_dinks_along_the_cameras_line_are_found():
     """Each goes up and down by 40 px in the same place, as seen from behind the baseline."""
