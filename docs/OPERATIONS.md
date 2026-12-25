@@ -167,7 +167,7 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   run holds only train games, each with `ball.parquet`, `ball_tracker.txt` and `backgrounds/`, made
   with `--stages background,ball`. It takes up to 10 clips of 16 frames from each game. Commit
   `fa12ea7` on `main` has the rules tracker that made `rules-train-203`. Check it out to make another
-  such run once the rules tracker is gone (#222).
+  such run, because #222 deleted that tracker.
 - `--sure-check v3` keeps only the sure rows where v3 has its best peak. Use it, because about 1 in
   7 sure rows is wrong, and many of those are heads.
 - `--start-from <version>` starts from the weights of a version in `models/ball/`. To pretrain,
@@ -203,9 +203,6 @@ says `rules` or is missing. That ball can't be made again, so name the stages yo
 A finished ball stage isn't run again under the same run id. So a run made before a change to the
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
 `--stages ball` once.
-
-`dink run` warns when it uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set for
-one yet (#222). Don't tune rallies on such a run.
 
 ## The pod template
 

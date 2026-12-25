@@ -633,7 +633,7 @@ training clips and on all of them, with two seeds each. A seed also picks the ha
 clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to
 +0.017. Recall goes up by 0.011 and precision down by 0.012. On the 6 low-camera videos all 67 clips
 gained 0.040 F1 (0.002 to 0.066), but two seeds are few. The numbers in this paragraph are without
-the step above. The chosen version is v3, all 67 clips with the first seed. The second seed's is v5.
+the step above. The version chosen then was v3, all 67 clips with the first seed. The second seed's is v5.
 v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rule-based
 tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the
 balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right,
@@ -659,7 +659,7 @@ don't gain. The interval is wide because 18 clips get better and 5 worse, and on
 balls. There the network's best peak is on the ball in the frames checked, and the linking drops it.
 For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking, which
 was set on earlier versions, now loses more balls than the network. Rallies, serves and reels don't change
-by more than their intervals. v7 is the version to use next. It is v3's seed, so it wasn't picked
+by more than their intervals. v7 is the version `dink run` uses (#222). It is v3's seed, so it wasn't picked
 between the two for its score.
 
 Refitting the linking for v7 and v9 didn't give settings to keep (#203). Inside gold rallies v7
@@ -680,8 +680,12 @@ best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The v
 peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
 cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or
 more are right 95% of the time, against 91% for v3, so the values stay.
-`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection. The
-rallies and events stages can't rely on it until it is set for the trained tracker (#222).
+
+The rallies and events stages use only real detections: visible rows that aren't filled, with a
+`conf` of at least `dinkdata.ball.REAL_DETECTION_CONF`. It is 0.47, the lowest value from which at
+least 95% of those rows are right on the 38 dev clips (#222). The 95% interval over the dev videos is
+91% to 98%. High cameras have 97%, low ones 92% and diagonal ones 91%. A new version needs a new
+value: v9 gives 0.48 and v3 0.71.
 
 `dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
 A missing model file stops a run that would track the ball, before any stage starts, and the message
@@ -761,16 +765,15 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the last
    ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
-   interpolated, and above a confidence floor, because a background-subtraction tracker also
-   finds paddles and people. The end never passes the start of the next serve formation, in its
+   interpolated, and above a confidence floor, because the tracker sometimes takes a head or a
+   paddle for the ball (K14). The end never passes the start of the next serve formation, in its
    game or the next one. Without `ball.parquet`, or with no gap, the rally runs to the next
    formation. No rally runs longer than 60 s, so a game's last rally ends in the break. Gold
    ends a rally at the deciding moment and the ball often rolls on in view, so this end is
    usually late on purpose: every event must fall inside the rally. This end is the one the
-   game log keeps. The events stage doesn't move it (section 6.8, #214). The
-   floor is the ball stage's `REAL_DETECTION_CONF`, the untuned starting value of 0.5, kept
-   because its version scored better on dev (#155). The gap is tuned on dev (#188), and the
-   eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+   game log keeps. The events stage doesn't move it (section 6.8, #214). The floor is the ball
+   stage's `REAL_DETECTION_CONF` (section 6.5). The gap is tuned on dev (#188), and the eval table
+   reports both end rules (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
