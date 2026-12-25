@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from dinkdata.ball import DEFAULT_TRACKER
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.candidates import CANDIDATES
@@ -61,7 +62,19 @@ def write_inputs(root: Path, clip: Path, *, uploaded_at: datetime | None = None)
         setup="dtl_low", split="dev", fetched=True, notes=None,
     )  # fmt: skip
     CATALOG.write(CATALOG.table([row]), folder / "catalog" / "catalog.parquet")
-    return {"folder": folder, "videos": videos}
+    paths = {"folder": folder, "videos": videos}
+    tiny_model(paths, DEFAULT_TRACKER)
+    return paths
+
+
+def tiny_model(paths: dict, version: str) -> None:
+    """An untrained ball tracker, too small to find anything."""
+    from dinkdata.ball.network import HeatMapNet, NetworkConfig, save_network
+
+    config = NetworkConfig(frames=3, height=24, width=40, channels=4)
+    folder = paths["folder"] / "models" / "ball" / version
+    folder.mkdir(parents=True)
+    save_network(folder / "model.pt", HeatMapNet(config), config)
 
 
 def fit_camera(paths: dict) -> dict:
@@ -148,16 +161,8 @@ def test_the_stage_list_is_the_contracts_and_background_comes_before_ball():
     assert next(s for s in STAGES if s.name == "background").outputs == ("backgrounds",)
 
 
-def test_players_and_the_trained_ball_tracker_use_the_gpu(synthetic_clip, tmp_path):
-    paths = write_inputs(tmp_path, synthetic_clip)
-    tiny_model(paths, "v1")
-
-    def gpu_stages(**kwargs) -> list[str]:
-        ctx = opened(paths, **kwargs)
-        return [s.name for s in STAGES if s.on_gpu(ctx)]
-
-    assert gpu_stages() == ["players"]
-    assert gpu_stages(ball_tracker="v1") == ["players", "ball"]
+def test_players_and_ball_use_the_gpu():
+    assert [s.name for s in STAGES if s.uses_gpu] == ["players", "ball"]
 
 
 def test_the_run_takes_its_device_and_image_tag_from_the_machine(
@@ -417,75 +422,71 @@ def test_reels_copied_from_another_run_are_made_again_under_this_run(synthetic_c
     assert reels and all(r.mp4 and r.mp4.path.startswith("runs/r2/") for r in reels)
 
 
-def tiny_model(paths: dict, version: str) -> None:
-    """An untrained ball tracker, too small to find anything."""
-    from dinkdata.ball.network import HeatMapNet, NetworkConfig, save_network
-
-    config = NetworkConfig(frames=3, height=24, width=40, channels=4)
-    folder = paths["folder"] / "models" / "ball" / version
-    folder.mkdir(parents=True)
-    save_network(folder / "model.pt", HeatMapNet(config), config)
+OTHER_TRACKER = "v1"
+"""A version that isn't the default."""
 
 
-def test_a_missing_ball_model_stops_dink_run_and_says_how_to_get_it(synthetic_clip, tmp_path):
+@pytest.mark.parametrize("option", [[], ["--ball-tracker", "v9"]], ids=["default", "v9"])
+def test_a_missing_ball_model_stops_dink_run_and_says_how_to_get_it(
+    synthetic_clip, tmp_path, option
+):
     from typer.testing import CliRunner
 
     from dinkdata.cli import app
 
     paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
-    args = ["run", VIDEO_ID, "--run-id", "r1", "--ball-tracker", "v9"]
+    shutil.rmtree(paths["folder"] / "models")
+    args = ["run", VIDEO_ID, "--run-id", "r1", *option]
     result = CliRunner().invoke(app, [*args, *(f"--{k}={v}" for k, v in paths.items())])
     assert result.exit_code == 1
     message = " ".join(result.output.split())
-    assert "rclone copy r2:dinkdata/models/ball/v9" in message
-    assert "--ball-tracker rules" in message
+    version = option[1] if option else DEFAULT_TRACKER
+    assert f"rclone copy r2:dinkdata/models/ball/{version} " in message
     assert not (paths["folder"] / "runs").exists()
 
 
-def test_a_ball_tracker_name_that_isnt_a_version_is_refused(synthetic_clip, tmp_path):
+@pytest.mark.parametrize("name", ["../v1", "rules"])
+def test_a_ball_tracker_name_that_isnt_a_version_is_refused(synthetic_clip, tmp_path, name):
     paths = write_inputs(tmp_path, synthetic_clip)
-    with pytest.raises(RunInputError, match="rules, or a trained version such as v1"):
-        opened(paths, ball_tracker="../v1")
+    with pytest.raises(RunInputError, match="must be a trained version such as v1, not"):
+        opened(paths, ball_tracker=name)
+
+
+def ball_lines(paths: dict, **kwargs) -> list[str]:
+    """What the ball stage says when `dink run` reaches it."""
+    lines: list[str] = []
+    ctx = opened(paths, log=lines.append, **kwargs)
+    ball_stages = [s for s in STAGES if s.name in ("background", "ball")]
+    info = replace(run_info(ctx), device="mps")
+    run_stages(ball_stages, ctx, out=ctx.out, info=info, log=lines.append)
+    return [line for line in lines if line.startswith("ball: ")]
 
 
 def test_the_ball_tracker_option_picks_the_tracker_and_changing_it_tracks_again(
     synthetic_clip, tmp_path
 ):
     paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
-    tiny_model(paths, "v1")
-    ball_stages = [s for s in STAGES if s.name in ("background", "ball")]
-
-    def run(**kwargs) -> list[str]:
-        lines: list[str] = []
-        ctx = opened(paths, log=lines.append, **kwargs)
-        info = replace(run_info(ctx), device="mps")
-        run_stages(ball_stages, ctx, out=ctx.out, info=info, log=lines.append)
-        return [line for line in lines if line.startswith("ball: ")]
-
-    def device() -> str | None:
-        record = load(RunRecord, paths["folder"] / "runs" / "r1" / VIDEO_ID / "run.json")
-        return next(s.device_type for s in record.stages if s.name == "ball")
-
+    tiny_model(paths, OTHER_TRACKER)
     skipped = ["ball: ball.parquet already there, skipped"]
-    assert "ball: running" in run()
-    assert device() == "cpu"
-    assert run() == skipped
-    lines = run(ball_tracker="v1")
-    assert lines[:2] == ["ball: running", "ball: using the trained tracker v1"]
-    assert device() == "mps"
-    assert run(ball_tracker="v1") == skipped
-    assert "ball: running" in run()
+    started = ["ball: running", f"ball: using the trained tracker {DEFAULT_TRACKER}"]
+    assert ball_lines(paths)[:2] == started
+    record = load(RunRecord, paths["folder"] / "runs" / "r1" / VIDEO_ID / "run.json")
+    assert next(s.device_type for s in record.stages if s.name == "ball") == "mps"
+    assert ball_lines(paths) == skipped
+    other = ball_lines(paths, ball_tracker=OTHER_TRACKER)
+    assert other[:2] == ["ball: running", f"ball: using the trained tracker {OTHER_TRACKER}"]
+    assert ball_lines(paths, ball_tracker=OTHER_TRACKER) == skipped
+    assert ball_lines(paths)[:2] == started
 
 
-def test_a_ball_file_from_before_the_option_counts_as_the_rules_tracker(synthetic_clip, tmp_path):
+@pytest.mark.parametrize("name", ["rules\n", None], ids=["named", "from before the name"])
+def test_a_ball_from_the_deleted_rules_tracker_is_tracked_again(synthetic_clip, tmp_path, name):
     paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
-    ctx = opened(paths)
-    ball_stages = [s for s in STAGES if s.name in ("background", "ball")]
-    run_stages(ball_stages, ctx, out=ctx.out, info=run_info(ctx), log=quiet)
-    (ctx.out / "ball_tracker.txt").unlink()
-    lines: list[str] = []
-    run_stages(ball_stages, ctx, out=ctx.out, info=run_info(ctx), log=lines.append)
-    assert "ball: running" not in lines
+    ball_lines(paths)
+    tracker = paths["folder"] / "runs" / "r1" / VIDEO_ID / "ball_tracker.txt"
+    tracker.unlink() if name is None else tracker.write_text(name)
+    assert "ball: running" in ball_lines(paths)
+    assert tracker.read_text() == f"{DEFAULT_TRACKER}\n"
 
 
 def test_dink_run_says_whose_ball_it_keeps_and_warns_about_a_trained_one(synthetic_clip, tmp_path):
@@ -494,21 +495,23 @@ def test_dink_run_says_whose_ball_it_keeps_and_warns_about_a_trained_one(synthet
     from dinkdata.cli import app
 
     paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
-    tiny_model(paths, "v1")
+    tiny_model(paths, OTHER_TRACKER)
+    tracker = paths["folder"] / "runs" / "r1" / VIDEO_ID / "ball_tracker.txt"
 
-    def run(stages: str, tracker: str) -> str:
-        args = ["run", VIDEO_ID, "--run-id", "r1", "--stages", stages, "--ball-tracker", tracker]
+    def run(stages: str, *option: str) -> str:
+        args = ["run", VIDEO_ID, "--run-id", "r1", "--stages", stages, *option]
         result = CliRunner().invoke(app, [*args, *(f"--{k}={v}" for k, v in paths.items())])
         assert result.exit_code == 0, result.output
         return result.output
 
-    message = "ball.parquet is from the rules tracker, not the trained tracker v1"
+    message = f"ball.parquet is from the {{}}, not the trained tracker {DEFAULT_TRACKER}"
     warning = "Don't use this run to tune rallies"
-    first = run("background,ball", "rules")
-    assert message not in first and warning not in first
-    kept = run("background", "v1")
-    assert message in kept and warning not in kept
-    assert message not in run("background", "rules")
-    trained = run("ball", "v1")
-    assert message not in trained and warning in trained
-    assert warning in run("background", "rules"), "v1's ball is kept"
+    first = run("background,ball")
+    assert "ball.parquet is from" not in first and warning in first
+    run("ball", "--ball-tracker", OTHER_TRACKER)
+    kept = run("background")
+    assert message.format(f"trained tracker {OTHER_TRACKER}") in kept and warning in kept
+    tracker.write_text("rules\n")
+    kept = run("background")
+    assert message.format("rules tracker") in kept and warning not in kept
+    assert tracker.read_text() == "rules\n", "a run without the ball stage keeps the old ball"

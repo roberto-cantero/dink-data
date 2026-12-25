@@ -593,7 +593,7 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
-gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker.
+gives v1 F1 0.759 at 10 px, against 0.691 for the rule-based tracker it replaced (#222).
 
 Linking (#220) does step 4 and brings v1 to F1 0.799 on the same clips: 88% of what it reports is
 right and it finds 73% of the balls. Its settings were chosen on those clips. Settings chosen
@@ -604,12 +604,14 @@ turn. A step that stands still costs more than its peak adds, whatever the score
 peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
 can jump between the network's pixels and look fast. So a ball that hardly moves is often missed.
 Before the step below, 58% of those were found, against 80% of the balls that move at least 1 ft in
-a quarter of a second. A path is cut into flights where it turns sharply. The flights then follow
-the net rule and the gap filling of the rules tracker below, with two differences. The search runs
-again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
-which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces
-outside our court waits for the event spotter here too. The net rule also drops our own ball when it
-is rolled back or lies beside the court, because it doesn't cross the net then either.
+a quarter of a second. A path is cut into flights where it turns sharply. Flights that can be one
+ball are grouped, and a group never seen over our net is dropped as a neighbour's. The search then
+runs again without the peaks of dropped flights, so a neighbour's ball can't hide ours. A ball on a
+court behind ours can look like it is over our net, so it stays. The net rule also drops our own
+ball when it is rolled back or lies beside the court, because it doesn't cross the net then either.
+The half of step 4 about bounces outside our court waits for the event spotter. A short gap is
+filled with the curves on its two sides, but one in which the ball flew out over the picture's edge
+stays empty.
 
 After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
 the net or behind a player moves like a head, so the search leaves it out. But a head was there
@@ -632,7 +634,7 @@ clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval f
 +0.017. Recall goes up by 0.011 and precision down by 0.012. On the 6 low-camera videos all 67 clips
 gained 0.040 F1 (0.002 to 0.066), but two seeds are few. The numbers in this paragraph are without
 the step above. The chosen version is v3, all 67 clips with the first seed. The second seed's is v5.
-v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rules
+v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rule-based
 tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the
 balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right,
 and linking loses more of them (129) than the network misses (87). Other settings of the linking,
@@ -643,26 +645,17 @@ filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 o
 its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
 best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
 peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
-cameras left out of the fit. A new version needs both checked, and the rallies and events stages
-can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+cameras left out of the fit. A new version needs both checked.
+`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection. The
+rallies and events stages can't rely on it until it is set for the trained tracker (#222).
 
-`dink run --ball-tracker v3` picks a trained version. The rules tracker below stays the default
-until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
-its `ball.parquet`.
+`dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
+A missing model file stops the run and says how to get it. `ball_tracker.txt` in a run's folder
+names the version that made its `ball.parquet`.
 
-The first version has no model (#155). It finds moving blobs the size a ball can be at that pixel,
-from the calibration, and links them into flights with constant acceleration. A flight ends at a
-hit or a bounce, where its curve breaks. A flight shorter than 4 ball widths or slower than
-4 ft/s, measured through the ball's width at that place, is dropped as a person, a paddle or a
-ball that rolls or is carried. Flights that can be one ball are grouped, and a group never seen over our net is
-dropped as a neighbour's. A ball on a court behind ours can look like it is over our net, so it
-stays, and the second half of rule 4, bounces outside our court, waits for the event spotter.
-`conf` combines how well the flight fits a curve, its length and the blob's contrast.
-`dinkdata.ball.REAL_DETECTION_CONF` is the `conf` from which a row counts as a real detection.
-Two fixed versions were scored once on 19 dev clips, one from each calibrated dev camera, and the
-better one was kept. The other, tuned on 36 train clips, added a fall rule and a size gate and
-scored lower on dev. Claude labelled the clips and Robby reviewed them (ADR 0022).
-The tracker loses a ball that touches a player in the picture, so most hits fall in a gap.
+Until #222 a tracker without a model did this step (#155). It linked moving blobs the size of a ball
+into flights. It lost a ball that touched a player in the picture, so most hits fell in a gap. Its
+runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parquet` can still be read.
 
 ### 6.6 Players, serve states, game mode and rallies (`dinkdata.players`, Marti)
 
@@ -764,7 +757,7 @@ players outside the frame at the serve and partners swapping ids. The appearance
 5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
    10 frames, perspective bends the path of a ball near the camera by more than a ball width.
    A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
-   The tracker loses most balls at a hit (K14), so where the curves of two flights meet within a
+   The tracker often loses the ball at a hit (K14), so where the curves of two flights meet within a
    gap is a candidate too, and so is a flight's open end. A bounce can only push the ball up,
    so an upward kick reads as a bounce. A wrist within about 3 ft of the ball raises the hit
    probability and picks the hitter. A ball that stops inside the picture of the net is a net

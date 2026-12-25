@@ -24,7 +24,7 @@ labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
 labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
-runs/{run_id}/{video_id}/                            pipeline outputs, run.json with each stage's status, device and seconds, and ball_tracker.txt with the tracker that made ball.parquet
+runs/{run_id}/{video_id}/                            pipeline outputs, run.json with each stage's status, device and seconds, and ball_tracker.txt with the ball tracker version that made ball.parquet
 models/{name}/{version}/                             checkpoint, config, eval results
 models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
 eval/{run_id}.csv                                    metric history
@@ -107,9 +107,10 @@ names its camera, which needs no catalog. `dink eval` already has the catalog ro
 `latest_calibration` from the same module with the row's `camera_id`.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
-offline. `dink run` reads its catalog and calibrations too, and writes its runs there. Fill it
-with the catalog, the calibrations, the gold labels without the reference crops, and the run to
-score:
+offline. `dink run` reads its catalog, calibrations and ball tracker too, and writes its runs there.
+It stops when the ball tracker's model is missing. `docs/OPERATIONS.md` has the command that copies
+it. For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
+reference crops, and the run to score:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog

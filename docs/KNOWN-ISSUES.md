@@ -21,7 +21,7 @@ The prototype's problems are summarised in ADR 0001.
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
 | K12 | Report | Percentages of a few serves, though rounded to 10%, can still narrow down how many a player hit | Low | Open |
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
-| K14 | Ball | The rule-based tracker misses the ball at most hits | High | Open |
+| K14 | Ball | The tracker misses the ball at many hits, and can take a head for the ball | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 
@@ -299,24 +299,27 @@ The prototype's problems are summarised in ADR 0001.
   the map, as `judge_error` leaves it out of the count, and a unit test checks it.
   `docs/STATS.md` now says the close-call rule covers the map's out errors.
 
-## K14 · The rule-based ball tracker misses the ball at most hits
+## K14 · The ball tracker misses the ball at many hits, and can take a head for the ball
 
-- Where: `src/dinkdata/ball/blobs.py`, `find_blobs`, and `src/dinkdata/ball/tracklets.py`
-- What: a ball that touches a player in the picture joins the player's blob and is lost. On 6
-  train games, two flights less than 1 s apart have at least one frame with no sure ball
-  between them 65 to 81% of the time, and over 10 such frames 22 to 34% of the time. So a hit's
-  exact frame and place are usually a guess from the curves on both sides. These shares come from
-  the output of a tuned version that was later dropped, not from labels.
-  A ball that is held, rolling or resting is not found. When our ball and something else both look
-  like a ball in flight, the longer and clearer flight wins, and it can be the wrong one. A ball on
-  a court behind ours is kept, because the picture doesn't give its depth. Overlay masks also cover
-  logos painted on the floor of some courts, so a ball crossing one is lost there and only a short
-  gap is filled.
-  There is no fall rule and no size gate, because the version with them scored lower on dev.
-  So a head or arm that moves fast enough can count as a flight, and a flight can run on into a
-  player's arm. A dink that covers under 4 ball widths at under 4 ft/s in the picture is missed.
-  The tests for these 3 cases are marked as expected failures. On 2 of 19 dev clips the tracker
-  found the ball on at most 5% of the frames.
+- Where: the network, and the linking in `src/dinkdata/ball/paths.py`
+- What: the rule-based tracker lost a ball that touched a player in the picture, so it missed most
+  hits. #222 replaced it with the trained tracker, which sees a ball in front of a player but still
+  misses some near hits.
+  The linking picks the peaks that move like a ball, so a moving head can win when no ball is in
+  flight. These heads can still be picked. Each was tried in made-up clips on the three synthetic
+  cameras, with a head that scores 0.8:
+  - A far head that walks across the picture at 2.5 ft/s or more, slower than a walk, almost always
+    becomes the ball. At 1.25 ft/s or less it never does. A head that scores 0.4 needs 3 ft/s.
+  - On a low camera a near head is seen over our net too, and 0.6 ft/s is enough.
+  - A still head whose peak jumps between the network's pixels, if it stays less than about 3 s, or
+    shows in only about half to three quarters of the frames.
+  - A head first seen as the ball arrives, for up to 2 s after the ball is gone.
+  - Sometimes a person who takes the dead ball and stays there, for up to 2 s.
+  Soft dinks that repeat from almost the same place, along the camera's line, look still and can be
+  dropped. Tests for four of these cases are marked as expected failures.
+  A ball on a court behind ours is kept, because the picture doesn't give its depth. Overlay masks
+  also cover logos painted on the floor of some courts, so a ball crossing one is lost there and only
+  a short gap is filled.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
   (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%. With its peaks linked (#220)
   it finds 73%, and 88% of what it reports is right, against 82%. Linking leaves out peaks that stand
@@ -326,7 +329,7 @@ The prototype's problems are summarised in ADR 0001.
   event gold marks in these clips it finds 83 of 111 balls, against 57 for the rules. So hits are
   better but not fixed: at 6 of the 11 it still misses more than a fifth of the balls. The step can
   also follow a head first seen as the ball arrives, or a person who takes the dead ball and stays
-  there. It isn't the default yet (#222).
+  there.
   Masking only what is drawn over the video, and not the floor, would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels

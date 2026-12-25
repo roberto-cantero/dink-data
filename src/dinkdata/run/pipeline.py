@@ -58,13 +58,9 @@ class Stage(Generic[C]):
     """None until the stage is built."""
     complete: Callable[[C], bool] | None = None
     """Whether work beyond `outputs` is there, such as reels a run asked for."""
-    uses_gpu: bool | Callable[[C], bool] = False
-    """Whether it runs on the machine's GPU when there is one, or a function that says so for one
-    run. run.json records the others as cpu, so a CPU stage on a GPU pod never counts as GPU
-    time."""
-
-    def on_gpu(self, ctx: C) -> bool:
-        return self.uses_gpu(ctx) if callable(self.uses_gpu) else self.uses_gpu
+    uses_gpu: bool = False
+    """Whether it runs on the machine's GPU when there is one. run.json records the others as cpu,
+    so a CPU stage on a GPU pod never counts as GPU time."""
 
 
 @dataclass(frozen=True)
@@ -129,10 +125,10 @@ class _Record:
         if all(s.name != stage.name for s in self.data.stages):
             self._put(skipped(stage.name, None))
 
-    def begin(self, stage: Stage[C], ctx: C) -> None:
+    def begin(self, stage: Stage[C]) -> None:
         """Remove the stage's entry, and say that this command ran a stage. The device is named
         here, because a stage that fails can lose it."""
-        self.device = self.info.device if stage.on_gpu(ctx) else "cpu"
+        self.device = self.info.device if stage.uses_gpu else "cpu"
         self.device_name = self.info.device_name(self.device)
         stages = [s for s in self.data.stages if s.name != stage.name]
         self._save(self.command.model_copy(update={"stages": stages}))
@@ -207,7 +203,7 @@ def run_stages(
             before_first()
             before_first = None
         log(f"{stage.name}: running")
-        record.begin(stage, ctx)
+        record.begin(stage)
         start = time.perf_counter()
         try:
             stage.run(ctx)

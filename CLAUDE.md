@@ -44,9 +44,9 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Make a 2-second clip folder for a CVAT ball task | `uv run dink ball clip <video_id> --start <frame> --split <split>` |
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Train the ball tracker on the train clips, on a GPU pod (`docs/OPERATIONS.md`) | `uv run dink ball train --version v2` |
-| Run with a trained ball tracker from `data/r2/models/ball/` | `uv run dink run <video_id> --run-id <run_id> --ball-tracker v1` |
+| Run with another ball tracker than the default, from `data/r2/models/ball/` | `uv run dink run <video_id> --run-id <run_id> --ball-tracker v1` |
 | Build the design PDF to read it locally. Git ignores it and the `Design PDF` workflow builds it, so a PR never needs this | `make design-pdf` |
-| Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`, catalog and calibrations in `data/r2`) | `uv run dink run <video_id> --run-id <run_id>` |
+| Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`; catalog, calibrations and the ball tracker's model in `data/r2`) | `uv run dink run <video_id> --run-id <run_id>` |
 | Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
 | Before and after table of two scored runs, for an accuracy PR | `uv run dink eval --run <new> --against <old>` |
 | Agreement of two labellers on one video, for the events gate | `uv run dink eval agreement <video_id> --labellers <a> <b>` |

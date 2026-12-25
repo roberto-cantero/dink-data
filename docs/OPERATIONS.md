@@ -170,7 +170,9 @@ Upload the finished model before you delete the pod:
 rclone copy data/r2/models/ball/v2 r2:dinkdata/models/ball/v2 --immutable --exclude resume.pt
 ```
 
-To use it on a Mac, copy it into `data/r2/` and name it in the run:
+`dink run` uses the version in `DEFAULT_TRACKER` (`src/dinkdata/ball/__init__.py`), and stops when
+its model isn't in `data/r2/`. Copy a version there once, and name it in the run if it isn't the
+default:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/models/ball/v2 data/r2/models/ball/v2
@@ -181,14 +183,18 @@ uv run dink run <video_id> --run-id <run_id> --ball-tracker v2
 ```
 
 Pass the same `--ball-tracker` every time you run that run id again. Without it, `dink run` tracks
-the ball again with the rules tracker and replaces the trained tracker's `ball.parquet`.
+the ball again with the default version and replaces the `ball.parquet` that is there.
+
+The same happens to a run from the rule-based tracker, which #222 deleted. Its `ball_tracker.txt`
+says `rules` or is missing. That ball can't be made again, so name the stages you want with
+`--stages`, or use a new run id.
 
 A finished ball stage isn't run again under the same run id. So a run made before a change to the
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add
 `--stages ball` once.
 
-`dink run` warns when a run uses a trained tracker's ball, because `REAL_DETECTION_CONF` isn't set
-for one yet. Don't tune rallies on such a run.
+`dink run` warns about the ball it uses, because `REAL_DETECTION_CONF` isn't set for the trained
+tracker yet (#222). Don't tune rallies on such a run.
 
 ## The pod template
 
