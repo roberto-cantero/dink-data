@@ -36,10 +36,12 @@ from dinkdata.ball.heatmap import (
 from dinkdata.ball.network import (
     HeatMapNet,
     NetworkConfig,
+    load_network,
     save,
     save_network,
     stack,
 )
+from dinkdata.ball.sure import sure_clips, sure_files
 from dinkdata.contracts.common import StrictModel
 from dinkdata.run.commit import git_commit
 
@@ -86,6 +88,14 @@ class TrainConfig(StrictModel):
         description="Train on half of the clips, with the same mix of camera setups. The seed "
         "picks them.",
     )
+    sure_run: str | None = Field(
+        default=None,
+        description="Train on the rules tracker's sure rows of this run instead of clicked clips.",
+    )
+    sure_per_video: int = Field(default=10, gt=0, description="Clips a video gives `sure_run`.")
+    start: str | None = Field(
+        default=None, description="The version whose weights training starts from."
+    )
 
 
 class TrainError(ValueError):
@@ -120,7 +130,12 @@ def train(
         raise TrainError(f"{out / MODEL_FILE} exists, and a finished version is never replaced")
     if config.half and config.holdout:
         raise TrainError("--holdout takes videos out of the half, which leaves less than half")
-    labels = train_labels(folder, only)
+    if config.sure_run is not None and (config.half or config.holdout or only):
+        raise TrainError("--sure-rows can't be combined with --half, --holdout or --only")
+    if config.sure_run is not None:
+        labels = sure_files(folder, config.sure_run)
+    else:
+        labels = train_labels(folder, only)
     if config.half:
         labels = half_labels(folder, labels, config.seed)
     record: dict[str, Any] = {
@@ -130,18 +145,30 @@ def train(
     }
     state = _resume(out, record)
     shape = config.network
-    clips = load_clips(
-        folder,
-        videos,
-        labels,
-        frames=shape.frames,
-        height=shape.height,
-        width=shape.width,
-        log=log,
-    )
-    clips, held = _hold_out(clips, config)
     torch.manual_seed(config.seed)
-    network = HeatMapNet(shape).to(device)
+    network = _first_network(folder, config, device)
+    if config.sure_run is not None:
+        clips = sure_clips(
+            folder,
+            videos,
+            labels,
+            per_video=config.sure_per_video,
+            seed=config.seed,
+            height=shape.height,
+            width=shape.width,
+            log=log,
+        )
+    else:
+        clips = load_clips(
+            folder,
+            videos,
+            labels,
+            frames=shape.frames,
+            height=shape.height,
+            width=shape.width,
+            log=log,
+        )
+    clips, held = _hold_out(clips, config)
     optimizer = torch.optim.AdamW(
         network.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay
     )
@@ -195,6 +222,19 @@ def train(
     save_network(out / MODEL_FILE, network, shape)
     log(f"wrote {out / MODEL_FILE}")
     return out / MODEL_FILE
+
+
+def _first_network(folder: Path, config: TrainConfig, device: str) -> HeatMapNet:
+    """A network with random weights, or with those of the version `config.start`."""
+    if config.start is None:
+        return HeatMapNet(config.network).to(device)
+    path = folder / MODELS / config.start / MODEL_FILE
+    if not path.exists():
+        raise TrainError(f"{path} is missing, so training can't start from {config.start}")
+    network, shape = load_network(path, device)
+    if shape != config.network:
+        raise TrainError(f"{config.start} has another network, so training can't start from it")
+    return network
 
 
 def _resume(out: Path, record: dict[str, Any]) -> dict[str, Any] | None:
