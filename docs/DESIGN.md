@@ -614,17 +614,17 @@ is rolled back or lies beside the court, because it doesn't cross the net then e
 After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
 the net or behind a player moves like a head, so the search leaves it out. But a head was there
 before the ball came. So the peaks that go on slowly from the flight's end are kept up to the first
-one in a place that already had peaks, or that can be followed back to before the flight's end.
-What lasts less than half a second isn't kept. On the 38 dev clips this takes the tracker trained on
-all 67 clips (#221) from F1 0.826 to 0.860 at 10 px, and its recall from 0.794 to 0.854. The
-settings were picked on the same clips. Picked with each camera left out in turn, they give the same
-0.860. The gain is on 3 cameras. In 40 random pieces it added to whole dev games, about 36 were the
-ball. A head that walks faster than about 1 ft/s where a flight ends can still be followed, as
-before. The rallies stage ends a rally at the last ball it sees, so it now ends some later: 70 of
-761 dev rallies have both ends within 0.5 s, against 79 without this step. An end can move by more
-than 2 s, because a ball that comes back into view soon after keeps the rally going. The share of
-reel clips that hold the whole rally goes from 0.850 to 0.883, within its interval. #223 has to tell
-a ball at rest from one in play.
+one in a place that already had peaks, or that can be followed back to before the flight's end. What
+lasts less than half a second isn't kept. On the 38 dev clips this takes the tracker trained on all
+67 clips (#221) from F1 0.826 to 0.860 at 10 px, and its recall from 0.794 to 0.854. The settings
+were picked on the same clips. Picked with each camera left out in turn, they give the same 0.860.
+The gain is on 3 cameras. In 40 random pieces that a version without the check on places added to
+whole dev games, about 36 were the ball. A head that walks faster than about 1 ft/s where a flight
+ends can still be followed, as before. The rallies stage ends a rally at the last ball it sees, so
+it now ends some later: 70 of 761 dev rallies have both ends within 0.5 s, against 79 without this
+step. An end can move by more than 2 s, because a ball that comes back into view soon after keeps
+the rally going. The share of reel clips that hold the whole rally goes from 0.850 to 0.883, within
+its interval. #223 has to tell a ball at rest from one in play.
 
 More clips didn't make the tracker better (#221). The same model was trained on half of the 67
 training clips and on all of them, with two seeds each. A seed also picks the half. On the 38 dev
