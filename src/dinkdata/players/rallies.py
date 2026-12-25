@@ -10,6 +10,9 @@ players are walking back. Without a ball track, or with no gap, the rally ends w
 formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in the
 break to the next game.
 
+Players also line up as if to serve between rallies. No ball is in play then, so
+`drop_without_ball` takes out a serve when no ball is seen in the `NO_BALL_S` after it (#223).
+
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is usually late. That is on purpose: the window must hold every event. The events stage
 keeps this end (#214).
@@ -39,6 +42,10 @@ BALL_GAP_S = 1.5
 real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally when the next game starts later."""
+NO_BALL_S = 3.0
+"""A serve with no ball seen for this long after it isn't a serve. Tuned for #223 on the 14 dev
+cameras that aren't held out, with the v7 tracker. 2.0 also dropped more than twice as many serves
+whose rally overlaps a real one, and 4.0 dropped fewer false ones."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,9 @@ class ServeCall(SeenServe):
     the formation's frames, for the colour rule. The row of anyone out of view is None."""
     dropped_t: tuple[float, ...] = ()
     """The times of the formations dropped for this serve, which game mode needs for the pace."""
+    stopped_by: "ServeCall | None" = None
+    """The serve that `drop_without_ball` took out right after this one. It limits this rally's end
+    as a serve does, because the players had stopped playing."""
 
     @property
     def server_known(self) -> bool:
@@ -184,6 +194,32 @@ def mark_colour_unknown(
     ]
 
 
+def drop_without_ball(
+    calls: Sequence[ServeCall], ball: BallSeen | None, *, within: float = NO_BALL_S
+) -> list[ServeCall]:
+    """The time-ordered calls without those that have no ball in the `within` seconds after them.
+
+    The serve before a dropped one keeps the dropped formation as its limit (`stopped_by`), so
+    its rally ends where it did. A serve too near the end of the recording to see that long is
+    kept. Every serve is kept without a ball track, or when none has a ball after it, because
+    then the tracker failed and says nothing about the serves."""
+    if ball is None or not len(ball.clock_t):
+        return list(calls)
+    last_t = float(ball.clock_t[-1])
+    kept: list[ServeCall] = []
+    any_ball = False
+    for call in calls:
+        until = call.t + within + 1e-9
+        first = int(np.searchsorted(ball.t, call.t + 1e-9))
+        seen = first < len(ball.t) and ball.t[first] <= until
+        any_ball = any_ball or seen
+        if seen or until > last_t:
+            kept.append(call)
+        elif kept and kept[-1].stopped_by is None:
+            kept[-1] = replace(kept[-1], stopped_by=call)
+    return kept if any_ball else list(calls)
+
+
 def rally_end(
     start_t: float, limit_t: float, ball_t: np.ndarray | None, *, gap: float = BALL_GAP_S
 ) -> float:
@@ -216,6 +252,7 @@ def build_games(
             zip(game_calls, winners, followers, strict=True), start=1
         ):
             limit = min(call.t + MAX_RALLY_S, last_t)
+            following = call.stopped_by or following
             if following is not None:
                 limit = min(limit, following.formation_start_t)
             end_t = rally_end(call.t, limit, ball_t)

@@ -175,3 +175,25 @@ def test_rallies_end_at_the_ball_unless_told_to_use_the_serve_rule(
     )
     assert by_ball.games[0].rallies[0].end_t == pytest.approx(max(t for t in times if t < 0.4))
     assert by_serve.games[0].rallies[0].end_t == pytest.approx(times[-1])
+
+
+def test_a_serve_with_no_ball_after_it_never_reaches_the_game_log(
+    synthetic_clip, frames, tmp_path, monkeypatch
+):
+    """The clip is too short to judge a serve by its ball, so the rule itself is stood in for."""
+    from dinkdata.contracts.ball import BALL, BallRow
+    from dinkdata.players import stage
+
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
+                    peaks=[]) for i, t in enumerate(frames.column("t").to_pylist())]  # fmt: skip
+    BALL.write(BALL.table(rows), out / "ball.parquet")
+    given = []
+    monkeypatch.setattr(stage, "drop_without_ball", lambda c, ball: given.append((c, ball)) or [])
+    lines: list[str] = []
+    log = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=lines.append)
+    assert len(given[0][0]) == 1 and len(given[0][1].t) == len(rows)
+    assert log.games == []
+    assert any("1 of them dropped with no ball after them" in line for line in lines)

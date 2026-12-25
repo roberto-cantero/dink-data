@@ -217,6 +217,13 @@ The prototype's problems are summarised in ADR 0001.
 - Events stage (#214): until #214 the events stage moved some of these ends earlier. On the same
   player and ball files, keeping them took matched rallies on dev from 61 to 79 of 853 (9.3%)
   and clips with the whole rally from 358 of 657 (54.5%) to 423 of 583 (72.6%).
+- False serves (#223): with the v7 tracker, serves with no ball in the 3 s after them are
+  dropped. On the 14 dev cameras that aren't held out, clips with the whole rally went from 327
+  of 352 (92.9%) to 365 of 382 (95.5%): 87.0% to 92.6% on low down-the-line cameras, 95.1% to
+  95.3% on high ones and 95.4% to 99.1% on diagonal ones. The rule drops 26 of the 92 detected
+  serves whose rally is false. It also drops 11 of the 550 whose rally overlaps a gold one, and 7
+  of those 11 would have made a good clip. The other 66 false serves have a ball after them and
+  need another sign. The 5 held-out cameras aren't scored yet.
 
 ## K9 · The lens model can't fit one camera
 

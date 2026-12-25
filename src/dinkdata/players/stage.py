@@ -33,7 +33,13 @@ from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_tab
 from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
-from dinkdata.players.rallies import ServeCall, build_games, mark_colour_unknown, serve_calls
+from dinkdata.players.rallies import (
+    ServeCall,
+    build_games,
+    drop_without_ball,
+    mark_colour_unknown,
+    serve_calls,
+)
 from dinkdata.players.serve_time import ball_seen
 from dinkdata.players.unknown import KNOWN_CONF, FormationColours, colour_margins
 from dinkdata.video.reader import VideoReader
@@ -109,7 +115,8 @@ def run_rallies(
     log: Log = print,
 ) -> EventLog:
     """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
-    `out`/ball.parquet, serve times come from the ball (`serve_time`) under both end rules. With
+    `out`/ball.parquet, serve times come from the ball (`serve_time`) and serves with no ball after
+    them are dropped (`rallies.drop_without_ball`), under both end rules. With
     `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
     the next serve formation starts. With `video`, a server whose colours don't tell them from
     their partner is unknown. Without it, that rule is skipped."""
@@ -125,15 +132,17 @@ def run_rallies(
         margins = colour_margins(formation_colours(video, frames, table, calls))
         calls = mark_colour_unknown(calls, margins)
     runs = label_runs(calls)
-    played = game_calls(runs)
+    in_games = game_calls(runs)
+    played = drop_without_ball(in_games, ball)
     games = build_games(played, times, ball_t, last_t=float(times[-1]))
     segments = mode_segments(runs, games, times)
     ball_note = "with" if ball is not None else "without"
     timed = Counter(c.timed_by for c in calls)
     unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(played)} in "
-        f"games, {len(games)} games, {ball_note} a ball track. Serve times from the ball "
+        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(in_games)} in "
+        f"games, {len(in_games) - len(played)} of them dropped with no ball after them, "
+        f"{len(games)} games, {ball_note} a ball track. Serve times from the ball "
         f"{timed['ball']}, from the formation {timed['formation']}. Rallies end at the "
         f"{'ball' if ball_t is not None else 'serve'}."
     )
