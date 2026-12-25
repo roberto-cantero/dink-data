@@ -386,6 +386,9 @@ Three more limits of v0, to follow up after #156:
   every such file failed from the night after it was first copied. The first 10 failed on
   6 December 2026, and the count grew to 353 by 16 December. All had matching size and hash. New
   files were still copied. The errors also printed file paths in the public log.
+  Of the 353, 334 were calibration files, which `studio/calibrate.py` saves. The other 19 were Robby's reviewed
+  `gold-events` labels, filed by a local script that also calls `put_if`. The studio uploads its
+  saves through rclone, which stores the modified time, so those files never failed.
 - Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
   that no backed-up file is missing or changed, and the log cuts out the paths.
 
