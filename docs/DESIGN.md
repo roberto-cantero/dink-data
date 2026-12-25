@@ -699,9 +699,11 @@ On the 24 dev videos, with every stage run again after it, v7 replaced the rules
 
 Ball F1 gains by more than its interval on low, high and diagonal cameras. The changes in rallies
 are within theirs. Three things are worse. The median error of the balls found goes from 1.13 to
-1.29 px, and on high cameras from 1.08 to 1.29 px, which is more than the interval. On low cameras 5
-of 7 rally winners are right in games without score deviations, against 7 of 8. Rallies are longer,
-so fewer clips fit in a reel's 90 s: 5.2 a reel, against 6.8.
+1.29 px, and on high cameras from 1.08 to 1.29 px, which is more than the interval. At 5 px it goes
+from 1.06 to 1.26 px and at 20 px from 1.16 to 1.31 px, also more than the interval. High cameras
+get worse at both, and low ones at 5 px. On low cameras 5 of 7 rally winners are right in games
+without score deviations, against 7 of 8. Rallies are longer, so fewer clips fit in a reel's 90 s:
+5.2 a reel, against 6.8.
 
 `dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
 A missing model file stops a run that would track the ball, before any stage starts, and the message
