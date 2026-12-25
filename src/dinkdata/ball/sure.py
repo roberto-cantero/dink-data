@@ -20,12 +20,19 @@ import numpy as np
 import torch
 
 from dinkdata.ball.background import background_at, read_backgrounds
-from dinkdata.ball.clips import READERS, Clip, ClipError, LabelFile, cut_clip, video_times
+from dinkdata.ball.clips import (
+    READERS,
+    Clip,
+    ClipError,
+    LabelFile,
+    cut_clip,
+    video_splits,
+    video_times,
+)
 from dinkdata.ball.heatmap import VISIBLE, autocast, find_peaks
 from dinkdata.ball.network import stack
 from dinkdata.ball.view import ball_view
 from dinkdata.contracts.ball import BALL
-from dinkdata.contracts.catalog import CATALOG
 from dinkdata.contracts.tables import column
 from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
@@ -43,10 +50,7 @@ SURE_SHARE = 0.5
 def sure_files(folder: Path, run_id: str) -> list[LabelFile]:
     """The ball.parquet of each game in `runs/{run_id}`. Every game must be a train game, tracked
     by the rules tracker."""
-    split = {
-        row.video_id: row.split
-        for row in CATALOG.rows(CATALOG.read(folder / "catalog" / "catalog.parquet"))
-    }
+    split = video_splits(folder)
     found = []
     for path in sorted((folder / "runs" / run_id).glob("*/ball.parquet")):
         video_id = path.parent.name

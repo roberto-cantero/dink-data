@@ -172,7 +172,8 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   7 sure rows is wrong, and many of those are heads.
 - `--start-from <version>` starts from the weights of a version in `models/ball/`. To pretrain,
   make one version with `--sure-rows` and `--sure-check`, then another on the clicked clips with
-  `--start-from`.
+  `--start-from`. It refuses `--holdout`, because the version it starts from may have trained on the
+  videos held out.
 
 Upload the finished model before you delete the pod:
 
