@@ -277,11 +277,13 @@ def test_a_neighbours_ball_in_the_air_at_the_same_time_does_not_hide_ours(tmp_pa
     assert np.mean(found) >= KEPT
 
 
-def linked(xy: np.ndarray, seen: np.ndarray, times: np.ndarray | None = None) -> list[BallRow]:
+def linked(
+    xy: np.ndarray, seen: np.ndarray, times: np.ndarray | None = None, *, score: float = 0.8
+) -> list[BallRow]:
     """The rows of one clean peak a frame at `xy`, where `seen`, in a 1080p video. It has 30 fps
     unless `times` are given."""
     places, scores = np.zeros((len(xy), MAX_PEAKS, 2)), np.zeros((len(xy), MAX_PEAKS))
-    places[:, 0], scores[:, 0] = xy, np.where(seen, 0.8, 0.0)
+    places[:, 0], scores[:, 0] = xy, np.where(seen, score, 0.0)
     view = ball_view(None, (1920, 1080))
     times = np.arange(len(xy)) / 30 if times is None else times
     return ball_rows(places, scores, times, view, pixel=1.875, least_peak=0.01)[0]
@@ -298,6 +300,15 @@ def test_a_short_gap_is_filled_with_the_curve_and_marked_interpolated():
         assert np.hypot(row.x - at[0], row.y - at[1]) <= 1
     filled = [r.conf for r in rows if r.interpolated]
     assert max(filled) < min(r.conf for r in rows if not r.interpolated)
+
+
+@pytest.mark.parametrize(("score", "conf"), [(0.3, 0.55), (0.5, 0.97), (1.0, 0.98)])
+def test_a_linked_peak_is_as_sure_as_dev_rows_with_its_score_were_right(score, conf):
+    k = np.arange(30)
+    xy = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.5 * k**2]).astype(float)
+    rows = linked(xy, np.full(30, True), score=score)
+    assert all(r.visible for r in rows)
+    assert [r.conf for r in rows] == pytest.approx([conf] * 30)
 
 
 def test_a_bounce_inside_a_gap_keeps_its_corner():
