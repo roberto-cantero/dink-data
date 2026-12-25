@@ -1,6 +1,6 @@
 """Background images and the ball tracker."""
 
-DEFAULT_TRACKER = "v3"
+DEFAULT_TRACKER = "v7"
 """The version of the ball tracker `dink run` uses unless `--ball-tracker` names another."""
 
 REAL_DETECTION_CONF = 0.5

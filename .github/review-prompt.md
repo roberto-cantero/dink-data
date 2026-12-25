@@ -40,8 +40,11 @@ missing acceptance criteria, scope creep, and behaviour that disagrees with `doc
 - Time from frame timestamps, never `frame / 30` or a fixed frame rate.
 - Court mapping used only for points on the floor. No hardcoded pixel thresholds.
 - Nothing shown to players that reveals the score or a number derived from it (ADR 0019).
-- Contract changes come with a version bump and regenerated `contracts/*.schema.json`.
-  Every detection has `conf`. Files are validated at run time.
+- Contract changes come with regenerated `contracts/*.schema.json`. A change to the fields, their
+  types or what their values mean also needs a version bump. A description fix that makes the docs
+  match the files already written doesn't. Every contract change still needs both owners'
+  approval, which CODEOWNERS enforces. Every detection has `conf`. Files are validated at run
+  time.
 - Human corrections are patches, never overwrites.
 - Each stat matches `docs/STATS.md` and has a unit test from a hand-written game log.
 - A change to a model, threshold or rule has the `dink eval` table before and after in the

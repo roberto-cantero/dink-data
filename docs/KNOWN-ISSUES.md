@@ -324,15 +324,17 @@ The prototype's problems are summarised in ADR 0001.
   a short gap is filled.
 - Fix: the trained tracker (DESIGN 6.5) should find the ball in front of a player. Its first version
   (#219) finds 77% of the balls on 36 of the 38 dev clips, against 60%. With its peaks linked (#220)
-  it finds 73%, and 88% of what it reports is right, against 82%. Linking leaves out peaks that stand
-  still. A ball is followed for up to 2 s after a flight, but one that lies still for longer, or is
-  held before a serve, is still missed. With this step the version trained on all 67 clips (v3, #221)
-  finds 85% on all 38 dev clips, against 58%. Within 5 frames of the 11 hits that
-  event gold marks in these clips it finds 83 of 111 balls, against 57 for the rules. So hits are
-  better but not fixed: at 6 of the 11 it still misses more than a fifth of the balls. The step can
-  also follow a head first seen as the ball arrives, or a person who takes the dead ball and stays
-  there.
-  Masking only what is drawn over the video, and not the floor, would fix the logos.
+  it finds 73%, and 88% of what it reports is right, against 82%. Linking leaves out peaks that
+  stand still. A ball is followed for up to 2 s after a flight, but one that lies still for longer,
+  or is held before a serve, is still missed. With the ball followed after a flight, the version
+  trained on all 67 clips (v3, #221) finds 85% on all 38 dev clips, against 58%. Within 5 frames of
+  the 11 hits that event gold marks in these clips it finds 83 of 111 balls, against 57 for the
+  rules. The pretrained versions (#203) find 95 (v7) and 99 (v9), against 83 (v3) and 88 (v5) with the
+  same seeds. Near 34 sharp turns inside rallies they find 334 and 330 of 364, against 305 and 309.
+  So hits are better but not fixed: at 4 of the 11 v7 still misses more than a fifth of the balls.
+  Following the ball can also pick up a head first seen as the ball arrives, or a person who
+  takes the dead ball and stays there. Masking only what is drawn over the video, and not the floor,
+  would fix the logos.
 
 ## K15 · Test eval scores the agreement game against hand labels
 
@@ -390,6 +392,10 @@ Three more limits of v0, to follow up after #156:
   every such file failed from the night after it was first copied. The first 10 failed on
   6 December 2026, and the count grew to 353 by 16 December. All had matching size and hash. New
   files were still copied. The errors also printed file paths in the public log.
+  Of the 353, 334 were calibration files, which `studio/calibrate.py` saves. The other 19 were
+  Robby's reviewed `gold-events` labels, filed by a local script that also calls `put_if`. The
+  studio uploads its saves through rclone, which stores the modified time, so those files never
+  failed.
 - Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
   that no backed-up file is missing or changed, and the log cuts out the paths.
 

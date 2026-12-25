@@ -163,6 +163,16 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   clips together. Compare it with a run on all of them to see whether more labels would help.
   `--seed` picks the half, and `training.json` lists the label files it used. It refuses
   `--holdout`, which would take videos out of the half.
+- `--sure-rows <run_id>` trains on the rules tracker's sure rows instead of the clicked clips. The
+  run holds only train games, each with `ball.parquet`, `ball_tracker.txt` and `backgrounds/`, made
+  with `--stages background,ball`. It takes up to 10 clips of 16 frames from each game. Commit
+  `fa12ea7` on `main` has the rules tracker that made `rules-train-203`. Check it out to make another
+  such run once the rules tracker is gone (#222).
+- `--sure-check v3` keeps only the sure rows where v3 has its best peak. Use it, because about 1 in
+  7 sure rows is wrong, and many of those are heads.
+- `--start-from <version>` starts from the weights of a version in `models/ball/`. To pretrain,
+  make one version with `--sure-rows` and `--sure-check`, then another on the clicked clips with
+  `--start-from`.
 
 Upload the finished model before you delete the pod:
 
