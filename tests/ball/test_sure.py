@@ -168,6 +168,15 @@ def test_the_check_needs_sure_rows(bucket):
         run(bucket, "a", QUICK.model_copy(update={"sure_check": "v3"}))
 
 
+def test_the_check_runs_the_version_it_names(bucket):
+    """4 steps teach it nothing, so it agrees with none of the balls."""
+    track(bucket, TRAIN_VIDEO)
+    bucket.labels(TRAIN_VIDEO, "train")
+    run(bucket, "first")
+    with pytest.raises(ClipError, match="agrees with too few"):
+        run(bucket, "a", QUICK.model_copy(update={"sure_run": RUN, "sure_check": "first"}))
+
+
 def test_training_on_sure_rows_records_the_run_and_its_files(bucket):
     track(bucket, TRAIN_VIDEO)
     model = run(bucket, "sure", QUICK.model_copy(update={"sure_run": RUN}))
