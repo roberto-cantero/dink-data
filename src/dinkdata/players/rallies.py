@@ -10,6 +10,9 @@ players are walking back. Without a ball track, or with no gap, the rally ends w
 formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in the
 break to the next game.
 
+Players also line up as if to serve between rallies. No ball is in play then, so `mark_no_ball`
+marks a serve when no ball is seen in the `NO_BALL_S` after it, and `build_games` drops it (#223).
+
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is usually late. That is on purpose: the window must hold every event. The events stage
 keeps this end (#214).
@@ -39,6 +42,11 @@ BALL_GAP_S = 1.5
 real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally when the next game starts later."""
+NO_BALL_S = 3.0
+"""A serve with no ball seen for this long after it counts as false. Tuned for #223 on the 14 dev
+cameras that aren't held out, with the v7 tracker, from 2.0, 3.0 and 4.0. Of the serves whose rally
+overlaps a gold one, 2.0 dropped 25, 3.0 dropped 11 and 4.0 dropped 9 of 550. Of the false ones
+they dropped 29, 26 and 23 of 92."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,8 @@ class ServeCall(SeenServe):
     the formation's frames, for the colour rule. The row of anyone out of view is None."""
     dropped_t: tuple[float, ...] = ()
     """The times of the formations dropped for this serve, which game mode needs for the pace."""
+    no_ball: bool = False
+    """Whether no ball was seen in the `NO_BALL_S` after it (`mark_no_ball`)."""
 
     @property
     def server_known(self) -> bool:
@@ -184,6 +194,21 @@ def mark_colour_unknown(
     ]
 
 
+def mark_no_ball(calls: Sequence[ServeCall], ball: BallSeen | None) -> list[ServeCall]:
+    """The calls, with `no_ball` set on each one that has no ball in the `NO_BALL_S` after it.
+    None is marked without a ball track, or too near its end to see that long."""
+    if ball is None or not len(ball.clock_t):
+        return list(calls)
+    last_t = float(ball.clock_t[-1])
+    marked: list[ServeCall] = []
+    for call in calls:
+        until = call.t + NO_BALL_S + 1e-9
+        first = int(np.searchsorted(ball.t, call.t + 1e-9))
+        seen = first < len(ball.t) and ball.t[first] <= until
+        marked.append(replace(call, no_ball=not seen and until <= last_t))
+    return marked
+
+
 def rally_end(
     start_t: float, limit_t: float, ball_t: np.ndarray | None, *, gap: float = BALL_GAP_S
 ) -> float:
@@ -204,17 +229,23 @@ def build_games(
     calls: Sequence[ServeCall], times: np.ndarray, ball_t: np.ndarray | None, *, last_t: float
 ) -> list[Game]:
     """The game log's games from time-ordered serves. `times` is every frame's t, from
-    frames.parquet, and `last_t` the time the recording's last rally can run to."""
+    frames.parquet, and `last_t` the time the recording's last rally can run to.
+
+    Serves marked `no_ball` get no rally. A game whose serves are all marked keeps them, because
+    then the tracker lost the ball for the whole game and says nothing about its serves. Dropped
+    serves still count for where games split and for the end of the rally before them, because the
+    players had lined up again."""
     games: list[Game] = []
     split = split_games(list(calls))
     for n, game_calls in enumerate(split, start=1):
-        winners = rally_winners(game_calls)
+        played = [c for c in game_calls if not c.no_ball] or game_calls
+        winners = rally_winners(played)
         rallies: list[Rally] = []
         next_game = split[n][0] if n < len(split) else None  # n counts from 1
         followers = [*game_calls[1:], next_game]
-        for r, (call, winner, following) in enumerate(
-            zip(game_calls, winners, followers, strict=True), start=1
-        ):
+        after = {c.frame: f for c, f in zip(game_calls, followers, strict=True)}
+        for r, (call, winner) in enumerate(zip(played, winners, strict=True), start=1):
+            following = after[call.frame]
             limit = min(call.t + MAX_RALLY_S, last_t)
             if following is not None:
                 limit = min(limit, following.formation_start_t)

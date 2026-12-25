@@ -162,6 +162,13 @@ The prototype's problems are summarised in ADR 0001.
   seen but no formation lasts long enough. In 17 the formation is found more than 3 s off. Of
   the 123 false serves, 97 are between rallies. Many near players are fully outside the picture,
   which only the camera's place can fix.
+- False serves (#223): players also line up as if to serve between rallies. With the v7 tracker,
+  serves with no ball in the 3 s after them are now dropped. On the 14 dev cameras that aren't
+  held out, the rule drops 26 of the 92 detected serves with no gold rally. It also drops 11 of the
+  550 whose rally overlaps a gold one. Clips with the whole rally went from 327 of 352 (92.9%) to
+  365 of 382 (95.5%): 87.0% to 92.6% on low down-the-line cameras, 95.1% to 95.3% on high ones and
+  95.4% to 99.1% on diagonal ones. The other 66 false serves have a ball after them and need
+  another sign. The 5 held-out cameras are scored at the end of #223.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -217,6 +224,7 @@ The prototype's problems are summarised in ADR 0001.
 - Events stage (#214): until #214 the events stage moved some of these ends earlier. On the same
   player and ball files, keeping them took matched rallies on dev from 61 to 79 of 853 (9.3%)
   and clips with the whole rally from 358 of 657 (54.5%) to 423 of 583 (72.6%).
+- False serves (#223): see K6.
 
 ## K9 · The lens model can't fit one camera
 
