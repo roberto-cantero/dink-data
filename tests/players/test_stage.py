@@ -177,10 +177,13 @@ def test_rallies_end_at_the_ball_unless_told_to_use_the_serve_rule(
     assert by_serve.games[0].rallies[0].end_t == pytest.approx(times[-1])
 
 
-def test_a_serve_with_no_ball_after_it_never_reaches_the_game_log(
+def test_serves_are_marked_by_the_ball_and_the_log_counts_the_dropped(
     synthetic_clip, frames, tmp_path, monkeypatch
 ):
-    """The clip is too short to judge a serve by its ball, so the rule itself is stood in for."""
+    """The clip holds one serve and is too short to judge it, so the rule is stood in for by one
+    that adds a serve with no ball."""
+    from dataclasses import replace
+
     from dinkdata.contracts.ball import BALL, BallRow
     from dinkdata.players import stage
 
@@ -190,10 +193,19 @@ def test_a_serve_with_no_ball_after_it_never_reaches_the_game_log(
     rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
                     peaks=[]) for i, t in enumerate(frames.column("t").to_pylist())]  # fmt: skip
     BALL.write(BALL.table(rows), out / "ball.parquet")
-    given = []
-    monkeypatch.setattr(stage, "drop_without_ball", lambda c, ball: given.append((c, ball)) or [])
+    seen = []
+
+    def mark(calls, ball):
+        seen.append(len(ball.t))
+        # A minute later and from the other side, or game mode would call the run a drill
+        first, late = calls[0], calls[0].t + 60
+        side = "left" if first.side == "right" else "right"
+        false = replace(first, t=late, formation_start_t=late, side=side, no_ball=True)
+        return [first, replace(false, frame=first.frame + 1000)]
+
+    monkeypatch.setattr(stage, "mark_no_ball", mark)
     lines: list[str] = []
     log = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=lines.append)
-    assert len(given[0][0]) == 1 and len(given[0][1].t) == len(rows)
-    assert log.games == []
+    assert seen == [len(rows)]
+    assert [len(g.rallies) for g in log.games] == [1]
     assert any("1 of them dropped with no ball after them" in line for line in lines)

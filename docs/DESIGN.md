@@ -780,8 +780,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the
    labels are set, a serve in a game is dropped when no ball is seen in the 3 s after it, because
-   players also line up as if to serve between rallies (#223). The rally before it still ends by
-   that formation. Nothing is dropped without `ball.parquet`. The 3 s is tuned on dev.
+   players also line up as if to serve between rallies (#223). The 3 s is tuned on dev. A dropped
+   serve still ends the rally before it and still counts for where games split. A serve is kept
+   without `ball.parquet`, in the last 3 s of the recording, or when no serve in its game has a
+   ball after it.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the last

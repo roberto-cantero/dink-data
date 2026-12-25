@@ -10,7 +10,7 @@ from dinkdata.players.rallies import (
     NO_BALL_S,
     ServeCall,
     build_games,
-    drop_without_ball,
+    mark_no_ball,
     rally_end,
     serve_calls,
 )
@@ -453,69 +453,91 @@ def ball_at(*spans: tuple[float, float]) -> BallSeen:
     )
 
 
+def played(calls: list[ServeCall], ball: BallSeen | None) -> list[list[float]]:
+    """The serve times of each game's rallies, after the no-ball rule."""
+    games = build_games(mark_no_ball(calls, ball), TIMES, ball and ball.t, last_t=599.9)
+    return [[r.start_t for r in g.rallies] for g in games]
+
+
 def test_a_serve_with_no_ball_after_it_is_dropped():
     calls = [call(10.0, "p1"), call(30.0, "p1", "left"), call(50.0, "p3")]
-    kept = drop_without_ball(calls, ball_at((10, 18), (50, 58)))
-    assert [c.t for c in kept] == [10.0, 50.0]
+    assert played(calls, ball_at((10, 18), (50, 58))) == [[10.0, 50.0]]
 
 
 def test_a_serve_whose_ball_shows_up_late_is_kept():
     """The tracker often misses the ball at the hit, so one sighting inside the window is enough."""
     late = 30.0 + NO_BALL_S
     calls = [call(10.0, "p1"), call(30.0, "p1", "left")]
-    assert len(drop_without_ball(calls, ball_at((10, 18), (late, late)))) == 2
-    assert len(drop_without_ball(calls, ball_at((10, 18), (late + 0.1, late + 5)))) == 1
+    assert played(calls, ball_at((10, 18), (late, late))) == [[10.0, 30.0]]
+    assert played(calls, ball_at((10, 18), (late + 0.1, late + 5))) == [[10.0]]
 
 
 def test_a_ball_seen_only_before_the_serve_doesnt_keep_it():
     calls = [call(10.0, "p1"), call(30.0, "p1", "left")]
-    assert [c.t for c in drop_without_ball(calls, ball_at((10, 18), (25, 30)))] == [10.0]
+    assert played(calls, ball_at((10, 18), (25, 30))) == [[10.0]]
 
 
 def test_without_a_ball_track_no_serve_is_dropped():
     calls = [call(10.0, "p1"), call(30.0, "p1", "left")]
-    assert drop_without_ball(calls, None) == calls
+    assert mark_no_ball(calls, None) == calls
+    assert played(calls, None) == [[10.0, 30.0]]
 
 
-def test_a_track_that_shows_no_ball_after_any_serve_drops_nothing():
-    """A tracker that failed says nothing about the serves, and a recording keeps its game."""
-    calls = [call(10.0, "p1"), call(30.0, "p1", "left")]
-    assert drop_without_ball(calls, ball_at((100, 101))) == calls
+def test_a_game_with_no_ball_after_any_serve_keeps_them_all():
+    """A tracker that lost a whole game says nothing about its serves, so the game stays."""
+    first = [call(10.0, "p1"), call(30.0, "p1", "left")]
+    second = [call(300.0, "p1"), call(320.0, "p1", "left")]
+    assert played([*first, *second], ball_at((10, 18))) == [[10.0], [300.0, 320.0]]
 
 
 def test_a_serve_too_near_the_end_of_the_recording_to_judge_is_kept():
-    end = float(TIMES[-1])
-    calls = [call(10.0, "p1"), call(end - NO_BALL_S + 0.2, "p1", "left")]
-    assert len(drop_without_ball(calls, ball_at((10, 18)))) == 2
+    late = float(TIMES[-1]) - NO_BALL_S + 0.2
+    near_end = call(late, "p1", "left")
+    assert not mark_no_ball([near_end], ball_at((10, 18)))[0].no_ball
+    assert mark_no_ball([call(late - 1.0, "p1")], ball_at((10, 18)))[0].no_ball
 
 
-def test_the_rally_before_a_dropped_serve_still_stops_at_its_formation():
+def test_dropped_serves_dont_split_a_game():
+    """200 s lie between the serves that stay, more than the break between games. The players were
+    lining up in between, so it is one game."""
+    calls = [call(10.0, "p1"), call(110.0, "p1", "left"), call(210.0, "p3")]
+    assert played(calls, ball_at((10, 18), (210, 218))) == [[10.0, 210.0]]
+
+
+def test_the_rally_before_dropped_serves_keeps_its_end():
     """The players were already back in a formation, so the ball seen until then was dead."""
     calls = [call(10.0, "p1"), call(30.0, "p1", "left"), call(40.0, "p2"), call(60.0, "p3")]
     ball = ball_at((10, 27), (44, 47), (60, 68))
-    kept = drop_without_ball(calls, ball)
-    assert [c.t for c in kept] == [10.0, 60.0]
     before = build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0]
-    after = build_games(kept, TIMES, ball.t, last_t=599.9)[0].rallies[0]
+    game = build_games(mark_no_ball(calls, ball), TIMES, ball.t, last_t=599.9)[0]
+    assert [r.start_t for r in game.rallies] == [10.0, 60.0]
+    assert [r.id for r in game.rallies] == ["g1_r1", "g1_r2"]
+    after = game.rallies[0]
     assert after.end_t == before.end_t == 26.0  # the first dropped formation starts at 26 s
-
-
-def test_a_dropped_serve_no_longer_decides_the_winner_before_it():
-    """The false serve said p3's team served next. The real next serve is p1's again."""
-    calls = [call(10.0, "p1"), call(30.0, "p3"), call(50.0, "p1", "left")]
-    ball = ball_at((10, 18), (50, 58))
-    winners = [r.winner_team for r in build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies]
-    assert winners[0] == "B"
-    kept = drop_without_ball(calls, ball)
-    assert build_games(kept, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "A"
 
 
 def test_the_rally_before_a_dropped_serve_keeps_its_end_to_the_frame():
     """The dropped serve can be on its formation's first frame, which the rally never reaches."""
     calls = [call(10.0, "p1"), call(30.0, "p1", "left", formation_start_t=30.0), call(50.0, "p3")]
     ball = ball_at((10, 30), (50, 58))
-    kept = drop_without_ball(calls, ball)
-    assert len(kept) == 2
     before = build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0]
-    after = build_games(kept, TIMES, ball.t, last_t=599.9)[0].rallies[0]
+    after = build_games(mark_no_ball(calls, ball), TIMES, ball.t, last_t=599.9)[0].rallies[0]
     assert (after.end_t, after.end_frame) == (before.end_t, before.end_frame)
+
+
+def test_a_dropped_first_serve_of_a_game_still_ends_the_last_rally_before_it():
+    calls = [call(10.0, "p1"), call(200.0, "p3"), call(220.0, "p3", "left")]
+    ball = ball_at((10, 199), (220, 228))
+    before = build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[-1]
+    games = build_games(mark_no_ball(calls, ball), TIMES, ball.t, last_t=599.9)
+    assert [[r.start_t for r in g.rallies] for g in games] == [[10.0], [220.0]]
+    assert games[0].rallies[-1].end_t == before.end_t
+
+
+def test_a_dropped_serve_no_longer_decides_the_winner_before_it():
+    """The false serve said p3's team served next. The real next serve is p1's again."""
+    calls = [call(10.0, "p1"), call(30.0, "p3"), call(50.0, "p1", "left")]
+    ball = ball_at((10, 18), (50, 58))
+    assert build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "B"
+    marked = mark_no_ball(calls, ball)
+    assert build_games(marked, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "A"

@@ -25,8 +25,10 @@ Every recording holds at least one game. If no run qualifies, the warmup run wit
 serves becomes the game, so a recording whose game the detector mostly missed keeps its
 rallies. Drills never do.
 
-A gap of `IDLE_S` or longer with no formation and no rally is `idle`. Shorter gaps between
-segments get no segment. Telling a drill from a warmup beyond these rules is out of scope (#190).
+A gap of `IDLE_S` or longer with no formation and no rally is `idle`. A formation whose serve was
+dropped for having no ball after it (`rallies.mark_no_ball`) doesn't count here. Shorter gaps
+between segments get no segment. Telling a drill from a warmup beyond these rules is out of
+scope (#190).
 """
 
 from collections.abc import Sequence
@@ -58,7 +60,8 @@ least this share of all its serve pairs.
 Set on dev (#190) from 0.5, the first guess. Partner swaps (K7) and missed serves make repeats in
 real games too: one dev game run reached 0.46."""
 IDLE_S = 120.0
-"""A gap with no formation and no rally this long or longer is idle."""
+"""A gap with no formation and no rally this long or longer is idle. A dropped serve's formation
+doesn't count."""
 RUN_TAIL_S = 10.0
 """A warmup or drill segment ends this long after its last serve, or just before a game that
 starts sooner. A warmup or drill that starts inside an earlier segment starts after it."""
