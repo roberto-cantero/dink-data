@@ -593,8 +593,7 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
-gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2
-clips' videos.
+gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker.
 
 Linking (#220) does step 4 and brings v1 to F1 0.799 on the same clips: 88% of what it reports is
 right and it finds 73% of the balls. Its settings were chosen on those clips. Settings chosen
@@ -612,14 +611,26 @@ the picture's edge stays empty. The half of step 4 about bounces outside our cou
 event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
 the court, because it doesn't cross the net then either.
 
-`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
-filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 44% of filled
-frames were right. In a frame with no ball, `conf` is the share of dev rows with that best peak that
-had none, from 0.95 with no peak to 0.05 with a strong one. These values fit v1's scores, so a new
-version needs them checked, and the rallies and events stages can't rely on them until
-`REAL_DETECTION_CONF` is set for this tracker (#222).
+More clips didn't make the tracker better (#221). The same model was trained on half of the 67
+training clips and on all of them, with two seeds each. A seed also picks the half. On the 38 dev
+clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to
++0.017. Recall goes up by 0.011 and precision down by 0.012. The chosen version is v3, all 67 clips
+with the first seed. The second seed's is v5. v3 has F1 0.826 (precision 0.861, recall 0.794),
+against 0.806 for v1 and 0.672 for the rules tracker. The goal of 90% precision and 90% recall isn't
+met. Inside gold rallies v3 finds 85% of the balls, and 62% outside them. For 93% of the balls
+inside rallies, one of the 3 saved peaks is right, and linking loses more of them (129) than the
+network misses (87). Other settings of the linking, chosen without some of the cameras, did no
+better on those cameras.
 
-`dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.3 to 0.98. A
+filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 on dev, where 20% of
+its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
+best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
+peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
+cameras left out of the fit. A new version needs both checked, and the rallies and events stages
+can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+
+`dink run --ball-tracker v3` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
 its `ball.parquet`.
 
