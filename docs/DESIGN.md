@@ -593,8 +593,7 @@ event spotter also uses wrist keypoints and heat map peaks.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
-gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker. It hasn't tracked the other 2
-clips' videos.
+gives v1 F1 0.759 at 10 px, against 0.691 for the rules tracker.
 
 Linking (#220) does step 4 and brings v1 to F1 0.799 on the same clips: 88% of what it reports is
 right and it finds 73% of the balls. Its settings were chosen on those clips. Settings chosen
@@ -603,23 +602,51 @@ stand or drift where a ball flies, so the tracker picks the peaks of the whole v
 peak with a higher score adds more to its path, and a path pays to start, to skip a frame and to
 turn. A step that stands still costs more than its peak adds, whatever the score. A place with a
 peak in at least 75% of the frames within 2 s is left out before the search, because a head's peak
-can jump between the network's pixels and look fast. So a ball that hardly moves is often missed:
-58% of those are found, against 80% of the balls that move at least 1 ft in a quarter of a second. A
-path is cut into flights where it turns sharply. The flights then follow the net rule and the gap
-filling of the rules tracker below, with two differences. The search runs again without the peaks of
-dropped flights, so a neighbour's ball can't hide ours, and a gap in which the ball flew out over
-the picture's edge stays empty. The half of step 4 about bounces outside our court waits for the
-event spotter here too. The net rule also drops our own ball when it is rolled back or lies beside
-the court, because it doesn't cross the net then either.
+can jump between the network's pixels and look fast. So a ball that hardly moves is often missed.
+Before the step below, 58% of those were found, against 80% of the balls that move at least 1 ft in
+a quarter of a second. A path is cut into flights where it turns sharply. The flights then follow
+the net rule and the gap filling of the rules tracker below, with two differences. The search runs
+again without the peaks of dropped flights, so a neighbour's ball can't hide ours, and a gap in
+which the ball flew out over the picture's edge stays empty. The half of step 4 about bounces
+outside our court waits for the event spotter here too. The net rule also drops our own ball when it
+is rolled back or lies beside the court, because it doesn't cross the net then either.
 
-`conf` of a linked peak is the share of dev rows with its score that were right, from 0.7 to 0.98. A
-filled frame gets half the lower `conf` beside its gap, 0.38 on average on dev, where 44% of filled
-frames were right. In a frame with no ball, `conf` is the share of dev rows with that best peak that
-had none, from 0.95 with no peak to 0.05 with a strong one. These values fit v1's scores, so a new
-version needs them checked, and the rallies and events stages can't rely on them until
-`REAL_DETECTION_CONF` is set for this tracker (#222).
+After each flight the ball is followed until the next one begins, for 2 s at most. A dead ball at
+the net or behind a player moves like a head, so the search leaves it out. But a head was there
+before the ball came. So the peaks that go on slowly from the flight's end are kept up to the first
+one in a place that already had peaks, or that can be followed back to before the flight's end. What
+lasts less than half a second isn't kept. On the 38 dev clips this takes the tracker trained on all
+67 clips (#221) from F1 0.826 to 0.860 at 10 px, and its recall from 0.794 to 0.854. The settings
+were picked on the same clips. Picked with each camera left out in turn, they give the same 0.860.
+The gain is on 3 cameras. In 40 random pieces that a version without the check on places added to
+whole dev games, about 36 were the ball. A head that walks faster than about 1 ft/s where a flight
+ends can still be followed, as before. The rallies stage ends a rally at the last ball it sees, so
+it now ends some later: 70 of 761 dev rallies have both ends within 0.5 s, against 79 without this
+step. An end can move by more than 2 s, because a ball that comes back into view soon after keeps
+the rally going. The share of reel clips that hold the whole rally goes from 0.850 to 0.883, within
+its interval. #223 has to tell a ball at rest from one in play.
 
-`dink run --ball-tracker v1` picks a trained version. The rules tracker below stays the default
+More clips didn't make the tracker better (#221). The same model was trained on half of the 67
+training clips and on all of them, with two seeds each. A seed also picks the half. On the 38 dev
+clips, with linking, all minus half is +0.001 F1 at 10 px, with a 95% interval from -0.012 to
++0.017. Recall goes up by 0.011 and precision down by 0.012. On the 6 low-camera videos all 67 clips
+gained 0.040 F1 (0.002 to 0.066), but two seeds are few. The numbers in this paragraph are without
+the step above. The chosen version is v3, all 67 clips with the first seed. The second seed's is v5.
+v3 has F1 0.826 (precision 0.861, recall 0.794), against 0.806 for v1 and 0.672 for the rules
+tracker. The goal of 90% precision and 90% recall isn't met. Inside gold rallies v3 finds 85% of the
+balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 saved peaks is right,
+and linking loses more of them (129) than the network misses (87). Other settings of the linking,
+chosen without some of the cameras, did no better on those cameras.
+
+`conf` of a linked peak is the share of dev rows with its score that were right, from 0.3 to 0.98. A
+filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 on dev, where 20% of
+its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
+best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
+peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
+cameras left out of the fit. A new version needs both checked, and the rallies and events stages
+can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+
+`dink run --ball-tracker v3` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
 its `ball.parquet`.
 

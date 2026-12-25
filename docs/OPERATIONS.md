@@ -159,6 +159,10 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
   that is deleted loses it, so upload it first if the run isn't finished.
 - `--holdout 6` keeps 6 train videos out of training and scores them at every save. Use it to
   compare settings, so dev is only read for the final table.
+- `--half` trains on half of the clips, with the same mix of camera setups, and keeps a video's
+  clips together. Compare it with a run on all of them to see whether more labels would help.
+  `--seed` picks the half, and `training.json` lists the label files it used. It refuses
+  `--holdout`, which would take videos out of the half.
 
 Upload the finished model before you delete the pod:
 

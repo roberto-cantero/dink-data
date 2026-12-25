@@ -102,6 +102,35 @@ def train_labels(folder: Path, only: Sequence[str] = ()) -> list[LabelFile]:
     return found
 
 
+def half_labels(folder: Path, files: Sequence[LabelFile], seed: int) -> list[LabelFile]:
+    """Half of the clips of `files`, with half of each camera setup's clips, for `dink ball train
+    --half`. A video's clips stay together, and the same seed always picks the same videos."""
+    catalog = CATALOG.read(folder / "catalog" / "catalog.parquet")
+    setup_of = {row.video_id: row.setup for row in CATALOG.rows(catalog)}
+    for file in files:
+        if setup_of[file.video_id] is None:
+            raise ClipError(
+                f"{file.video_id} has no camera setup in the catalog, so it can't be split"
+            )
+    clips = {file: len(_clip_rows(BALL_LABELS.read(folder / file.path))) for file in files}
+    rng = np.random.default_rng(seed)
+    half: list[LabelFile] = []
+    seen = taken = 0
+    for setup in sorted({str(setup_of[file.video_id]) for file in files}):
+        group = sorted(
+            (f for f in files if setup_of[f.video_id] == setup), key=lambda f: f.video_id
+        )
+        seen += sum(clips[file] for file in group)
+        for pick in rng.permutation(len(group)):
+            # Counting over all setups so far keeps an odd clip in each from adding up.
+            if taken + clips[group[pick]] <= seen // 2:
+                half.append(group[pick])
+                taken += clips[group[pick]]
+    if not half:
+        raise ClipError(f"half of the clips of {len(files)} videos is none")
+    return sorted(half, key=lambda file: file.video_id)
+
+
 def load_clips(
     folder: Path,
     videos: Path,
@@ -156,7 +185,7 @@ def _video_clips(
     judged = ~visible | column(rows, "clicked")
     xy = np.column_stack([column(rows, "x"), column(rows, "y")]).astype(float)
     clips = []
-    for part in np.split(np.arange(len(index)), np.flatnonzero(np.diff(index) != 1) + 1):
+    for part in _clip_rows(rows):
         middle = float(column(rows, "t")[part[len(part) // 2]])
         empty = empty_court(video, times, middle)
         crop = court_crop(ball_view(camera, (empty.shape[1], empty.shape[0])), width, height)
@@ -179,6 +208,12 @@ def _video_clips(
             )
         )
     return clips
+
+
+def _clip_rows(rows: pa.Table) -> list[np.ndarray]:
+    """The row numbers of each clip, a run of consecutive frames."""
+    index = column(rows, "frame")
+    return np.split(np.arange(len(index)), np.flatnonzero(np.diff(index) != 1) + 1)
 
 
 def _check_times(file: LabelFile, rows: pa.Table, times: pa.Table) -> None:

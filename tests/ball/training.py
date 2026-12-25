@@ -57,7 +57,8 @@ class DrawnBucket:
         self.rows.append(
             CatalogRow(
                 video_id=video_id, facility_id=f"f_{video_id[2:]}", camera_id=f"c_{video_id[2:]}",
-                uploaded_at=None, duration_s=2.0, fps_nominal=30.0, size_bytes=1000, setup=None,
+                uploaded_at=None, duration_s=2.0, fps_nominal=30.0, size_bytes=1000,
+                setup="dtl_low",
                 split=split, fetched=True, notes=None,
             )
         )  # fmt: skip

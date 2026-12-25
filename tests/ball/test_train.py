@@ -113,6 +113,26 @@ def test_held_out_videos_are_scored_and_not_trained_on(tmp_path):
         run(made, "b", QUICK.model_copy(update={"holdout": 2}))
 
 
+def test_a_half_cant_be_combined_with_held_out_videos(tmp_path):
+    made = DrawnBucket(tmp_path)
+    both = QUICK.model_copy(update={"half": True, "holdout": 1})
+    with pytest.raises(TrainError, match="less than half"):
+        run(made, "both", both)
+
+
+def test_half_trains_on_half_of_the_clips_and_the_record_lists_them(tmp_path):
+    made = DrawnBucket(tmp_path)
+    for video_id in (TRAIN_VIDEO, DEV_VIDEO):
+        made.video(video_id, "train")
+        made.labels(video_id, "train")
+    lines: list[str] = []
+    model = run(made, "half", QUICK.model_copy(update={"half": True}), log=lines.append)
+    record = json.loads((model.parent / "training.json").read_text())
+    assert record["config"]["half"] is True
+    assert len(record["labels"]) == 1
+    assert any("1 clips of 1 train videos" in line for line in lines)
+
+
 def test_dink_ball_train_writes_a_model_and_explains_a_refusal(bucket):
     from typer.testing import CliRunner
 
@@ -125,6 +145,9 @@ def test_dink_ball_train_writes_a_model_and_explains_a_refusal(bucket):
     assert done.exit_code == 0, done.output
     assert (bucket.folder / "models/ball/v7/model.pt").exists()
     assert "rclone copy" in done.output and "r2:dinkdata/models/ball/v7" in done.output
+    half = CliRunner().invoke(app, [*args, "--version", "v9", *small, "--half"])
+    assert half.exit_code == 1  # half of one clip is none
+    assert "half of the clips" in half.output
     for extra, message in (
         (["--version", "v8", "--only", DEV_VIDEO], "in the dev split"),
         (["--version", "best"], "such as v1"),

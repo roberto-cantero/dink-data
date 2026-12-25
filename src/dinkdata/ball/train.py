@@ -25,7 +25,7 @@ import torch
 import torch.nn.functional as F
 from pydantic import Field
 
-from dinkdata.ball.clips import Clip, load_clips, train_labels
+from dinkdata.ball.clips import Clip, half_labels, load_clips, train_labels
 from dinkdata.ball.heatmap import (
     MODEL_FILE,
     MODELS,
@@ -81,6 +81,11 @@ class TrainConfig(StrictModel):
         description="Train videos kept out of training and scored at every save. The "
         "same court can be on both sides, so the scores read a little high.",
     )
+    half: bool = Field(
+        default=False,
+        description="Train on half of the clips, with the same mix of camera setups. The seed "
+        "picks them.",
+    )
 
 
 class TrainError(ValueError):
@@ -113,7 +118,11 @@ def train(
     out = folder / MODELS / version
     if (out / MODEL_FILE).exists():
         raise TrainError(f"{out / MODEL_FILE} exists, and a finished version is never replaced")
+    if config.half and config.holdout:
+        raise TrainError("--holdout takes videos out of the half, which leaves less than half")
     labels = train_labels(folder, only)
+    if config.half:
+        labels = half_labels(folder, labels, config.seed)
     record: dict[str, Any] = {
         "config": config.model_dump(),
         "labels": [file.path for file in labels],
