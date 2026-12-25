@@ -638,15 +638,38 @@ balls, and 62% outside them. For 93% of the balls inside rallies, one of the 3 s
 and linking loses more of them (129) than the network misses (87). Other settings of the linking,
 chosen without some of the cameras, did no better on those cameras.
 
+Pretraining made the tracker more precise (#203). The rules tracker ran on 88 train games, and the
+model first learned from its sure rows, up to 10 clips of 16 frames a game. Only the rows where v3
+has its best peak in the same place count. In a sample of 48 of them, all were the ball. The check
+also drops real balls: about 17 of 24 dropped rows were one. The model then trained on the 67 clicked
+clips as before. v6 is the first step and v7 the second, with v3's seed. v8 and v9 are the same with
+v5's seed. With all the steps above, on the 38 dev clips at 10 px:
+
+| Version | Precision | Recall | F1 | Low F1 | High F1 | Diagonal F1 |
+|---|---|---|---|---|---|---|
+| v3 | 0.867 | 0.854 | 0.860 | 0.874 | 0.858 | 0.854 |
+| v7, v3's seed pretrained | 0.915 | 0.851 | 0.882 | 0.878 | 0.877 | 0.904 |
+| v5 | 0.864 | 0.854 | 0.859 | 0.882 | 0.853 | 0.855 |
+| v9, v5's seed pretrained | 0.899 | 0.863 | 0.880 | 0.873 | 0.876 | 0.905 |
+
+Both seeds gain 0.021 F1, with a 95% interval from -0.024 to +0.060 over the dev videos. Low cameras
+don't gain. The interval is wide because 18 clips get better and 5 worse, and one of the 5 loses 53
+balls. There the network's best peak is on the ball in the frames checked, and the linking drops it.
+For 96% of all dev balls one of v7's 3 saved peaks is right, against 94% for v3. So the linking, which
+was set on earlier versions, now loses more balls than the network. Rallies, serves and reels don't change
+by more than their intervals. v7 is the version to use next. It is v3's seed, so it wasn't picked
+between the two for its score.
+
 `conf` of a linked peak is the share of dev rows with its score that were right, from 0.3 to 0.98. A
 filled frame gets half the lower `conf` beside its gap, 0.28 on average for v3 on dev, where 20% of
 its filled frames were right. In a frame with no ball, `conf` is the share of dev rows with that
 best peak that had none, from 0.95 with no peak to 0.05 with a strong one. The values for linked
 peaks fit v3's and v5's scores. Those for no ball were set on v1, because new ones did worse on
-cameras left out of the fit. A new version needs both checked, and the rallies and events stages
-can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
+cameras left out of the fit. A new version needs both checked. v7's rows at 0.5 or
+more are right 95% of the time, against 91% for v3, so the values stay. The rallies and events
+stages can't rely on them until `REAL_DETECTION_CONF` is set for this tracker (#222).
 
-`dink run --ball-tracker v3` picks a trained version. The rules tracker below stays the default
+`dink run --ball-tracker v7` picks a trained version. The rules tracker below stays the default
 until the owners switch (#222). `ball_tracker.txt` in a run's folder names the tracker that made
 its `ball.parquet`.
 

@@ -324,8 +324,10 @@ The prototype's problems are summarised in ADR 0001.
   or is held before a serve, is still missed. With the ball followed after a flight, the version
   trained on all 67 clips (v3, #221) finds 85% on all 38 dev clips, against 58%. Within 5 frames of
   the 11 hits that event gold marks in these clips it finds 83 of 111 balls, against 57 for the
-  rules. So hits are better but not fixed: at 6 of the 11 it still misses more than a fifth of the
-  balls. Following the ball can also pick up a head first seen as the ball arrives, or a person who
+  rules. The pretrained versions (#203) find 95 (v7) and 99 (v9), against 83 (v3) and 88 (v5) with the
+  same seeds. Near 34 sharp turns inside rallies they find 334 and 330 of 364, against 305 and 309.
+  So hits are better but not fixed: at 4 of the 11 v7 still misses more than a fifth of the balls.
+  Following the ball can also pick up a head first seen as the ball arrives, or a person who
   takes the dead ball and stays there. It isn't the default yet (#222). Masking only what is drawn
   over the video, and not the floor, would fix the logos.
 
