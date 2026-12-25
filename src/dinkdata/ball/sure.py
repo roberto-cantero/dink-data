@@ -1,10 +1,10 @@
 """Clips cut from the rules tracker's sure rows, for `dink ball train --sure-rows` (#203).
 
 A tracker can learn first from many games that nobody labelled, and then from the clicked clips
-(`--start-from`). The rows come from a run of the rules tracker on train games. A row is sure by
-the rule of `REAL_DETECTION_CONF`. The network sees every frame of a clip but is only scored on the
-sure ones, because the rules tracker often misses a ball that is there. So these clips never teach
-what a frame with no ball looks like.
+(`--start-from`). The rows come from a run of the rules tracker on train games. A row is sure when
+the tracker saw the ball there, not filled it in, with a `conf` of at least `SURE_CONF`. The network
+sees every frame of a clip but is only scored on the sure ones, because the rules tracker often
+misses a ball that is there. So these clips never teach what a frame with no ball looks like.
 
 Many wrong rows are heads, which a trained tracker already confuses with balls. `agreed` keeps the
 rows where a trained version's best peak is in the same place. On the dev clips that takes the sure
@@ -19,7 +19,6 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from dinkdata.ball import REAL_DETECTION_CONF
 from dinkdata.ball.background import background_at, read_backgrounds
 from dinkdata.ball.clips import READERS, Clip, ClipError, LabelFile, cut_clip, video_times
 from dinkdata.ball.heatmap import VISIBLE, autocast, find_peaks
@@ -34,6 +33,9 @@ from dinkdata.video.reader import TOLERANCE
 
 CLIP_FRAMES = 16
 """Short, so that the memory for a clip of 2 s holds 4 moments of play instead of 1."""
+SURE_CONF = 0.5
+"""The least `conf` of a sure row. It belongs to the rules tracker's `conf`, so it stays the same
+when `REAL_DETECTION_CONF` is set for a trained tracker."""
 SURE_SHARE = 0.5
 """The least share of a clip's frames that must be sure."""
 
@@ -146,7 +148,7 @@ def _video_clips(
     sure = (
         column(rows, "visible")
         & ~column(rows, "interpolated")
-        & (column(rows, "conf") >= REAL_DETECTION_CONF)
+        & (column(rows, "conf") >= SURE_CONF)
     )
     xy = np.column_stack([column(rows, "x"), column(rows, "y")]).astype(float)
     count = len(sure) // CLIP_FRAMES

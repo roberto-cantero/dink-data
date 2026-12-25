@@ -19,7 +19,7 @@ from tests.ball.test_train import QUICK, run
 from tests.ball.training import DEV_VIDEO, SHOTS, TRAIN_VIDEO, DrawnBucket
 
 RUN = "rules-run"
-SURE, UNSURE = 0.9, 0.3
+SURE, UNSURE = 0.5, 0.49  # on both sides of the floor, whatever REAL_DETECTION_CONF is
 
 
 def track(
