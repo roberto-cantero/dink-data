@@ -166,8 +166,10 @@ nohup uv run dink ball train --version v2 > train.log 2>&1 &
 - `--sure-rows <run_id>` trains on the rules tracker's sure rows instead of the clicked clips. The
   run holds only train games, each with `ball.parquet`, `ball_tracker.txt` and `backgrounds/`, made
   with `--stages background,ball`. It takes up to 10 clips of 16 frames from each game.
+- `--sure-check v3` keeps only the sure rows where v3 has its best peak. Use it, because about 1 in
+  7 sure rows is wrong, and many of those are heads.
 - `--start-from <version>` starts from the weights of a version in `models/ball/`. To pretrain,
-  make one version with `--sure-rows`, then another on the clicked clips with `--start-from`.
+  make one version with `--sure-rows` and `--sure-check`, then another on the clicked clips with `--start-from`.
 
 Upload the finished model before you delete the pod:
 

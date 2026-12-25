@@ -41,7 +41,7 @@ from dinkdata.ball.network import (
     save_network,
     stack,
 )
-from dinkdata.ball.sure import sure_clips, sure_files
+from dinkdata.ball.sure import agreed, sure_clips, sure_files
 from dinkdata.contracts.common import StrictModel
 from dinkdata.run.commit import git_commit
 
@@ -93,6 +93,10 @@ class TrainConfig(StrictModel):
         description="Train on the rules tracker's sure rows of this run instead of clicked clips.",
     )
     sure_per_video: int = Field(default=10, gt=0, description="Clips a video gives `sure_run`.")
+    sure_check: str | None = Field(
+        default=None,
+        description="Keep only the sure rows where this trained version has its best peak.",
+    )
     start: str | None = Field(
         default=None, description="The version whose weights training starts from."
     )
@@ -132,6 +136,8 @@ def train(
         raise TrainError("--holdout takes videos out of the half, which leaves less than half")
     if config.sure_run is not None and (config.half or config.holdout or only):
         raise TrainError("--sure-rows can't be combined with --half, --holdout or --only")
+    if config.sure_check is not None and config.sure_run is None:
+        raise TrainError("--sure-check needs --sure-rows")
     if config.sure_run is not None:
         labels = sure_files(folder, config.sure_run)
     else:
@@ -158,6 +164,10 @@ def train(
             width=shape.width,
             log=log,
         )
+        if config.sure_check is not None:
+            checker = _trained(folder, config.sure_check, shape, device)
+            clips = agreed(clips, checker, shape.frames, device=device, log=log)
+            del checker
     else:
         clips = load_clips(
             folder,
@@ -228,12 +238,17 @@ def _first_network(folder: Path, config: TrainConfig, device: str) -> HeatMapNet
     """A network with random weights, or with those of the version `config.start`."""
     if config.start is None:
         return HeatMapNet(config.network).to(device)
-    path = folder / MODELS / config.start / MODEL_FILE
+    return _trained(folder, config.start, config.network, device)
+
+
+def _trained(folder: Path, version: str, shape: NetworkConfig, device: str) -> HeatMapNet:
+    """The network of a finished version, which must have the shape of the one in training."""
+    path = folder / MODELS / version / MODEL_FILE
     if not path.exists():
-        raise TrainError(f"{path} is missing, so training can't start from {config.start}")
-    network, shape = load_network(path, device)
-    if shape != config.network:
-        raise TrainError(f"{config.start} has another network, so training can't start from it")
+        raise TrainError(f"{path} is missing. Copy it from R2 as docs/OPERATIONS.md says")
+    network, own = load_network(path, device)
+    if own != shape:
+        raise TrainError(f"{version} has another network than the one to train")
     return network
 
 

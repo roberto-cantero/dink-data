@@ -9,7 +9,7 @@ import torch
 
 from dinkdata.ball.clips import Clip, ClipError
 from dinkdata.ball.network import NetworkConfig
-from dinkdata.ball.sure import CLIP_FRAMES, sure_clips, sure_files
+from dinkdata.ball.sure import CLIP_FRAMES, agreed, sure_clips, sure_files
 from dinkdata.ball.train import TrainError
 from dinkdata.contracts.ball import BALL, BallRow
 from dinkdata.contracts.frames import FRAMES
@@ -130,6 +130,44 @@ def test_rows_from_another_copy_of_the_video_are_refused(bucket):
         clips(bucket)
 
 
+class OnePlace(torch.nn.Module):
+    """A network that finds a ball at one place of the crop in every frame."""
+
+    def __init__(self, across: int, down: int) -> None:
+        super().__init__()
+        self.place = across, down
+
+    def forward(self, pictures: torch.Tensor) -> torch.Tensor:
+        across, down = self.place
+        logits = torch.full((1, 3, 72, 128), -20.0)
+        logits[..., down, across] = 5.0
+        return logits
+
+
+def still_clip(places: list[tuple[float, float]]) -> Clip:
+    size = len(places)
+    return Clip(
+        video_id=TRAIN_VIDEO, pictures=np.zeros((size, 72, 128, 3), np.uint8),
+        background=np.zeros((72, 128, 3), np.uint8), xy=np.array(places),
+        judged=np.ones(size, bool), masked=np.zeros(size, bool), mask=np.ones((72, 128), bool),
+        radius=np.array([2.0, 2.0]),
+    )  # fmt: skip
+
+
+def test_a_row_counts_only_where_the_trained_version_has_its_best_peak():
+    at, away = (40.5, 30.5), (50.0, 30.0)
+    mostly, rarely = still_clip([at, at, away, at, at]), still_clip([at, away, away, away, at])
+    (kept,) = agreed([mostly, rarely], OnePlace(40, 30), 3, device="cpu", log=quiet)
+    assert kept.judged.tolist() == [True, True, False, True, True]
+    with pytest.raises(ClipError, match="agrees with too few"):
+        agreed([rarely], OnePlace(40, 30), 3, device="cpu", log=quiet)
+
+
+def test_the_check_needs_sure_rows(bucket):
+    with pytest.raises(TrainError, match="needs --sure-rows"):
+        run(bucket, "a", QUICK.model_copy(update={"sure_check": "v3"}))
+
+
 def test_training_on_sure_rows_records_the_run_and_its_files(bucket):
     track(bucket, TRAIN_VIDEO)
     model = run(bucket, "sure", QUICK.model_copy(update={"sure_run": RUN}))
@@ -156,7 +194,7 @@ def test_training_starts_from_the_weights_of_another_version(bucket):
 
 def test_starting_from_a_version_that_doesnt_fit_is_refused(bucket):
     bucket.labels(TRAIN_VIDEO, "train")
-    with pytest.raises(TrainError, match="can't start from nothing"):
+    with pytest.raises(TrainError, match="nothing/model.pt is missing"):
         run(bucket, "a", QUICK.model_copy(update={"start": "nothing"}))
     run(bucket, "first")
     wider = NetworkConfig(frames=3, height=24, width=40, channels=8)
@@ -177,6 +215,10 @@ def test_dink_ball_train_takes_both_options(bucket):
     for version, extra in (("v7", ["--sure-rows", RUN]), ("v8", ["--start-from", "v7"])):
         done = CliRunner().invoke(app, [*args, "--version", version, *extra])
         assert done.exit_code == 0, done.output
+    checked = ["--version", "v9", "--sure-rows", RUN, "--sure-check", "v404"]
+    refused = CliRunner().invoke(app, [*args, *checked])
+    assert refused.exit_code == 1
+    assert "v404/model.pt is missing" in refused.output
     record = json.loads((bucket.folder / "models/ball/v8/training.json").read_text())
     assert record["config"]["start"] == "v7"
     assert record["labels"] == [f"labels/ball/{TRAIN_VIDEO}/robby/v1.parquet"]

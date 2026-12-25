@@ -894,6 +894,13 @@ def ball_train(
             show_default=False,
         ),
     ] = None,
+    sure_check: Annotated[
+        str | None,
+        typer.Option(
+            help="With --sure-rows, keep only the rows where this version has its best peak.",
+            show_default=False,
+        ),
+    ] = None,
     start_from: Annotated[
         str | None,
         typer.Option(help="Start from this version's weights.", show_default=False),
@@ -932,6 +939,7 @@ def ball_train(
             holdout=holdout,
             half=half,
             sure_run=sure_rows,
+            sure_check=sure_check,
             start=start_from,
         )
         used = device or pick_device()
