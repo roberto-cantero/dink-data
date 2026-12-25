@@ -3,7 +3,9 @@
 # PR that touches one of these needs the other owner's approval. Each owner's own area has no
 # line here, because an author can't approve their own PR.
 
-# Contracts change only with a version bump and both owners (CLAUDE.md).
+# Every contract change needs both owners. A change to the fields, their types or what their values
+# mean also needs a version bump. A description fix that makes the docs match the files already
+# written doesn't (contracts/README.md).
 /contracts/                    @roberto-cantero @probablynotmarti
 /src/dinkdata/contracts/       @roberto-cantero @probablynotmarti
 /tests/contracts/              @roberto-cantero @probablynotmarti

@@ -22,7 +22,8 @@ Closes #
 ## Contract change?
 
 - [ ] No
-- [ ] Yes: version bumped, and both owners approve
+- [ ] Yes, to the fields, their types or what values mean: version bumped, and both owners approve
+- [ ] Yes, a description fix that matches the files already written: both owners approve
 
 ## Overlay clip
 
