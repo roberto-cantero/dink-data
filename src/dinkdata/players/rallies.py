@@ -4,8 +4,8 @@ A rally starts at a detected serve, at the hit that `serve_time` finds from the 
 the formation's time when no flight leaves the server. It ends when the ball is dead, which the
 rule-based version reads from the ball track: the last ball seen before a gap of `BALL_GAP_S`
 with no ball. Only real detections count, visible, not interpolated and at least
-`REAL_DETECTION_CONF` confident, because a background-subtraction track also finds paddles and
-people. The rally never runs past the start of the next serve formation, by which time the
+`REAL_DETECTION_CONF` confident, because the tracker sometimes takes a head or a paddle for the
+ball (K14). The rally never runs past the start of the next serve formation, by which time the
 players are walking back. Without a ball track, or with no gap, the rally ends where the next
 formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in the
 break to the next game.

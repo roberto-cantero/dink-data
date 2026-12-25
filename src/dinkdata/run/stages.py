@@ -131,6 +131,8 @@ def _tracker_name(tracker: str) -> str:
 def _ball(ctx: RunContext) -> None:
     backgrounds, out = ctx.out / BACKGROUNDS, ctx.out / BALL_FILE
     ctx.log(f"ball: using the {_tracker_name(ctx.ball_tracker)}")
+    if out.exists() and not _same_tracker(ctx):
+        ctx.log(f"ball: replacing the ball of the {_tracker_name(_ball_from(ctx))}")
     run_trained_ball(
         ctx.video,
         ctx.frames,

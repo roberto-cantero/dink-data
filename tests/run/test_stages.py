@@ -486,13 +486,13 @@ def test_a_ball_tracker_name_that_isnt_a_version_is_refused(synthetic_clip, tmp_
         opened(paths, ball_tracker=name)
 
 
-def ball_lines(paths: dict, **kwargs) -> list[str]:
+def ball_lines(paths: dict, force: bool = False, **kwargs) -> list[str]:
     """What the ball stage says when `dink run` reaches it."""
     lines: list[str] = []
     ctx = opened(paths, log=lines.append, **kwargs)
     ball_stages = [s for s in STAGES if s.name in ("background", "ball")]
     info = replace(run_info(ctx), device="mps")
-    run_stages(ball_stages, ctx, out=ctx.out, info=info, log=lines.append)
+    run_stages(ball_stages, ctx, out=ctx.out, info=info, force=force, log=lines.append)
     return [line for line in lines if line.startswith("ball: ")]
 
 
@@ -509,8 +509,11 @@ def test_the_ball_tracker_option_picks_the_tracker_and_changing_it_tracks_again(
     assert ball_lines(paths) == skipped
     other = ball_lines(paths, ball_tracker=OTHER_TRACKER)
     assert other[:2] == ["ball: running", f"ball: using the trained tracker {OTHER_TRACKER}"]
+    assert other[2] == f"ball: replacing the ball of the trained tracker {DEFAULT_TRACKER}"
     assert ball_lines(paths, ball_tracker=OTHER_TRACKER) == skipped
     assert ball_lines(paths)[:2] == started
+    again = ball_lines(paths, force=True)
+    assert not any("replacing" in line for line in again), "the same tracker made the old ball"
 
 
 @pytest.mark.parametrize("name", ["rules\n", None], ids=["named", "from before the name"])
@@ -519,7 +522,8 @@ def test_a_ball_from_the_deleted_rules_tracker_is_tracked_again(synthetic_clip, 
     ball_lines(paths)
     tracker = paths["folder"] / "runs" / "r1" / VIDEO_ID / "ball_tracker.txt"
     tracker.unlink() if name is None else tracker.write_text(name)
-    assert "ball: running" in ball_lines(paths)
+    lines = ball_lines(paths)
+    assert "ball: running" in lines and "ball: replacing the ball of the rules tracker" in lines
     assert tracker.read_text() == f"{DEFAULT_TRACKER}\n"
 
 
