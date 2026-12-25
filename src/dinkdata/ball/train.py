@@ -134,6 +134,11 @@ def train(
         raise TrainError(f"{out / MODEL_FILE} exists, and a finished version is never replaced")
     if config.half and config.holdout:
         raise TrainError("--holdout takes videos out of the half, which leaves less than half")
+    if config.start is not None and config.holdout:
+        raise TrainError(
+            "--start-from can't be combined with --holdout. The version it starts from may have "
+            "trained on the videos held out"
+        )
     if config.sure_run is not None and (config.half or config.holdout or only):
         raise TrainError("--sure-rows can't be combined with --half, --holdout or --only")
     if config.sure_check is not None and config.sure_run is None:

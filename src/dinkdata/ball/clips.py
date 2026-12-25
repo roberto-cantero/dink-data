@@ -73,13 +73,18 @@ class Clip:
         return len(self.pictures)
 
 
-def train_labels(folder: Path, only: Sequence[str] = ()) -> list[LabelFile]:
-    """The latest ball labels of each train video in `folder`, or of the videos in `only`."""
-    store = FolderStore(folder)
+def video_splits(folder: Path) -> dict[str, str]:
+    """The split of each video in the catalog of `folder`."""
     catalog = folder / "catalog" / "catalog.parquet"
     if not catalog.exists():
         raise ClipError(f"{catalog} is missing. Copy it from R2 as docs/DATA.md says")
-    split = {row.video_id: row.split for row in CATALOG.rows(CATALOG.read(catalog))}
+    return {row.video_id: row.split for row in CATALOG.rows(CATALOG.read(catalog))}
+
+
+def train_labels(folder: Path, only: Sequence[str] = ()) -> list[LabelFile]:
+    """The latest ball labels of each train video in `folder`, or of the videos in `only`."""
+    store = FolderStore(folder)
+    split = video_splits(folder)
     labellers: dict[str, set[str]] = {}
     for name in store.files(LABELS):
         video_id, _, rest = name.partition("/")
