@@ -10,8 +10,9 @@ once. The cost of a turn grows slowly with its size, so the path goes on through
 dynamic program over the last two peaks of a path, because a turn needs both.
 
 The path is then cut into flights where the ball turns sharply, at a hit or a bounce. `flights`
-drops those of a ball that never crosses our net, the search runs again without their peaks, and
-short gaps are filled.
+drops those of a ball that never crosses our net, and the search runs again without their peaks.
+After each flight the ball is followed for up to 2 s as it slows down and lies still, and short
+gaps are filled.
 
 Speeds are in feet a second from frame timestamps. The heat map doesn't give the ball's width, so
 the scale at a peak is that of a ball between the smallest and the largest `view` allows there.
@@ -19,7 +20,8 @@ the scale at a peak is that of a ball between the smallest and the largest `view
 The numbers were set on the 36 dev clips v1 was run on (#220), where F1 at 10 px is 0.799. Settings
 picked without some of the cameras had 0.785 on those cameras. Leaving out what stands still costs
 recall on a ball that hardly moves, such as one in a hand: 298 of 517 are found, against 991 of
-1,245 that move at least 1 ft in a quarter of a second.
+1,245 that move at least 1 ft in a quarter of a second. Those numbers are from before the ball was
+followed after a flight. That step was set on dev too, with the peaks of 4 later trackers.
 """
 
 from collections import deque
@@ -56,7 +58,7 @@ STILL_S = 2.0
 STILL_FT = 0.75
 STILL_SHARE = 0.75
 """A place is still when at least STILL_SHARE of the frames up to STILL_S before and after a peak
-have a peak within STILL_FT of it. Those peaks aren't the ball, whatever they score. SLOW_COST
+have a peak within STILL_FT of it. No flight has those peaks, whatever they score. SLOW_COST
 can't tell when a head's peak jumps by a pixel or two of the network's input, because that looks
 fast from frame to frame."""
 MAX_SPEED_FT_S = 100.0
@@ -65,6 +67,24 @@ CONTACT = 3.0
 """A path is cut into two flights at a turn of more than this many times `_looseness`."""
 MIN_POINTS = 3
 """The fewest peaks in a flight, enough for a curve."""
+
+FOLLOW_S = 2.0
+"""The longest a ball is followed after a flight, as it slows down and lies still."""
+FOLLOW_LEAST_S = 0.5
+"""What is followed for less than this isn't kept. It is mostly a hand, a paddle or a shoe that the
+ball just left."""
+FOLLOW_FT_S = 8.0
+"""A ball that is followed moves no faster than this, or its path would have gone on."""
+FOLLOW_GAP = 5
+"""The most frames in a row without its peak."""
+THERE_BEFORE_S = 0.3
+"""What is followed isn't the ball if it was already there this long before the flight ended. It
+is the head or the hand that the ball came to."""
+THERE_FOR_S = 2.0
+"""How far back from the end of the flight to look for it."""
+THERE_SHARE = 0.5
+"""A place already had something in it when at least this share of the earlier frames have a peak
+within STILL_FT of it. It is less than STILL_SHARE because the ball can hide a head as it comes."""
 
 SCORES = (0.0, 0.3, 0.5, 1.0)
 SHARE_RIGHT = (0.3, 0.55, 0.97, 0.98)
@@ -119,12 +139,13 @@ def ball_rows(
     `pixel` is the width of one pixel of the network's input, in video pixels. A peak that scores
     less than `least_peak` isn't listed in a row's `peaks`.
     """
-    peaks = _usable(xy, scores, times, view)
-    peaks = peaks.without(_still(peaks, times), len(times))
+    usable = _usable(xy, scores, times, view)
+    peaks = usable.without(_still(usable, times), len(times))
     ours, dropped = _our_ball(peaks, len(times), pixel, view)
+    followed = _follow(ours, usable, times, pixel)
     chosen: list[tuple[Flight, int] | None] = [None] * len(times)
     conf = {}
-    for flight in ours:
+    for flight in [*ours, *followed]:
         conf[id(flight)] = np.interp(flight.score, SCORES, SHARE_RIGHT)
         for i, frame in enumerate(flight.frames):
             chosen[frame] = (flight, i)
@@ -177,6 +198,81 @@ def _our_ball(
             return ours, dropped
         dropped += len(others)
         peaks = peaks.without(np.concatenate(others), count)
+
+
+def _follow(
+    ours: Sequence["_LinkedFlight"], peaks: _Peaks, times: np.ndarray, pixel: float
+) -> list["_LinkedFlight"]:
+    """The ball after each flight, until the next one begins or FOLLOW_S has passed.
+
+    A dead ball slows down and lies still, so the search and `_still` take it for a head. Unlike
+    a head, it wasn't there before the ball came. `peaks` are all of them, with those of heads.
+    """
+    flying = {k: at for flight in ours for k, at in zip(flight.frames, flight.xy, strict=True)}
+    gone = [
+        j
+        for j, k in enumerate(peaks.frame.tolist())
+        if peaks.score[j] < PAYS_FROM or (k in flying and (peaks.xy[j] == flying[k]).all())
+    ]
+    others = peaks.without(np.array(gone, int), len(times))
+    found = []
+    for flight in ours:
+        end = flight.frames[-1]
+        until = min((k for k in flying if k > end), default=len(times))
+        ahead = range(end + 1, min(until, int(np.searchsorted(times, times[end] + FOLLOW_S))))
+        after = _slowly_on(others, times, end, flight.xy[-1], ahead, pixel)
+        after = after[: _new_here(others, after, times, end, pixel)]
+        if len(after) < MIN_POINTS or others.t[after[-1]] - times[end] < FOLLOW_LEAST_S:
+            continue
+        found.append(_linked(others, np.array(after)))
+    return found
+
+
+def _new_here(
+    peaks: _Peaks, after: Sequence[int], times: np.ndarray, end: int, pixel: float
+) -> int:
+    """How many of the peaks `after` a flight that ended in frame `end` come before the first one
+    that was already there: a head's, which has peaks from before the ball came."""
+    if not after:
+        return 0
+    since = int(np.searchsorted(times, times[end] - THERE_FOR_S))
+    start = int(peaks.frame[after[0]])
+    before = _slowly_on(
+        peaks, times, start, peaks.xy[after[0]], range(start - 1, since - 1, -1), pixel
+    )
+    if before and times[end] - peaks.t[before[-1]] >= THERE_BEFORE_S:
+        return 0
+    # A head can be hidden as the ball comes, so its place counts too.
+    till = int(np.searchsorted(times, times[end] - THERE_BEFORE_S, side="right"))
+    earlier = np.arange(peaks.first[since], peaks.first[max(till, since)])
+    for n, j in enumerate(after):
+        away = np.linalg.norm(peaks.xy[earlier] - peaks.xy[j], axis=1)
+        near = earlier[away * BALL_FT <= STILL_FT * peaks.size[j]]
+        if len(near) and len(np.unique(peaks.frame[near])) >= THERE_SHARE * (till - since):
+            return n
+    return len(after)
+
+
+def _slowly_on(
+    peaks: _Peaks, times: np.ndarray, start: int, at: np.ndarray, frames: range, pixel: float
+) -> list[int]:
+    """The peaks that go on through `frames` from `at` in frame `start`, forwards or backwards in
+    time, at FOLLOW_FT_S or less. It is the nearest one in each frame."""
+    found: list[int] = []
+    last = start
+    for k in frames:
+        if abs(k - last) > FOLLOW_GAP + 1:
+            break
+        now = np.arange(peaks.first[k], peaks.first[k + 1])
+        if not len(now):
+            continue
+        feet = np.linalg.norm(peaks.xy[now] - at, axis=1) * BALL_FT / peaks.size[now]
+        wrong = PLACE_ERROR * pixel * BALL_FT / peaks.size[now]
+        near = int(np.argmin(feet))
+        if feet[near] <= FOLLOW_FT_S * abs(times[k] - times[last]) + wrong[near]:
+            found.append(int(now[near]))
+            last, at = k, peaks.xy[now[near]]
+    return found
 
 
 def _still(peaks: _Peaks, times: np.ndarray) -> np.ndarray:
@@ -339,14 +435,15 @@ def _flights(peaks: _Peaks, path: np.ndarray, pixel: float) -> list[_LinkedFligh
         i = turn + 1 if skips[turn] and not skips[turn + 1] else turn + 2
         if i - cuts[-1] >= MIN_POINTS and len(path) - i >= MIN_POINTS:
             cuts.append(int(i))
-    return [
-        _LinkedFlight(
-            frames=[int(f) for f in peaks.frame[part]],
-            t=[float(t) for t in peaks.t[part]],
-            xy=list(peaks.xy[part]),
-            size=[float(s) for s in peaks.size[part]],
-            score=peaks.score[part],
-            peaks=part,
-        )
-        for part in np.split(path, cuts[1:])
-    ]
+    return [_linked(peaks, part) for part in np.split(path, cuts[1:])]
+
+
+def _linked(peaks: _Peaks, part: np.ndarray) -> _LinkedFlight:
+    return _LinkedFlight(
+        frames=[int(f) for f in peaks.frame[part]],
+        t=[float(t) for t in peaks.t[part]],
+        xy=list(peaks.xy[part]),
+        size=[float(s) for s in peaks.size[part]],
+        score=peaks.score[part],
+        peaks=part,
+    )

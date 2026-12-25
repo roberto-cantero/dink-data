@@ -343,11 +343,12 @@ def test_a_gap_with_dropped_frames_is_filled_by_the_clock():
 
 
 def two_peaks(ball: np.ndarray, head: np.ndarray, score: float) -> list[BallRow]:
-    """The rows of a ball that scores 0.8 where it isn't NaN, and a head at `score`, at 30 fps."""
+    """The rows of a ball that scores 0.8 where it isn't NaN, and a head at `score` where it
+    isn't NaN, at 30 fps."""
     places, scores = np.zeros((len(ball), MAX_PEAKS, 2)), np.zeros((len(ball), MAX_PEAKS))
     flying = np.isfinite(ball[:, 0])
     places[:, 0], scores[:, 0] = np.nan_to_num(ball), np.where(flying, 0.8, 0.0)
-    places[:, 1], scores[:, 1] = head, score
+    places[:, 1], scores[:, 1] = np.nan_to_num(head), np.where(np.isfinite(head[:, 0]), score, 0.0)
     best_first = np.argsort(-scores, axis=1)
     places = np.take_along_axis(places, best_first[..., None], axis=1)
     scores = np.take_along_axis(scores, best_first, axis=1)
@@ -374,6 +375,108 @@ def test_a_peak_that_hardly_moves_is_never_the_ball(score, jitter):
     assert [r.visible for r in rows] == flying.tolist()
     for i in np.flatnonzero(flying):
         assert [rows[i].x, rows[i].y] == pytest.approx(ball[i].tolist())
+
+
+def dead_ball(rest: int) -> np.ndarray:
+    """A ball that flies for 45 frames, drops at the net and lies there for `rest` more."""
+    k = np.arange(45)
+    fly = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2])
+    fall = np.column_stack([np.full(12, 1062), 500 + 1.2 * np.arange(12) ** 2])
+    fly[:, 1] += 500 - fly[-1, 1]
+    return np.concatenate([fly, fall, np.tile(fall[-1] + (1, 1), (rest, 1))])
+
+
+def test_a_ball_is_followed_until_it_lies_still():
+    ball = dead_ball(rest=40)
+    rows = linked(ball, np.full(len(ball), True))
+    assert [r.visible for r in rows] == [True] * len(ball)
+    for row, at in zip(rows, ball, strict=True):
+        assert np.hypot((row.x or 0) - at[0], (row.y or 0) - at[1]) <= 10
+
+
+def test_a_ball_that_lies_still_is_followed_for_2_s_at_most():
+    ball = dead_ball(rest=300)
+    rows = linked(ball, np.full(len(ball), True))
+    last = max(k for k, r in enumerate(rows) if r.visible)
+    assert 100 <= last <= 57 + 60
+
+
+def test_what_the_ball_leaves_behind_for_a_moment_is_not_the_ball():
+    """The peak that stays on a paddle for 0.3 s after a hit wasn't there before the ball."""
+    k = np.arange(60)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    ball[40:] = ball[39] + (3, 3)
+    rows = linked(ball, k < 49)
+    assert max(i for i, r in enumerate(rows) if r.visible) <= 42
+
+
+@pytest.mark.parametrize("score", [0.4, 0.8, 0.98])
+@pytest.mark.parametrize("speed", [0, 0.2, 0.5, 1])
+def test_a_head_where_a_flight_ends_is_never_the_ball(score, speed):
+    """The ball is lost at a hit, right in front of a head that was there before it came.
+    The head moves by `speed` pixels a frame."""
+    k = np.arange(180)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    head = ball[59] + (4, 4) + np.column_stack([speed * (k - 59), 0 * k])
+    ball[(k < 5) | (k >= 60)] = np.nan
+    rows = two_peaks(ball, head, score)
+    seen = [i for i, r in enumerate(rows) if r.visible]
+    assert min(seen) <= 6 and max(seen) <= 61
+
+
+@pytest.mark.parametrize("hidden", [0, 8, 20])
+def test_a_head_the_ball_hides_as_it_comes_is_never_the_ball(hidden):
+    k = np.arange(180)
+    ball = np.column_stack([400 + 15 * k, 700 - 20 * k + 0.35 * k**2]).astype(float)
+    head = np.tile(ball[59] + (4, 4), (180, 1))
+    head[60 - hidden : 60] = np.nan
+    ball[(k < 5) | (k >= 60)] = np.nan
+    seen = [i for i, r in enumerate(two_peaks(ball, head, 0.8)) if r.visible]
+    assert min(seen) <= 6 and max(seen) <= 61
+
+
+@pytest.mark.parametrize("drift", [0, 0.3, 1])
+def test_a_dead_ball_that_rolls_to_a_head_and_vanishes_is_not_followed_onto_it(drift):
+    """The head moves by `drift` pixels a frame. Beside a moving head the whole piece can go."""
+    ball = dead_ball(rest=140).astype(float)
+    k = np.arange(len(ball))
+    ball[57:, 0] += k[57:] - 57
+    head = ball[90] + (45, 0) + np.column_stack([drift * (k - 90), 0 * k])
+    ball[90:] = np.nan
+    last = max(i for i, r in enumerate(two_peaks(ball, head, 0.8)) if r.visible)
+    assert (85 if drift == 0 else 50) <= last <= 90
+
+
+def test_following_stops_where_the_next_flight_begins():
+    ball = dead_ball(rest=30).astype(float)
+    k = np.arange(1, 41)
+    serve = ball[-1] + np.column_stack([-15 * k, -14 * k + 0.35 * k**2])
+    ball = np.concatenate([ball, serve])
+    for row, at in zip(linked(ball, np.full(len(ball), True)), ball, strict=True):
+        assert row.x is not None and row.y is not None
+        assert np.hypot(row.x - at[0], row.y - at[1]) <= 10
+
+
+def test_what_stays_where_the_next_flight_begins_is_not_the_ball():
+    """A hand stays where the ball lay, once the ball is served from there."""
+    ball = dead_ball(rest=20).astype(float)
+    k = np.arange(1, 41)
+    serve = ball[-1] + np.column_stack([-15 * k, -14 * k + 0.35 * k**2])
+    ball = np.concatenate([ball, serve])
+    hand = np.tile(ball[-41], (len(ball), 1))
+    hand[:-40] = np.nan
+    for row, at in zip(two_peaks(ball, hand, 0.8)[-35:], ball[-35:], strict=True):
+        assert row.x is not None and row.y is not None
+        assert np.hypot(row.x - at[0], row.y - at[1]) <= 10
+
+
+def test_following_is_timed_by_the_timestamps():
+    """At half the frame rate, 2 s is half as many frames."""
+    ball = dead_ball(rest=300)
+    times = np.arange(len(ball)) / 30
+    times[57:] = times[57] + np.arange(300) / 15
+    rows = linked(ball, np.full(len(ball), True), times)
+    assert 75 <= max(k for k, r in enumerate(rows) if r.visible) <= 57 + 30
 
 
 def test_our_ball_is_kept_where_it_flies_across_a_head():
