@@ -131,6 +131,12 @@ counted messages with the file paths cut out. To see which files failed, Robby r
 `rclone check` with a short-lived token that can read both buckets. Videos, runs and models
 aren't backed up.
 
+Labels and calibrations are normally never removed. If one has to go, such as after a privacy
+request, first delete each Mac's local copy, because the studio uploads any label that R2 is
+missing. Robby then deletes the file from `dinkdata`, and last from `dinkdata-backup` with a
+short-lived token that can write to that bucket. If the backup copy goes first, the next run
+copies the file back. The backup fails every night until both copies in R2 are gone.
+
 ## Ids
 
 - `video_id`, `camera_id` and `facility_id` are HMAC-SHA256 hashes of PickleCam's ids, keyed
