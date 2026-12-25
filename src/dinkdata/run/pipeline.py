@@ -170,11 +170,11 @@ def run_stages(
     only: Sequence[str] | None = None,
     force: bool = False,
     log: Callable[[str], None] = print,
-    before_first: Callable[[], None] | None = None,
+    before_first: Callable[[list[str]], None] | None = None,
 ) -> None:
     """Run `stages` in their order with `ctx`, writing into `out`. `only` limits the run to the
-    stages it names, still in pipeline order. `before_first` is called once, just before the
-    first stage that runs, and never when every stage is skipped."""
+    stages it names, still in pipeline order. `before_first` is called once with the names of the
+    stages that will run, just before the first of them, and never when every stage is skipped."""
     names = [s.name for s in stages]
     for name in only or ():
         if name not in names:
@@ -182,7 +182,7 @@ def run_stages(
     out.mkdir(parents=True, exist_ok=True)
     record = _Record(out, info, names)
     upstream = UNKNOWN_TIME
-    for stage in stages:
+    for i, stage in enumerate(stages):
         done = record.done_at(stage)
         if stage.run is None or (only is not None and stage.name not in only):
             if stage.run is None:
@@ -200,7 +200,8 @@ def run_stages(
             upstream = max(upstream, done)
             continue
         if before_first is not None:
-            before_first()
+            # Once one stage runs, so does every later one that `only` allows.
+            before_first([s.name for s in stages[i:] if s.run and (only is None or s.name in only)])
             before_first = None
         log(f"{stage.name}: running")
         record.begin(stage)

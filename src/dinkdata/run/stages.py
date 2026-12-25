@@ -16,8 +16,9 @@ the same `RunContext`. The events stage keeps each rally's start and end (#214),
 may lower its confidence and set its winner from the ball. Highlights runs last, so the reels
 cut the final rallies.
 
-Before the first stage that runs, `check_camera` compares the calibration with the video's
-paint. It reports a camera that moved, or that it can't tell about, and never stops the run.
+Before the first stage that runs, `check_model` stops the run if the ball stage will run without its
+model. Then `check_camera` compares the calibration with the video's paint. It reports a camera that
+moved, or that it can't tell about, and never stops the run.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -108,7 +109,7 @@ class RunContext:
     ball_tracker: str
     """The version of the trained tracker."""
     ball_model: Path
-    """That tracker's file."""
+    """That tracker's file. `check_model` says when it is missing."""
 
     @property
     def bucket_prefix(self) -> str:
@@ -329,19 +330,22 @@ def _calibration(
 
 
 def _ball_model(folder: Path, tracker: str) -> Path:
-    """The trained tracker's file in the local bucket folder."""
+    """Where the trained tracker's file is in the local bucket folder."""
     if not re.fullmatch(VERSION, tracker):
         raise RunInputError(
             f"the ball tracker must be a trained version such as v1, not {tracker!r}"
         )
-    path = folder / MODELS / tracker / MODEL_FILE
-    if not path.exists():
+    return folder / MODELS / tracker / MODEL_FILE
+
+
+def check_model(ctx: RunContext, will_run: Sequence[str]) -> None:
+    """Stop when the ball stage is one of those that `will_run` and its model is missing."""
+    if "ball" in will_run and not ctx.ball_model.exists():
         raise RunInputError(
-            f"{path} is missing. Copy it from R2 with\n"
-            f"  uv run --env-file .env rclone copy r2:dinkdata/{MODELS}/{tracker} "
-            f"{shlex.quote(str(path.parent))}"
+            f"{ctx.ball_model} is missing. Copy it from R2 with\n"
+            f"  uv run --env-file .env rclone copy r2:dinkdata/{MODELS}/{ctx.ball_tracker} "
+            f"{shlex.quote(str(ctx.ball_model.parent))}"
         )
-    return path
 
 
 def run_info(ctx: RunContext) -> RunInfo:
@@ -369,7 +373,7 @@ def open_run(
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
-    in `folder`. `ball_tracker` is a trained version, whose model must be in `folder` too."""
+    in `folder`. `ball_tracker` is a trained version, whose model is in `folder` too."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:

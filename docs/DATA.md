@@ -107,10 +107,10 @@ names its camera, which needs no catalog. `dink eval` already has the catalog ro
 `latest_calibration` from the same module with the row's `camera_id`.
 
 `dink eval` reads `data/r2/` by default, a local folder laid out like the bucket, so it runs
-offline. `dink run` reads its catalog, calibrations and ball tracker too, and writes its runs there.
-It stops when the ball tracker's model is missing. `docs/OPERATIONS.md` has the command that copies
-it. For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
-reference crops, and the run to score:
+offline. `dink run` reads its catalog, calibrations and ball tracker too, and writes its runs
+there. It stops when it has to track the ball and the model is missing. `docs/OPERATIONS.md` has
+the command that copies it. For an eval, fill the folder with the catalog, the calibrations, the
+gold labels without the reference crops, and the run to score:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog

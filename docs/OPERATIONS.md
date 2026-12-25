@@ -171,8 +171,8 @@ rclone copy data/r2/models/ball/v2 r2:dinkdata/models/ball/v2 --immutable --excl
 ```
 
 `dink run` uses the version in `DEFAULT_TRACKER` (`src/dinkdata/ball/__init__.py`), and stops when
-its model isn't in `data/r2/`. Copy a version there once, and name it in the run if it isn't the
-default:
+it is about to track the ball and that model isn't in `data/r2/`. A run that doesn't track the ball
+needs no model. Copy a version there once, and name it in the run if it isn't the default:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/models/ball/v2 data/r2/models/ball/v2
@@ -187,8 +187,7 @@ the ball again with the default version and replaces the `ball.parquet` that is 
 
 The same happens to a run from the rule-based tracker, which #222 deleted. Its `ball_tracker.txt`
 says `rules` or is missing. That ball can't be made again, so name the stages you want with
-`--stages`, or use a new run id. The default version's model must be there even when `--stages`
-leaves out the ball stage.
+`--stages`, or use a new run id.
 
 A finished ball stage isn't run again under the same run id. So a run made before a change to the
 tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a new run id, or add

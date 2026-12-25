@@ -210,14 +210,25 @@ def test_a_copied_file_left_out_by_stages_still_counts_as_done_next_time(tmp_pat
     assert rec.ran == ["c"]
 
 
-def test_before_first_is_called_once_and_only_when_a_stage_runs(tmp_path):
+def test_before_first_is_called_once_with_the_stages_that_will_run(tmp_path):
     rec = Recorder()
-    calls: list[str] = []
-    stages = [rec.stage("a", "a.json"), rec.stage("b", "b.json")]
-    for _ in range(2):
+    calls: list[list[str]] = []
+    unbuilt = Stage("x", "Robby", ("x.json",), None)
+    stages = [*(rec.stage(n, f"{n}.json") for n in "abc"), unbuilt]
+
+    def run(**options) -> list[str]:
+        rec.ran, calls[:] = [], []
         run_stages(stages, tmp_path, out=tmp_path, log=rec.lines.append,
-                   before_first=lambda: calls.append("called"))  # fmt: skip
-    assert calls == ["called"]
+                   before_first=calls.append, **options)  # fmt: skip
+        assert calls == ([rec.ran] if rec.ran else [])
+        return rec.ran
+
+    assert run() == ["a", "b", "c"]
+    assert run() == []
+    (tmp_path / "b.json").unlink()
+    assert run() == ["b", "c"]
+    assert run(only=["c", "a"]) == ["a", "c"]
+    assert run(force=True) == ["a", "b", "c"]
 
 
 def fails(_: object) -> None:

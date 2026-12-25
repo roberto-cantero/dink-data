@@ -650,8 +650,9 @@ cameras left out of the fit. A new version needs both checked.
 rallies and events stages can't rely on it until it is set for the trained tracker (#222).
 
 `dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
-A missing model file stops the run and says how to get it. `ball_tracker.txt` in a run's folder
-names the version that made its `ball.parquet`.
+A missing model file stops a run that would track the ball, before any stage starts, and the message
+says how to get it. `ball_tracker.txt` in a run's folder names the version that made its
+`ball.parquet`.
 
 Until #222 a tracker without a model did this step (#155). It linked moving blobs the size of a ball
 into flights. It lost a ball that touched a player in the picture, so most hits fell in a gap. Its

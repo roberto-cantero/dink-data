@@ -442,7 +442,41 @@ def test_a_missing_ball_model_stops_dink_run_and_says_how_to_get_it(
     message = " ".join(result.output.split())
     version = option[1] if option else DEFAULT_TRACKER
     assert f"rclone copy r2:dinkdata/models/ball/{version} " in message
-    assert not (paths["folder"] / "runs").exists()
+    assert "players: running" not in message
+    out = paths["folder"] / "runs" / "r1" / VIDEO_ID
+    assert load(RunRecord, out / "run.json").stages == []
+
+
+def test_a_run_that_doesnt_track_the_ball_needs_no_ball_model(
+    synthetic_clip, tmp_path, monkeypatch
+):
+    """Stages named without ball, and a run that goes on after its ball is tracked."""
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+
+    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
+
+    def write_later(ctx: stages.RunContext) -> None:
+        (ctx.out / "later.txt").write_text("done")
+
+    later = Stage("later", "Marti", ("later.txt",), write_later)
+    ball_stages = [s for s in STAGES if s.name in ("background", "ball")]
+    monkeypatch.setattr(stages, "STAGES", [*ball_stages, later])
+
+    def run(*option: str) -> tuple[int, str]:
+        args = ["run", VIDEO_ID, "--run-id", "r1", *option]
+        result = CliRunner().invoke(app, [*args, *(f"--{k}={v}" for k, v in paths.items())])
+        return result.exit_code, result.output
+
+    assert run("--stages", "background,ball")[0] == 0
+    shutil.rmtree(paths["folder"] / "models")
+    code, output = run()
+    assert code == 0 and "later: running" in output and "ball: running" not in output
+    assert run("--stages", "later")[0] == 0
+    for option in (["--force"], ["--stages", "ball"], ["--ball-tracker", OTHER_TRACKER]):
+        code, output = run(*option)
+        assert code == 1 and "rclone copy" in output, option
 
 
 @pytest.mark.parametrize("name", ["../v1", "rules"])

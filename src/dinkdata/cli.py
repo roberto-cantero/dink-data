@@ -573,6 +573,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_model,
         check_tracker,
         default_run_id,
         open_run,
@@ -599,7 +600,8 @@ def run_pipeline(
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)
 
-        def check() -> None:
+        def check(will_run: list[str]) -> None:
+            check_model(ctx, will_run)
             if flag := check_camera(ctx):
                 flags.append(flag)
 
