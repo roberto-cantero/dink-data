@@ -2,7 +2,8 @@ name: Backup
 
 # Copies labels/ and cameras/ from the dinkdata bucket to dinkdata-backup every night
 # (docs/DATA.md). Those files are written once to versioned paths, so the copy never deletes
-# or overwrites. --immutable fails the run if a file that is already backed up has changed.
+# or overwrites. The run fails if a file that is already backed up has changed in dinkdata, or
+# is missing from it.
 
 on:
   schedule:
@@ -30,8 +31,14 @@ jobs:
           echo "$RCLONE_SHA256  $RUNNER_TEMP/rclone.zip" | sha256sum --check --strict
           unzip -q -j "$RUNNER_TEMP/rclone.zip" "*/rclone" -d "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Copy labels and cameras
-        # The repo is public, so the log shows only the totals, not file names.
+      - name: Copy labels and cameras, then check the backup
+        # The repo is public, so rclone writes to a file and the log shows only its messages,
+        # counted, with every path, id and URL cut out.
+        #
+        # --checksum compares size and hash. Files saved with put_if (src/dinkdata/data/r2.py)
+        # have no stored modified time, so their dates in the two buckets always differ.
+        # The check reads only. It also finds files that are gone from dinkdata, which the copy
+        # can't see.
         env:
           RCLONE_CONFIG_R2_TYPE: s3
           RCLONE_CONFIG_R2_PROVIDER: Cloudflare
@@ -40,7 +47,26 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
         run: |
-          rclone copy r2:dinkdata r2:dinkdata-backup \
-            --include "/labels/**" --include "/cameras/**" \
-            --immutable --fast-list \
-            --stats 1m --stats-one-line --stats-log-level NOTICE
+          filters=(--include "/labels/**" --include "/cameras/**" --fast-list)
+          report() {
+            sed -E -e 's#^[0-9/]+ [0-9:]+ ##' -e 's#https?://[^ "]*#<url>#g' \
+              -e 's#(labels|cameras)/[^:]*: #<file>: #' -e 's#(labels|cameras)/[^ ]*#<file>#g' \
+              -e 's#[vcf]_[0-9a-f]{16}#<id>#g' -e 's#[0-9a-f]{32}#<id>#g' "$1" \
+              | sort | uniq -c
+          }
+          failed=0
+
+          echo "Copy"
+          rclone copy r2:dinkdata r2:dinkdata-backup "${filters[@]}" \
+            --checksum --immutable --stats 1m --stats-one-line --stats-log-level NOTICE \
+            2> "$RUNNER_TEMP/copy.log" || failed=1
+          report "$RUNNER_TEMP/copy.log"
+
+          echo "Check that dinkdata still has every backed-up file, unchanged"
+          rclone check r2:dinkdata-backup r2:dinkdata "${filters[@]}" --one-way \
+            2> "$RUNNER_TEMP/check.log" || failed=1
+          report "$RUNNER_TEMP/check.log"
+          # rclone compares only the size of a file with no stored hash, and still passes.
+          if grep -q "hashes could not be checked" "$RUNNER_TEMP/check.log"; then failed=1; fi
+
+          exit "$failed"

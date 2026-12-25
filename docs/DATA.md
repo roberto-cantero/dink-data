@@ -124,9 +124,18 @@ reads and writes the bucket directly.
 
 The `Backup` workflow (`.github/workflows/backup.yml`) runs every day at 04:17 UTC and can be
 started by hand from the Actions tab. It copies `labels/` and `cameras/` from `dinkdata` to
-`dinkdata-backup` inside R2 with `--immutable`. It never deletes, and it fails if a file it
-already backed up has changed. The repo is public, so its log shows only totals. Videos,
-runs and models aren't backed up.
+`dinkdata-backup` inside R2 with `--checksum --immutable`, so it compares size and hash, not
+dates. It never deletes or overwrites. Then it checks that `dinkdata` still has every backed-up
+file. The run fails if one has changed or is missing. The repo is public, so its log shows only
+counted messages with the file paths cut out. To see which files failed, Robby runs the same
+`rclone check` with a short-lived token that can read both buckets. Videos, runs and models
+aren't backed up.
+
+Labels and calibrations are normally never removed. If one has to go, such as after a privacy
+request, first delete each Mac's local copy, because the studio uploads any label that R2 is
+missing. Robby then deletes the file from `dinkdata`, and last from `dinkdata-backup` with a
+short-lived token that can write to that bucket. If the backup copy goes first, the next run
+copies the file back. The backup fails every night until both copies in R2 are gone.
 
 ## Ids
 
