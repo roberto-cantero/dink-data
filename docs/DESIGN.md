@@ -687,6 +687,19 @@ least 95% of those rows are right on the 38 dev clips (#222). The 95% interval o
 91% to 98%. High cameras have 97%, low ones 92% and diagonal ones 91%. A new version needs a new
 value: v9 gives 0.48 and v3 0.71.
 
+On the 24 dev videos, with every stage run again after it, v7 replaced the rules tracker (#222):
+
+| Metric | Rules | v7 |
+|---|---|---|
+| Ball F1 at 10 px | 0.672 | 0.882 |
+| Hit F1 | 0.209 | 0.251 |
+| Bounce F1 | 0.150 | 0.270 |
+| Rallies with both ends within 0.5 s | 0.097 | 0.102 |
+| Reel clips with the whole rally | 0.793 | 0.913 |
+
+Every camera setup gains at 10 px. Two things are worse. The median error of the balls found goes from
+1.13 to 1.29 px. Rallies are longer, so fewer clips fit in a reel's 90 s: 5.2 a reel, against 6.8.
+
 `dink run` uses the version in `dinkdata.ball.DEFAULT_TRACKER`, and `--ball-tracker` picks another.
 A missing model file stops a run that would track the ball, before any stage starts, and the message
 says how to get it. `ball_tracker.txt` in a run's folder names the version that made its
