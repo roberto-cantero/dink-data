@@ -113,6 +113,13 @@ def test_a_game_from_another_split_is_refused(bucket):
         sure_files(bucket.folder, RUN)
 
 
+def test_a_folder_without_a_catalog_is_refused(bucket):
+    track(bucket, TRAIN_VIDEO)
+    (bucket.folder / "catalog" / "catalog.parquet").unlink()
+    with pytest.raises(ClipError, match=r"catalog\.parquet is missing"):
+        sure_files(bucket.folder, RUN)
+
+
 def test_a_run_of_a_trained_tracker_is_refused(bucket):
     track(bucket, TRAIN_VIDEO, tracker="v3")
     with pytest.raises(ClipError, match="wasn't tracked by the rules tracker"):
@@ -199,6 +206,11 @@ def test_training_starts_from_the_weights_of_another_version(bucket):
     a, b = (torch.load(m, weights_only=True)["weights"] for m in (first, second))
     learned = [name for name in a if name.endswith("weight")]
     assert all(torch.allclose(a[name], b[name], atol=1e-6) for name in learned)
+
+
+def test_starting_from_a_version_cant_be_combined_with_held_out_videos(bucket):
+    with pytest.raises(TrainError, match="may have trained on the videos"):
+        run(bucket, "a", QUICK.model_copy(update={"start": "first", "holdout": 1}))
 
 
 def test_starting_from_a_version_that_doesnt_fit_is_refused(bucket):
