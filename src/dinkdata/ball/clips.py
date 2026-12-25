@@ -19,7 +19,7 @@ import pyarrow as pa
 
 from dinkdata.ball.background import empty_court
 from dinkdata.ball.crop import court_crop
-from dinkdata.ball.view import ball_view
+from dinkdata.ball.view import BallView, ball_view
 from dinkdata.contracts.ball import BALL_LABELS
 from dinkdata.contracts.catalog import CATALOG
 from dinkdata.contracts.frames import FRAMES
@@ -173,12 +173,7 @@ def _video_clips(
     rows = BALL_LABELS.read(folder / file.path)
     if set(rows.column("split").to_pylist()) - {"train"}:
         raise ClipError(f"{file.path} has labels of another split. Training reads only train")
-    video = videos / f"{file.video_id}.mp4"
-    times_file = videos / f"{file.video_id}.frames.parquet"
-    for path in (video, times_file):
-        if not path.exists():
-            raise ClipError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
-    times = FRAMES.read(times_file)
+    video, times = video_times(videos, file.video_id)
     _check_times(file, rows, times)
     camera = camera_for_video(FolderStore(folder), file.video_id)
     index, visible = column(rows, "frame"), column(rows, "visible")
@@ -188,26 +183,60 @@ def _video_clips(
     for part in _clip_rows(rows):
         middle = float(column(rows, "t")[part[len(part) // 2]])
         empty = empty_court(video, times, middle)
-        crop = court_crop(ball_view(camera, (empty.shape[1], empty.shape[0])), width, height)
-        with VideoReader(video, times) as reader:
-            read = reader.iter_frames(int(index[part[0]]), int(index[part[-1]]) + 1)
-            pictures = np.stack([crop.picture(frame.image) for frame in read])
-        places = crop.to_crop(xy[part])
-        shown = crop.shows(places)
-        places[~shown] = np.nan
         clips.append(
-            Clip(
-                video_id=file.video_id,
-                pictures=pictures,
-                background=crop.picture(empty),
-                xy=places,
-                judged=judged[part],
-                masked=visible[part] & ~shown,
-                mask=crop.mask,
-                radius=RADIUS_SHARE * empty.shape[0] * crop.scale,
+            cut_clip(
+                file.video_id,
+                (video, times),
+                slice(int(index[part[0]]), int(index[part[-1]]) + 1),
+                xy[part],
+                judged[part],
+                empty,
+                ball_view(camera, (empty.shape[1], empty.shape[0])),
+                (width, height),
             )
         )
     return clips
+
+
+def video_times(videos: Path, video_id: str) -> tuple[Path, pa.Table]:
+    """The video's file and its frame times."""
+    video, times = videos / f"{video_id}.mp4", videos / f"{video_id}.frames.parquet"
+    for path in (video, times):
+        if not path.exists():
+            raise ClipError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
+    return video, FRAMES.read(times)
+
+
+def cut_clip(
+    video_id: str,
+    source: tuple[Path, pa.Table],
+    frames: slice,
+    xy: np.ndarray,
+    judged: np.ndarray,
+    empty: np.ndarray,
+    view: BallView,
+    size: tuple[int, int],
+) -> Clip:
+    """The clip of `frames`, cropped to `size`, width and height. `source` is what `video_times`
+    gives. `xy` is each frame's ball in the video's pixels, NaN where there is none, and `empty`
+    is the empty court."""
+    crop = court_crop(view, *size)
+    with VideoReader(*source) as reader:
+        read = reader.iter_frames(frames.start, frames.stop)
+        pictures = np.stack([crop.picture(frame.image) for frame in read])
+    places = crop.to_crop(xy)
+    shown = crop.shows(places)
+    places[~shown] = np.nan
+    return Clip(
+        video_id=video_id,
+        pictures=pictures,
+        background=crop.picture(empty),
+        xy=places,
+        judged=judged.copy(),
+        masked=~np.isnan(xy[:, 0]) & ~shown,
+        mask=crop.mask,
+        radius=RADIUS_SHARE * empty.shape[0] * crop.scale,
+    )
 
 
 def _clip_rows(rows: pa.Table) -> list[np.ndarray]:

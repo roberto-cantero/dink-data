@@ -886,6 +886,25 @@ def ball_train(
         bool,
         typer.Option(help="Train on half of the clips, with the same mix of camera setups."),
     ] = False,
+    sure_rows: Annotated[
+        str | None,
+        typer.Option(
+            help="Train on the rules tracker's sure rows in this run of train games, instead of "
+            "on the labelled clips.",
+            show_default=False,
+        ),
+    ] = None,
+    sure_check: Annotated[
+        str | None,
+        typer.Option(
+            help="With --sure-rows, keep only the rows where this version has its best peak.",
+            show_default=False,
+        ),
+    ] = None,
+    start_from: Annotated[
+        str | None,
+        typer.Option(help="Start from this version's weights.", show_default=False),
+    ] = None,
     frames: Annotated[int, typer.Option(help="Frames in a window, 3 to 8.")] = 8,
     height: Annotated[int, typer.Option(help="The crop's height, a multiple of 8.")] = 576,
     width: Annotated[int, typer.Option(help="The crop's width, a multiple of 8.")] = 1024,
@@ -913,7 +932,15 @@ def ball_train(
     try:
         shape = NetworkConfig(frames=frames, height=height, width=width, channels=channels)
         config = TrainConfig(
-            network=shape, steps=steps, batch=batch, seed=seed, holdout=holdout, half=half
+            network=shape,
+            steps=steps,
+            batch=batch,
+            seed=seed,
+            holdout=holdout,
+            half=half,
+            sure_run=sure_rows,
+            sure_check=sure_check,
+            start=start_from,
         )
         used = device or pick_device()
         model = train(folder, videos, version, config, device=used, only=only or (), log=typer.echo)
