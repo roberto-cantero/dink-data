@@ -4,7 +4,9 @@ Labels are saved under a local `labels/` folder, which git ignores, then uploade
 (`dinkdata.studio.sync`, docs/DATA.md). The layout matches R2's:
 `labels/gold-rallies/<video_id>/<labeller>/v<n>.json`, with the player reference crops beside
 it in `crops/<player>/v<n>.png`, `labels/gold-events/<video_id>/<labeller>/v<n>.json`, and
-foot clicks in `labels/feet/<video_id>/<labeller>/v<n>.parquet`.
+foot clicks in `labels/feet/<video_id>/<labeller>/v<n>.parquet`. Silver labels for the event
+spotter are in `labels/silver-events/<video_id>/<labeller>/v<n>.json`, and Claude's drafts of
+them in `labels/silver-drafts/<video_id>/claude/v<n>.json`. Eval reads neither.
 """
 
 import re
@@ -14,6 +16,10 @@ from dinkdata.contracts.common import PlayerId
 
 GOLD_RALLIES = "gold-rallies"
 GOLD_EVENTS = "gold-events"
+SILVER_EVENTS = "silver-events"
+SILVER_DRAFTS = "silver-drafts"
+DRAFTER = "claude"
+"""Whose folder silver drafts are in. Claude drafts them all (ADR 0022)."""
 FEET = "feet"
 NAMED_FEET = "named_feet"
 
@@ -23,6 +29,14 @@ _CROP_FOLDERS: dict[str, str] = {"p1": "p1", "p2": "p2", "p3": "p3", "p4": "p4"}
 
 def rally_folder(labels: Path, video_id: str, labeller: str) -> Path:
     return labels / GOLD_RALLIES / video_id / labeller
+
+
+def silver_folder(labels: Path, video_id: str, labeller: str) -> Path:
+    return labels / SILVER_EVENTS / video_id / labeller
+
+
+def silver_draft_folder(labels: Path, video_id: str) -> Path:
+    return labels / SILVER_DRAFTS / video_id / DRAFTER
 
 
 def crop_folder(labels: Path, video_id: str, labeller: str, player: PlayerId) -> Path:

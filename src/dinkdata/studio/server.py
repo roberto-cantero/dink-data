@@ -43,13 +43,14 @@ from dinkdata.contracts.common import (
     to_json,
 )
 from dinkdata.contracts.feet import FOOT_LABELS, PLAYERS_PER_FRAME
-from dinkdata.contracts.frames import FRAMES
+from dinkdata.contracts.frames import FRAMES, check_log_frames
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
 from dinkdata.data.r2 import ListingStore, RcloneError
 from dinkdata.studio import calibrate, events, feet, named_feet, rally, store, sync
+from dinkdata.studio import silver as silver_labels
 from dinkdata.video import median as video_median
 
 logger = logging.getLogger(__name__)
@@ -127,6 +128,7 @@ def create_app(
     rallies_from: str | None = None,
     split: Split | None = None,
     count: int = feet.COUNT,
+    silver: bool = False,
 ) -> FastAPI:
     """The studio app for one video, one labeller and one mode.
 
@@ -135,6 +137,9 @@ def create_app(
     modes build on, by default the labeller's own. Both foot modes also need the video's
     `split`, which every click carries. Foot mode clicks up to `count` serve frames, and named
     foot mode up to `count` frames spread through the rallies.
+
+    With `silver`, events mode starts from Claude's draft instead of rally gold and saves silver
+    labels, which need no winner. It needs the video's `split`, which must be train.
     """
     if not re.fullmatch(VIDEO_ID_PATTERN, video_id):
         raise ValueError(f"not a video id: {video_id!r}. Make one with `dink id video`.")
@@ -143,6 +148,12 @@ def create_app(
             raise ValueError(f"a labeller must be a short lowercase handle, not {handle!r}")
     if not video.is_file():
         raise ValueError(f"no video at {video}. Save it there, named by its id.")
+    if silver:
+        if mode != "events":
+            raise ValueError("silver labels are reviewed in events mode only")
+        if rallies_from is not None:
+            raise ValueError("silver starts from Claude's draft, not from anyone's rally gold")
+        silver_labels.require_train(video_id, split)
     if mode == "rally":
         return _rally_app(video, video_id, labeller, labels, store)
     if mode in ("feet", "named_feet"):
@@ -160,7 +171,9 @@ def create_app(
             count,
             named=mode == "named_feet",
         )
-    return _events_app(video, video_id, labeller, labels, frames, store, rallies_from)
+    return _events_app(
+        video, video_id, labeller, labels, frames, store, rallies_from, silver=silver
+    )
 
 
 REVALIDATE = "no-cache"
@@ -300,27 +313,46 @@ def _events_app(
     frames: Path | None,
     labels_store: sync.LabelStore | None,
     rallies_from: str | None,
+    *,
+    silver: bool = False,
 ) -> FastAPI:
     from dinkdata.studio.frames import FrameSource  # needs the cv extra, which rally mode doesn't
 
     if frames is None or not frames.is_file():
         raise ValueError(f"events mode needs the video's frames.parquet, not {frames}")
-    source_handle = rallies_from or labeller
-    gold_folder = store.rally_folder(labels, video_id, source_handle)
-    events_folder = labels / store.GOLD_EVENTS / video_id / labeller
-    gold_r2 = R2(labels_store, labels, str(gold_folder.relative_to(labels)))
+    source_handle = store.DRAFTER if silver else rallies_from or labeller
+    if silver:
+        basis_folder = store.silver_draft_folder(labels, video_id)
+        events_folder = store.silver_folder(labels, video_id, labeller)
+    else:
+        basis_folder = store.rally_folder(labels, video_id, source_handle)
+        events_folder = labels / store.GOLD_EVENTS / video_id / labeller
+    basis_r2 = R2(labels_store, labels, str(basis_folder.relative_to(labels)))
     r2 = R2(labels_store, labels, str(events_folder.relative_to(labels)))
-    gold_r2.pull()
-    rally_gold: dict[str, Any] = {
-        "refreshed": gold_r2.store is not None and gold_r2.error is None,
-        "error": gold_r2.error,
+    basis_r2.pull()
+    basis_state: dict[str, Any] = {
+        "refreshed": basis_r2.store is not None and basis_r2.error is None,
+        "error": basis_r2.error,
     }
     r2.pull()
-    gold, rally_gold["version"] = _load_gold(
-        gold_folder, labels_store, labels, video_id, source_handle
-    )
-
     table = FRAMES.read(frames)
+    crops: dict[str, str | None] = {}
+    drafts: list[EventLog] = []
+    if silver:
+        basis_source, basis_state["version"] = silver_labels.load_draft(labels, video_id)
+        wrong = check_log_frames(basis_source, table)
+        if wrong:
+            raise ValueError(f"the draft doesn't fit the video's frames.parquet: {wrong[0]}")
+        crops = {p.id: p.crop for p in basis_source.players}
+        drafts = silver_labels.load_every_draft(labels, video_id)
+    else:
+        basis_source, basis_state["version"] = _load_gold(
+            basis_folder, labels_store, labels, video_id, source_handle
+        )
+        for p in _PLAYERS:
+            crop = store.latest(store.crop_folder(labels, video_id, source_handle, p), ".png")
+            crops[p] = str(Path("labels") / crop.relative_to(labels)) if crop else None
+
     source = FrameSource(video, table)
     footage = events.Footage(
         video_id=video_id,
@@ -330,11 +362,7 @@ def _events_app(
         width=source.width,
         height=source.height,
     )
-    basis = events.Basis(gold, footage)
-    crops = {}
-    for p in _PLAYERS:
-        crop = store.latest(store.crop_folder(labels, video_id, source_handle, p), ".png")
-        crops[p] = str(Path("labels") / crop.relative_to(labels)) if crop else None
+    basis = events.Basis(basis_source, footage)
     r2.push()
 
     @asynccontextmanager
@@ -348,12 +376,13 @@ def _events_app(
     @app.get("/api/session")
     def session() -> dict[str, Any]:
         path = store.latest(events_folder, ".json")
-        marks = events.merge(basis, load(EventLog, path) if path else None)
+        marks = events.merge(basis, load(EventLog, path) if path else None, drafts)
         return {
             "video_id": video_id,
             "labeller": labeller,
             "rallies_from": source_handle,
-            "rally_gold": rally_gold,
+            "rally_gold": None if silver else basis_state,
+            "draft": basis_state if silver else None,
             "frame_url": f"/api/frame/{video_id}",
             "version": len(store.versions(events_folder, ".json")),
             "frames": len(source),

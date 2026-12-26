@@ -49,6 +49,7 @@ from tests.fixtures.make_browser_clip import (
 from tests.fixtures.make_gappy_clip import camera_t
 from tests.studio.test_calibrate import CAMERA, clicks_body
 from tests.studio.test_server_events import GOLD, VIDEO_ID, frames_table, gold_labels
+from tests.studio.test_server_silver import SILVER, draft, write_draft
 
 TIMES = [camera_t(n) for n in KEPT]
 WITHIN_A_PIXEL = 1.0
@@ -264,6 +265,47 @@ def test_events_page_saves_a_hit_and_a_bounce(open_page, clip, frames, labels, r
     assert [hit.t, bounce.t] == pytest.approx([TIMES[hit.frame], TIMES[bounce.frame]])
     assert bounce.image_xy is not None
     assert_same_point(bounce.image_xy, FLOOR_POINTS["p3"])
+
+
+def test_events_page_reviews_a_silver_draft_without_asking_for_a_winner(
+    open_page, clip, frames, tmp_path, r2
+):
+    labels = tmp_path / "labels"
+    write_draft(labels, draft(TIMES, dropped=0))
+    app = create_app(
+        clip,
+        VIDEO_ID,
+        "robby",
+        labels,
+        mode="events",
+        frames=frames,
+        store=r2,
+        silver=True,
+        split="train",
+    )
+    page = open_page(app)
+    status, states = page.locator("#status"), page.locator("#rallies tbody tr td:last-child")
+    expect(page.locator("#who")).to_contain_text("silver, from Claude's draft")
+    expect(status).to_contain_text("Draft v1. 6 items to check")
+    expect(page.locator("#current tbody tr")).to_have_count(3)
+    expect(page.get_by_text("winner", exact=False).locator("visible=true")).to_have_count(0)
+    page.keyboard.press("w")
+    page.keyboard.press("a")
+    expect(status).to_contain_text("Silver labels have no winner")
+
+    # J, then Enter for each rally's start, end and end reason. Enter also jumps to the next.
+    page.keyboard.press("j")
+    for left in (5, 4, 3, 2, 1, 0):
+        page.keyboard.press("Enter")
+        expect(page.locator("#left")).to_have_text(f"{left} to check")
+        page.wait_for_timeout(300)  # the jump to the next item follows the check
+    expect(states).to_have_text(["reviewed", "reviewed"])
+
+    page.locator("#save").click()
+    expect(status).to_contain_text("Saved v1")
+    expect(status).to_contain_text("2 of 2 rallies reviewed")
+    rallies = load(EventLog, labels / SILVER / "v1.json").games[0].rallies
+    assert [(r.winner_team, r.end_reason) for r in rallies] == [(None, "net"), (None, "out")]
 
 
 def test_foot_page_saves_a_visible_foot_and_a_hidden_player(open_page, clip, frames, labels, r2):
