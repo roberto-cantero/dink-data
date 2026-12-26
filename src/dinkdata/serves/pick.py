@@ -19,7 +19,8 @@ The rally's `conf`:
 | They disagree | The picked side's times (1 - the other side's) |
 
 A ball that decides counts for no more than the rally's own `conf`, before that product too. So a
-disagreement always lowers the rally's `conf`, unless the ball's confidence is 0.
+disagreement always lowers the rally's `conf`, with one exception: a ball at 0 that loses to the
+serves leaves it as it was. A ball at 0 that decides puts it at 0.
 
 The rally's own `conf` also covers the serving team, which the ball can't confirm. The game log
 doesn't keep how sure the serving team is, so `serve.conf` stands in for it. That is how sure the

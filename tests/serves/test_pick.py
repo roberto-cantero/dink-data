@@ -239,6 +239,14 @@ def test_a_disagreement_always_lowers_the_conf(rule, next_server, here_conf, bal
     assert ball_conf < 0.5 or conf < 0.5
 
 
+@BOTH_ORDERS
+def test_a_ball_at_zero_that_disagrees(rule):
+    """It changes nothing where the serves decide. Where they can't, it decides with conf 0."""
+    settled = pick(SETTLED, PARTNER_NEXT, "A", 0.0, rule)
+    assert settled == Winner("B", "next_serve", SETTLED_CONF)
+    assert pick(PARTNER_NEXT, CANT_TELL, "B", 0.0, rule) == Winner("B", "ball", 0.0)
+
+
 def test_a_ball_that_decides_counts_for_no_more_than_the_rally_did():
     here, after = game(rally(1, 0, "p1", "right", "B", 0.3), NEXT)
     assert pick(here, after, "A", 0.95, BALL_FIRST).conf == pytest.approx(0.3 * 0.7)

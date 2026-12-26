@@ -915,7 +915,8 @@ players often lose track of side-out scoring.
    - A disagreement always lowers the rally's `conf`, to the picked side's confidence times one
      minus the other side's. Serves at 0.9 that win against a ball at 0.8 give 0.18, and against a
      weak ball at 0.2 they give 0.72. A ball at 0.95 that wins against a rally at 0.3 counts as
-     0.3, so it gives 0.21. Only a ball at 0 changes nothing.
+     0.3, so it gives 0.21. A ball at 0 that loses to the serves is the one exception, and leaves
+     `conf` as it was. A ball at 0 that decides puts it at 0.
    - The events stage keeps the serves' original answer. A second run that picked from its own
      output could lower `conf` twice or change the winner.
 4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
