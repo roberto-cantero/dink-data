@@ -11,17 +11,26 @@ time, neither of the two pairings of the rally and serve rows, so a run rally wh
 little off still scores its clip. A clip whose run rally overlaps no gold rally of its game, or
 more than one, fails. Clips outside every gold game are left out of the share and counted in their
 own row.
+
+The winner rows ("Winner and ace clip rows") judge the clips with the reason `winner` or `ace`,
+only in games with finished full-event gold. An ace is a winner, so `judge_winner` on gold's rally
+decides both, and the rows don't check which of the two reasons a clip has. A reel's run id pairs
+with a gold person per game, as in the partner identity rows.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
+from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.highlights import Clip, Highlights, Reel, check_highlights
 from dinkdata.contracts.rallies import RallyLabels
+from dinkdata.eval.gold_log import mapped_gold
 from dinkdata.eval.load import GOLD_EVENTS, EvalSet
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import Stage, missed_videos, stage_has_run
+from dinkdata.eval.partners import pair_ids
 from dinkdata.eval.rallies import (
     RALLY_GOLD,
     GoldRally,
@@ -31,13 +40,22 @@ from dinkdata.eval.rallies import (
     unscored,
 )
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
+from dinkdata.stats.compute import Item, judge_winner
+from dinkdata.stats.shots import counted_rallies
 
 HIGHLIGHTS = "highlights"
 WHOLE = "clips_with_whole_rally"
 OUTSIDE = "outside_gold_games"
+WINNERS_RIGHT = "winner_clips_right"
+WINNERS_FOUND = "winners_found"
+WINNERS_WHOLE = "winner_clips_with_whole_rally"
+WINNER_METRICS = [WINNERS_RIGHT, WINNERS_FOUND, WINNERS_WHOLE]
 METRICS = [
     Metric(HIGHLIGHTS, WHOLE, better="higher", gold=RALLY_GOLD),
     Metric(HIGHLIGHTS, OUTSIDE, better="information", gold=RALLY_GOLD),
+    Metric(HIGHLIGHTS, WINNERS_RIGHT, better="higher", gold=(GOLD_EVENTS,)),
+    Metric(HIGHLIGHTS, WINNERS_FOUND, better="information", gold=(GOLD_EVENTS,)),
+    Metric(HIGHLIGHTS, WINNERS_WHOLE, better="higher", gold=(GOLD_EVENTS,)),
 ]
 HIGHLIGHTS_STAGE = Stage(
     "highlights.json",
@@ -47,14 +65,27 @@ HIGHLIGHTS_STAGE = Stage(
 )
 
 
+@dataclass(frozen=True)
+class _JudgedClip:
+    """One clip of a scored gold game."""
+
+    player: PlayerId
+    """The run's id for the player whose reel it is in."""
+    winner: bool
+    """Whether the run picked it for a winner or an ace."""
+    gold: GoldRally | None
+    """The one gold rally its run rally overlaps, if there is exactly one."""
+    whole: bool
+
+
 def score_highlights(eval_set: EvalSet) -> list[EvalRow]:
     """The share of clips in gold games that contain their whole gold rally and end
-    before the next gold serve, then the clips outside every gold game.
+    before the next gold serve, then the clips outside every gold game, then the winner rows.
 
     `n` is the clips in gold games for the share. The outside count belongs to no gold game, so
     its interval resamples videos and its `n` counts the videos with a highlights.json.
     """
-    metrics = [WHOLE, OUTSIDE]
+    metrics = [WHOLE, OUTSIDE, *WINNER_METRICS]
     if not stage_has_run(eval_set, HIGHLIGHTS_STAGE):
         reason = "the run has no highlights.json"
         return [
@@ -65,13 +96,16 @@ def score_highlights(eval_set: EvalSet) -> list[EvalRow]:
         return skipped
     whole: list[GameRatio] = []
     outside: list[GameRatio] = []
+    full_event: list[tuple[RallyGame, list[_JudgedClip]]] = []
     for video in rally_videos(eval_set):
         highlights = video.video.run.highlights
         if highlights is None:
+            full_event += [(g, []) for g in video.games if g.source == GOLD_EVENTS]
             continue
         judged, out = _judge(video, highlights)
         setup = video.video.setup
-        whole += [GameRatio(setup, sum(j), len(j), "no clip is in a gold game") for j in judged]
+        whole += [_whole_ratio(g, j, "no clip is in a gold game") for g, j in judged]
+        full_event += [(g, j) for g, j in judged if g.source == GOLD_EVENTS]
         outside.append(GameRatio(setup, out, 1, "", n=1))
     if not outside:
         reason = "no video with gold games has a highlights.json"
@@ -82,6 +116,7 @@ def score_highlights(eval_set: EvalSet) -> list[EvalRow]:
     return [
         *ratio_rows(eval_set, HIGHLIGHTS, WHOLE, whole),
         *pooled_rows(eval_set, HIGHLIGHTS, OUTSIDE, outside, _total),
+        *_winner_rows(eval_set, full_event),
     ]
 
 
@@ -89,13 +124,91 @@ def _total(games: Sequence[GameRatio]) -> float:
     return sum(g.num for g in games)
 
 
-def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]], int]:
-    """Whether each clip passes, per scored gold game, and how many clips fall outside every
-    gold game. The loader has checked that every clip's rally is in the run's events.json."""
+def _whole_ratio(game: RallyGame, clips: Sequence[_JudgedClip], empty: str) -> GameRatio:
+    return GameRatio(game.video.setup, sum(c.whole for c in clips), len(clips), empty)
+
+
+def _winner_rows(
+    eval_set: EvalSet, games: Sequence[tuple[RallyGame, list[_JudgedClip]]]
+) -> list[EvalRow]:
+    """How many winner and ace clips are right, how many gold winners the reels show as one, and
+    how many of those clips hold the whole rally.
+
+    `games` is every game with finished full-event gold. One whose video has no highlights.json has
+    no clips, so its winners aren't found. `n` is the clips, and for the found row gold's winners.
+    """
+    reason = None
+    if not any(
+        _picked_for_winner(clip)
+        for v in eval_set.videos
+        if v.run.highlights is not None
+        for reel in v.run.highlights.reels
+        for clip in reel.clips
+    ):
+        reason = "the run has no winner or ace clips"
+    elif not games:
+        reason = "no video has a finished full-event gold game"
+    if reason is not None:
+        return [
+            eval_set.row(HIGHLIGHTS, m, "all", status="not_measured", reason=reason)
+            for m in WINNER_METRICS
+        ]
+    right, found, whole = [], [], []
+    for game, judged in games:
+        setup = game.video.setup
+        clips = [c for c in judged if c.winner]
+        no_clip = "no winner or ace clip is in a game with full-event gold"
+        winners = _gold_winners(game)
+        people = pair_ids(game.serve_pairs)
+        verdicts = [(c, _is_right(c, people[c.player], winners)) for c in clips]
+        known = [ok for _, ok in verdicts if ok is not None]
+        empty = "gold can't judge any winner or ace clip" if clips else no_clip
+        right.append(GameRatio(setup, sum(known), len(known), empty))
+        shown = {c.gold.id for c, ok in verdicts if ok and c.gold is not None}
+        real = sum(item.left_out is None for item in winners.values())
+        found.append(GameRatio(setup, len(shown), real, "gold has no winner or ace"))
+        whole.append(_whole_ratio(game, clips, no_clip))
+    return [
+        *ratio_rows(eval_set, HIGHLIGHTS, WINNERS_RIGHT, right),
+        *ratio_rows(eval_set, HIGHLIGHTS, WINNERS_FOUND, found),
+        *ratio_rows(eval_set, HIGHLIGHTS, WINNERS_WHOLE, whole),
+    ]
+
+
+def _picked_for_winner(clip: Clip) -> bool:
+    return "winner" in clip.reasons or "ace" in clip.reasons
+
+
+def _gold_winners(game: RallyGame) -> dict[str, Item]:
+    """`judge_winner`'s item for each gold rally that has one, by rally id. The stats leave out a
+    replay, so it has none. Without a calibration gold's bounces have no position, and
+    `judge_winner` leaves out the shots that need one."""
+    gold = game.video.gold_events
+    if gold is None:
+        raise ValueError(f"{game.video.video_id} {game.game.id} has no {game.source}")
+    log = mapped_gold(game.video) or gold.data
+    rallies = [r for g in log.games if g.id == game.game.id for r in counted_rallies(g)]
+    return {r.id: item for r in rallies if (item := judge_winner(r)) is not None}
+
+
+def _is_right(clip: _JudgedClip, person: PlayerId, winners: Mapping[str, Item]) -> bool | None:
+    """Whether gold has a winner by `person` in the clip's gold rally. None when gold can't tell
+    whether that person's shot was one."""
+    item = None if clip.gold is None else winners.get(clip.gold.id)
+    if item is None or person not in item.players:
+        return False
+    return True if item.left_out is None else None
+
+
+def _judge(
+    video: RallyVideo, highlights: Highlights
+) -> tuple[list[tuple[RallyGame, list[_JudgedClip]]], int]:
+    """The clips of each scored gold game, and how many clips fall outside every gold game. The
+    loader has checked that every clip's rally is in the run's events.json."""
     game_of = {r.id: i for i, g in enumerate(video.games) for r in g.run}
     run_of = {r.id: r for g in video.games for r in g.run}
     outside = {r.id for r in video.outside}
-    judged: list[list[bool]] = [[] for _ in video.games]
+    judged: list[list[_JudgedClip]] = [[] for _ in video.games]
     out = 0
     for reel in highlights.reels:
         for clip in reel.clips:
@@ -103,10 +216,12 @@ def _judge(video: RallyVideo, highlights: Highlights) -> tuple[list[list[bool]],
                 i = game_of[clip.rally_id]
                 gold = _overlapping(run_of[clip.rally_id], video.games[i].gold)
                 passed = gold is not None and _whole(highlights, reel, clip, gold, video.games[i])
-                judged[i].append(passed)
+                judged[i].append(
+                    _JudgedClip(reel.player_id, _picked_for_winner(clip), gold, passed)
+                )
             elif clip.rally_id in outside:
                 out += 1
-    return judged, out
+    return list(zip(video.games, judged, strict=True)), out
 
 
 def _overlapping(rally: Rally, gold: Sequence[GoldRally]) -> GoldRally | None:

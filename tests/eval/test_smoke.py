@@ -21,7 +21,12 @@ from tests.eval.bucket import C1, C2, C3, RUN, V1, V2, V3, V4, V5, Bucket, event
 from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.foot_faults import FOOT_REASONS, FOOT_ROWS, FOOT_TABLE, add_foot_faults
 from tests.eval.gpu_seconds import GPU_ROWS, GPU_TABLE, add_gpu_seconds
-from tests.eval.highlight_faults import HIGHLIGHT_ROWS, HIGHLIGHT_TABLE, add_highlight_faults
+from tests.eval.highlight_faults import (
+    HIGHLIGHT_REASONS,
+    HIGHLIGHT_ROWS,
+    HIGHLIGHT_TABLE,
+    add_highlight_faults,
+)
 from tests.eval.marker_faults import MARKER_ROWS, MARKER_TABLE, add_marker_faults
 from tests.eval.player_faults import PLAYER_REASONS, PLAYER_ROWS, PLAYER_TABLE, add_player_faults
 from tests.eval.rally_faults import RALLY_NOTE, RALLY_ROWS, RALLY_TABLE, add_rally_faults
@@ -66,7 +71,8 @@ TABLE = f"""\
 {PLAYER_TABLE}{FOOT_TABLE}{HIGHLIGHT_TABLE}{MARKER_TABLE}\
 {GPU_TABLE}
 Not measured or not run:
-{REVIEW_REASONS}{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}
+{REVIEW_REASONS}{smoke_ball.REASONS}{WINNER_REASONS}{PLAYER_REASONS}{FOOT_REASONS}\
+{HIGHLIGHT_REASONS}
 Gold versions:
 - {V1} gold-events robby v2
 - {V1} feet marti v1
