@@ -860,10 +860,10 @@ low-confidence hit. Some legal but unusual sequences are allowed with a penalty,
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
 
-The output is a clean event list, the end reason and the winner implied by the ball. When the
-ball-based winner's confidence passes its threshold, it decides the rally. Otherwise the
-next-serve hint decides. A disagreement lowers the rally's `conf`, so a stat can leave the
-rally out instead of guessing. Out calls follow what the players did.
+The output is a clean event list, the end reason, and the winner implied by the ball with its
+confidence. This stage doesn't choose between that winner and the serves' winner. It calls
+`pick_winner` (6.9, Marti) and writes the winner, the source and the rally's `conf` that come
+back. Out calls follow what the players did.
 
 ### 6.9 Serve sequence (`dinkdata.serves`, Marti)
 
@@ -891,11 +891,28 @@ players often lose track of side-out scoring.
 | Serving team lost with server 2, or the first server at `0-0-2` | Side-out. The other team serves from the right |
 | Replay | Same server, same side, same score |
 
-3. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
+3. **Picking the winner, from M3.** The events stage (Robby) gives the ball's winner and its
+   confidence. The serve sequence (Marti) gives the serves' winner. `pick_winner` in
+   `dinkdata.serves.pick` (Marti) picks between them, and the events stage calls it.
+   - If only one side has an answer, that side decides. If neither has one, the winner stays
+     unknown.
+   - If both have one, the ball decides when its confidence reaches a threshold, and the serves
+     decide otherwise. A setting can let the serves go before a sure ball on rallies they settle
+     clearly. Dev numbers choose that setting, the threshold and the longest gap below (#272).
+   - The serves settle a rally clearly when the other team or the same server serves next, both
+     servers are known, the rally's `conf` is above 0.5, and the next serve comes soon after the
+     rally ends. A long gap may hide a missed serve. All of this comes from the run, never from
+     gold.
+   - Agreement never lowers the rally's `conf`. It can raise it to the ball's confidence, but no
+     higher than `serve.conf`, because the ball can't confirm the serving team.
+   - A disagreement lowers it to the picked side's confidence times one minus the other side's.
+     So 0.9 against 0.8 gives 0.18, and 0.9 against a weak 0.2 gives 0.72. When only the ball has
+     an answer, the rally takes the lower of its own `conf` and the ball's.
+4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
    reset their formation for a first serve from the right. The replay's guess at a game end
    is only a hint. A game has an id, a start, an end and its rallies, and no target, winner or
    final score.
-4. If fewer than four players are on court, the recording is singles, which v1 doesn't
+5. If fewer than four players are on court, the recording is singles, which v1 doesn't
    support. Any scoring system works, because no stat reads the score. Gold labels are
    side-out only for now, so eval can't yet measure rally-scoring games.
 
