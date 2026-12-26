@@ -982,14 +982,6 @@ def events_train(
         typer.Option(help="The local folder laid out like the R2 bucket. The model goes here."),
     ] = Path("data/r2"),
     seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
-    rounds: Annotated[int, typer.Option(help="Boosting rounds.")] = 150,
-    learning_rate: Annotated[float, typer.Option(help="How far each round moves.")] = 0.1,
-    leaves: Annotated[int, typer.Option(help="The most leaves of a tree.")] = 15,
-    leaf_frames: Annotated[int, typer.Option(help="The fewest frames in a leaf.")] = 10,
-    l2: Annotated[float, typer.Option(help="Pulls the value of a small leaf to 0.")] = 1.0,
-    input_share: Annotated[
-        float, typer.Option(help="The share of the inputs each split picks from.")
-    ] = 0.5,
 ) -> None:
     """Train the event spotter on the silver labels, into models/spotter/{version}/ (DESIGN 6.7).
 
@@ -1004,16 +996,7 @@ def events_train(
         typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
         raise typer.Exit(code=1)
     try:
-        config = SpotterConfig(
-            run=run,
-            seed=seed,
-            rounds=rounds,
-            learning_rate=learning_rate,
-            leaves=leaves,
-            leaf_frames=leaf_frames,
-            l2=l2,
-            input_share=input_share,
-        )
+        config = SpotterConfig(run=run, seed=seed)
         model = train(folder, version, config, log=typer.echo)
     except ValueError as error:
         typer.echo(str(error), err=True)

@@ -13,6 +13,7 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
 from dinkdata.events.trained import SpotterModelError, load_spotter
+from dinkdata.events.view import CourtView
 from tests.events.rallies import write_run
 from tests.events.silver import (
     RUN_ID,
@@ -24,8 +25,8 @@ from tests.events.silver import (
 )
 
 GAMES = 24
-UNSEEN = (100, 103, 104)
-"""Seeds of rallies that aren't in the bucket."""
+UNSEEN = (100, 101, 102)
+"""Seeds of rallies that aren't in the bucket. The last one ends in the net."""
 NEAR = 2
 """Frames a found event may be from the real one, as eval pairs them."""
 
@@ -54,11 +55,26 @@ def test_a_trained_spotter_finds_the_hits_and_bounces_of_a_rally_it_hasnt_seen(
     run_events(folder, played.frames, played.cam, spotter=load_spotter(model), log=quiet)
 
     events = load(EventLog, folder / "events.json").games[0].rallies[0].events
-    last = played.truth.bounces[-1][0]
     hits = [e.frame for e in events if isinstance(e, Hit)]
-    bounces = [e.frame for e in events if isinstance(e, Bounce) and e.frame <= last + NEAR]
+    bounces = [e.frame for e in events if isinstance(e, Bounce)]
     assert_paired(hits, [frame for frame, _ in played.truth.hits])
     assert_paired(bounces, [frame for frame, _ in played.truth.bounces])
+
+
+def test_only_a_ball_that_was_seen_or_that_two_curves_meet_at_gets_a_place(model):
+    """The ball is lost around every hit. The serve has a flight on one side only, so its place
+    would be a guess. The return has one on both sides, and they meet at it."""
+    played = made_up_rally(UNSEEN[0])
+    view = CourtView(played.cam, (played.cam.image_size.width, played.cam.image_size.height))
+    rally = played.log.games[0].rallies[0]
+
+    found = load_spotter(model).spot(played.ball, view, [(rally.start_frame, rally.end_frame)])
+
+    serve, returned = (
+        next(c for c in found if abs(c.frame - frame) <= NEAR) for frame, _ in played.truth.hits[:2]
+    )
+    assert serve.xy is None
+    assert returned.xy is not None
 
 
 def assert_paired(found: list[int], real: list[int]) -> None:
@@ -222,6 +238,23 @@ def test_a_finished_version_is_never_replaced(tmp_path):
     assert model.read_bytes() == before
 
 
+def test_a_training_that_stops_while_it_writes_can_start_again(tmp_path, monkeypatch):
+    silver_bucket(tmp_path, 1)
+    write = Path.write_bytes
+
+    def stop_halfway(path: Path, data: bytes) -> int:
+        write(path, data[:100])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "write_bytes", stop_halfway)
+    with pytest.raises(KeyboardInterrupt):
+        train(tmp_path, "v1", QUICK, log=quiet)
+    with pytest.raises(SpotterModelError, match="is missing"):
+        load_spotter(tmp_path / "models/spotter/v1/model.pkl")
+    monkeypatch.undo()
+    load_spotter(train(tmp_path, "v1", QUICK, log=quiet))
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -245,7 +278,7 @@ def test_dink_events_train_writes_a_model_and_explains_a_refusal(tmp_path):
     from dinkdata.cli import app
 
     silver_bucket(tmp_path, 2)
-    args = ["events", "train", "--folder", str(tmp_path), "--run", RUN_ID, "--rounds", "3"]
+    args = ["events", "train", "--folder", str(tmp_path), "--run", RUN_ID]
     done = CliRunner().invoke(app, [*args, "--version", "v1"])
     assert done.exit_code == 0, done.output
     assert (tmp_path / "models/spotter/v1/model.pkl").exists()

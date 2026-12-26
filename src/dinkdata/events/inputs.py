@@ -11,7 +11,8 @@ widths a second. Left and right are swapped where needed so that the ball always
 right, because a rally and its mirror image hold the same events.
 
 A new group of inputs goes in `frame_inputs`, with its names in `INPUT_NAMES`. A model records the
-names it was trained on, and one with other names is refused.
+names it was trained on, and one with other names is refused. So an input that is computed in a
+new way needs a new name.
 """
 
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 import pyarrow as pa
 
+from dinkdata.ball.flights import MEET
 from dinkdata.contracts.tables import column
 from dinkdata.events.spot import KICK_S, MIN_SIDE_POINTS, sure_rows
 from dinkdata.events.view import CourtView
@@ -59,7 +61,8 @@ class FrameInputs:
     """The inputs of each row of a ball.parquet table."""
 
     xy: np.ndarray
-    """(N, 2): the ball's pixel, seen or from the curves. NaN where neither gives one."""
+    """(N, 2): the ball's pixel where it was seen, or where the curves from both sides meet within
+    `MEET` ball widths. NaN elsewhere, because one curve alone soon runs off the real path."""
     values: np.ndarray
     """(N, len(INPUT_NAMES))."""
 
@@ -72,6 +75,7 @@ def frame_inputs(ball: pa.Table, view: CourtView) -> FrameInputs:
     before = _side(times, xy, range(0, -REACH - 1, -1))
     after = _side(times, xy, range(0, REACH + 1))
 
+    # Good enough to size the ball, also where only one curve reaches.
     place = np.where(np.isfinite(xy), xy, _mean(before[0], after[0]))
     width = np.full(len(place), np.nan)
     known = np.isfinite(place).all(axis=1)
@@ -104,7 +108,9 @@ def frame_inputs(ball: pa.Table, view: CourtView) -> FrameInputs:
     for axis, sign in ((0, to_right), (1, 1.0)):
         for k in range(1 - REACH, REACH + 1):
             steps.append(_shifted(step[:, axis], k) * sign / width)
-    return FrameInputs(place, np.column_stack([*curves, *around, *steps]))
+    seen = np.isfinite(xy).all(axis=1)
+    placed = np.where((seen | (miss <= MEET))[:, None], place, np.nan)
+    return FrameInputs(placed, np.column_stack([*curves, *around, *steps]))
 
 
 def _side(times: np.ndarray, xy: np.ndarray, offsets: range) -> tuple[np.ndarray, np.ndarray]:

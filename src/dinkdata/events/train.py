@@ -17,21 +17,19 @@ version. The same labels, settings and seed give the same model.
 import json
 import pickle
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from pydantic import Field
 
-from dinkdata.ball.clips import OWNER, video_splits
+from dinkdata.ball.clips import LabelFile, labellers, latest_labels, video_splits
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.common import RunId, StrictModel, load
 from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.tables import column
 from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
-from dinkdata.data.r2 import versions
 from dinkdata.events.inputs import INPUT_NAMES, frame_inputs
 from dinkdata.events.spot import MERGE_FRAMES
 from dinkdata.events.trained import (
@@ -70,32 +68,16 @@ class SpotterTrainError(ValueError):
     """Training can't start."""
 
 
-@dataclass(frozen=True)
-class SilverFile:
-    video_id: str
-    path: str
-    """Its path in the bucket."""
-
-
-def silver_files(folder: Path) -> list[SilverFile]:
+def silver_files(folder: Path) -> list[LabelFile]:
     """The latest silver labels of each game in `folder`, which must all be train games."""
     store = FolderStore(folder)
     split = video_splits(folder)
-    labellers: dict[str, set[str]] = {}
-    for name in store.files(LABELS):
-        video_id, _, rest = name.partition("/")
-        if rest.count("/") == 1:
-            labellers.setdefault(video_id, set()).add(rest.partition("/")[0])
     found = []
-    for video_id, handles in sorted(labellers.items()):
+    for video_id, handles in sorted(labellers(store, LABELS).items()):
         if split.get(video_id) != "train":
             where = f"in the {split[video_id]} split" if video_id in split else "not in the catalog"
             raise SpotterTrainError(f"{video_id} is {where}. Training reads only train")
-        handle = OWNER if OWNER in handles else min(handles)
-        latest = max(versions(store, f"{LABELS}/{video_id}/{handle}"), default=None)
-        if latest is not None:
-            path = f"{LABELS}/{video_id}/{handle}/v{latest}.json"
-            found.append(SilverFile(video_id, path))
+        found.append(LabelFile(video_id, latest_labels(store, LABELS, video_id, handles, "json")))
     if not found:
         raise SpotterTrainError(f"{folder}/{LABELS} has no labels")
     return found
@@ -151,15 +133,17 @@ def train(
     }
     out.mkdir(parents=True, exist_ok=True)
     (out / RECORD_FILE).write_text(json.dumps(record, indent=2) + "\n")
-    # Last, because a version counts as finished once it has a model.
-    (out / MODEL_FILE).write_bytes(pickle.dumps(trees, protocol=5))
+    # Last and in one step, because a version counts as finished once it has a model.
+    part = out / f"{MODEL_FILE}.part"
+    part.write_bytes(pickle.dumps(trees, protocol=5))
+    part.replace(out / MODEL_FILE)
     log(f"trained on {len(games)} games, {_counts(y)}")
     log(f"wrote {out / MODEL_FILE}")
     return out / MODEL_FILE
 
 
 def _examples(
-    folder: Path, file: SilverFile, run_id: str
+    folder: Path, file: LabelFile, run_id: str
 ) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
     """What training.json says of the game, and the inputs and kind of each frame that teaches."""
     silver = load(EventLog, folder / file.path)
@@ -203,7 +187,7 @@ def _mark(kinds: np.ndarray, frames: np.ndarray, rally: Rally) -> None:
         kinds[frames == event.frame] = KINDS.index(event.type)
 
 
-def _check_times(file: SilverFile, rally: Rally, frames: np.ndarray, times: np.ndarray) -> None:
+def _check_times(file: LabelFile, rally: Rally, frames: np.ndarray, times: np.ndarray) -> None:
     """Labels made from another copy of the video would teach the wrong frames (ADR 0001)."""
     marks = [(rally.start_frame, rally.start_t), (rally.end_frame, rally.end_t)]
     marks += [(e.frame, e.t) for e in rally.events]

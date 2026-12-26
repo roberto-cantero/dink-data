@@ -418,10 +418,7 @@ def check_model(ctx: RunContext, will_run: Sequence[str]) -> None:
                 f"{shlex.quote(str(ctx.spotter_model.parent))}"
             ) from None
         except spotters.SpotterModelError as error:
-            raise RunInputError(
-                f"{error}. Train a new version with dink events train, or check out the commit "
-                "in its training.json and run uv sync --extra cv --extra cpu"
-            ) from None
+            raise RunInputError(str(error)) from None
 
 
 def run_info(ctx: RunContext) -> RunInfo:

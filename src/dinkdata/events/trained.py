@@ -44,6 +44,8 @@ LEAST_P = 0.05
 """A frame is a candidate when a hit, a bounce or a net touch is at least this likely. The
 decoder wants 0.25, and a missed event can't come back later, so this keeps weaker ones too."""
 
+RETRAIN = "Train a new version with dink events train"
+
 Span = tuple[int, int]
 """The first and last frame of a stretch to judge."""
 
@@ -72,13 +74,18 @@ def check_spotter(model: Path) -> None:
             raise MissingSpotterError(f"{path} is missing")
     record = json.loads(record_path.read_text())
     made, here = record.get("scikit_learn"), sklearn_version()
+    if here is None:
+        raise SpotterModelError(
+            "scikit-learn isn't installed. Run uv sync --extra cv --extra cpu --extra studio"
+        )
     if made != here:
         raise SpotterModelError(
-            f"{model} was made with scikit-learn {made}, and "
-            + ("none is installed here" if here is None else f"this install has {here}")
+            f"{model} was made with scikit-learn {made}, and this install has {here}. {RETRAIN}"
         )
     if record.get("inputs") != list(INPUT_NAMES):
-        raise SpotterModelError(f"{model} was trained on other inputs than this code computes")
+        raise SpotterModelError(
+            f"{model} was trained on other inputs than this code computes. {RETRAIN}"
+        )
 
 
 def load_spotter(model: Path) -> "TrainedSpotter":

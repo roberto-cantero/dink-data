@@ -209,8 +209,8 @@ that version. Don't tune rallies on such a run.
 
 ## Training the event spotter
 
-`dink events train` trains the event spotter of DESIGN 6.7 on silver labels. It needs no GPU and
-takes well under a minute for 10 games on a Mac. It reads local files only: the catalog, the
+`dink events train` trains the event spotter of DESIGN 6.7 on silver labels. It needs no GPU: a
+fit on 40,000 made-up frames, about 10 games of labels, took 6 s on a Mac. It reads local files only: the catalog, the
 calibrations, `labels/silver-events/`, and each game's `ball.parquet` in the run that `--run`
 names. Copy them once:
 
@@ -242,8 +242,8 @@ uv run dink events train --version v1 --run <silver_run>
 - It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
   with the settings, the seed, each game's label file, camera and ball tracker, the commit and the
   scikit-learn version. The same labels, ball tracks, settings and seed give the same model.
-- `--rounds`, `--learning-rate`, `--leaves`, `--leaf-frames`, `--l2` and `--input-share` change the
-  settings. Nobody has tuned the defaults yet (#283).
+- `--seed` seeds the random choices. The other settings are in `SpotterConfig`
+  (`src/dinkdata/events/train.py`), and nobody has tuned them yet (#283).
 
 Upload the model with the command it prints. To use a version made on another machine, copy it
 from R2, then name it in the run:
@@ -261,8 +261,7 @@ uv run dink run <video_id> --run-id <run_id> --spotter v1
   events again with the rules. `event_spotter.txt` in the run's folder names the trained version
   that made the events. The rules write no such file.
 - `dink run` stops when the model is missing or was made with another scikit-learn version, because
-  scikit-learn can't be trusted to read a model from another version. Train a new version, or check
-  out the commit in `training.json` and run `uv sync --extra cv --extra cpu`.
+  scikit-learn doesn't support reading a model from another version. Train a new version then.
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
 - The trained spotter sees only the ball's motion so far and names no hitters, so every hit but the
   serve has no player (#282). Don't use such a run for player stats or reels.
