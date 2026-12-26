@@ -26,7 +26,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-import pyarrow as pa
 import pyarrow.parquet as pq
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -51,6 +50,7 @@ from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.contracts.tables import column
 from dinkdata.data.r2 import ListingStore, RcloneError
 from dinkdata.studio import calibrate, events, feet, named_feet, rally, store, sync
+from dinkdata.studio import silver as silver_labels
 from dinkdata.video import median as video_median
 
 logger = logging.getLogger(__name__)
@@ -153,7 +153,7 @@ def create_app(
             raise ValueError("silver labels are reviewed in events mode only")
         if rallies_from is not None:
             raise ValueError("silver starts from Claude's draft, not from anyone's rally gold")
-        require_train(video_id, split)
+        silver_labels.require_train(video_id, split)
     if mode == "rally":
         return _rally_app(video, video_id, labeller, labels, store)
     if mode in ("feet", "named_feet"):
@@ -174,14 +174,6 @@ def create_app(
     return _events_app(
         video, video_id, labeller, labels, frames, store, rallies_from, silver=silver
     )
-
-
-def require_train(video_id: str, split: Split | None) -> None:
-    """Silver labels train, so dev and test games never get any."""
-    if split != "train":
-        raise ValueError(
-            f"silver labels are for train games only, and {video_id} is in {split or 'no split'}"
-        )
 
 
 REVALIDATE = "no-cache"
@@ -330,8 +322,8 @@ def _events_app(
         raise ValueError(f"events mode needs the video's frames.parquet, not {frames}")
     source_handle = store.DRAFTER if silver else rallies_from or labeller
     if silver:
-        basis_folder = labels / store.SILVER_DRAFTS / video_id / source_handle
-        events_folder = labels / store.SILVER_EVENTS / video_id / labeller
+        basis_folder = store.silver_draft_folder(labels, video_id)
+        events_folder = store.silver_folder(labels, video_id, labeller)
     else:
         basis_folder = store.rally_folder(labels, video_id, source_handle)
         events_folder = labels / store.GOLD_EVENTS / video_id / labeller
@@ -346,7 +338,10 @@ def _events_app(
     table = FRAMES.read(frames)
     crops: dict[str, str | None] = {}
     if silver:
-        labelled, basis_state["version"] = _load_draft(basis_folder, labels, video_id, table)
+        labelled, basis_state["version"] = silver_labels.load_draft(labels, video_id)
+        wrong = check_log_frames(labelled, table)
+        if wrong:
+            raise ValueError(f"the draft doesn't fit the video's frames.parquet: {wrong[0]}")
         crops = {p.id: p.crop for p in labelled.players}
     else:
         labelled, basis_state["version"] = _load_gold(
@@ -479,29 +474,6 @@ def _load_gold(
             f"{path.relative_to(labels)} isn't valid rally gold ({_errors(error)[0]}). If it is "
             "v1, run `dink contracts upgrade-rallies`."
         ) from None
-
-
-def _load_draft(
-    folder: Path, labels: Path, video_id: str, frames: pa.Table
-) -> tuple[EventLog, int]:
-    """Claude's latest silver draft in `folder`, and its version."""
-    path = store.latest(folder, ".json")
-    if path is None:
-        raise ValueError(
-            f"there is no silver draft for {video_id}. Claude saves drafts to "
-            f"labels/{folder.relative_to(labels)}/."
-        )
-    name = path.relative_to(labels)
-    try:
-        draft = load(EventLog, path)
-    except ValidationError as error:
-        raise ValueError(f"{name} isn't a valid game log ({_errors(error)[0]})") from None
-    if draft.video_id != video_id:
-        raise ValueError(f"{name} is a draft of another video, {draft.video_id}")
-    wrong = check_log_frames(draft, frames)
-    if wrong:
-        raise ValueError(f"{name} doesn't fit the video's frames.parquet: {wrong[0]}")
-    return draft, int(path.stem[1:])
 
 
 # ---- foot mode ----

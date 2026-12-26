@@ -31,6 +31,14 @@ def rally_folder(labels: Path, video_id: str, labeller: str) -> Path:
     return labels / GOLD_RALLIES / video_id / labeller
 
 
+def silver_folder(labels: Path, video_id: str, labeller: str) -> Path:
+    return labels / SILVER_EVENTS / video_id / labeller
+
+
+def silver_draft_folder(labels: Path, video_id: str) -> Path:
+    return labels / SILVER_DRAFTS / video_id / DRAFTER
+
+
 def crop_folder(labels: Path, video_id: str, labeller: str, player: PlayerId) -> Path:
     """The crops folder for one player. `player` often comes from a request, so the folder
     name is looked up in a fixed table instead of being built from it."""

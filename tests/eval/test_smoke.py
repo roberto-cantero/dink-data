@@ -178,6 +178,24 @@ def test_eval_prints_the_table_and_appends_the_csv(bucket):
     assert len({r.evaluated_at for r in rows}) == 1
 
 
+def test_silver_labels_and_drafts_change_no_row(bucket):
+    """Silver labels train (ADR 0022), so eval must never score them. They are here on a dev
+    game with gold, on dev games without event gold and on a train game."""
+
+    def scored() -> tuple[str, list]:
+        result = run_eval(bucket, "--split", "dev")
+        assert result.exit_code == 0, result.output
+        rows = from_csv((bucket.store.root / f"eval/{RUN}.csv").read_text())[-len(CSV_ROWS) :]
+        return result.output, [r.model_copy(update={"evaluated_at": None}) for r in rows]
+
+    train = "v_5eed00000000e1aa"
+    bucket.video(train, C3, "dtl_high", "train")
+    before = scored()
+    for video_id in (V1, V2, V4, V5, train):
+        bucket.silver(video_id, version=9)
+    assert scored() == before
+
+
 def test_a_second_eval_appends(bucket):
     run_eval(bucket, "--split", "dev")
     run_eval(bucket, "--split", "dev", "--gold-labeller", "robby")
