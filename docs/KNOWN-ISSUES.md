@@ -278,9 +278,10 @@ The prototype's problems are summarised in ADR 0001.
   the 3 low ones of #242, which count as tuning cameras from now on.
 - The aim of #258 was at most 20% of rallies ending over 0.5 s early, a median dead time of at most
   4.8 s and no lower share of whole clips. Each camera was left out in turn, and the other 16 picked
-  the variant with the fewest early ends within the last two limits. 16 of 17 picks were the rule as
-  it is. The fewest early ends of any variant were 127 (20.5%), with 6.0 s of dead time. The last
-  column is the variant with the fewest early ends at 4.8 s or less, 1 crossing in 2 s and 0.06
+  the variant with the fewest early ends within the dead-time and whole-clip limits. 16 of 17 picks
+  were the rule as it is. The other pick, 2 crossings in 2 s for one low camera, lost 3 whole clips
+  there and left its number of early ends the same. The fewest early ends of any variant were 127
+  (20.5%), with 6.0 s of dead time. The last column is the variant with the fewest early ends at 4.8 s or less, 1 crossing in 2 s and 0.06
   picture heights. It was chosen by hand on all 17 cameras, and its share of whole clips is too low.
   The 620 are the rallies that overlap exactly one gold rally:
 
