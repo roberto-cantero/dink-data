@@ -77,8 +77,9 @@ the other owner agrees in a comment on the ticket or the PR.
 - **Time.** Use frame timestamps. Never compute time as `frame / 30`, because PickleCam videos
   drop frames. A pre-commit check catches it.
 - **Court.** Positions are in feet (`docs/COURT.md`). The court mapping is only valid for
-  points on the floor, such as feet and bounces, never a ball in the air. No hardcoded pixel
-  thresholds.
+  points on the floor, such as feet and bounces, never a ball in the air. One exception: the
+  trained event spotter may read where the ball would be if it were on the floor, as a hint and
+  never as its place. No hardcoded pixel thresholds.
 - **Score.** Never show players the score or a number derived from it (final score, games
   won, points scored, rallies won, rule deviations). Players often mis-score, so nothing may
   depend on the score being right (ADR 0019). An internal score is weak evidence at most.
