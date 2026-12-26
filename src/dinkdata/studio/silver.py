@@ -1,9 +1,10 @@
 """Silver labels for the event spotter: Claude's drafts, and how much a review changed them.
 
 A draft and its reviewed file are both game logs (ADR 0022). `compare` counts what the reviewer
-did, because the number of changes says how far to trust Claude's drafts. The page can't move a
-mark, so a moved mark is a removed one and a new one close by. `compare` pairs marks of one kind
-in one rally by time, nearest first, and counts a pair at most `MOVED_S` apart as one mark.
+did, and each mark they corrected, added or removed counts once. The page can't move a mark or
+change its kind, so a corrected mark is a removed one and a new one close by. `compare` pairs the
+marks of one rally that are at most `MOVED_S` apart, first those of one kind and then the rest,
+nearest in time first. A pair is one mark.
 """
 
 from collections.abc import Sequence
@@ -14,13 +15,13 @@ from pydantic import ValidationError
 
 from dinkdata.contracts.common import Split, load
 from dinkdata.contracts.events import Event
-from dinkdata.contracts.game_log import EventLog, Rally
+from dinkdata.contracts.game_log import EventLog
 from dinkdata.studio import store
 
 KINDS = ("hit", "bounce", "net")
 MOVED_S = 0.15
-"""The furthest a mark moves and still counts as the same mark. Two hits are further apart than
-this even in a fast exchange at the net."""
+"""The furthest a mark moves and still counts as the same mark, 4 to 5 frames. A longer move
+counts as one removed and one added."""
 
 
 def require_train(video_id: str, split: Split | None) -> None:
@@ -33,26 +34,38 @@ def require_train(video_id: str, split: Split | None) -> None:
 
 def load_draft(labels: Path, video_id: str) -> tuple[EventLog, int]:
     """Claude's latest draft of the video, and its version."""
-    found = _load_latest(labels, store.silver_draft_folder(labels, video_id), video_id)
-    if found is None:
-        folder = store.silver_draft_folder(labels, video_id).relative_to(labels)
-        raise ValueError(f"there is no silver draft for {video_id} in labels/{folder}/")
-    return found
+    folder = store.silver_draft_folder(labels, video_id)
+    path = store.latest(folder, ".json")
+    if path is None:
+        raise ValueError(
+            f"there is no silver draft for {video_id} in labels/{folder.relative_to(labels)}/"
+        )
+    return _load(labels, path, video_id)
+
+
+def load_every_draft(labels: Path, video_id: str) -> list[EventLog]:
+    """Every version of Claude's draft that loads. A broken old one never opened, so no saved
+    rally came from it."""
+    folder = store.silver_draft_folder(labels, video_id)
+    drafts = []
+    for n in store.versions(folder, ".json"):
+        try:
+            drafts.append(_load(labels, folder / f"v{n}.json", video_id)[0])
+        except ValueError:
+            continue
+    return drafts
 
 
 def load_reviewed(labels: Path, video_id: str, labeller: str) -> tuple[EventLog, int]:
     """The labeller's latest silver file of the video, and its version."""
     folder = store.silver_folder(labels, video_id, labeller)
-    found = _load_latest(labels, folder, video_id)
-    if found is None:
-        raise ValueError(f"{labeller} has no silver labels in labels/{folder.relative_to(labels)}/")
-    return found
-
-
-def _load_latest(labels: Path, folder: Path, video_id: str) -> tuple[EventLog, int] | None:
     path = store.latest(folder, ".json")
     if path is None:
-        return None
+        raise ValueError(f"{labeller} has no silver labels in labels/{folder.relative_to(labels)}/")
+    return _load(labels, path, video_id)
+
+
+def _load(labels: Path, path: Path, video_id: str) -> tuple[EventLog, int]:
     name = path.relative_to(labels)
     try:
         log = load(EventLog, path)
@@ -100,7 +113,8 @@ class Changes:
 
 
 def compare(draft: EventLog, reviewed: EventLog) -> Changes:
-    """Count the marks the review changed, added and removed, by kind.
+    """Count the marks the review changed, added and removed, by kind. A mark turned into another
+    kind is a change of the draft's kind.
 
     A rally that isn't reviewed yet is left out, because its marks are still the draft's.
     """
@@ -123,8 +137,7 @@ def compare(draft: EventLog, reviewed: EventLog) -> Changes:
         changes.starts += old.start_frame != new.start_frame
         changes.ends += old.end_frame != new.end_frame
         changes.end_reasons += old.end_reason != new.end_reason
-        for kind, counts in changes.kinds.items():
-            _count(_of_kind(old, kind), _of_kind(new, kind), counts)
+        _count(old.events, new.events, changes.kinds)
     return changes
 
 
@@ -156,32 +169,33 @@ def render(changes: Changes, title: str) -> str:
     return "\n".join(lines)
 
 
-def _of_kind(rally: Rally, kind: str) -> list[Event]:
-    return [e for e in rally.events if e.type == kind]
-
-
-def _count(old: Sequence[Event], new: Sequence[Event], counts: Counts) -> None:
-    """Pair two lists of one kind, nearest in time first, and add up what differs."""
+def _count(old: Sequence[Event], new: Sequence[Event], kinds: dict[str, Counts]) -> None:
+    """Pair one rally's marks and add up what differs."""
     near = sorted(
-        (abs(a.t - b.t), i, j)
+        (a.type != b.type, abs(a.t - b.t), i, j)
         for i, a in enumerate(old)
         for j, b in enumerate(new)
         if abs(a.t - b.t) <= MOVED_S
     )
     paired: dict[int, int] = {}
-    for _, i, j in near:
+    for _, _, i, j in near:
         if i not in paired and j not in paired.values():
             paired[i] = j
-    counts.draft += len(old)
-    counts.changed += sum(_mark(old[i]) != _mark(new[j]) for i, j in paired.items())
-    counts.removed += len(old) - len(paired)
-    counts.added += len(new) - len(paired)
+    for i, a in enumerate(old):
+        kinds[a.type].draft += 1
+        if i not in paired:
+            kinds[a.type].removed += 1
+        elif _mark(a) != _mark(new[paired[i]]):
+            kinds[a.type].changed += 1
+    for j, b in enumerate(new):
+        if j not in paired.values():
+            kinds[b.type].added += 1
 
 
 def _mark(e: Event) -> tuple:
     """What the labeller marked. The shot number and volley follow from it."""
     if e.type == "hit":
-        return e.frame, e.player
+        return e.type, e.frame, e.player
     if e.type == "bounce":
-        return e.frame, e.image_xy
-    return (e.frame,)
+        return e.type, e.frame, e.image_xy
+    return e.type, e.frame

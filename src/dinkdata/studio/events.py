@@ -10,7 +10,8 @@ replaces each one, and a rally is reviewed once all three are settled and it has
 Silver labels start from Claude's draft instead, a game log that already holds each rally's
 times, server and events (ADR 0022). They need no winner: a silver rally is reviewed once its
 start, end and end reason are settled, and the saved winner is null. Its server is the first
-hit's hitter.
+hit's hitter, or the draft's server when the rally doesn't start with a hit. The side the server
+stood on is always the draft's, and nobody checks it.
 
 Events mode doesn't use a calibration, so a bounce keeps the pixel the labeller clicked, and
 `court_xy` and `in` stay null. Eval maps the bounces to feet with the video's calibration
@@ -312,8 +313,10 @@ def to_log(marks: Marks, basis: Basis, crops: Mapping[str, str | None]) -> Event
     )
 
 
-def merge(basis: Basis, saved: EventLog | None) -> Marks:
-    """The latest rally gold with the labeller's latest saved file on top.
+def merge(basis: Basis, saved: EventLog | None, drafts: Sequence[EventLog] = ()) -> Marks:
+    """The latest rally gold, or silver's latest draft, with the labeller's latest saved file on
+    top. A save holds every rally, so with silver's `drafts`, every version so far, a saved rally
+    nobody touched gives way to the latest draft.
 
     Rally ids are positions in rally gold, so a rally added in rally mode renumbers the ones
     after it. Saved rallies are matched to rally gold by how long they overlap, longest first.
@@ -326,7 +329,13 @@ def merge(basis: Basis, saved: EventLog | None) -> Marks:
     if saved is None:
         return marks
     times = basis.footage.times
-    saved_rallies = [r for g in saved.games for r in g.rallies]
+    drafted = [_drafted_marks(r) for d in drafts for g in d.games for r in g.rallies]
+    saved_rallies = [
+        r
+        for g in saved.games
+        for r in g.rallies
+        if r.reviewed or r.end_reason is not None or _drafted_marks(r) not in drafted
+    ]
     pairs = []
     for i, s in enumerate(saved_rallies):
         for j, r in enumerate(marks.rallies):
@@ -612,6 +621,12 @@ def _from_saved(saved: Rally, suggestion: RallyMarks) -> RallyMarks:
         confirmed=confirmed,
         events=_event_marks(saved),
     )
+
+
+def _drafted_marks(r: Rally) -> tuple:
+    """A rally's marks without their ids, which a save numbers again."""
+    marks = [(e.type, e.frame, e.player, e.image_xy) for e in _event_marks(r)]
+    return r.start_frame, r.end_frame, marks
 
 
 def _event_marks(rally: Rally) -> list[EventMark]:

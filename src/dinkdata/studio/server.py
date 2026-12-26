@@ -337,14 +337,16 @@ def _events_app(
     r2.pull()
     table = FRAMES.read(frames)
     crops: dict[str, str | None] = {}
+    drafts: list[EventLog] = []
     if silver:
-        labelled, basis_state["version"] = silver_labels.load_draft(labels, video_id)
-        wrong = check_log_frames(labelled, table)
+        basis_source, basis_state["version"] = silver_labels.load_draft(labels, video_id)
+        wrong = check_log_frames(basis_source, table)
         if wrong:
             raise ValueError(f"the draft doesn't fit the video's frames.parquet: {wrong[0]}")
-        crops = {p.id: p.crop for p in labelled.players}
+        crops = {p.id: p.crop for p in basis_source.players}
+        drafts = silver_labels.load_every_draft(labels, video_id)
     else:
-        labelled, basis_state["version"] = _load_gold(
+        basis_source, basis_state["version"] = _load_gold(
             basis_folder, labels_store, labels, video_id, source_handle
         )
         for p in _PLAYERS:
@@ -360,7 +362,7 @@ def _events_app(
         width=source.width,
         height=source.height,
     )
-    basis = events.Basis(labelled, footage)
+    basis = events.Basis(basis_source, footage)
     r2.push()
 
     @asynccontextmanager
@@ -374,7 +376,7 @@ def _events_app(
     @app.get("/api/session")
     def session() -> dict[str, Any]:
         path = store.latest(events_folder, ".json")
-        marks = events.merge(basis, load(EventLog, path) if path else None)
+        marks = events.merge(basis, load(EventLog, path) if path else None, drafts)
         return {
             "video_id": video_id,
             "labeller": labeller,

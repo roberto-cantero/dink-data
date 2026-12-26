@@ -85,11 +85,25 @@ def test_marks_changed_added_and_removed_are_counted_by_kind(tmp_path):
     assert "changed, added and removed: 5, 71.4% of the draft's 7" in result.output
 
 
-def test_a_mark_of_another_kind_is_one_removed_and_one_added(tmp_path):
+def test_a_mark_turned_into_another_kind_is_one_change_of_the_drafts_kind(tmp_path):
+    """Each mark the reviewer corrects counts once (ADR 0022)."""
     first = [hit("a", 5, "p1", 1), net("b", 8), net("c", 12)]
     result = compare(tmp_path, reviewed(first))
     counts = table(result.output)
-    assert (counts["bounce"], counts["net"]) == ([3, 0, 0, 1], [1, 0, 1, 0])
+    assert (counts["bounce"], counts["net"]) == ([3, 1, 0, 0], [1, 0, 0, 0])
+    assert counts["all"] == [7, 1, 0, 0]
+
+
+def test_a_mark_pairs_with_its_own_kind_before_a_nearer_one_of_another_kind(tmp_path):
+    """The draft's net at frame 12 moves to 11, and a bounce comes at 12."""
+    first = [
+        hit("a", 5, "p1", 1),
+        bounce("b", 8, (20.0, 30.0)),
+        net("c", 11),
+        bounce("d", 12, None),
+    ]
+    counts = table(compare(tmp_path, reviewed(first)).output)
+    assert (counts["bounce"], counts["net"]) == ([3, 0, 1, 0], [1, 1, 0, 0])
 
 
 def test_a_mark_far_from_the_drafts_is_new_and_not_moved(tmp_path):
@@ -104,8 +118,8 @@ def test_a_mark_far_from_the_drafts_is_new_and_not_moved(tmp_path):
     assert table(result.output)["hit"] == [3, 0, 1, 1]
 
 
-def test_an_exact_match_wins_over_a_nearer_order(tmp_path):
-    """The draft's hit at frame 5 goes and the one at 6 stays as it was."""
+def test_an_untouched_mark_never_pairs_with_a_removed_one_close_by(tmp_path):
+    """The draft's hit at frame 5 goes and the one at 7 stays as it was."""
     data = draft()
     events = [hit("e1", 5, "p1", 1), hit("e8", 7, "p3", 2)]
     data["games"][0]["rallies"][0]["events"] = events

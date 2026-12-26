@@ -267,8 +267,8 @@ To review a game:
    uv run --env-file .env dink studio --label <video_id> --silver --labeller <handle>
    ```
 
-   It works on train games only. The split comes from the catalog, and the studio refuses a dev or
-   test game.
+   It works on train games only. The split comes from the catalog in R2, and the studio refuses a
+   dev or test game. Without R2, `--local --split train` opens the copies already on this Mac.
 2. Watch the rally, then check each mark in the table. To move a mark or change its click, select
    it, press Delete and mark it again. To change a hitter, select the hit and press H and the
    player.
@@ -283,13 +283,13 @@ To review a game:
    ```
 
 The command compares your latest file with Claude's latest draft and counts the hits, bounces and
-net touches you changed, added and removed. A mark counts as changed when its frame, hitter or
-click differs. A mark that moved more than 0.15 seconds counts as one removed and one added, and so
-does a hit you turned into a bounce. Rallies you haven't reviewed are left out.
+net touches you changed, added and removed. A mark counts as changed once when its frame, hitter,
+click or kind differs, so a hit you turned into a bounce is one changed hit. A mark that moved more
+than 0.15 seconds counts as one removed and one added. Rallies you haven't reviewed are left out.
 
 You can't add or remove a rally on the page. If the draft misses one or has one too many, ask
-Claude for a new draft version. The studio puts your saved rallies on top of the new draft. Save
-once more before you count.
+Claude for a new draft version. The studio keeps the rallies you reviewed or edited and takes the
+rest from the new draft. Save once more before you count.
 
 Claude's drafts go to `labels/silver-drafts/<video_id>/claude/v<n>.json`. Eval reads neither
 folder, and silver never goes in `labels/gold-events/`.

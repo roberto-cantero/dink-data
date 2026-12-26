@@ -292,6 +292,31 @@ def test_a_saved_silver_file_reopens_with_robbys_edits_on_top_of_the_draft(silve
     assert all(v["reviewed"] for v in again["review"]["rallies"])
 
 
+def test_a_newer_draft_replaces_the_rallies_nobody_touched_and_no_others(silver, labels):
+    """A save holds every rally, so the ones still as Claude drafted them must not hide a newer
+    draft. Edited and reviewed rallies stay as saved."""
+    client = silver()
+    session = client.get("/api/session").json()
+    marks = session["marks"]
+    marks["rallies"][0]["events"] = marks["rallies"][0]["events"][:2]  # edited, not reviewed
+    client.post("/api/save", json=marks)
+
+    newer = draft()
+    first, second = newer["games"][0]["rallies"]
+    first["events"][0]["player"] = "p2"
+    second["start_frame"] = 21
+    second["events"][2]["player"] = "p1"
+    write_draft(labels, timed(newer, TIMES), version=2)
+
+    again = silver().get("/api/session").json()
+    kept, replaced = again["marks"]["rallies"]
+    assert [(e["type"], e["player"]) for e in kept["events"]] == [("hit", "p1"), ("bounce", None)]
+    assert replaced["start_frame"] == 21
+    assert [e["player"] for e in replaced["events"]] == ["p3", None, "p1", None]
+    assert replaced["confirmed"] == []
+    assert again["review"]["orphans"] == []
+
+
 def test_a_rally_gone_from_a_newer_draft_waits_for_the_labeller(silver, labels):
     client = silver()
     client.post("/api/save", json=accepted(client.get("/api/session").json()))
