@@ -554,8 +554,8 @@ HEIGHT = 1000
 
 
 def moving(*spans: tuple[float, float, float]) -> BallSeen:
-    """A ball seen in every frame of each (start, end, reach) span, going up and down once a second
-    over `reach` picture heights."""
+    """A ball seen in every frame of each (start, end, reach) span. Every second it goes down over
+    `reach` picture heights and jumps back to the top."""
     parts = [(TIMES[(a <= TIMES) & (b >= TIMES)], reach) for a, b, reach in spans]
     t = np.concatenate([times for times, _ in parts])
     y = np.concatenate([(times % 1.0) * reach * HEIGHT / 0.9 for times, reach in parts])
@@ -569,23 +569,28 @@ def moving(*spans: tuple[float, float, float]) -> BallSeen:
     )
 
 
+def rests_early(ball: BallSeen, height: int = HEIGHT) -> bool:
+    """Whether the ball is at rest while a whole `REST_S` of sightings follows. The last sightings
+    of a track have little after them, so they always count as rest."""
+    return bool(np.any(ball_at_rest(ball, height) < ball.t[-1] - REST_S))
+
+
 def test_a_ball_that_stops_is_at_rest_from_its_first_sighting_there():
     ball = moving((10, 20, 0.5), (20.1, 30, REST_REACH / 2))
     rest = ball_at_rest(ball, HEIGHT)
-    # 20.0 is the bottom of the last swing, which is where the ball then stays
+    # at 20.0 the ball is back at the top, which is where it then stays
     assert rest[0] == pytest.approx(20.0)
     assert rest[-1] == pytest.approx(30.0)
 
 
-def test_a_ball_that_moves_across_the_picture_is_never_at_rest():
-    ball = moving((10, 30, REST_REACH * 1.5))
-    assert not np.any(ball_at_rest(ball, HEIGHT) < 30.0 - REST_S)
+def test_a_ball_that_moves_farther_than_the_reach_isnt_at_rest():
+    assert not rests_early(moving((10, 30, REST_REACH * 1.5)))
 
 
 def test_a_short_stop_isnt_rest():
     """A player who catches a slow ball on the paddle holds it for less than `REST_S`."""
     ball = moving((10, 20, 0.5), (20.1, 20 + REST_S - 0.3, 0.01), (20 + REST_S - 0.2, 30, 0.5))
-    assert not np.any(ball_at_rest(ball, HEIGHT) < 30.0 - REST_S)
+    assert not rests_early(ball)
 
 
 def test_rest_scales_with_the_picture():
@@ -596,7 +601,7 @@ def test_rest_scales_with_the_picture():
 def test_sideways_moves_count_as_much_as_up_and_down():
     up = moving((10, 30, 0.5))
     sideways = replace(up, x=up.y, y=up.x)
-    assert not np.any(ball_at_rest(sideways, HEIGHT) < 30.0 - REST_S)
+    assert not rests_early(sideways)
 
 
 def test_the_rally_ends_just_after_the_ball_comes_to_rest():

@@ -11,6 +11,7 @@ from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.highlights.stage import run_highlights
 from dinkdata.players.models import Detections
+from dinkdata.players.rallies import REST_LAG_S
 from dinkdata.players.stage import run_players, run_rallies
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import calibration
@@ -234,5 +235,5 @@ def test_the_rallies_stage_measures_rest_in_picture_heights(
     by_ball = run_rallies(video, frames, CAMERA, 30.0, out, log=quiet)
     by_serve = run_rallies(video, frames, CAMERA, 30.0, out, use_ball=False, log=quiet)
     assert set(heights) == {CAMERA.image_size.height}
-    assert by_ball.games[0].rallies[0].end_t == pytest.approx(0.8 + 0.6, abs=0.04)
+    assert by_ball.games[0].rallies[0].end_t == pytest.approx(0.8 + REST_LAG_S, abs=0.04)
     assert by_serve.games[0].rallies[0].end_t > 1.9

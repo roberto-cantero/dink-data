@@ -47,13 +47,13 @@ REST_S = 1.8
 """A ball that stays in one small place for this long is at rest."""
 REST_REACH = 0.11
 """How small that place is: the ball goes no farther than this up, down or sideways, in picture
-heights. In the second before a gold end it covers 0.13 to 0.25 at the median, and 0.08 to 0.09 in
-the second after."""
+heights. In the second before a gold end the ball covers a median 0.25 on low down-the-line cameras,
+0.23 on high ones and 0.13 on diagonal ones. In the second after it covers 0.08 to 0.09."""
 REST_LAG_S = 0.6
 """A rally ends this long after its ball comes to rest. Tuned with `REST_S` and `REST_REACH` for
 #223 on the 14 dev cameras that aren't held out, with the v7 tracker, by the share of clips with the
-whole rally at a median dead time of at most 4.8 s. With one camera left out in turn, all 14 picks
-were these."""
+whole rally. A clip could hold a median of at most 4.8 s before the gold serve and after the gold
+end. With one camera left out in turn, all 14 picks were these."""
 NO_BALL_S = 3.0
 """A serve with no ball seen for this long after it counts as false. Tuned for #223 on the 14 dev
 cameras that aren't held out, with the v7 tracker, from 2.0, 3.0 and 4.0. Of the serves whose rally
@@ -223,8 +223,9 @@ def mark_no_ball(calls: Sequence[ServeCall], ball: BallSeen | None) -> list[Serv
 
 def ball_at_rest(ball: BallSeen, height: int) -> np.ndarray:
     """The sorted times of the sightings from which the ball stays within `REST_REACH` picture
-    heights for `REST_S`. Frames where it isn't seen don't count against it. `height` is the
-    picture's, in pixels."""
+    heights for `REST_S`. Only sightings count, so a ball that goes missing just after one is at
+    rest there too. On the tune cameras such rests ended a rally early no more often than others
+    (#223). `height` is the picture's, in pixels."""
     until = np.searchsorted(ball.t, ball.t + REST_S + 1e-9)
     rest = [
         max(np.ptp(ball.x[i:j]), np.ptp(ball.y[i:j])) < REST_REACH * height
