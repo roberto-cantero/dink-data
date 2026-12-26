@@ -207,6 +207,65 @@ tracker's code, such as the linking of #220, keeps its old `ball.parquet`. Use a
 `dink run` warns when the ball isn't the default version's, because `REAL_DETECTION_CONF` is set for
 that version. Don't tune rallies on such a run.
 
+## Training the event spotter
+
+`dink events train` trains the event spotter of DESIGN 6.7 on silver labels. It needs no GPU: a
+fit on 40,000 made-up frames, about 10 games of labels, took 6 s on a Mac. It reads local files only: the catalog, the
+calibrations, `labels/silver-events/`, and each game's `ball.parquet` in the run that `--run`
+names. Copy them once:
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog
+```
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/cameras data/r2/cameras
+```
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/labels/silver-events data/r2/labels/silver-events
+```
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/runs/<silver_run> data/r2/runs/<silver_run>
+```
+
+Then train:
+
+```bash
+uv run dink events train --version v1 --run <silver_run>
+```
+
+- The version is a new name, such as `v1`. A finished version is never replaced.
+- It reads the latest labels of each game and only the rallies marked as reviewed. It stops at a
+  game that isn't in the train split, before it opens that game's labels.
+- It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
+  with the settings, the seed, each game's label file, camera and ball tracker, the commit and the
+  scikit-learn version. The same labels, ball tracks, settings and seed give the same model.
+- `--seed` seeds the random choices. The other settings are in `SpotterConfig`
+  (`src/dinkdata/events/train.py`), and nobody has tuned them yet (#283).
+
+Upload the model with the command it prints. To use a version made on another machine, copy it
+from R2, then name it in the run:
+
+```bash
+uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/spotter/v1
+```
+
+```bash
+uv run dink run <video_id> --run-id <run_id> --spotter v1
+```
+
+- Without `--spotter`, or with `--spotter rules`, `dink run` uses the rule spotter.
+- Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
+  events again with the rules. `event_spotter.txt` in the run's folder names the trained version
+  that made the events. The rules write no such file.
+- `dink run` stops when the model is missing or was made with another scikit-learn version, because
+  scikit-learn doesn't support reading a model from another version. Train a new version then.
+- Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
+- The trained spotter sees only the ball's motion so far and names no hitters, so every hit but the
+  serve has no player (#282). Don't use such a run for player stats or reels.
+
 ## The pod template
 
 The template was made once with this command. Change it with
