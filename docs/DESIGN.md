@@ -1168,7 +1168,8 @@ calibrated, each bounce keeps the pixel you clicked.
    S moves the nearest rally start, D the nearest rally end, and R whichever of the two is
    nearer. Enter accepts one that is already right.
 2. In an event pass, step frame by frame. Press H and a player number at each contact, B and
-   a click at each bounce, X if the bounce is out of view, and N for the net.
+   a click at each bounce, X if the bounce is out of view or the ball hits a wall, fence or
+   ledge, and N for the net.
 3. Confirm the proposed end reason and winner of each rally, or press E and a number for the
    end reason.
 4. Rally mode already replayed the rules over your rallies. If you change a winner, the studio
