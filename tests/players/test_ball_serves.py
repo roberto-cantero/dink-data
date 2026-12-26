@@ -14,6 +14,7 @@ from dinkdata.players.ball_serves import (
     add_ball_serves,
 )
 from dinkdata.players.flights import Flight, find_flights
+from dinkdata.players.rallies import build_games
 from dinkdata.players.serve_time import BallSeen
 from tests.court.cameras import HEIGHT, SETUPS, WIDTH, looking_at
 from tests.players.test_rallies import call
@@ -195,6 +196,12 @@ def test_a_ball_knocked_over_to_a_server_who_is_already_lined_up_adds_nothing():
     assert add_ball_serves(calls, [NEAR_FLIGHT], track(), players(50, NEAR_SERVES)) == calls
 
 
+def test_a_run_whose_serves_have_no_ball_gets_none_from_the_ball():
+    """`build_games` keeps all of such a game's serves. One with a ball would drop the others."""
+    calls = [replace(c, no_ball=True) for c in AROUND]
+    assert add_ball_serves(calls, [NEAR_FLIGHT], track(), players(50, NEAR_SERVES)) == calls
+
+
 def test_a_flight_outside_the_games_serves_adds_nothing():
     early = replace(NEAR_FLIGHT, start_t=5.0, cross_t=5.5)
     assert add_ball_serves(AROUND, [early], track(), players(5, NEAR_SERVES)) == AROUND
@@ -207,7 +214,37 @@ def test_a_flight_with_nobody_named_adds_nothing():
 
 
 def test_two_flights_close_together_add_one_serve():
-    second = replace(NEAR_FLIGHT, start_t=50 + PAUSE_S + 0.6, cross_t=51 + PAUSE_S)
-    table = players(50, NEAR_SERVES, seconds=6 * PAUSE_S)
-    if PAUSE_S + 0.6 < MIN_APART_S:
-        assert len(add_ball_serves(AROUND, [NEAR_FLIGHT, second], track(), table)) == 3
+    gap = (PAUSE_S + MIN_APART_S) / 2
+    second = replace(NEAR_FLIGHT, start_t=50 + gap, cross_t=50.5 + gap)
+    table = players(50, NEAR_SERVES, seconds=4 * MIN_APART_S)
+    assert len(add_ball_serves(AROUND, [second], track(), table)) == 3
+    assert len(add_ball_serves(AROUND, [NEAR_FLIGHT, second], track(), table)) == 3
+
+
+@pytest.mark.parametrize("setup", SETUPS)
+def test_a_missed_serve_is_added_from_the_ball_and_player_tracks(setup):
+    camera = looking_at(**SETUPS[setup])
+    ball = seen(camera, flight_path(NEAR_SERVER, (5.0, 8.0), 50.0))
+    calls = add_ball_serves(AROUND, find_flights(ball, camera), ball, players(50, NEAR_SERVES))
+    assert [c.t for c in calls] == [20.0, pytest.approx(50.0, abs=0.5), 80.0]
+    assert (calls[1].half, calls[1].side, calls[1].server_known) == ("near", "right", False)
+
+
+@pytest.mark.parametrize("setup", SETUPS)
+def test_a_ball_played_in_a_long_gap_makes_the_winner_doubtful(setup):
+    """The serve at 50 s isn't added here, so the rally at 20 s gets its winner from 80 s."""
+    camera = looking_at(**SETUPS[setup])
+    rally = flight_path(NEAR_SERVER, (5.0, 8.0), 20.0)
+    missed = [
+        flight_path(NEAR_SERVER, (5.0, 8.0), 50.0),
+        flight_path(FAR_SERVER, (14.0, 34.0), 53.0),
+    ]
+    confs = []
+    for paths in ([rally], [rally, *missed]):
+        ball = seen(camera, *paths)
+        flights = find_flights(ball, camera)
+        (game,) = build_games(AROUND, CLOCK, ball.t, last_t=float(CLOCK[-1]), flights=flights)
+        confs.append((game.rallies[0].winner_team, game.rallies[0].conf))
+    (sure, high), (doubtful, low) = confs
+    assert sure is not None and sure == doubtful
+    assert high >= 0.5 > low

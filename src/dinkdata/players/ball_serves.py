@@ -11,7 +11,9 @@ and the next serve's formation hasn't begun. Asking for play after the trip as w
 #263 and gave fewer right winners.
 
 These serves only fill gaps. The serves the formation found stay as they are, and game mode is
-decided before any is added, so the ball never turns a warmup into a game.
+decided before any is added, so the ball never turns a warmup into a game. A run whose serves all
+have no ball after them gets none, because `build_games` keeps such serves only when the whole game
+has no ball. No serve is added close to a formation that `mark_no_ball` marked either.
 
 The team comes from the half the ball leaves and the ids of everyone in view, so it is known even
 when the camera cuts off both serving players. The side is the receiver's when both receiving
@@ -35,8 +37,9 @@ import numpy as np
 import pyarrow as pa
 
 from dinkdata.contracts.common import PlayerId, Side, Team, team_of
-from dinkdata.court.zones import CENTRE_X, NET_Y, Half, Point, other_half
+from dinkdata.court.zones import NET_Y, Half, Point, other_half
 from dinkdata.players.flights import Flight
+from dinkdata.players.formation import from_net, side_of
 from dinkdata.players.rallies import ServeCall
 from dinkdata.players.serve_check import PAIRS, PARTNER, halves, split_server
 from dinkdata.players.serve_time import BallSeen
@@ -64,7 +67,7 @@ BALL_SERVE_CONF = 0.6
 real."""
 
 
-Frame = tuple[list[Point], list[PlayerId | None]]
+FeetAndIds = tuple[list[Point], list[PlayerId | None]]
 """The foot points of one sampled frame, and who they belong to."""
 
 
@@ -72,7 +75,7 @@ class _People:
     """players.parquet by frame, for looking up a stretch of time."""
 
     def __init__(self, table: pa.Table) -> None:
-        self.frames: list[Frame] = []
+        self.frames: list[FeetAndIds] = []
         times: list[float] = []
         previous = None
         columns = (table.column(c).to_pylist() for c in ("frame", "t", "foot_court", "player_id"))
@@ -86,7 +89,7 @@ class _People:
                 self.frames[-1][1].append(player)
         self.t = np.array(times)
 
-    def around(self, t: float) -> list[Frame]:
+    def around(self, t: float) -> list[FeetAndIds]:
         lo = int(np.searchsorted(self.t, t - BEFORE_S - 1e-9))
         hi = int(np.searchsorted(self.t, t + AFTER_S + 1e-9))
         return self.frames[lo:hi]
@@ -104,7 +107,7 @@ def add_ball_serves(
     back: float = BACK_FT,
 ) -> list[ServeCall]:
     """One game run's serves, in time order, with those the ball shows between them."""
-    if len(calls) < 2:
+    if len(calls) < 2 or all(c.no_ball for c in calls):
         return list(calls)
     people = _People(table)
     taken = [c.t for c in calls]
@@ -129,29 +132,20 @@ def add_ball_serves(
     return sorted([*calls, *added], key=lambda c: c.t)
 
 
-def _from_net(point: Point) -> float:
-    return abs(point[1] - NET_Y)
-
-
-def _side(x: float, half: Half) -> Side:
-    """The side of the centre line, from the view of a player in `half`."""
-    return "right" if (x >= CENTRE_X) == (half == "near") else "left"
-
-
-def _lined_up(frames: list[Frame], half: Half, deep: float, back: float) -> bool:
+def _lined_up(frames: list[FeetAndIds], half: Half, deep: float, back: float) -> bool:
     """Whether the players who are seen stand as for a serve from `half`."""
     serving, receiver = [], []
     for feet, _ in frames:
         by_half = halves(feet)
         if by_half[half]:
-            serving.append(min(_from_net(feet[i]) for i in by_half[half]))
-        receiving = [_from_net(feet[i]) for i in by_half[other_half(half)]]
+            serving.append(min(from_net(feet[i]) for i in by_half[half]))
+        receiving = [from_net(feet[i]) for i in by_half[other_half(half)]]
         if receiving:
             receiver.append(max(receiving))
     return (not serving or median(serving) >= deep) and (not receiver or median(receiver) >= back)
 
 
-def _serve(flight: Flight, frames: list[Frame], ball: BallSeen) -> ServeCall | None:
+def _serve(flight: Flight, frames: list[FeetAndIds], ball: BallSeen) -> ServeCall | None:
     """The serve that `flight` starts, or None when nobody around it has an id."""
     half, receiving_half = flight.half, other_half(flight.half)
     team_a: Counter[Half] = Counter()
@@ -165,8 +159,8 @@ def _serve(flight: Flight, frames: list[Frame], ball: BallSeen) -> ServeCall | N
                 if player is not None:
                     team_a[h if team_of(player) == "A" else other_half(h)] += 1
         if len(by_half[receiving_half]) == 2:
-            deepest = max(by_half[receiving_half], key=lambda i: _from_net(feet[i]))
-            sides[_side(feet[deepest][0], receiving_half)] += 1
+            deepest = max(by_half[receiving_half], key=lambda i: from_net(feet[i]))
+            sides[side_of(feet[deepest], receiving_half)] += 1
             player = ids[deepest]
             if player is not None:
                 receivers[player] += 1
@@ -174,7 +168,7 @@ def _serve(flight: Flight, frames: list[Frame], ball: BallSeen) -> ServeCall | N
         return None
     a_half, votes = team_a.most_common(1)[0]
     team: Team = "A" if a_half == half else "B"
-    side = sides.most_common(1)[0][0] if sides else _side(flight.x, half)
+    side = sides.most_common(1)[0][0] if sides else side_of((flight.x, NET_Y), half)
     receiver = receivers.most_common(1)[0][0] if receivers else None
     if receiver is not None and team_of(receiver) == team:
         receiver = None
@@ -193,7 +187,7 @@ def _serve(flight: Flight, frames: list[Frame], ball: BallSeen) -> ServeCall | N
     )
 
 
-def _likely_server(frames: list[Frame], half: Half, side: Side, team: Team) -> PlayerId:
+def _likely_server(frames: list[FeetAndIds], half: Half, side: Side, team: Team) -> PlayerId:
     """The player seen most on the serving side, or else the partner of the one seen beside it."""
     server: Counter[PlayerId] = Counter()
     partner: Counter[PlayerId] = Counter()
@@ -203,7 +197,7 @@ def _likely_server(frames: list[Frame], half: Half, side: Side, team: Team) -> P
             s, _ = split_server([feet[i][0] for i in serving], half, side)
             roles = {serving[s]: server, serving[1 - s]: partner}
         else:
-            roles = {i: server if _side(feet[i][0], half) == side else partner for i in serving}
+            roles = {i: server if side_of(feet[i], half) == side else partner for i in serving}
         for i, role in roles.items():
             player = ids[i]
             if player is not None and team_of(player) == team:

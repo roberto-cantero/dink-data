@@ -776,16 +776,18 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    through formations on the way back to their places (#233). The ball adds serves that no
    formation shows, such as when the camera cuts off a near player (#263). Such a serve is a trip
    of the ball from behind a baseline to the other side of the net, with no other trip in the 3 s
-   before and no other serve within 7 s. The players who are seen must also stand as for a serve,
-   and the next serve's formation must not have begun, because between rallies players send the
-   ball back to the server. The trip is read from sight lines in the picture, never from a court
-   position of the ball. The team comes from the half the ball leaves, and the side from the
-   receiver, or from the ball's start when the two receiving players aren't both in view. The
+   before and no other formation within 7 s. The players who are seen must also stand as for a
+   serve, and the next serve's formation must not have begun, because between rallies players
+   send the ball back to the server. The trip is read from sight lines in the picture, never from
+   a court position of the ball. The team comes from the half the ball leaves, and the side from
+   the receiver, or from the ball's start when the two receiving players aren't both in view. The
    server is always unknown, because naming the player on that side was right only about half the
-   time. The limits are tuned on dev. Internally it also notes whether each team stands on its
-   starting sides, which hints at score parity. Players who lose track of the score and teams
-   that stack both make that hint wrong, so it only breaks a tie when the appearance check can't
-   tell partners apart, and it never goes into a file.
+   time. A game where no serve has a ball after it (step 8) gets none, and nothing is added
+   before a game's first found serve or after its last. The limits are tuned on dev. Internally
+   it also notes whether each team stands on its starting sides, which hints at score parity.
+   Players who lose track of the score and teams that stack both make that hint wrong, so it only
+   breaks a tie when the appearance check can't tell partners apart, and it never goes into a
+   file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the

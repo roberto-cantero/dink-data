@@ -13,7 +13,7 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 82% of gold serves within 3 s but only 45% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 50% within 0.5 s (17 tuning cameras, #263) | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 16% of 853 gold rallies on dev have both ends within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
@@ -192,9 +192,12 @@ The prototype's problems are summarised in ADR 0001.
   accepted more unknown servers: 31.3% to 39.2% near and 10.5% to 16.2% far. With corners cut the
   near share is 45.4%, over the 40% ceiling, and with all corners in frame it is 27.6% near and
   25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%.
-- What #263 leaves: 98 of the 775 gold serves are still missed. The false serves it adds are balls
-  sent over the net between rallies. Asking for more play after the trip removes some of them, but
-  loses more right winners than it saves.
+- What #263 leaves: 98 of the 775 gold serves are still missed. A game's first and last serves are
+  never added, because the ball only fills gaps between found serves. The false serves it adds are
+  balls sent over the net between rallies. Asking for more play after the trip removes some of
+  them, but loses more right winners than it saves. A low camera's sight lines can't tell a low
+  ball in mid-court from one at the baseline, so there some trips start further in than they read.
+  Such a trip can add a false serve or mark a right winner as doubtful.
 
 ## K7 · A false or missed first serve swaps ids
 

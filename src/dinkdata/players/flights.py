@@ -10,6 +10,9 @@ with two upright planes across the court. Where it hits the floor before the net
 the near side. Where it passes over the net's tape, the ball is on the far side or high up. Where
 it crosses a baseline's plane at hand height, inside the court's width or just beside it, the ball
 can be in a server's hand. All limits are in feet, so they hold for any picture size.
+
+From a low camera, a low ball in mid-court has the same sight line as one at the baseline. So some
+trips there start further in than they read, and `ball_serves` needs its second sign.
 """
 
 from dataclasses import dataclass
@@ -18,11 +21,10 @@ import numpy as np
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.court.floor import rotation, undistort
+from dinkdata.court.keypoints import NET_HEIGHT_CENTRE
 from dinkdata.court.zones import LENGTH, NET_Y, WIDTH, Half, other_half
 from dinkdata.players.serve_time import BallSeen
 
-TAPE_FT = 2.8
-"""The top of the net at the centre, about 34 in. A sight line over it is on the far side."""
 NEAR_HAND_FT = 4.0
 """The sight line of a ball at the near baseline crosses the baseline's plane below this."""
 FAR_HAND_FT = 6.0
@@ -75,14 +77,14 @@ def find_flights(ball: BallSeen, camera: CameraCalibration) -> list[Flight]:
     _, at_net = _sight_lines(ball, camera, NET_Y)
     near_x, at_near = _sight_lines(ball, camera, LENGTH)
     far_x, at_far = _sight_lines(ball, camera, 0.0)
-    side = {"near": at_net < 0, "far": at_net > TAPE_FT}
+    in_half = {"near": at_net < 0, "far": at_net > NET_HEIGHT_CENTRE}
 
     def beside(x: np.ndarray) -> np.ndarray:
         return (x > -BESIDE_FT) & (x < WIDTH + BESIDE_FT)
 
     back = {
-        "near": side["near"] & (at_near < NEAR_HAND_FT) & beside(near_x),
-        "far": side["far"] & (at_far > -UNDER_FT) & (at_far < FAR_HAND_FT) & beside(far_x),
+        "near": in_half["near"] & (at_near < NEAR_HAND_FT) & beside(near_x),
+        "far": in_half["far"] & (at_far > -UNDER_FT) & (at_far < FAR_HAND_FT) & beside(far_x),
     }
     across = {"near": near_x, "far": far_x}
     found: list[Flight] = []
@@ -96,7 +98,7 @@ def find_flights(ball: BallSeen, camera: CameraCalibration) -> list[Flight]:
             while j < len(t) and t[j] - t[j - 1] <= FLIGHT_GAP_S and t[j] - t[last] <= FLIGHT_S:
                 if back[half][j]:
                     last = j  # still at the back, so the trip starts here at the earliest
-                elif side[other_half(half)][j]:
+                elif in_half[other_half(half)][j]:
                     x = float(across[half][last])
                     found.append(Flight(float(t[last]), float(t[j]), half, x))
                     break
