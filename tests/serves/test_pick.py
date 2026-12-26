@@ -160,7 +160,8 @@ def test_a_ball_that_agrees_lifts_a_rally_where_the_partner_serves_next(rule):
 
 @pytest.mark.parametrize(("serve_conf", "conf"), [(0.7, 0.7), (0.3, RULES_CONF)])
 def test_agreement_lifts_the_conf_to_the_serves_conf_at_most(serve_conf, conf):
-    """The ball can't fix a wrong serving team, and `serve.conf` says how sure the server is."""
+    """The ball can't fix a wrong serving team. `serve.conf`, how sure the server is, stands in for
+    how sure the team is, which the game log doesn't keep."""
     here, after = game(
         rally(1, 0, "p3", "right", "A", RULES_CONF, serve_conf=serve_conf),
         rally(2, 20, "p4", "left", None, TEAM_CONF),

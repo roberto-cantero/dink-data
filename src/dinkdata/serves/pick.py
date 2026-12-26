@@ -17,8 +17,9 @@ The rally's `conf`:
 | Both agree | The rally's own, or the ball's when that is higher, but then at most `serve.conf` |
 | They disagree | The picked side's times (1 - the other side's), at most the rally's own |
 
-The rally's own `conf` also covers the serving team, which the ball can't confirm. That is why
-the ball lifts it no higher than `serve.conf`.
+The rally's own `conf` also covers the serving team, which the ball can't confirm. The game log
+doesn't keep how sure the serving team is, so `serve.conf` stands in for it. That is how sure the
+server is, which is usually no higher. So the ball lifts the rally no higher than `serve.conf`.
 """
 
 from dataclasses import dataclass

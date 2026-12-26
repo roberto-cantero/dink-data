@@ -904,7 +904,8 @@ players often lose track of side-out scoring.
      rally ends. A long gap may hide a missed serve. All of this comes from the run, never from
      gold.
    - Agreement never lowers the rally's `conf`. It can raise it to the ball's confidence, but no
-     higher than `serve.conf`, because the ball can't confirm the serving team.
+     higher than `serve.conf`, because the ball can't confirm the serving team. `serve.conf` is how
+     sure the server is. It stands in for the team's confidence, which `events.json` doesn't keep.
    - A disagreement lowers it to the picked side's confidence times one minus the other side's.
      So 0.9 against 0.8 gives 0.18, and 0.9 against a weak 0.2 gives 0.72. When only the ball has
      an answer, the rally takes the lower of its own `conf` and the ball's.
