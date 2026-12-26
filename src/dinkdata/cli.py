@@ -396,23 +396,36 @@ def _studio_split(
 def silver_changes(
     video_id: Annotated[str, typer.Argument(help="The train game, reviewed with --silver.")],
     labeller: Annotated[str, typer.Option(help="Whose reviewed file, such as robby.")],
+    draft_version: Annotated[
+        int | None,
+        typer.Option(
+            help="The draft every rally was reviewed on, when Claude made more than one. "
+            "Defaults to the latest.",
+            show_default=False,
+            min=1,
+        ),
+    ] = None,
     labels: Annotated[Path, typer.Option(help="Local folder for label files.")] = Path("labels"),
 ) -> None:
     """Count the marks a review changed, added and removed in Claude's silver draft, by kind.
 
     Compares the latest reviewed file with the latest draft, both from --labels, and prints a
-    markdown table for the game's ticket.
+    markdown table for the game's ticket. It stops when Claude's drafts differ on a reviewed
+    rally, unless --draft-version names the draft.
     """
     from dinkdata.studio import silver
 
     try:
-        draft, draft_version = silver.load_draft(labels, video_id)
+        draft, compared = silver.load_draft(labels, video_id, draft_version)
         reviewed, version = silver.load_reviewed(labels, video_id, labeller)
+        if draft_version is None:
+            every = silver.load_every_draft(labels, video_id)
+            silver.same_in_every_draft(draft, reviewed, every)
         changes = silver.compare(draft, reviewed)
     except ValueError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
-    title = f"{video_id}: {labeller} v{version} against Claude's draft v{draft_version}"
+    title = f"{video_id}: {labeller} v{version} against Claude's draft v{compared}"
     typer.echo(silver.render(changes, title))
 
 

@@ -5,6 +5,10 @@ did, and each mark they corrected, added or removed counts once. The page can't 
 change its kind, so a corrected mark is a removed one and a new one close by. `compare` pairs the
 marks of one rally that are at most `MOVED_S` apart, first those of one kind and then the rest,
 nearest in time first. A pair is one mark.
+
+The reviewed file doesn't say which draft version a rally was reviewed on. So `same_in_every_draft`
+stops the count when Claude's drafts differ on a reviewed rally, because Claude's own changes must
+never count as the reviewer's.
 """
 
 from collections.abc import Sequence
@@ -15,7 +19,8 @@ from pydantic import ValidationError
 
 from dinkdata.contracts.common import Split, load
 from dinkdata.contracts.events import Event
-from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.game_log import EventLog, Rally
+from dinkdata.eval.match import overlap_length
 from dinkdata.studio import store
 
 KINDS = ("hit", "bounce", "net")
@@ -32,13 +37,15 @@ def require_train(video_id: str, split: Split | None) -> None:
         )
 
 
-def load_draft(labels: Path, video_id: str) -> tuple[EventLog, int]:
-    """Claude's latest draft of the video, and its version."""
+def load_draft(labels: Path, video_id: str, version: int | None = None) -> tuple[EventLog, int]:
+    """Claude's draft of the video and its version: the latest, or the `version` given."""
     folder = store.silver_draft_folder(labels, video_id)
-    path = store.latest(folder, ".json")
-    if path is None:
+    path = store.latest(folder, ".json") if version is None else folder / f"v{version}.json"
+    if path is None or not path.is_file():
+        which = "" if version is None else f" v{version}"
         raise ValueError(
-            f"there is no silver draft for {video_id} in labels/{folder.relative_to(labels)}/"
+            f"there is no silver draft{which} for {video_id} in "
+            f"labels/{folder.relative_to(labels)}/"
         )
     return _load(labels, path, video_id)
 
@@ -139,6 +146,33 @@ def compare(draft: EventLog, reviewed: EventLog) -> Changes:
         changes.end_reasons += old.end_reason != new.end_reason
         _count(old.events, new.events, changes.kinds)
     return changes
+
+
+def same_in_every_draft(draft: EventLog, reviewed: EventLog, drafts: Sequence[EventLog]) -> None:
+    """Raise when one of `drafts` has a reviewed rally otherwise than `draft` does. Rallies are
+    found by where they are in the video, because a new draft can shift their ids."""
+    before = {r.id: r for g in draft.games for r in g.rallies}
+    differ = []
+    for new in (r for g in reviewed.games for r in g.rallies if r.reviewed):
+        for other in drafts:
+            there = [r for g in other.games for r in g.rallies if overlap_length(r, new) > 0]
+            if not there or new.id not in before:
+                continue
+            closest = max(there, key=lambda r: overlap_length(r, new))
+            if _drafted(closest) != _drafted(before[new.id]):
+                differ.append(new.id)
+                break
+    if differ:
+        raise ValueError(
+            f"Claude's drafts differ on {', '.join(differ)}, and the reviewed file doesn't say "
+            "which one was reviewed. If every rally was reviewed on one draft, name it with "
+            "--draft-version."
+        )
+
+
+def _drafted(r: Rally) -> tuple:
+    """What a draft says about a rally that a reviewer can change."""
+    return r.start_frame, r.end_frame, r.end_reason, [_mark(e) for e in r.events]
 
 
 def render(changes: Changes, title: str) -> str:

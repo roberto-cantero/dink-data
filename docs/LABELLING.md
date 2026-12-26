@@ -291,6 +291,12 @@ You can't add or remove a rally on the page. If the draft misses one or has one 
 Claude for a new draft version. The studio keeps the rallies you reviewed or edited and takes the
 rest from the new draft. Save once more before you count.
 
+Once a review has started, a new draft must keep every rally you reviewed mark for mark. The
+reviewed file doesn't say which draft a rally was reviewed on, so `silver-changes` stops when
+Claude's drafts differ on a reviewed rally. Otherwise Claude's own changes would count as yours. If
+Claude made several drafts before you started, and you reviewed every rally on one of them, name it
+with `--draft-version <n>`.
+
 Claude's drafts go to `labels/silver-drafts/<video_id>/claude/v<n>.json`. Eval reads neither
 folder, and silver never goes in `labels/gold-events/`.
 
