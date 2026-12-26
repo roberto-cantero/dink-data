@@ -975,7 +975,8 @@ app.add_typer(events_app, name="events")
 def events_train(
     version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
     run: Annotated[
-        str, typer.Option(help="The run with each game's ball.parquet, in runs/ in --folder.")
+        str,
+        typer.Option(help="The run with each game's ball, players and rallies, in runs/."),
     ],
     folder: Annotated[
         Path,
@@ -1006,6 +1007,34 @@ def events_train(
         f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
         f"r2:dinkdata/{MODELS}/{version} --immutable"
     )
+
+
+@events_app.command("compare")
+def events_compare(
+    run: Annotated[
+        str,
+        typer.Option(help="The run with each game's ball, players and rallies, in runs/."),
+    ],
+    folder: Annotated[
+        Path, typer.Option(help="The local folder laid out like the R2 bucket.")
+    ] = Path("data/r2"),
+    seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
+) -> None:
+    """Show which inputs help the event spotter, with each camera left out in turn (DESIGN 6.7).
+
+    It needs no GPU and writes no model. It reads only local files, and stops at a game that isn't
+    in the train split.
+    """
+    from dinkdata.events.compare import compare, table
+    from dinkdata.events.train import SpotterConfig
+
+    try:
+        rows = compare(folder, SpotterConfig(run=run, seed=seed), log=typer.echo)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("")
+    typer.echo(table(rows))
 
 
 highlights_app = typer.Typer(help="Reel player data and the on-request MP4 renderer (DESIGN 6.12).")

@@ -73,7 +73,7 @@ def run_events(
         candidates = spot(ball, view, wrists)
     else:
         spans = [(r.start_frame, r.end_frame) for g in rallies.games for r in g.rallies]
-        candidates = spotter.spot(ball, view, spans)
+        candidates = spotter.spot(ball, view, wrists, spans)
     CANDIDATES.write(candidates_table(candidates), out / CANDIDATES_FILE)
 
     times = column(frames, "t")
@@ -99,8 +99,8 @@ def run_events(
     notes = []
     if wrists is None:
         notes.append("no players.parquet, so hitters are null")
-    elif spotter is not None:
-        notes.append("the trained spotter names no hitters yet, so all but the server are null")
+    elif spotter is not None and spotter.hitter is None:
+        notes.append("this spotter was trained without the players, so it names only the server")
     if camera is None:
         notes.append("no camera, so bounces aren't placed")
     log(

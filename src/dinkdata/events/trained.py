@@ -2,11 +2,15 @@
 
 The model gives each frame the probability of a hit, a bounce, a net touch and nothing, from the
 inputs in `dinkdata.events.inputs`. The frames beside an event look much like the event, so a run
-of likely frames becomes one candidate, at its strongest frame. It names no hitters yet, so every
-candidate's `hitter` is null.
+of likely frames becomes one candidate, at its strongest frame.
+
+A second set of trees looks at each player seen beside a candidate and gives the probability that
+they hit the ball. Players who weren't seen then share what is left, so a hitter outside the picture
+isn't taken for somebody else. The four are scaled to sum to 1 and become the candidate's `hitter`.
+It is null when nobody was seen, and for a model trained without the players.
 
 A model is `model.pkl` and `training.json` in `models/spotter/{version}/` of the local bucket
-folder. The first is a pickle of a scikit-learn model. scikit-learn doesn't support loading one
+folder. The first is a pickle of the scikit-learn models. scikit-learn doesn't support loading one
 with another version than it was made with, and loading a pickle can run any code it holds
 (https://scikit-learn.org/stable/model_persistence.html). So `load_spotter` reads training.json
 first and refuses another version before it opens the pickle, and `dink run` only opens models in
@@ -25,9 +29,16 @@ import numpy as np
 import pyarrow as pa
 
 from dinkdata.contracts.tables import column
-from dinkdata.events.inputs import INPUT_NAMES, frame_inputs
+from dinkdata.events.inputs import (
+    HITTER_NAMES,
+    INPUT_NAMES,
+    FrameInputs,
+    frame_inputs,
+    input_names,
+)
 from dinkdata.events.spot import MERGE_FRAMES, Candidate, merge
 from dinkdata.events.view import CourtView
+from dinkdata.events.wrists import Wrists
 
 if TYPE_CHECKING:
     from sklearn.ensemble import HistGradientBoostingClassifier
@@ -82,7 +93,9 @@ def check_spotter(model: Path) -> None:
         raise SpotterModelError(
             f"{model} was made with scikit-learn {made}, and this install has {here}. {RETRAIN}"
         )
-    if record.get("inputs") != list(INPUT_NAMES):
+    groups = record.get("config", {}).get("inputs", [])
+    hitter = list(HITTER_NAMES) if "players" in groups else []
+    if (record.get("inputs"), record.get("hitter_inputs")) != (list(input_names(groups)), hitter):
         raise SpotterModelError(
             f"{model} was trained on other inputs than this code computes. {RETRAIN}"
         )
@@ -90,42 +103,81 @@ def check_spotter(model: Path) -> None:
 
 def load_spotter(model: Path) -> "TrainedSpotter":
     check_spotter(model)
+    inputs = json.loads(model.with_name(RECORD_FILE).read_text())["inputs"]
     with model.open("rb") as file:
-        return TrainedSpotter(pickle.load(file))
+        return TrainedSpotter(tuple(inputs), **pickle.load(file))
 
 
 @dataclass(frozen=True)
 class TrainedSpotter:
-    trees: "HistGradientBoostingClassifier"
+    inputs: tuple[str, ...]
+    """The names of the inputs `kinds` reads."""
+    kinds: "HistGradientBoostingClassifier"
+    """The kind of each frame."""
+    hitter: "HistGradientBoostingClassifier | None"
+    """Whether one player hit the ball at a frame, from `HITTER_NAMES`. None when it was trained
+    without the players."""
 
-    def spot(self, ball: pa.Table, view: CourtView, spans: Sequence[Span]) -> list[Candidate]:
+    def spot(
+        self, ball: pa.Table, view: CourtView, wrists: Wrists | None, spans: Sequence[Span]
+    ) -> list[Candidate]:
         """The candidates among the frames of `spans`, in frame order."""
+        return self.judge(ball, frame_inputs(ball, view, wrists), spans)
+
+    def judge(self, ball: pa.Table, inputs: FrameInputs, spans: Sequence[Span]) -> list[Candidate]:
+        """`spot`, from the inputs of `ball`."""
         frames, times = column(ball, "frame"), column(ball, "t")
-        inputs = frame_inputs(ball, view)
+        used = [INPUT_NAMES.index(name) for name in self.inputs]
         found: list[Candidate] = []
         for first, last in spans:
             rows = np.flatnonzero((frames >= first) & (frames <= last))
             if not len(rows):
                 continue
             p = np.zeros((len(rows), len(KINDS)))
-            p[:, np.asarray(self.trees.classes_, dtype=int)] = self.trees.predict_proba(
-                inputs.values[rows]
+            p[:, np.asarray(self.kinds.classes_, dtype=int)] = self.kinds.predict_proba(
+                inputs.values[rows][:, used]
             )
-            peaks = {int(k) for kind in range(1, len(KINDS)) for k in _peaks(p[:, kind])}
-            for k in sorted(peaks):
+            peaks = sorted({int(k) for kind in range(1, len(KINDS)) for k in _peaks(p[:, kind])})
+            hitters = self._hitters(inputs.hitter[rows[peaks]])
+            for k, hitter in zip(peaks, hitters, strict=True):
                 row, xy = rows[k], inputs.xy[rows[k]]
+                p_hit = float(p[k, KINDS.index("hit")])
                 found.append(
                     Candidate(
                         frame=int(frames[row]),
                         t=float(times[row]),
-                        p_hit=float(p[k, KINDS.index("hit")]),
+                        p_hit=p_hit,
                         p_bounce=float(p[k, KINDS.index("bounce")]),
                         p_net=float(p[k, KINDS.index("net")]),
-                        hitter=None,
+                        hitter=hitter if p_hit > 0 else None,
                         xy=(float(xy[0]), float(xy[1])) if np.isfinite(xy).all() else None,
                     )
                 )
         return merge(found)
+
+    def _hitters(self, players: np.ndarray) -> list[tuple[float, float, float, float] | None]:
+        """The probability of each player at each of (N, 4, len(HITTER_NAMES)) inputs."""
+        count = len(players)
+        if self.hitter is None or not count:
+            return [None] * count
+        seen = seen_players(players)
+        known = [bool(row.any()) for row in seen]
+        p = np.zeros(seen.shape)
+        if seen.any():
+            p[seen] = self.hitter.predict_proba(players[seen])[:, 1]
+        left = np.clip(1 - p.sum(axis=1), 0, None)
+        unseen = (~seen).sum(axis=1)
+        p = np.where(seen, p, (left / np.maximum(unseen, 1))[:, None])
+        p /= p.sum(axis=1, keepdims=True)
+        return [
+            (a, b, c, d) if somebody else None
+            for (a, b, c, d), somebody in zip(p.tolist(), known, strict=True)
+        ]
+
+
+def seen_players(players: np.ndarray) -> np.ndarray:
+    """Which players of (N, 4, len(HITTER_NAMES)) inputs have a wrist and a ball to compare."""
+    return np.asarray(np.isfinite(players[:, :, HITTER_NAMES.index("wrist_ft")]))
 
 
 def _peaks(p: np.ndarray) -> list[int]:
