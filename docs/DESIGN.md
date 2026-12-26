@@ -1090,8 +1090,7 @@ labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/cl
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
-labels/silver-events/{video_id}/{labeller}/v{n}.json, labels/silver-rallies/{video_id}/{labeller}/v{n}.json
-labels/silver-drafts/{video_id}/claude/v{n}.json, labels/silver-drafts/{video_id}/claude/rallies/v{n}.json
+labels/silver-events/{video_id}/{labeller}/v{n}.json, labels/silver-drafts/{video_id}/claude/v{n}.json
 runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv, eval/agreement/{video_id}.csv
@@ -1710,7 +1709,7 @@ review.
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
 | 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Marti labels one drafted test game by hand, and that game is the agreement game, which checks the drafts and sets the hit and bounce targets. If hit or bounce F1 is below 0.95, both owners go through every difference first | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
-| 46 | In M3, Claude drafts the event spotter's first training labels from the video and Robby reviews every rally | The rule-based spotter finds about 1 in 4 hits on dev, so correcting its output means marking most of a rally by hand. ADR 0022 |
+| 46 | In M3, Claude drafts the event spotter's first training labels from the video and Robby reviews every rally | The rule-based version's game log holds 27% of gold hits (`dev-v7-222`), so correcting it means marking most of a rally by hand. ADR 0022 |
 | 47 | The learned spotter judges every frame of a rally instead of only version 0's candidates | In `dev-v7-222`, 24% of gold hits on dev have no version 0 candidate within 2 frames |
 
 ## Appendix B: Questions for the PickleCam backend developer

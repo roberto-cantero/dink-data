@@ -83,11 +83,11 @@ A draft still never goes to `labels/gold-events/`. On a game without Robby's fil
 
 ## Silver labels for the event spotter (26 December 2026)
 
-In M3, Claude also drafts the event spotter's first training labels, about 14 rallies in a row from each of 10 train games. Both owners agreed on this on 26 December 2026. DESIGN 6.7 and 9 had people correct the rule-based spotter's output instead, but on dev that version finds about 1 in 4 hits.
+In M3, Claude also drafts the event spotter's first training labels, about 14 rallies in a row from each of 10 train games. Both owners agreed on this on 26 December 2026. DESIGN 6.7 and 9 had people correct the rule-based spotter's output instead, but in the run `dev-v7-222` that version's game log holds only 27% of the gold hits on dev.
 
 Robby reviews every rally, as for gold. These labels differ from gold in four ways:
 
-- They train, and no gate is measured on them. Checked labels go to `labels/silver-events/` and the rally labels under them to `labels/silver-rallies/`. Claude's drafts go to `labels/silver-drafts/`. Eval reads none of the three, and a test must show that.
+- They train, and no gate is measured on them. Checked labels go to `labels/silver-events/` and Claude's drafts to `labels/silver-drafts/`, both as game logs. Eval reads neither, and a test must show that.
 - A silver rally needs no winner. Gold still needs one on every rally that isn't a replay.
 - Claude may look at the trained ball tracker's path to find where to look. Claude still checks every mark against the video, also where the tracker loses the ball. Gold drafts still use nothing from `dink run`.
 - One game goes first as a pilot. The other nine are drafted once Robby changes fewer than 1 in 20 of its marks. Otherwise the method is fixed and a second game is the pilot.
