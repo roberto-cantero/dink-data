@@ -90,7 +90,7 @@ Robby reviews every rally, as for gold. These labels differ from gold in four wa
 - They train, and no gate is measured on them. Checked labels go to `labels/silver-events/` and Claude's drafts to `labels/silver-drafts/`, both as game logs. Eval reads neither, and a test must show that.
 - A silver rally needs no winner. Gold still needs one on every rally that isn't a replay.
 - Claude may look at the trained ball tracker's path to find where to look. Claude still checks every mark against the video, also where the tracker loses the ball. Gold drafts still use nothing from `dink run`.
-- One game goes first as a pilot. The other nine are drafted once Robby's changes come to fewer than 1 in 20 of the draft's marks. A mark Robby moves, adds or removes counts as one change, so a mark Claude missed counts too. Otherwise the method is fixed and a second game is the pilot.
+- One game goes first as a pilot. The other nine are drafted once Robby's changes come to fewer than 1 in 20 of the draft's marks. Each mark Robby corrects, adds or removes counts as one change, so a mark Claude missed counts too. Otherwise the method is fixed and a second game is the pilot.
 
 Claude drafted most of the gold as well. If Claude makes the same mistake in both, the spotter learns the mistake and the gold rewards it. So the review of each game records how many marks Robby changed, added and removed, by kind, next to the total. Those counts go on the game's ticket. The agreement game stays the independent check, because Marti labelled it by hand without seeing the draft.
 
