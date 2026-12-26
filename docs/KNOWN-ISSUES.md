@@ -206,7 +206,9 @@ The prototype's problems are summarised in ADR 0001.
 - What: without a ball track a rally runs to the next serve formation, which starts about 20 s
   after the gold end on the dev run. The eval pairs a rally only when its start and end are both
   within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
-  partner identity, and before #192 clips with the whole rally) is scored on that one rally.
+  partner identity, and before #192 clips with the whole rally) is scored on that one rally. Since
+  #254 the serve state, winner and partner identity rows pair by serve time within 3 s, so a late
+  end no longer takes a rally out of them. The rally rows still need both ends.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
 - Ball rule (#188): `dink run --rally-end ball` ends a rally at the last real ball detection
   before a 1.5 s gap. With the ball stage and serve times from the ball, rallies with start and

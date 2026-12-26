@@ -76,10 +76,12 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   unmatched run events outside every gold game are left out.
 - Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
   mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
-- A rally matches when its start and its end are both within 0.5 seconds, compared by time.
-  Rally rows use rally-level gold, and finished full-event gold where a game has it (see Rally
-  rows). Games match by the largest overlap in time. Players match by id after the recording's
-  one team choice (see Team names), so a partner swap counts as an error.
+- Rallies pair with gold in two ways, both one to one and by time. The rally rows pair a rally
+  when its start and its end are both within 0.5 seconds. The rows that judge a rally's server
+  or winner pair it when its serve is within 3 seconds, whatever its end is (see Rally pairing).
+  Both use rally-level gold, and finished full-event gold where a game has it (see Rally rows).
+  Games match by the largest overlap in time. Players match by id after the recording's one team
+  choice (see Team names), so a partner swap counts as an error.
 - A ball position more than 10 px from the click counts as a false positive and a false
   negative. "Ball rows" below says which frames count toward the gate.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
@@ -96,6 +98,33 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - A run bounce whose `in` is null counts as a wrong call when gold has one, so leaving out hard
   bounces can't raise in/out accuracy. A bounce where gold's `in` is null is left out.
 
+## Rally pairing
+
+Gold serve times are often about 0.5 seconds late, so pairing on both ends within 0.5 seconds
+judged about 1 in 10 settled rallies on dev. Both owners agreed on #224 to pair by serve time for
+the rows that judge a server or a winner, and to leave the gold and the gate targets as they are.
+
+| Rows | Pairing |
+|---|---|
+| Rally rows: `start_and_end_within_0_5s`, `missed_rallies`, `extra_rallies`, `outside_gold_games` | Start and end both within 0.5 seconds |
+| `server_accuracy`, `side_accuracy`, `team_accuracy`, `swapped_recordings` | Serve within 3 seconds |
+| Partner identity and unknown server rows, with their framing rows | Serve within 3 seconds |
+| Rally-winner rows. `settled_share` counts gold rallies only and needs no pairing | Serve within 3 seconds |
+| The recording's one team choice. Hitter accuracy and the stat, baseline and coverage rows use the choice but pair no rallies | Serve within 3 seconds |
+| Serve-detection rows | Serve within 3 seconds, and again within 0.5 seconds |
+| Highlights rows | A clip's run rally goes to a gold game as in the rally rows, then to the gold rally it overlaps |
+| Game-boundary rows | None. Games pair by overlap |
+
+- Both pairings cover the whole video before the gold game limit. Each rally pairs at most once,
+  and among the possible pairings eval keeps the most pairs, then the smallest total gap. So an
+  extra serve near a real one stays unpaired when the real one is nearer to gold.
+- In the serve-state, partner identity and rally-winner sections, a matched rally is one paired by
+  its serve.
+- `dink eval agreement` pairs two labellers' rallies the same way for its rally and rally-winner
+  rows. The events gate doesn't read them.
+- Evals saved before #254 paired the server and winner rows on both ends within 0.5 seconds. Score
+  a run again before comparing those rows with a newer eval, because `--against` can't tell.
+
 ## Team names
 
 p1 is the recording's first server, so a run that misses that serve can call gold's team A its team
@@ -106,7 +135,8 @@ the two teams have the same names.
 - Each recording takes one of two namings of the run's teams: as named, or with A and B swapped. A
   swap trades p1 with p3, p2 with p4 and winner A with winner B. It never swaps partners.
 - Eval takes the naming whose serving team agrees with gold on more of the recording's matched
-  rallies. A tie, or a recording with no matched rally, stays as named.
+  rallies, paired by serve within 3 seconds. A tie, or a recording with no matched rally, stays as
+  named.
 - The choice reads only the serving team. It never reads rally winners, because the rally-winner
   gate reads rows that use the choice.
 - There is one choice per recording, never one per game. A run whose team names flip partway
@@ -150,13 +180,13 @@ labelled as one with no events, so it leaves the whole game out until its labels
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve over serves with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
+| Players | Partner identity at the serve over serves within 3 seconds of gold with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
+| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
@@ -186,9 +216,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - An unfinished full-event gold game gives way to the rally gold of its time (see Unfinished
   gold). Without rally gold it is left out, and run rallies inside it count nowhere, as run
   events don't. The notes say which of the two happened.
-- Run rallies come from the run's `events.json`. Pairing comes before the gold game limit and
-  covers the whole video, as it does for events. Each rally pairs at most once, and among the
-  possible pairings eval keeps the most pairs, then the smallest total gap.
+- Run rallies come from the run's `events.json`. They pair on both ends within 0.5 seconds (see
+  Rally pairing).
 - `start_and_end_within_0_5s` is the share of gold rallies that have a paired run rally.
   `missed_rallies` counts the gold rallies without one. `extra_rallies` counts the unpaired run
   rallies inside a scored gold game, and leaves out a game where the run found no rally. Both
@@ -198,10 +227,10 @@ labelled as one with no events, so it leaves the whole game out until its labels
   counts here too. It is information, and its interval resamples videos.
 - A video with rally or event gold but no `events.json` counts as all missed. The serve-state
   rows over matched rallies leave it out (see Serve-detection rows for the others).
-- `server_accuracy`, `side_accuracy` and `team_accuracy` are over matched rallies, replays
-  included. Side is the side of the court the server stood on. Server and team are judged after
-  the recording's one team choice (see Team names), so a run that swaps two partners gets their
-  serves wrong in server accuracy and right in team accuracy.
+- `server_accuracy`, `side_accuracy` and `team_accuracy` are over the rallies paired by serve
+  within 3 seconds, replays included. Side is the side of the court the server stood on. Server
+  and team are judged after the recording's one team choice (see Team names), so a run that
+  swaps two partners gets their serves wrong in server accuracy and right in team accuracy.
 
 ## Serve-detection rows
 
@@ -210,9 +239,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
   counts there as missed. They are information, with no gate.
 - A detected serve is the start of a run rally in the run's `events.json`. Gold serves are the
   starts of the gold rallies the rally rows use, replays included.
-- Serves pair by start time only. Pairing comes before the gold game limit and covers the whole
-  video. Each serve pairs at most once, and among the possible pairings eval keeps the most pairs,
-  then the smallest total gap.
+- Serves pair by start time only (see Rally pairing).
 - `serves_found_within_3s` is the share of gold serves with a detected serve within 3 seconds.
 - `serves_correct_within_3s` is the share of detected serves that pair with a gold serve within 3
   seconds. It counts the paired serves and the unpaired ones inside a scored gold game, and `n` is
@@ -229,8 +256,9 @@ labelled as one with no events, so it leaves the whole game out until its labels
 
 ## Rally-winner rows
 
-- The rows use the matched rallies of the rally rows, so only rallies inside a scored gold game
-  count, and a video with no `events.json` is left out.
+- The rows use the rallies paired by serve within 3 seconds, whatever their ends (see Rally
+  pairing). Only gold rallies of a scored gold game count, and a video with no `events.json` is
+  left out.
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
@@ -303,15 +331,16 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 ## Partner identity rows
 
 - `partner_identity_near` and `partner_identity_far` are server accuracy over the matched
-  rallies where the run names the server, split by the half the serving team stands in, as the
-  M0 serve check splits them. Replays count, as in the serve-state rows.
+  rallies, paired by serve within 3 seconds, where the run names the server, split by the half
+  the serving team stands in, as the M0 serve check splits them. Replays count, as in the
+  serve-state rows.
 - A run serve whose `conf` is below 0.5 has an unknown server (`Serve.conf`). It doesn't count
   against accuracy. `unknown_server_near` and `unknown_server_far` are the share of matched
   rallies whose server is unknown, so the margin can't reach the target by calling more serves
-  unknown. Each framing has a ceiling on this share, set from the first dev measurement
-  (#189): 20% near and 25% far with all four corners in frame, 40% near and 25% far with
-  corners cut. On dev the shares were 7.5% near and 13.7% far with all four corners in frame,
-  and 27.3% near and 11.3% far with corners cut.
+  unknown. Each framing has a ceiling on this share, set from the first dev measurement (#189):
+  20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut. On
+  dev the shares were 7.5% near and 13.7% far with all four corners in frame, and 27.3% near and
+  11.3% far with corners cut. That measurement paired serves within 3 seconds too.
 - Run ids pair with gold people per game before scoring, as the marker rows do. Each game takes
   the one-to-one pairing of p1 to p4 that agrees with the most matched serves with a named
   server. A tie keeps the most ids as they are. A swap that lasts a whole game isn't an error,
@@ -373,13 +402,13 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   rally, run against the gold timeline. Each player's clip counts, so a rally cut into four
   reels gives four clips.
 - A clip goes where the rally rows put its run rally. Its gold rally is the one gold rally in
-  that gold game its run rally overlaps in time. This is not the rally rows' 0.5 s pairing: the
-  1 s and 1.5 s pads let a clip hold its whole rally when the run's edges are off by more than
-  that, and the row measures the clip, not the rally edges. A clip whose run rally overlaps no
-  gold rally of its game fails. So does one whose run rally overlaps two or more, because the
-  run joined them and the clip shows more than one rally. Clips outside every gold game are
-  left out of the share, and `outside_gold_games` counts them. A clip inside an unfinished
-  full-event gold game without rally gold counts nowhere, as its rally doesn't.
+  that gold game its run rally overlaps in time. This is neither rally pairing: the 1 s and 1.5
+  s pads let a clip hold its whole rally when the run's edges are off by more than that, and the
+  row measures the clip, not the rally edges. A clip whose run rally overlaps no gold rally of
+  its game fails. So does one whose run rally overlaps two or more, because the run joined them
+  and the clip shows more than one rally. Clips outside every gold game are left out of the
+  share, and `outside_gold_games` counts them. A clip inside an unfinished full-event gold game
+  without rally gold counts nowhere, as its rally doesn't.
 - `outside_gold_games` is information, and its interval resamples videos.
 - A `highlights.json` without an `events.json`, or with a clip that breaks `check_highlights`
   against the run's own rallies, stops the command.

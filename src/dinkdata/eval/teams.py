@@ -6,8 +6,9 @@ team is called A. Each recording therefore takes one naming of the run's teams, 
 A and B swapped, and every row that compares p1 to p4 or a team directly reads the run through
 it. The partner-identity and marker rows pair people per game instead and don't use it.
 
-The choice sees only which team serves, never who wins a rally, because the rally-winner gate
-reads rows that use it.
+The choice reads the rallies matched by serve time within 3 s (`RallyGame.serve_pairs`). It sees
+only which team serves, never who wins a rally, because the rally-winner gate reads rows that use
+it.
 """
 
 from collections.abc import Iterable

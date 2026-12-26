@@ -1243,13 +1243,13 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 |---|---|
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
-| Players | Partner identity at the serve, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
+| Players | Partner identity at the serve, over serves within 3 seconds of gold, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
+| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
@@ -1278,10 +1278,13 @@ run skipped counts as all missed, so skipping hard videos can't raise recall or 
 total improves and no camera setup gets worse by more than its interval. Results for a setup
 with only about 2 test games are a warning, not a verdict. Gold often covers only some games of
 a recording, so rows that use rally or event gold score only what falls inside a gold game's
-time span. Events are matched first, so a run event that matches a gold event counts even if it
-falls just outside the span. A full-event game counts only when every rally is reviewed, with an
-end reason and at least one hit. Until then the event, stat, coverage and baseline numbers leave
-the game out, and the rally rows use its rally gold.
+time span. The rally rows pair a rally with gold when both ends are within 0.5 seconds. The
+rows that judge its server or winner pair it when its serve is within 3 seconds, whatever its
+end is, because gold serve times are often about 0.5 seconds late. Events are matched first,
+so a run event that matches a gold event counts even if it falls just outside the span. A
+full-event game counts only when every rally is reviewed, with an end reason and at least one
+hit. Until then the event, stat, coverage and baseline numbers leave the game out, and the
+rally rows use its rally gold.
 
 ## 11. Compute and costs
 

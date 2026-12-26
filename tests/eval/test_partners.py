@@ -293,6 +293,16 @@ def test_a_matched_rally_from_full_event_gold_counts_too():
     assert table(rows) == {NEAR: (1, 1), FAR: (1, 1)}
 
 
+def test_rallies_pair_by_serve_time_whatever_their_ends():
+    """Gold starts the first rally 0.9 s late, and the run ends the second 9 s late, with an unknown
+    server. The run's third serve is 4 s from gold's, so it is left out."""
+    gold = rally_labels(V1, [at(10.9, 18, "p1"), at(20, 28, "p1"), at(40, 48, "p1")])
+    run = unknown(event_log(V1, [at(10, 18, "p1"), at(20, 37, "p1"), at(44, 48, "p2")]), "g1_r2")
+    players = formations((10.9, "near"), (20, "near"), (40, "near"))
+    rows = score_partners(eval_set(video(1, run=run, rallies=gold, players=players)))
+    assert table(rows, metrics=(NEAR, UNKNOWN_NEAR)) == {NEAR: (1, 1), UNKNOWN_NEAR: (0.5, 2)}
+
+
 def test_no_players_parquet_anywhere_is_not_run():
     gold = rally_labels(V1, [at(10, 18)])
     rows = score_partners(eval_set(video(1, run=event_log(V1, [at(10, 18)]), rallies=gold)))

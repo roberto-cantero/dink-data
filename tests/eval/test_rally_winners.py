@@ -214,9 +214,9 @@ def test_an_event_gold_game_without_rally_gold_is_in_neither_deviation_row():
 
 def test_only_matched_rallies_inside_gold_games_count():
     gold = winners(event_log(V1, [at(10, 18, "p1"), at(20, 28, "p3")]), "B", "B")
-    # The second rally ends 1 s late, and a game outside gold has two more rallies.
+    # The second serve is 4 s late, and a game outside gold has two more rallies.
     run = winners(
-        event_log(V1, [at(10, 18, "p1"), at(20, 29, "p3")], [at(60, 68), at(70, 78)]),
+        event_log(V1, [at(10, 18, "p1"), at(24, 28, "p3")], [at(60, 68), at(70, 78)]),
         "B",
         "B",
         "A",
@@ -224,6 +224,29 @@ def test_only_matched_rallies_inside_gold_games_count():
     )
     got = scored(video(1, run=run, events=gold))
     assert got["accuracy"] == (1, 1)
+
+
+def test_rallies_pair_by_serve_time_whatever_their_ends():
+    """Gold starts the first rally 0.9 s late, the run ends the second 9 s late, and it has a false
+    serve 2 s before the third. All three real serves are judged, and the false one isn't."""
+    gold = labels(
+        (
+            [
+                (10.9, 18, "p1", "0-0-2", "A", []),
+                (20, 28, "p1", "1-0-2", "B", []),
+                (40, 48, "p3", "0-1-1", "B", []),
+            ],
+            {"A": 1, "B": 1},
+        )
+    )
+    run = winners(
+        event_log(V1, [at(10, 18, "p1"), at(20, 37, "p1"), at(38, 39.5, "p1"), at(40, 48, "p3")]),
+        *("A", "A", "A", "B"),
+    )
+    got = scored(video(1, run=run, rallies=gold))
+    assert got["accuracy"] == (pytest.approx(2 / 3), 3)
+    assert got["settled_accuracy"] == (0.5, 2)
+    assert got["last_rally_accuracy"] == (1, 1)
 
 
 def test_the_settled_share_counts_every_gold_rally_with_a_winner_matched_or_not():

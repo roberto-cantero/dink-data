@@ -17,7 +17,7 @@ from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.rallies import LabelGame
 from dinkdata.eval.load import EvalSet, VideoInputs
-from dinkdata.eval.match import TimeSpan, match_starts, split_by_spans
+from dinkdata.eval.match import MAX_SERVE_GAP_S, TimeSpan, match_starts, split_by_spans
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.rallies import RALLY_GOLD, SERVE_STATES, gold_games, unscored
 from dinkdata.eval.ratios import GameRatio, ratio_rows
@@ -28,7 +28,6 @@ FOUND_CLOSE = "serves_found_within_0_5s"
 ROWS = [FOUND, CORRECT, FOUND_CLOSE]
 METRICS = [Metric(SERVE_STATES, m, better="information", gold=RALLY_GOLD) for m in ROWS]
 
-WITHIN_S = 3.0
 CLOSE_S = 0.5
 
 
@@ -59,7 +58,7 @@ def score_serves(eval_set: EvalSet) -> list[EvalRow]:
     no_gold, no_run = "the gold games have no serves", "the run has no serves in gold games"
     for video in eval_set.videos:
         games = [g for _, g in gold_games(video)]
-        for g in _pair_serves(video, games, WITHIN_S):
+        for g in _pair_serves(video, games, MAX_SERVE_GAP_S):
             found.append(GameRatio(video.setup, g.paired, g.gold, no_gold))
             correct.append(GameRatio(video.setup, g.paired, g.paired + g.unpaired_run, no_run))
         for g in _pair_serves(video, games, CLOSE_S):

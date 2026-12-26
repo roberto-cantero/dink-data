@@ -287,10 +287,10 @@ def test_a_gold_video_the_run_skipped_is_all_missed_and_listed(bucket):
     assert f"- {V2} has event gold but no stats.json in the run. " in result.output
     assert f"- {V2} has rally gold but no events.json in the run. " in result.output
     assert "| rallies | start_and_end_within_0_5s | 0.143 (0 to 0.5), n=7 |" in result.output
-    server = "| serve_states | server_accuracy | 0 (0 to 0), n=1 | 0 (0 to 0), n=1 | not measured |"
+    half = "0.5 (0.5 to 0.5), n=2 | 0.5 (0.5 to 0.5), n=2 | not measured |"
+    server = f"| serve_states | server_accuracy | {half}"
     assert server in result.output
-    # The per-game pairing forgives V1's whole-game swap, which serve states still count.
-    near = "| players | partner_identity_near | 1 (1 to 1), n=1 | 1 (1 to 1), n=1 | not measured |"
+    near = f"| players | partner_identity_near | {half}"
     assert near in result.output
     clips = "| highlights | clips_with_whole_rally | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |"
     assert clips in result.output

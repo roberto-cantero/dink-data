@@ -2,10 +2,14 @@
 
 Each gold game comes from finished full-event gold when the video has it for that game, and
 otherwise from rally gold. Run rallies come from the run's events.json. They pair with gold
-rallies when the start and the end are both within 0.5 s, over the whole video first, so a run
-rally that matches a gold rally counts even if it starts a moment before the gold game. An
-unpaired run rally is extra inside a scored gold game, and outside every gold game it is left
-out and counted in its own row. A gold video with no events.json in the run is all missed.
+rallies in two ways, each over the whole video first, so a run rally that pairs with a gold rally
+counts even if it starts a moment before the gold game:
+
+- `rally_pairs`, for the rally rows: the start and the end are both within 0.5 s. An unpaired run
+  rally is extra inside a scored gold game, and outside every gold game it is left out and counted
+  in its own row. A gold video with no events.json in the run is all missed.
+- `serve_pairs`, for the rows that judge a rally's server or winner: the serves are within 3 s,
+  whatever the ends are. The recording's one team choice reads them too.
 
 `rally_games` is the shared view for the rows over matched rallies, such as rally winners.
 """
@@ -18,7 +22,15 @@ from dinkdata.contracts.eval_rows import EvalRow, Status
 from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.rallies import LabelGame, LabelRally
 from dinkdata.eval.load import GOLD_EVENTS, GOLD_RALLIES, EvalSet, GoldKind, VideoInputs
-from dinkdata.eval.match import TimeSpan, match_rallies, overlaps, split_by_spans, times
+from dinkdata.eval.match import (
+    MAX_SERVE_GAP_S,
+    TimeSpan,
+    match_rallies,
+    match_starts,
+    overlaps,
+    split_by_spans,
+    times,
+)
 from dinkdata.eval.metrics import Metric
 from dinkdata.eval.missed import RALLIES_STAGE, stage_has_run
 from dinkdata.eval.ratios import GameRatio, pooled_rows, ratio_rows
@@ -52,17 +64,21 @@ RallyPair = tuple[GoldRally, Rally]
 
 @dataclass(frozen=True)
 class RallyGame:
-    """One scored gold game: its gold rallies, their pairs, and the run rallies that count in it,
-    which are the paired ones and the unpaired ones in its time span."""
+    """One scored gold game: its gold rallies, their pairs, and the run rallies that count in it."""
 
     video: VideoInputs
     source: GoldKind
     """Whether the gold rallies come from full-event gold or rally gold."""
     game: Game | LabelGame
     run: list[Rally]
-    pairs: list[RallyPair]
+    """The run rallies in `rally_pairs`, and the ones in no pair there that lie in the game's time
+    span. The rally rows and the reel rows read them."""
+    rally_pairs: list[RallyPair]
+    """Start and end both within 0.5 s, for the rally rows."""
+    serve_pairs: list[RallyPair]
+    """Serves within 3 s, for the rows that judge a rally's server or winner."""
     teams: TeamChoice
-    """The recording's team choice, the same for each of its games."""
+    """The recording's team choice, from its `serve_pairs`. It is the same for each game."""
 
     @property
     def gold(self) -> Sequence[GoldRally]:
@@ -124,19 +140,29 @@ def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
     """
     games = gold_games(video)
     run = [] if video.run.events is None else [r for g in video.run.events.games for r in g.rallies]
-    pairs = match_rallies([r for _, g in games for r in g.rallies], run)
-    servers: list[tuple[PlayerId, PlayerId]] = [(g.serve.server, r.serve.server) for g, r in pairs]
+    gold = [r for _, g in games for r in g.rallies]
+    rally_pairs = match_rallies(gold, run)
+    serve_pairs = match_starts(gold, run, MAX_SERVE_GAP_S)
+    servers: list[tuple[PlayerId, PlayerId]] = [
+        (g.serve.server, r.serve.server) for g, r in serve_pairs
+    ]
     teams = choose_teams(servers) if match_teams else AS_NAMED
-    paired = {r.id for _, r in pairs}
+    paired = {r.id for _, r in rally_pairs}
     unpaired = [r for r in run if r.id not in paired]
     scored = []
     for source, game in games:
         inside, unpaired = split_by_spans(unpaired, [TimeSpan(game.start_t, game.end_t)], times)
-        game_pairs = [(g, r) for g, r in pairs if any(g is rally for rally in game.rallies)]
-        run_rallies = [r for _, r in game_pairs] + inside
-        scored.append(RallyGame(video, source, game, run_rallies, game_pairs, teams))
+        in_game = _pairs_in(game, rally_pairs)
+        run_rallies = [r for _, r in in_game] + inside
+        served = _pairs_in(game, serve_pairs)
+        scored.append(RallyGame(video, source, game, run_rallies, in_game, served, teams))
     _, outside = split_by_spans(unpaired, _unfinished_spans(video), times)
     return RallyVideo(video, scored, outside, teams)
+
+
+def _pairs_in(game: Game | LabelGame, pairs: Sequence[RallyPair]) -> list[RallyPair]:
+    """The pairs whose gold rally is in `game`."""
+    return [(g, r) for g, r in pairs if any(g is rally for rally in game.rallies)]
 
 
 def _unfinished_spans(video: VideoInputs) -> list[TimeSpan]:
@@ -182,7 +208,7 @@ def score_rallies(eval_set: EvalSet) -> list[EvalRow]:
     videos = rally_videos(eval_set)
     within, missed, extra = [], [], []
     for g in (g for v in videos for g in v.games):
-        setup, found, gold = g.video.setup, len(g.pairs), len(g.gold)
+        setup, found, gold = g.video.setup, len(g.rally_pairs), len(g.gold)
         no_gold, no_run = "the gold games have no rallies", "the run has no rallies in gold games"
         within.append(GameRatio(setup, found, gold, no_gold))
         missed.append(GameRatio(setup, gold - found, gold, no_gold))
@@ -215,9 +241,9 @@ def _outside_rows(eval_set: EvalSet, videos: Sequence[RallyVideo]) -> list[EvalR
 
 
 def score_serve_states(eval_set: EvalSet) -> list[EvalRow]:
-    """Server, side and team accuracy over matched rallies, then how many recordings had their
-    teams swapped. Players match by id after the recording's one team choice, so a run that
-    swaps two partners gets every serve of theirs wrong."""
+    """Server, side and team accuracy over the rallies paired by serve, then how many recordings
+    had their teams swapped. Players match by id after the recording's one team choice, so a run
+    that swaps two partners gets every serve of theirs wrong."""
     skipped = unscored(eval_set, SERVE_STATES, [SERVER, SIDE, TEAM, SWAPPED])
     if skipped is not None:
         return skipped
@@ -226,10 +252,10 @@ def score_serve_states(eval_set: EvalSet) -> list[EvalRow]:
     empty = "no run rally matched a gold rally"
     for g in (g for v in videos for g in v.games):
         servers: list[tuple[PlayerId, PlayerId]] = [
-            (gold.serve.server, g.teams.player(run.serve.server)) for gold, run in g.pairs
+            (gold.serve.server, g.teams.player(run.serve.server)) for gold, run in g.serve_pairs
         ]
         setup, n = g.video.setup, len(servers)
-        same_side = sum(gold.serve.side == run.serve.side for gold, run in g.pairs)
+        same_side = sum(gold.serve.side == run.serve.side for gold, run in g.serve_pairs)
         same_team = sum(team_of(gold) == team_of(run) for gold, run in servers)
         server.append(GameRatio(setup, sum(gold == run for gold, run in servers), n, empty))
         side.append(GameRatio(setup, same_side, n, empty))
