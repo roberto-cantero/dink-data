@@ -210,9 +210,9 @@ that version. Don't tune rallies on such a run.
 ## Training the event spotter
 
 `dink events train` trains the event spotter of DESIGN 6.7 on silver labels. It needs no GPU: a
-fit on 40,000 made-up frames, about 10 games of labels, took 6 s on a Mac. It reads local files only: the catalog, the
-calibrations, `labels/silver-events/`, and each game's `ball.parquet` in the run that `--run`
-names. Copy them once:
+fit on 40,000 made-up frames, about 10 games of labels, took 14 s on a busy Mac.
+It reads local files only: the catalog, the calibrations, `labels/silver-events/`, and each game's
+`ball.parquet`, `players.parquet` and `events.json` in the run that `--run` names. Copy them once:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog
@@ -240,13 +240,27 @@ uv run dink events train --version v1 --run <silver_run>
 - It reads the latest labels of each game and only the rallies marked as reviewed. It stops at a
   game that isn't in the train split, before it opens that game's labels.
 - It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
-  with the settings, the seed, each game's label file, camera and ball tracker, the commit and the
-  scikit-learn version. The same labels, ball tracks, settings and seed give the same model.
+  with the settings, the seed, each game's label file, camera, ball tracker and matched names, the commit and
+  the scikit-learn version. The same labels, run files, settings and seed give the same model.
+- A run can name the players differently from the labels. Training matches them by who serves, and
+  prints how many of the 4 players it matched and how many serves agree. A hit by a player who isn't
+  matched teaches that it is a hit, but not who hit it.
 - `--seed` seeds the random choices. The other settings are in `SpotterConfig`
   (`src/dinkdata/events/train.py`), and nobody has tuned them yet (#283).
 
-Upload the model with the command it prints. To use a version made on another machine, copy it
-from R2, then name it in the run:
+To see which inputs help, leave out each camera in turn:
+
+```bash
+uv run dink events compare --run <silver_run>
+```
+
+It prints a Markdown table with the hit, bounce and net F1 and the hitter accuracy on each camera
+left out. The first rows are the rule spotter. Then comes the ball's motion alone, and each group of
+inputs as it joins: `track`, `conf`, `court` and `players`. It reads the same files as training,
+needs games from at least 2 cameras and writes nothing.
+
+Upload a trained model with the command that training prints. To use a version made on another
+machine, copy it from R2, then name it in the run:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/spotter/v1
@@ -263,8 +277,10 @@ uv run dink run <video_id> --run-id <run_id> --spotter v1
 - `dink run` stops when the model is missing or was made with another scikit-learn version, because
   scikit-learn doesn't support reading a model from another version. Train a new version then.
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
-- The trained spotter sees only the ball's motion so far and names no hitters, so every hit but the
-  serve has no player (#282). Don't use such a run for player stats or reels.
+- Without `players.parquet` the trained spotter names no hitter, and without a calibration it has no
+  `court` inputs. It runs either way.
+- Nobody has scored the trained spotter on real games yet (#283), and it can find a hit just before
+  the serve (K20). Don't use such a run for player stats or reels.
 
 ## The pod template
 

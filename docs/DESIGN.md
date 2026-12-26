@@ -829,6 +829,15 @@ players outside the frame at the serve and partners swapping ids. The appearance
    probability and picks the hitter. A ball that stops inside the picture of the net is a net
    event. Lengths are in ball widths and times come from frame timestamps. Every candidate goes
    to `candidates.parquet`.
+6. Version 1 (#276, #282) judges every frame of a rally instead of step 1's candidates, and runs only
+   when a run names it. Its inputs come in five groups: the ball's motion, whether the tracker saw
+   the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if it were on the
+   floor, and the players' wrists. The floor point also gives the side of the net. It is wrong for a
+   ball in the air, so the trees weigh it with the rest and nothing reads it as a position. Players
+   come in order of their distance to the ball, never by name. A second set of trees then judges each
+   player beside a likely hit, and the four results are scaled to sum to 1. A run can name the players
+   differently from the labels, so training first matches them by who serves. `dink events compare`
+   shows what each group adds on cameras left out of training.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 

@@ -26,6 +26,7 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
+| K20 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -460,6 +461,20 @@ Three more limits of v0, to follow up after #156:
 - Fix: since #254 the rows that judge a rally's server or winner pair by serve time within 3 s, so
   late gold no longer takes rallies out of them. Both owners agreed on #224 to leave the gold times
   as they are, so the 0.5 s rows still have the problem.
+
+## K20 · The trained spotter can find a hit just before the serve
+
+- Where: `src/dinkdata/events/train.py`, `_mark`
+- What: a labelled rally starts at the serve, and training takes no frame outside a rally as "nothing"
+  (#276). So nothing teaches the frames just before a serve, and a run's rally often starts earlier.
+  On 24 made-up rallies that start 10 frames early, a spotter of the ball's motion alone found a
+  false hit before every serve. With all the inputs of #282 it found none. Trained on
+  poorer rallies, where only two players hit, it still found one 5 frames before a serve. A server
+  who holds the ball has a wrist beside it, so real games could be worse. The decoder takes the first
+  likely hit as the serve. `dink events compare` starts at the labelled serve, so it can't show this.
+- Fix: not decided. Teaching the 10 frames before a labelled serve as "nothing" removed all 24 on the
+  made-up rallies. It changes a rule of #276, because those frames aren't labelled, and the bounce of
+  a drop serve could be among them.
 
 ## Entry format
 

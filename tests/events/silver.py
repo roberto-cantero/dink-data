@@ -206,16 +206,27 @@ class SilverBucket:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.rows: list[CatalogRow] = []
-        cam = camera()
-        self.camera_id = cam.camera_id
-        (folder / "cameras" / cam.camera_id / "v1").mkdir(parents=True)
-        dump(cam, folder / "cameras" / cam.camera_id / "v1" / "camera.json")
+        self.camera_id = camera().camera_id
 
-    def game(self, video: str, played: Played | Recorded, split: Split = "train") -> None:
-        """A game in the catalog, with its ball track, players and rallies in the run."""
+    def _calibrate(self, camera_id: str) -> None:
+        path = self.folder / "cameras" / camera_id / "v1" / "camera.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        dump(camera().model_copy(update={"camera_id": camera_id}), path)
+
+    def game(
+        self,
+        video: str,
+        played: Played | Recorded,
+        split: Split = "train",
+        camera_id: str | None = None,
+    ) -> None:
+        """A game in the catalog, with its ball track, players and rallies in the run. Its camera
+        is the synthetic one, under the name `camera_id`."""
+        camera_id = camera_id or self.camera_id
+        self._calibrate(camera_id)
         self.rows.append(
             CatalogRow(
-                video_id=video, facility_id=f"f_{video[2:]}", camera_id=self.camera_id,
+                video_id=video, facility_id=f"f_{video[2:]}", camera_id=camera_id,
                 uploaded_at=None, duration_s=60.0, fps_nominal=30.0, size_bytes=1000,
                 setup="dtl_low", split=split, fetched=True, notes=None,
             )

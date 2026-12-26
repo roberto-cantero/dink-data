@@ -52,6 +52,7 @@ from dinkdata.events.trained import (
     MODEL_FILE,
     MODELS,
     RECORD_FILE,
+    Span,
     TrainedSpotter,
     sklearn_version,
 )
@@ -128,6 +129,10 @@ class SilverGame:
     rows within NEAR_FRAMES of a hit count too, because a candidate can be that far off."""
     rallies: list[tuple[Rally, Names | None]]
     """The reviewed rallies. No names without the players."""
+
+    @property
+    def spans(self) -> list[Span]:
+        return [(rally.start_frame, rally.end_frame) for rally, _ in self.rallies]
 
 
 def read_games(
