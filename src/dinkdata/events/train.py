@@ -30,8 +30,8 @@ from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.tables import column
 from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
+from dinkdata.eval.events import MAX_GAP_FRAMES
 from dinkdata.events.inputs import INPUT_NAMES, frame_inputs
-from dinkdata.events.spot import MERGE_FRAMES
 from dinkdata.events.trained import (
     KINDS,
     MODEL_FILE,
@@ -44,8 +44,9 @@ from dinkdata.run.commit import git_commit
 from dinkdata.video.reader import TOLERANCE
 
 LABELS = "labels/silver-events"
-NEAR_FRAMES = MERGE_FRAMES
-"""Frames on each side of an event that count neither as the event nor as "nothing"."""
+NEAR_FRAMES = MAX_GAP_FRAMES
+"""Frames on each side of an event that count neither as the event nor as "nothing", the gap eval
+allows."""
 UNKNOWN = -1
 
 
