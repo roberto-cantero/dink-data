@@ -8,9 +8,9 @@ the groups of `GROUPS`, and a model can be trained on some of them:
   over each step around the frame is here too.
 - `track`: whether the tracker saw the ball, filled it in or lost it, and how long ago it saw it.
 - `conf`: how sure the tracker is.
-- `court`: where the ball would be if it were on the floor, which says on which side of the net,
-  and whether it is in the picture of the net. That place is only right at a bounce. In the air the
-  ball is nearer to the camera than its floor point (docs/COURT.md), so nothing here may be read
+- `court`: where the ball would be if it were on the floor, on which side of the net that point is,
+  and whether the ball is in the picture of the net. That point is only the ball's place at a
+  bounce. In the air the ball is nearer to the camera (docs/COURT.md), so nothing may read these
   as its position.
 - `players`: how far the ball is from each player's nearer wrist in the picture, and how fast that
   wrist moves. A run's names say nothing about who hits, so the players come in order of distance.
@@ -109,19 +109,18 @@ def input_names(groups: Collection[str]) -> tuple[str, ...]:
 
 INPUT_NAMES = input_names(GROUPS)
 
+_SHARED = ("in_vy", "out_vy", "floor_from_net_ft")
 HITTER_NAMES: tuple[str, ...] = (
     "wrist_ft",
     "wrist_past_nearest_ft",
     "wrist_ft_s",
     *(f"wrist_ft{k:+d}" for k in _WRIST_AROUND),
     "player_from_net_ft",
-    "in_vy",
-    "out_vy",
-    "floor_from_net_ft",
+    *_SHARED,
 )
 """One player's inputs. `wrist_past_nearest_ft` is how much farther their wrist is than the nearest
-one of the others, so it is negative for the nearest. The last three are the ball's, the same for
-all four: a ball that comes down the picture is on its way to a player on the near side."""
+one of the others, so it is negative for the nearest. Those in `_SHARED` are the ball's, the same
+for all four: a ball that comes down the picture is on its way to a player on the near side."""
 
 
 @dataclass(frozen=True)
@@ -162,7 +161,7 @@ def frame_inputs(ball: pa.Table, view: CourtView, wrists: Wrists | None) -> Fram
         "players": players,
     }
     values = np.column_stack([groups[name] for name in GROUPS])
-    shared = [values[:, INPUT_NAMES.index(n)] for n in ("in_vy", "out_vy", "floor_from_net_ft")]
+    shared = [values[:, INPUT_NAMES.index(n)] for n in _SHARED]
     each = np.repeat(np.column_stack(shared)[:, None], len(PLAYER_IDS), axis=1)
 
     seen = np.isfinite(xy).all(axis=1)
@@ -237,7 +236,7 @@ def _players(
 ) -> tuple[np.ndarray, np.ndarray]:
     """The players group, and the players' own part of `HITTER_NAMES`."""
     if wrists is None:
-        own = len(HITTER_NAMES) - 3
+        own = len(HITTER_NAMES) - len(_SHARED)
         return (
             np.full((len(times), len(GROUPS["players"])), np.nan),
             np.full((len(times), len(PLAYER_IDS), own), np.nan),

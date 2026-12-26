@@ -4,9 +4,10 @@ The model gives each frame the probability of a hit, a bounce, a net touch and n
 inputs in `dinkdata.events.inputs`. The frames beside an event look much like the event, so a run
 of likely frames becomes one candidate, at its strongest frame.
 
-A second set of trees looks at each player beside a candidate and says how much they look like the
-one who hit the ball. The four are scaled to sum to 1 and become the candidate's `hitter`. It is
-null when no player was seen near that time, and for a model trained without the players.
+A second set of trees looks at each player seen beside a candidate and gives the probability that
+they hit the ball. Players who weren't seen then share what is left, so a hitter outside the picture
+isn't taken for somebody else. The four are scaled to sum to 1 and become the candidate's `hitter`.
+It is null when nobody was seen, and for a model trained without the players.
 
 A model is `model.pkl` and `training.json` in `models/spotter/{version}/` of the local bucket
 folder. The first is a pickle of the scikit-learn models. scikit-learn doesn't support loading one
@@ -159,15 +160,24 @@ class TrainedSpotter:
         count = len(players)
         if self.hitter is None or not count:
             return [None] * count
-        p = self.hitter.predict_proba(players.reshape(-1, len(HITTER_NAMES)))[:, 1]
-        p = p.reshape(count, -1)
+        seen = seen_players(players)
+        known = [bool(row.any()) for row in seen]
+        p = np.zeros(seen.shape)
+        if seen.any():
+            p[seen] = self.hitter.predict_proba(players[seen])[:, 1]
+        left = np.clip(1 - p.sum(axis=1), 0, None)
+        unseen = (~seen).sum(axis=1)
+        p = np.where(seen, p, (left / np.maximum(unseen, 1))[:, None])
         p /= p.sum(axis=1, keepdims=True)
-        away = players[:, :, HITTER_NAMES.index("wrist_ft")]
-        seen = np.asarray(np.isfinite(away).any(axis=1))
         return [
-            (a, b, c, d) if known else None
-            for (a, b, c, d), known in zip(p.tolist(), seen.tolist(), strict=True)
+            (a, b, c, d) if somebody else None
+            for (a, b, c, d), somebody in zip(p.tolist(), known, strict=True)
         ]
+
+
+def seen_players(players: np.ndarray) -> np.ndarray:
+    """Which players of (N, 4, len(HITTER_NAMES)) inputs have a wrist and a ball to compare."""
+    return np.asarray(np.isfinite(players[:, :, HITTER_NAMES.index("wrist_ft")]))
 
 
 def _peaks(p: np.ndarray) -> list[int]:

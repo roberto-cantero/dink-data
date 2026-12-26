@@ -12,6 +12,7 @@ import pytest
 
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.common import PlayerId
+from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.events.decode import MIN_P
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
@@ -180,16 +181,15 @@ def test_without_the_players_or_the_camera_it_still_finds_the_events(
 QUICK = SpotterConfig(run=RUN_ID, rounds=2)
 
 
-def names_after(folder: Path, serves: Sequence[str], wrong: int = 0) -> dict:
-    """What training.json says of the names in a game with `serves`, from a run that swaps the
-    teams and names the wrong partner at the last `wrong` serves."""
-    game = renamed(four_player_game(0, serves), SWAPS[1])
+def names_after(folder: Path, serves: Sequence[PlayerId], said: Sequence[PlayerId]) -> dict:
+    """What training.json says of the names in a game where `serves` really served, and the run
+    says it was `said`."""
+    game = four_player_game(0, serves)
     log = game.log.model_copy(deep=True)
     rallies = log.games[0].rallies
-    for n in range(len(rallies) - wrong, len(rallies)):
-        serve = rallies[n].serve
-        partner = SWAPS[0].get(serve.server, serve.server)
-        serve = serve.model_copy(update={"server": partner})
+    for n, server in enumerate(said):
+        receiver = "p3" if server in ("p1", "p2") else "p1"
+        serve = rallies[n].serve.model_copy(update={"server": server, "receiver": receiver})
         rallies[n] = rallies[n].model_copy(update={"serve": serve})
     bucket = SilverBucket(folder)
     bucket.game(video_id(0), replace(game, log=log))
@@ -198,18 +198,53 @@ def names_after(folder: Path, serves: Sequence[str], wrong: int = 0) -> dict:
     return json.loads((model.parent / "training.json").read_text())["games"][0]["names"][0]
 
 
-def test_only_players_whose_serves_agree_are_matched(tmp_path):
-    """Two servers say nothing about their partners. With three, the fourth is the one left."""
-    assert names_after(tmp_path / "2", ["p1", "p3"]) == {
-        "run_ids": {"p1": "p4", "p3": "p1"}, "agree": 2, "serves": 2,
-    }  # fmt: skip
-    assert names_after(tmp_path / "3", ["p1", "p3", "p2"])["run_ids"] == SWAPS[1]
+CROSSED = {"p1": "p4", "p2": "p3", "p3": "p1", "p4": "p2"}
+
+
+def test_one_server_of_each_team_matches_all_four(tmp_path):
+    """Partners are partners in both namings, so the other two follow."""
+    found = names_after(tmp_path, ["p1", "p3"], ["p4", "p1"])
+
+    assert found == {"run_ids": CROSSED, "agree": 2, "serves": 2}
+
+
+def test_one_server_says_nothing_about_the_other_team(tmp_path):
+    assert names_after(tmp_path, ["p1"], ["p4"])["run_ids"] == {"p1": "p4", "p2": "p3"}
 
 
 def test_a_server_the_run_names_wrong_once_is_still_matched(tmp_path):
-    found = names_after(tmp_path, ["p3", "p1", "p4", "p2", "p3"], wrong=1)
+    found = names_after(tmp_path, ["p1", "p3", "p2", "p4", "p1"], ["p4", "p1", "p3", "p2", "p3"])
 
-    assert found == {"run_ids": SWAPS[1], "agree": 4, "serves": 5}
+    assert found == {"run_ids": CROSSED, "agree": 4, "serves": 5}
+
+
+def test_a_tie_matches_nobody_it_is_about(tmp_path):
+    """The run names both partners once for the same server, so either could be p1."""
+    found = names_after(tmp_path, ["p1", "p1", "p3"], ["p1", "p2", "p3"])
+
+    assert found["run_ids"] == {"p3": "p3", "p4": "p4"}
+
+
+def test_partners_are_never_split(tmp_path):
+    """The run gives one serve to the wrong team."""
+    found = names_after(tmp_path, ["p1", "p3", "p2", "p4"], ["p1", "p2", "p2", "p4"])
+
+    assert found["run_ids"] == {p: p for p in PLAYER_IDS}
+
+
+def test_a_hitter_nobody_saw_isnt_taken_for_somebody_else(model, tmp_path):
+    """p3 is missing from players.parquet around their hit, as when they are out of the picture."""
+    played = partners_near_the_ball("p3")
+    frame, _ = played.truth.hits[1]
+    rows = [
+        row
+        for row in table_rows(played.players)
+        if row.player_id != "p3" or abs(row.frame - frame) > 15
+    ]
+
+    row = at(candidates(model, tmp_path, replace(played, players=players_table(rows))), frame)
+
+    assert hitter(row) == "p3"
 
 
 @pytest.mark.parametrize("file", ["players.parquet", "events.json"])

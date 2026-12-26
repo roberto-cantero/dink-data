@@ -198,7 +198,7 @@ happen to land near the paint.
 |---|---|---|
 | Player foot position | Yes | The foot is on the floor |
 | Ball bounce position | Yes | The ball touches the floor |
-| Ball in flight | No | The ball is above the floor, so the projection lands in the wrong place |
+| Ball in flight | No | The ball is above the floor, so the projection lands in the wrong place. The trained event spotter may read where the ball would be if it were on the floor, as a hint and never as its place (DESIGN 6.7) |
 | Ball height or speed | No | Needs a 3D estimate, which v1 doesn't have |
 
 ## Zones

@@ -13,7 +13,7 @@ out.
 
 `models/spotter/{version}/` gets `model.pkl` and `training.json`, which records the settings, the
 seed, each game's label file, camera, ball tracker and matched names, the inputs, the commit and
-the scikit-learn version. The same labels, settings and seed give the same model.
+the scikit-learn version. The same labels, run files, settings and seed give the same model.
 """
 
 import json
@@ -54,6 +54,7 @@ from dinkdata.events.trained import (
     RECORD_FILE,
     Span,
     TrainedSpotter,
+    seen_players,
     sklearn_version,
 )
 from dinkdata.events.view import CourtView
@@ -128,11 +129,14 @@ class SilverGame:
     """The run's player who hits the ball at each row, as a place in PLAYER_IDS, or UNKNOWN. The
     rows within NEAR_FRAMES of a hit count too, because a candidate can be that far off."""
     rallies: list[tuple[Rally, Names | None]]
-    """The reviewed rallies. No names without the players."""
+    """The reviewed rallies, with the matched names of their game. None without the players."""
+    names: list[Names]
+    """The matched names of each game of the labels."""
 
     @property
     def spans(self) -> list[Span]:
-        return [(rally.start_frame, rally.end_frame) for rally, _ in self.rallies]
+        """Each rally, and the frames beside it where eval still pairs its first or last event."""
+        return [(r.start_frame - NEAR_FRAMES, r.end_frame + NEAR_FRAMES) for r, _ in self.rallies]
 
 
 def read_games(
@@ -163,11 +167,12 @@ def fit(games: Sequence[SilverGame], config: SpotterConfig) -> TrainedSpotter:
         who = np.concatenate([g.hitters[r] for g, r in zip(games, hits, strict=True)])
         if not len(who):
             raise SpotterTrainError(
-                "no hit has a player that the run's names could be matched to. Train without the "
-                "players, or check the servers in the run's events.json"
+                "no hit has a player matched to one of the run's. Check that the servers in the "
+                "run's events.json agree with the labels"
             )
         is_hitter = who[:, None] == np.arange(len(PLAYER_IDS))
-        hitter = _fit_trees(each.reshape(-1, each.shape[2]), is_hitter.reshape(-1), config)
+        seen = seen_players(each)
+        hitter = _fit_trees(each[seen], is_hitter[seen], config)
     return TrainedSpotter(names, _fit_trees(x, y, config), hitter)
 
 
@@ -252,12 +257,12 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
     frames, times = column(ball, "frame"), column(ball, "t")
     kinds, hitters = np.full(len(frames), UNKNOWN), np.full(len(frames), UNKNOWN)
     rallies: list[tuple[Rally, Names | None]] = []
-    matched = []
+    matched: list[Names] = []
     for game in silver.games:
         reviewed = [r for r in game.rallies if r.reviewed]
         names = match_names(reviewed, found) if players and reviewed else None
         if names is not None:
-            matched.append({"run_ids": names.run_id, "agree": names.agree, "serves": names.serves})
+            matched.append(names)
         for rally in reviewed:
             _check_times(file, rally, frames, times)
             _mark(kinds, frames, rally)
@@ -272,10 +277,20 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
         "camera": f"{camera.camera_id} v{camera.version}",
         "ball_tracker": tracker.read_text().strip() if tracker.exists() else None,
         "rallies": len(rallies),
-        "names": matched,
+        "names": [{"run_ids": n.run_id, "agree": n.agree, "serves": n.serves} for n in matched],
     }
-    inputs = frame_inputs(ball, view, wrists)
-    return SilverGame(record, camera.camera_id, ball, view, wrists, inputs, kinds, hitters, rallies)
+    return SilverGame(
+        record=record,
+        camera_id=camera.camera_id,
+        ball=ball,
+        view=view,
+        wrists=wrists,
+        inputs=frame_inputs(ball, view, wrists),
+        kinds=kinds,
+        hitters=hitters,
+        rallies=rallies,
+        names=matched,
+    )
 
 
 def _mark_hitters(hitters: np.ndarray, frames: np.ndarray, rally: Rally, names: Names) -> None:
@@ -311,10 +326,10 @@ def _check_times(file: LabelFile, rally: Rally, frames: np.ndarray, times: np.nd
 
 def _summary(game: SilverGame) -> str:
     said = f"{len(game.rallies)} rallies, {_counts(game.kinds)}"
-    for names in game.record["names"]:
+    for names in game.names:
         said += (
-            f"; {len(names['run_ids'])} of 4 players matched, "
-            f"{names['agree']} of {names['serves']} serves agree"
+            f"; {len(names.run_id)} of 4 players matched, "
+            f"{names.agree} of {names.serves} serves agree"
         )
     return said
 

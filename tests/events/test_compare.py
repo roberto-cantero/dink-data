@@ -1,12 +1,17 @@
 """`dink events compare`: each camera left out in turn, by group of inputs. All made up."""
 
+from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
 from dinkdata.cli import app
+from dinkdata.contracts.common import PlayerId, load
+from dinkdata.contracts.game_log import EventLog
 from dinkdata.events.compare import STEPS, Score, compare
+from dinkdata.events.spot import Candidate
 from dinkdata.events.train import SpotterConfig, SpotterTrainError
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
 from tests.events.silver import (
@@ -15,12 +20,14 @@ from tests.events.silver import (
     four_player_game,
     four_player_rally,
     record,
+    renamed,
     video_id,
 )
 
 CAMERAS = ("c_5eed00000000000a", "c_5eed00000000000b", "c_5eed00000000000c")
 NETS = CAMERAS[2]
 """The only camera whose rallies have a net touch."""
+CROSSED: dict[PlayerId, PlayerId] = {"p1": "p4", "p2": "p3", "p3": "p1", "p4": "p2"}
 CONFIG = SpotterConfig(run=RUN_ID, rounds=60)
 
 
@@ -30,7 +37,7 @@ def quiet(line: str) -> None:
 
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory) -> Path:
-    """Two games on each camera."""
+    """Two games on each camera, from a run that names every player differently."""
     bucket = SilverBucket(tmp_path_factory.mktemp("bucket"))
     for n in range(6):
         camera = CAMERAS[n % 3]
@@ -38,7 +45,7 @@ def folder(tmp_path_factory) -> Path:
         if camera == NETS:
             others = [four_player_rally(700 + n, server) for server in ("p3", "p2", "p4")]
             game = record([play(SERVE_RETURN_THIRD_NET, seconds=4.0), *others])
-        bucket.game(video_id(n), game, camera_id=camera)
+        bucket.game(video_id(n), renamed(game, CROSSED), camera_id=camera)
         bucket.silver(game.silver_for(video_id(n)))
     return bucket.folder
 
@@ -74,12 +81,33 @@ def test_no_hitter_is_named_before_the_players_are_there(scores):
 
 
 def test_all_cameras_together_count_every_event_once(scores, folder):
+    logs = [load(EventLog, path) for path in folder.glob("labels/silver-events/*/robby/v1.json")]
+    labelled = Counter(e.type for log in logs for r in log.games[0].rallies for e in r.events)
+
+    assert len(logs) == 6
     for step in STEPS:
-        parts = [scores[step, camera] for camera in CAMERAS]
-        whole = scores[step, "all"]
-        assert whole.labelled == {
-            kind: sum(part.labelled[kind] for part in parts) for kind in ("hit", "bounce", "net")
-        }
+        assert scores[step, "all"].labelled == labelled
+        assert scores[step, "all"].known <= labelled["hit"]
+
+
+def test_a_serve_found_a_frame_or_two_early_counts(tmp_path, monkeypatch):
+    """Labels start a rally at its serve, and eval pairs events up to 2 frames apart."""
+    bucket = SilverBucket(tmp_path)
+    for n in range(2):
+        game = record([four_player_rally(n, "p1")])
+        bucket.game(video_id(n), game, camera_id=CAMERAS[n])
+        bucket.silver(game.silver_for(video_id(n)))
+
+    def early(ball, view, wrists):
+        serve = 30 - 1 - 2
+        hit = Candidate(serve, serve / 30, 0.9, 0.0, 0.0, None, None)
+        return [hit, replace(hit, frame=serve - 1)]
+
+    monkeypatch.setattr("dinkdata.events.compare.spot", early)
+
+    rules = next(r.score for r in compare(tmp_path, CONFIG, log=quiet) if r.camera == "all")
+
+    assert rules.paired["hit"] == rules.found["hit"] == 2
 
 
 def test_one_camera_cant_be_left_out(tmp_path):

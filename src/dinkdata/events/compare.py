@@ -11,8 +11,8 @@ would hide what the inputs do. So every candidate that is likely enough for the 
 an event, of its likeliest kind and by its likeliest player. Events pair with the labels' as in
 `dink eval`.
 
-It looks from each labelled serve to the rally's end, where the labels say what happens. A run's
-rally starts earlier, and what the spotter finds before the serve doesn't show here (K20).
+It looks at each labelled rally and 2 frames either side, where eval still pairs an event. A run's
+rally can start earlier, and what the spotter finds there doesn't show here (K20).
 
 Only silver labels of train games are read, as in training, and nothing is written.
 """
@@ -45,8 +45,9 @@ class Score:
     found: Counter[str] = field(default_factory=Counter)
     paired: Counter[str] = field(default_factory=Counter)
     named: int = 0
-    """The paired hits where the spotter names a player."""
+    """The hits of `known` where the spotter names a player."""
     right: int = 0
+    """The hits of `known` where it names the labelled one."""
     known: int = 0
     """The paired hits whose labelled player is matched to one of the run's."""
 
@@ -129,8 +130,8 @@ def _label(step: str) -> str:
 
 def _score(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
     score = Score()
-    for rally, names in game.rallies:
-        inside = [c for c in candidates if rally.start_frame <= c.frame <= rally.end_frame]
+    for (rally, names), (first, last) in zip(game.rallies, game.spans, strict=True):
+        inside = [c for c in candidates if first <= c.frame <= last]
         found = [event for c in inside if (event := _event(c)) is not None]
         pairs = match_events(rally.events, found)
         score.labelled += Counter(e.type for e in rally.events)

@@ -832,12 +832,13 @@ players outside the frame at the serve and partners swapping ids. The appearance
 6. Version 1 (#276, #282) judges every frame of a rally instead of step 1's candidates, and runs only
    when a run names it. Its inputs come in five groups: the ball's motion, whether the tracker saw
    the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if it were on the
-   floor, and the players' wrists. The floor point also gives the side of the net. It is wrong for a
-   ball in the air, so the trees weigh it with the rest and nothing reads it as a position. Players
-   come in order of their distance to the ball, never by name. A second set of trees then judges each
-   player beside a likely hit, and the four results are scaled to sum to 1. A run can name the players
-   differently from the labels, so training first matches them by who serves. `dink events compare`
-   shows what each group adds on cameras left out of training.
+   floor, and the players' wrists. That floor point, and its side of the net, are only the ball's own
+   at a bounce, so the trees weigh them with the rest and nothing reads them as a position. Players
+   come in order of their distance to the ball, never by name. A second set of trees then gives each
+   player seen beside a candidate the probability that they hit it. Players who weren't seen share
+   what is left. A run can name the players differently from the labels, so training first matches
+   them by who serves, and keeps partners together. `dink events compare` shows what each group adds
+   on cameras left out of training.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 
