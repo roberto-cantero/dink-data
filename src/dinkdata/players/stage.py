@@ -35,6 +35,7 @@ from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
 from dinkdata.players.rallies import (
     ServeCall,
+    ball_at_rest,
     build_games,
     mark_colour_unknown,
     mark_no_ball,
@@ -123,7 +124,9 @@ def run_rallies(
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
     ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
-    ball_t = ball.t if use_ball and ball is not None else None
+    ball_t = rest_t = None
+    if use_ball and ball is not None:
+        ball_t, rest_t = ball.t, ball_at_rest(ball, camera.image_size.height)
     times = frames.column("t").to_numpy()
     calls = serve_calls(table, ball)
     if video is None:
@@ -134,7 +137,7 @@ def run_rallies(
     calls = mark_no_ball(calls, ball)
     runs = label_runs(calls)
     played = game_calls(runs)
-    games = build_games(played, times, ball_t, last_t=float(times[-1]))
+    games = build_games(played, times, ball_t, rest_t, last_t=float(times[-1]))
     segments = mode_segments(runs, games, times)
     dropped = len(played) - sum(len(g.rallies) for g in games)
     ball_note = "with" if ball is not None else "without"

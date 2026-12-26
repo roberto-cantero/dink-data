@@ -622,11 +622,12 @@ lasts less than half a second isn't kept. On the 38 dev clips this takes the tra
 were picked on the same clips. Picked with each camera left out in turn, they give the same 0.860.
 The gain is on 3 cameras. In 40 random pieces that a version without the check on places added to
 whole dev games, about 36 were the ball. A head that walks faster than about 1 ft/s where a flight
-ends can still be followed, as before. The rallies stage ends a rally at the last ball it sees, so
-it now ends some later: 70 of 761 dev rallies have both ends within 0.5 s, against 79 without this
-step. An end can move by more than 2 s, because a ball that comes back into view soon after keeps
-the rally going. The share of reel clips that hold the whole rally goes from 0.850 to 0.883, within
-its interval. #223 has to tell a ball at rest from one in play.
+ends can still be followed, as before. When this step was added, the rallies stage ended a rally
+at the last ball it saw, so it ended some later: 70 of 761 dev rallies had both ends within 0.5 s,
+against 79 without this step. An end could move by more than 2 s, because a ball that comes back
+into view soon after kept the rally going. The share of reel clips that hold the whole rally went
+from 0.850 to 0.883, within its interval. Since #223 a rally also ends when the ball comes to rest
+(section 6.6, step 9).
 
 More clips didn't make the tracker better (#221). The same model was trained on half of the 67
 training clips and on all of them, with two seeds each. A seed also picks the half. On the 38 dev
@@ -786,17 +787,20 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    ball after it.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
-   formation's own time when no flight does (#188). From M2 the rule-based end is the last
-   ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
-   interpolated, and above a confidence floor, because the tracker sometimes takes a head or a
-   paddle for the ball (K14). The end never passes the start of the next serve formation, in its
-   game or the next one. Without `ball.parquet`, or with no gap, the rally runs to the next
-   formation. No rally runs longer than 60 s, so a game's last rally ends in the break. Gold
-   ends a rally at the deciding moment and the ball often rolls on in view, so this end is
-   usually late on purpose: every event must fall inside the rally. This end is the one the
-   game log keeps. The events stage doesn't move it (section 6.8, #214). The floor is the ball
-   stage's `REAL_DETECTION_CONF` (section 6.5). The gap is tuned on dev (#188), and the eval table
-   reports both end rules (`dink run --rally-end ball` or `serve`).
+   formation's own time when no flight does (#188). From M2 the rule-based end is the earlier of
+   two moments. One is the last ball detection before a gap of 1.5 s with no ball. The other is
+   0.6 s after the ball comes to rest, which means that every detection in the next 1.8 s stays
+   within 0.11 picture heights, up, down and sideways (#223). Both count only rows that are
+   visible, not interpolated, and above a confidence floor, because the tracker sometimes takes a
+   head or a paddle for the ball (K14). The end never passes the start of the next serve
+   formation, in its game or the next one. Without `ball.parquet`, or when neither moment comes,
+   the rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
+   ends in the break. Gold ends a rally at the deciding moment and the ball often rolls on in
+   view, so this end is more often late than early. This end is the one the game log keeps. The
+   events stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor
+   is the ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are
+   tuned on dev, and the eval table reports both end rules (`dink run --rally-end ball` or
+   `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
