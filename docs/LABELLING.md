@@ -13,7 +13,7 @@ record the decisions.
 | Ball clicks | Train the ball tracker (about 4,000 frames) and measure it (about 1,000 test frames) | 2-second clips | CVAT, from M0 |
 | Foot clicks | Measure foot position error | About 200 test serve frames | Studio |
 | Named foot clicks | Measure whether the reel marker is on the right person | About 200 test rally frames | Studio |
-| Silver | Train the event spotter | About 10 corrected training games in M3, then beta corrections | Studio |
+| Silver | Train the event spotter | About 14 rallies from each of 10 training games in M3, drafted by Claude and reviewed by Robby (ADR 0022), then beta corrections | Studio |
 | Agreement game | Check Claude's drafts and set the hit and bounce targets | One of the 8 test games, labelled by Marti by hand and compared with Robby's reviewed draft | Studio |
 
 Every save goes to a versioned path with the labeller's name, such as

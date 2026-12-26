@@ -24,6 +24,10 @@ labels/ball/{video_id}/{labeller}/v{n}.parquet       ball clicks
 labels/feet/{video_id}/{labeller}/v{n}.parquet       foot clicks (foot_labels contract)
 labels/named_feet/{video_id}/{labeller}/v{n}.parquet named foot clicks (named_foot_labels contract)
 labels/silver/{video_id}/{run_id}/                   patch.json and the patched events.json
+labels/silver-events/{video_id}/{labeller}/v{n}.json checked hits, bounces and net touches for training
+labels/silver-rallies/{video_id}/{labeller}/v{n}.json checked rally labels under silver-events
+labels/silver-drafts/{video_id}/claude/v{n}.json     Claude's drafts of silver-events, never used for training
+labels/silver-drafts/{video_id}/claude/rallies/v{n}.json Claude's drafts of silver-rallies, never used for training
 runs/{run_id}/{video_id}/                            pipeline outputs, run.json with each stage's status, device and seconds, and ball_tracker.txt with the ball tracker version that made ball.parquet
 models/{name}/{version}/                             checkpoint, config, eval results
 models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
@@ -33,6 +37,16 @@ eval/agreement/{video_id}.csv                        agreement between two label
 
 `labels/gold-drafts/` also holds Claude's rally-level drafts, with their player crops, under
 `claude/rallies/` so they never clash with a full-event draft of the same game.
+
+Silver event labels have two homes, because they start in two ways. Eval reads neither.
+
+- `labels/silver/` holds corrections to a pipeline run, from M4's review mode on. Each folder
+  belongs to one run. It keeps the patch and the run's `events.json` with the patch applied, so
+  the labels point back to the model output they correct.
+- `labels/silver-events/`, `labels/silver-rallies/` and `labels/silver-drafts/` hold labels made
+  from the video, with no run behind them. Claude drafts them and a person checks every rally
+  (ADR 0022). They follow the gold folders' layout, with a labeller and a version. Only the first
+  two train.
 
 During M0 to M3, R2 is the shared development store for the games, labels, calibrations and
 models. The prototype's `dink run` never reads R2: it reads models from a local folder. After

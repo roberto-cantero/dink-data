@@ -371,7 +371,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Pretrained, fine-tuning | Already trained on general data, and trained further on ours |
 | Train, dev and test splits | Data to learn from, data to tune choices on, and data used only to report results |
 | Held-out facility, overfitting | A facility used only for testing, and a model that memorises its training data |
-| Gold, silver labels | The answer key a person made or checked, which never trains, and model output corrected by a person, which does |
+| Gold, silver labels | The answer key a person made or checked, which never trains, and model output or Claude's drafts checked by a person, which do |
 | Self-training | A model labels new data and retrains on its confident labels |
 | Confidence | The model's certainty from 0 to 1. It decides review order and which stats ship |
 | Precision, recall, F1 | Of what we found, the share that was right. Of what was there, the share we found. F1 combines both |
@@ -808,18 +808,22 @@ players outside the frame at the serve and partners swapping ids. The appearance
 
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
-1. The spotter proposes candidates and aims to miss fewer than 1% of real events. A candidate
-   is a sharp change of direction, a V-shaped dip in image height, which is typical of a
-   bounce, a jump in speed, the start or end of a track, or a wrist close to the ball.
-2. For each candidate it computes features over 10 frames on each side. These are ball
+1. The spotter proposes candidates and aims to miss fewer than 1% of real events. Version 0
+   proposes a frame where the ball's path changes. In the run `dev-v7-222`, 76% of the 575 gold
+   hits on the 4 full-event dev games have a candidate within 2 frames, and 86% of the 422
+   bounces. The M3 gate asks for a hit F1 of 0.956, which a model that judges only those can't
+   reach. From version 1, the spotter judges every frame of a rally, and the frames where an
+   event is likely become the candidates.
+2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, the side of the net, and heat map strength.
 3. Version 0 uses rules, so a change of direction near a swinging wrist is a hit. Version 1
    uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
    output is the probability of a hit, bounce, net event or nothing, and for hits the
    probability of each player.
-4. Only silver labels train it. In M3, people correct the rule-based version's suggestions on
-   about 10 training games, and beta corrections add more later. Gold games never train.
+4. Only silver labels train it. In M3, Claude drafts about 14 rallies in a row from each of 10
+   training games and Robby reviews every rally (ADR 0022). Beta corrections add more later. Gold
+   games never train.
 5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
    10 frames, perspective bends the path of a ball near the camera by more than a ball width.
    A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
@@ -1086,6 +1090,8 @@ labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/cl
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
+labels/silver-events/{video_id}/{labeller}/v{n}.json, labels/silver-rallies/{video_id}/{labeller}/v{n}.json
+labels/silver-drafts/{video_id}/claude/v{n}.json, labels/silver-drafts/{video_id}/claude/rallies/v{n}.json
 runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv, eval/agreement/{video_id}.csv
@@ -1148,7 +1154,7 @@ side. Frame rate, resolution and size come from the file at fetch time.
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
 | Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
-| Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
+| Silver | Training the event spotter | About 14 rallies from each of 10 training games in M3, drafted by Claude and reviewed by Robby, then beta corrections |
 | Agreement game | Checking Claude's drafts and measuring how far a hand label lands from reviewed gold, the realistic ceiling | One of the 8 test games, `v_642722c65f9a99e5`. Marti labels it by hand without seeing Claude's draft or Robby's reviewed version |
 
 Labels are files that point into the unchanged video by frame and timestamp. That's why exact
@@ -1704,6 +1710,8 @@ review.
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
 | 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Marti labels one drafted test game by hand, and that game is the agreement game, which checks the drafts and sets the hit and bounce targets. If hit or bounce F1 is below 0.95, both owners go through every difference first | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
+| 46 | In M3, Claude drafts the event spotter's first training labels from the video and Robby reviews every rally | The rule-based spotter finds about 1 in 4 hits on dev, so correcting its output means marking most of a rally by hand. ADR 0022 |
+| 47 | The learned spotter judges every frame of a rally instead of only version 0's candidates | In `dev-v7-222`, 24% of gold hits on dev have no version 0 candidate within 2 frames |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
