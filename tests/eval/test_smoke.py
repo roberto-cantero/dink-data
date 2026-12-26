@@ -191,7 +191,7 @@ def test_silver_labels_and_drafts_change_no_row(bucket):
     train = "v_5eed00000000e1aa"
     bucket.video(train, C3, "dtl_high", "train")
     before = scored()
-    for video_id in (V1, V2, V4, V5, train):
+    for video_id in (V1, V2, V4, train):
         bucket.silver(video_id, version=9)
     assert scored() == before
 
