@@ -6,10 +6,11 @@ served, which matches its player names to the labels' (`dinkdata.events.names`).
 are read. A game of another split stops the training before its labels are opened, because dev,
 test and gold measure and never train.
 
-Labellers mark a rally from its start to its end and nothing outside it, so only those frames
-teach. A frame outside is unknown, not "nothing". So is a frame within `NEAR_FRAMES` of an event,
-because a label can be that far off and eval still counts it. Rallies nobody has reviewed are left
-out.
+Labellers mark a rally from its serve to its end and nothing outside it. So the frames of a rally
+teach, and the `BEFORE_SERVE` frames before its serve teach "nothing": a run's rally can start
+early, and a server holding the ball looks much like one hitting it (K20). Any other frame outside
+is unknown, not "nothing". So is a frame within `NEAR_FRAMES` of an event, because a label can be
+that far off and eval still counts it. Rallies nobody has reviewed are left out.
 
 `models/spotter/{version}/` gets `model.pkl` and `training.json`, which records the settings, the
 seed, each game's label file, camera, ball tracker and matched names, the inputs, the commit and
@@ -41,6 +42,7 @@ from dinkdata.events.inputs import (
     GROUPS,
     HITTER_NAMES,
     INPUT_NAMES,
+    REACH,
     FrameInputs,
     Group,
     frame_inputs,
@@ -70,6 +72,10 @@ LABELS = "labels/silver-events"
 NEAR_FRAMES = MAX_GAP_FRAMES
 """Frames on each side of an event that count neither as the event nor as "nothing", the gap eval
 allows."""
+BEFORE_SERVE = REACH
+"""Frames before a labelled serve that count as "nothing", as many as the inputs of the serve look
+back. The bounce of a drop serve can be among them. It isn't an event of the rally, so finding it
+would be wrong too."""
 UNKNOWN = -1
 
 
@@ -135,8 +141,12 @@ class SilverGame:
 
     @property
     def spans(self) -> list[Span]:
-        """Each rally, and the frames beside it where eval still pairs its first or last event."""
-        return [(r.start_frame - NEAR_FRAMES, r.end_frame + NEAR_FRAMES) for r, _ in self.rallies]
+        """The frames of each rally that the labels can judge: those that teach, and those where
+        eval still pairs its first or last event."""
+        return [
+            (min(_first_taught(r), r.start_frame - NEAR_FRAMES), r.end_frame + NEAR_FRAMES)
+            for r, _ in self.rallies
+        ]
 
 
 def read_games(
@@ -300,8 +310,18 @@ def _mark_hitters(hitters: np.ndarray, frames: np.ndarray, rally: Rally, names: 
             hitters[np.abs(frames - event.frame) <= NEAR_FRAMES] = player
 
 
+def _first_taught(rally: Rally) -> int:
+    """The first frame that teaches: `BEFORE_SERVE` before the serve, or the rally's start when its
+    first mark isn't a hit, because then the serve may be in the frames before it."""
+    served = bool(rally.events) and rally.events[0].type == "hit"
+    return rally.start_frame - BEFORE_SERVE if served else rally.start_frame
+
+
 def _mark(kinds: np.ndarray, frames: np.ndarray, rally: Rally) -> None:
-    """Set the kind of each frame of `rally` that teaches."""
+    """Set the kind of each frame that `rally` teaches. A frame before the serve that another rally
+    has marked keeps its kind."""
+    before = (frames >= _first_taught(rally)) & (frames < rally.start_frame)
+    kinds[before & (kinds == UNKNOWN)] = KINDS.index("nothing")
     kinds[(frames >= rally.start_frame) & (frames <= rally.end_frame)] = KINDS.index("nothing")
     for event in rally.events:
         kinds[np.abs(frames - event.frame) <= NEAR_FRAMES] = UNKNOWN

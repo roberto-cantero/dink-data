@@ -1,7 +1,6 @@
 """`dink events compare`: each camera left out in turn, by group of inputs. All made up."""
 
 from collections import Counter
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,6 +9,7 @@ from typer.testing import CliRunner
 from dinkdata.cli import app
 from dinkdata.contracts.common import PlayerId, load
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.tables import column
 from dinkdata.events.compare import STEPS, Score, compare
 from dinkdata.events.spot import Candidate
 from dinkdata.events.train import SpotterConfig, SpotterTrainError
@@ -90,24 +90,36 @@ def test_all_cameras_together_count_every_event_once(scores, folder):
         assert scores[step, "all"].known <= labelled["hit"]
 
 
-def test_a_serve_found_a_frame_or_two_early_counts(tmp_path, monkeypatch):
-    """Labels start a rally at its serve, and eval pairs events up to 2 frames apart."""
-    bucket = SilverBucket(tmp_path)
+def rules_that_find(folder: Path, monkeypatch, *before: int) -> Score:
+    """The rules' score on two games of one rally, when all they find is a hit this many frames
+    before the serve, for each of `before`."""
+    bucket = SilverBucket(folder)
+    hits = []
     for n in range(2):
         game = record([four_player_rally(n, "p1")])
         bucket.game(video_id(n), game, camera_id=CAMERAS[n])
         bucket.silver(game.silver_for(video_id(n)))
+        times = column(game.ball, "t")
+        frames = [game.silver.games[0].rallies[0].start_frame - k for k in before]
+        hits.append([Candidate(f, float(times[f]), 0.9, 0.0, 0.0, None, None) for f in frames])
+    found = iter(hits)
+    monkeypatch.setattr("dinkdata.events.compare.spot", lambda ball, view, wrists: next(found))
+    rows = compare(folder, CONFIG, log=quiet)
+    return next(r.score for r in rows if r.camera == "all")
 
-    def early(ball, view, wrists):
-        serve = 30 - 1 - 2
-        hit = Candidate(serve, serve / 30, 0.9, 0.0, 0.0, None, None)
-        return [hit, replace(hit, frame=serve - 1)]
 
-    monkeypatch.setattr("dinkdata.events.compare.spot", early)
+def test_a_serve_found_2_frames_early_counts(tmp_path, monkeypatch):
+    """Labels start a rally at its serve, and eval pairs events up to 2 frames apart."""
+    rules = rules_that_find(tmp_path, monkeypatch, 2)
 
-    rules = next(r.score for r in compare(tmp_path, CONFIG, log=quiet) if r.camera == "all")
+    assert (rules.found["hit"], rules.paired["hit"]) == (2, 2)
 
-    assert rules.paired["hit"] == rules.found["hit"] == 2
+
+def test_a_hit_found_up_to_10_frames_before_the_serve_is_a_false_one(tmp_path, monkeypatch):
+    """Further back the labels say nothing, so the one 12 frames before doesn't count."""
+    rules = rules_that_find(tmp_path, monkeypatch, 12, 9)
+
+    assert (rules.found["hit"], rules.paired["hit"]) == (2, 0)
 
 
 def test_one_camera_cant_be_left_out(tmp_path):

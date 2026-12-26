@@ -14,7 +14,8 @@ from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
 from dinkdata.events.trained import SpotterModelError, load_spotter
 from dinkdata.events.view import CourtView
-from tests.events.rallies import write_run
+from dinkdata.events.wrists import Wrists
+from tests.events.rallies import Played, write_run
 from tests.events.silver import (
     RUN_ID,
     SilverBucket,
@@ -42,10 +43,7 @@ def bucket(tmp_path_factory) -> SilverBucket:
 
 @pytest.fixture(scope="module")
 def model(bucket) -> Path:
-    """A spotter of the ball's motion alone. With the players it also needs rallies where all four
-    hit, which these don't have, so test_trained_players.py covers that one. Trained on these it
-    calls a hit 5 frames before one serve (K20)."""
-    return train(bucket.folder, "v1", SpotterConfig(run=RUN_ID, inputs=["motion"]), log=quiet)
+    return train(bucket.folder, "v1", SpotterConfig(run=RUN_ID), log=quiet)
 
 
 @pytest.mark.parametrize("seed", UNSEEN)
@@ -72,7 +70,7 @@ def test_only_a_ball_that_was_seen_or_that_two_curves_meet_at_gets_a_place(model
     rally = played.log.games[0].rallies[0]
 
     found = load_spotter(model).spot(
-        played.ball, view, None, [(rally.start_frame, rally.end_frame)]
+        played.ball, view, Wrists(played.players), [(rally.start_frame, rally.end_frame)]
     )
 
     serve, returned = (
@@ -134,28 +132,44 @@ def test_the_record_names_what_made_the_model(tmp_path):
     assert record["commit"]
 
 
-def test_only_frames_inside_a_rally_and_away_from_its_events_teach_nothing(tmp_path):
-    played = made_up_rally(0)
-    bucket = SilverBucket(tmp_path)
+def frames_taught(folder: Path, log: EventLog, played: Played) -> dict[str, int]:
+    bucket = SilverBucket(folder)
     bucket.game(video_id(0), played)
-    log = silver_log(played, video_id(0))
     bucket.silver(log)
+    return record_of(train(folder, "v1", QUICK, log=quiet))["frames"]
 
-    record = record_of(train(tmp_path, "v1", QUICK, log=quiet))
 
+def test_nothing_is_taught_by_a_rally_and_the_10_frames_before_its_serve_away_from_events(tmp_path):
+    played = made_up_rally(0)
+    log = silver_log(played, video_id(0))
     rally = log.games[0].rallies[0]
     events = [e.frame for e in rally.events]
     empty = [
         f
-        for f in range(rally.start_frame, rally.end_frame + 1)
+        for f in range(rally.start_frame - 10, rally.end_frame + 1)
         if min(abs(f - e) for e in events) > NEAR
     ]
-    assert record["frames"] == {
+
+    assert frames_taught(tmp_path, log, played) == {
         "nothing": len(empty),
         "hit": len(played.truth.hits),
         "bounce": len(played.truth.bounces),
         "net": 0,
     }
+
+
+def test_the_frames_before_a_rally_with_no_serve_marked_stay_unknown(tmp_path):
+    """Its first mark is a bounce, so the serve could be in those frames."""
+    played = made_up_rally(0)
+    log = silver_log(played, video_id(0))
+    rally = log.games[0].rallies[0]
+    served = frames_taught(tmp_path / "served", log, played)
+    log.games[0].rallies[0] = rally.model_copy(update={"events": rally.events[1:]})
+
+    unserved = frames_taught(tmp_path / "unserved", log, played)
+
+    # The 8 frames before the serve go, and the serve and the 2 after it now count as nothing.
+    assert unserved["nothing"] == served["nothing"] - 8 + 3
 
 
 def test_the_latest_version_by_robby_is_read_and_unreviewed_rallies_are_left_out(tmp_path):

@@ -237,8 +237,9 @@ uv run dink events train --version v1 --run <silver_run>
 ```
 
 - The version is a new name, such as `v1`. A finished version is never replaced.
-- It reads the latest labels of each game and only the rallies marked as reviewed. It stops at a
-  game that isn't in the train split, before it opens that game's labels.
+- It reads the latest labels of each game and only the rallies marked as reviewed. The 10 frames
+  before each labelled serve count as "nothing", so it learns not to find a hit there (K20). It
+  stops at a game that isn't in the train split, before it opens that game's labels.
 - It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
   with the settings, the seed, each game's label file, camera, ball tracker and matched names, the commit and
   the scikit-learn version. The same labels, run files, settings and seed give the same model.
@@ -279,8 +280,8 @@ uv run dink run <video_id> --run-id <run_id> --spotter v1
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
 - Without `players.parquet` the trained spotter names no hitter, and without a calibration it has no
   `court` inputs. It runs either way.
-- Nobody has scored the trained spotter on real games yet (#283), and it can find a hit just before
-  the serve (K20). Don't use such a run for player stats or reels.
+- Nobody has scored the trained spotter on real games yet (#283). Don't use such a run for player
+  stats or reels.
 
 ## The pod template
 

@@ -11,8 +11,9 @@ would hide what the inputs do. So every candidate that is likely enough for the 
 an event, of its likeliest kind and by its likeliest player. Events pair with the labels' as in
 `dink eval`.
 
-It looks at each labelled rally and 2 frames either side, where eval still pairs an event. A run's
-rally can start earlier, and what the spotter finds there doesn't show here (K20).
+It looks at each labelled rally, the 10 frames before its serve and 2 frames after its end. An event
+found before the serve is a false one (K20). A run's rally can start earlier still, and what the
+spotter finds there doesn't show here.
 
 Only silver labels of train games are read, as in training, and nothing is written.
 """

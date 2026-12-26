@@ -837,7 +837,8 @@ players outside the frame at the serve and partners swapping ids. The appearance
    come in order of their distance to the ball, never by name. A second set of trees then gives each
    player seen beside a candidate the probability that they hit it. Players who weren't seen share
    what is left. A run can name the players differently from the labels, so training first matches
-   them by who serves, and keeps partners together. `dink events compare` shows what each group adds
+   them by who serves, and keeps partners together. The frames of a labelled rally teach, and so do
+   the 10 before its serve, as "nothing" (K20). `dink events compare` shows what each group adds
    on cameras left out of training.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
