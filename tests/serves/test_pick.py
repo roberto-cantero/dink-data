@@ -88,6 +88,9 @@ SETTLED, PARTNER_NEXT, CANT_TELL, LAST = GAME = game(
 )
 
 
+NEXT = rally(2, 20, "p3", "right", None, TEAM_CONF)
+
+
 def pick(
     here: Rally, after: Rally | None, team: Team | None, conf: float, rule: WinnerRule
 ) -> Winner:
@@ -182,10 +185,32 @@ def test_a_disagreement_on_a_clearly_settled_rally_goes_to_the_side_that_goes_fi
 
 
 @BOTH_ORDERS
-def test_a_sure_ball_beats_the_serves_when_the_partner_serves_next(rule):
-    winner = pick(PARTNER_NEXT, CANT_TELL, "B", 0.8, rule)
+@pytest.mark.parametrize("ball_conf", [0.2, 0.55, 0.8])
+def test_the_ball_decides_when_the_partner_serves_next_even_when_unsure(rule, ball_conf):
+    """The serves can't tell there, so their guess from the rules never beats the ball."""
+    winner = pick(PARTNER_NEXT, CANT_TELL, "B", ball_conf, rule)
     assert picked(winner) == ("B", "ball")
-    assert winner.conf == pytest.approx(0.8 * 0.5)
+    assert winner.conf == pytest.approx(min(ball_conf, 0.5) * 0.5)
+
+
+@BOTH_ORDERS
+@pytest.mark.parametrize("unknown", [0, 1])
+def test_the_ball_decides_when_the_same_team_serves_next_and_a_server_is_unknown(rule, unknown):
+    """The next serve may be the partner's, so the serves can't tell here either."""
+    confs = [0.9, 0.9]
+    confs[unknown] = 0.3
+    here, after = game(
+        rally(1, 0, "p1", "right", "A", RULES_CONF, serve_conf=confs[0]),
+        rally(2, 20, "p1", "left", None, TEAM_CONF, serve_conf=confs[1]),
+    )
+    assert picked(pick(here, after, "B", 0.2, rule)) == ("B", "ball")
+
+
+@BOTH_ORDERS
+def test_an_unsure_ball_loses_to_a_settled_rally_even_when_the_serving_team_is_doubtful(rule):
+    """The rally's conf is low because of the team, but the next serve still settles it."""
+    here, after = game(rally(1, 0, "p1", "right", "B", 0.4), NEXT)
+    assert picked(pick(here, after, "A", 0.2, rule)) == ("B", "next_serve")
 
 
 @BOTH_ORDERS
@@ -200,17 +225,23 @@ def test_a_ball_at_exactly_its_threshold_is_sure():
 
 
 @BOTH_ORDERS
+@pytest.mark.parametrize("next_server", ["p3", "p2"], ids=["settled", "partner_next"])
 @pytest.mark.parametrize("here_conf", [0.3, RULES_CONF, SETTLED_CONF])
-@pytest.mark.parametrize("ball_conf", [0.5, 0.8, 0.95])
-def test_a_ball_at_half_or_more_that_disagrees_puts_the_rally_under_half(
-    rule, here_conf, ball_conf
-):
+@pytest.mark.parametrize("ball_conf", [0.05, 0.5, 0.8, 0.95, 1.0])
+def test_a_disagreement_always_lowers_the_conf(rule, next_server, here_conf, ball_conf):
+    """A ball at 0.5 or more also puts the rally under 0.5."""
     here, after = game(
-        rally(1, 0, "p1", "right", "B", here_conf), rally(2, 20, "p3", "right", None, TEAM_CONF)
+        rally(1, 0, "p1", "right", "B", here_conf),
+        rally(2, 20, next_server, "right", None, TEAM_CONF),
     )
     conf = pick(here, after, "A", ball_conf, rule).conf
-    assert conf < 0.5
-    assert conf <= here_conf
+    assert conf < here_conf
+    assert ball_conf < 0.5 or conf < 0.5
+
+
+def test_a_ball_that_decides_counts_for_no_more_than_the_rally_did():
+    here, after = game(rally(1, 0, "p1", "right", "B", 0.3), NEXT)
+    assert pick(here, after, "A", 0.95, BALL_FIRST).conf == pytest.approx(0.3 * 0.7)
 
 
 # What the serves settle clearly. Only then do they go before a sure ball that disagrees.
@@ -219,9 +250,6 @@ def test_a_ball_at_half_or_more_that_disagrees_puts_the_rally_under_half(
 def source_against_a_sure_ball(*rallies: dict) -> str | None:
     here, after = game(*rallies)
     return pick(here, after, "A", 0.8, SERVES_FIRST).source
-
-
-NEXT = rally(2, 20, "p3", "right", None, TEAM_CONF)
 
 
 def test_the_serves_go_first_up_to_the_longest_clear_gap():

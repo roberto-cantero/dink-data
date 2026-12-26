@@ -439,8 +439,8 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower `conf`
-and set the winner when the ball winner passes its threshold (section 6.8). Highlights runs
+events and end reasons, and keeps each rally's start and end (#214). From M3 it also writes the
+winner, its source and the `conf` that `pick_winner` gives each rally (6.9). Highlights runs
 last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
@@ -896,9 +896,13 @@ players often lose track of side-out scoring.
    `dinkdata.serves.pick` (Marti) picks between them, and the events stage calls it.
    - If only one side has an answer, that side decides. If neither has one, the winner stays
      unknown.
-   - If both have one, the ball decides when its confidence reaches a threshold, and the serves
-     decide otherwise. A setting can let the serves go before a sure ball on rallies they settle
-     clearly. Dev numbers choose that setting, the threshold and the longest gap below (#272).
+   - If both have one and the next serve doesn't settle the rally, the ball decides, however
+     unsure it is. That is when the partner serves next, or the same team does and a server is
+     unknown.
+   - If both have one and the next serve settles the rally, the ball decides when its confidence
+     reaches a threshold, and the serves decide otherwise. A setting can let the serves go before
+     a sure ball on rallies they settle clearly. Dev numbers choose that setting, the threshold
+     and the longest gap below (#272).
    - The serves settle a rally clearly when the other team or the same server serves next, both
      servers are known, the rally's `conf` is above 0.5, and the next serve comes soon after the
      rally ends. A long gap may hide a missed serve. All of this comes from the run, never from
@@ -906,9 +910,14 @@ players often lose track of side-out scoring.
    - Agreement never lowers the rally's `conf`. It can raise it to the ball's confidence, but no
      higher than `serve.conf`, because the ball can't confirm the serving team. `serve.conf` is how
      sure the server is. It stands in for the team's confidence, which `events.json` doesn't keep.
-   - A disagreement lowers it to the picked side's confidence times one minus the other side's.
-     So 0.9 against 0.8 gives 0.18, and 0.9 against a weak 0.2 gives 0.72. When only the ball has
-     an answer, the rally takes the lower of its own `conf` and the ball's.
+   - A ball that decides counts for no more than the rally's own `conf`. When only the ball has an
+     answer, the rally takes the lower of the two.
+   - A disagreement always lowers the rally's `conf`, to the picked side's confidence times one
+     minus the other side's. Serves at 0.9 that win against a ball at 0.8 give 0.18, and against a
+     weak ball at 0.2 they give 0.72. A ball at 0.95 that wins against a rally at 0.3 counts as
+     0.3, so it gives 0.21. Only a ball at 0 changes nothing.
+   - The events stage keeps the serves' original answer. A second run that picked from its own
+     output could lower `conf` twice or change the winner.
 4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
    reset their formation for a first serve from the right. The replay's guess at a game end
    is only a hint. A game has an id, a start, an end and its rallies, and no target, winner or
