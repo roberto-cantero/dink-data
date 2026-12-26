@@ -251,8 +251,13 @@ DinkData scores every rally for each player and keeps the best ones. The v1 rule
 | A rally the player's team won on that player's serve | Medium | M2, from the rally winner |
 | The final rally of the game | Bonus | M2 |
 | A winner hit by the player | High | M3, from hitter attribution |
-| An ace: the player's serve that the receiver didn't return | High | M3 |
+| An ace: a winner whose last shot is the player's serve | High | M3 |
 | A long dink exchange | Medium | Later, once dinks exist |
+
+A winner in a reel is a winner in the stats. Reels ask the stat code's `judge_winner`, so the reel
+and the report agree. A serve the receiver's paddle touches isn't an ace, because a shot an
+opponent's paddle touched isn't a winner (`docs/STATS.md`). When the stat code can't judge the
+shot, the clip gets no winner or ace reason.
 
 A reel holds the top-scoring clips in time order, about 5 to 8 clips and 30 to 90 seconds in
 total. Each clip starts about 1 second before the serve and ends about 1.5 seconds after the
@@ -267,7 +272,10 @@ cuts without re-encoding can only start on keyframes.
 A reel is good if every clip contains the whole rally, the player appears in every clip and
 the marker sits on the right person. Beta players also rate their reels. The eval command
 checks clip boundaries against the rally gold labels, and the marker against named foot clicks,
-as section 10 describes.
+as section 10 describes. It checks winner and ace clips against full-event gold: how many are
+right, how many of gold's winners and aces the reels show, and how many clips contain the whole
+rally. At least 90% should be right, provisionally. Both owners confirm that target after the
+first dev result.
 
 ### 3.4 Accuracy, coverage and review
 
@@ -1253,7 +1261,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
 | GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
