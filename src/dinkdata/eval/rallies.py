@@ -87,8 +87,8 @@ class RallyGame:
 
 @dataclass(frozen=True)
 class RallyVideo:
-    """A video with rally or event gold. `outside` is its unpaired run rallies outside every
-    gold game."""
+    """A video with rally or event gold. `outside` is its run rallies outside every gold game that
+    are in no `rally_pairs`. One can still be in `serve_pairs`."""
 
     video: VideoInputs
     games: list[RallyGame]
@@ -130,7 +130,8 @@ def team_choices(eval_set: EvalSet) -> dict[str, TeamChoice]:
 
 
 def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
-    """Pair over the whole video, then split the unpaired run rallies by gold game.
+    """Pair over the whole video, then split the run rallies in no `rally_pairs` by gold game.
+    "Unpaired" below means those.
 
     Event gold and rally gold number their rallies separately, so pairs go to their game by the
     gold rally itself, not by its id. Unpaired run rallies inside a left-out game are dropped, as
@@ -153,9 +154,17 @@ def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
     for source, game in games:
         inside, unpaired = split_by_spans(unpaired, [TimeSpan(game.start_t, game.end_t)], times)
         in_game = _pairs_in(game, rally_pairs)
-        run_rallies = [r for _, r in in_game] + inside
-        served = _pairs_in(game, serve_pairs)
-        scored.append(RallyGame(video, source, game, run_rallies, in_game, served, teams))
+        scored.append(
+            RallyGame(
+                video,
+                source,
+                game,
+                run=[r for _, r in in_game] + inside,
+                rally_pairs=in_game,
+                serve_pairs=_pairs_in(game, serve_pairs),
+                teams=teams,
+            )
+        )
     _, outside = split_by_spans(unpaired, _unfinished_spans(video), times)
     return RallyVideo(video, scored, outside, teams)
 

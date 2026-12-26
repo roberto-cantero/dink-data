@@ -25,6 +25,7 @@ The prototype's problems are summarised in ADR 0001.
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
+| K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -204,9 +205,9 @@ The prototype's problems are summarised in ADR 0001.
 
 - Where: `src/dinkdata/players/rallies.py`, `rally_end` without `ball.parquet`
 - What: without a ball track a rally runs to the next serve formation, which starts about 20 s
-  after the gold end on the dev run. The eval pairs a rally only when its start and end are both
-  within 0.5 s, so 1 of 44 pairs, and every row over paired rallies (serve states, winners,
-  partner identity, and before #192 clips with the whole rally) is scored on that one rally. Since
+  after the gold end on the dev run. The eval paired a rally only when its start and end were both
+  within 0.5 s, so 1 of 44 paired, and every row over paired rallies (serve states, winners,
+  partner identity, and before #192 clips with the whole rally) was scored on that one rally. Since
   #254 the serve state, winner and partner identity rows pair by serve time within 3 s, so a late
   end no longer takes a rally out of them. The rally rows still need both ends.
 - Fix: the ball-gap end (DESIGN 6.6 step 9) once the ball stage writes `ball.parquet`.
@@ -422,6 +423,17 @@ Three more limits of v0, to follow up after #156:
   failed.
 - Fix: fixed in #243. The copy compares size and hash with `--checksum`, a second step checks
   that no backed-up file is missing or changed, and the log cuts out the paths.
+
+## K18 · Gold serve times are often late
+
+- Where: the rally gold in `labels/gold-rallies/`
+- What: in 48 serves from 6 dev games, the gold start is a median 0.48 s after the paddle hits the
+  ball, and 23 of the 48 are more than 0.5 s off (#224). The median delay runs from 0.11 to 0.88 s
+  by game, and diagonal cameras have the longest. So a serve the run times right can count as
+  missed in the rally rows and in `serves_found_within_0_5s`.
+- Fix: since #254 the rows that judge a rally's server or winner pair by serve time within 3 s, so
+  late gold no longer takes rallies out of them. Both owners agreed on #224 to leave the gold times
+  as they are, so the 0.5 s rows still have the problem.
 
 ## Entry format
 

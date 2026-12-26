@@ -116,8 +116,9 @@ the rows that judge a server or a winner, and to leave the gold and the gate tar
 | Game-boundary rows | None. Games pair by overlap |
 
 - Both pairings cover the whole video before the gold game limit. Each rally pairs at most once,
-  and among the possible pairings eval keeps the most pairs, then the smallest total gap. So an
-  extra serve near a real one stays unpaired when the real one is nearer to gold.
+  and among the possible pairings eval keeps the most pairs, then the smallest total gap. An extra
+  serve near a real one stays unpaired when the real one is nearer to gold, unless using it lets
+  another gold serve pair.
 - In the serve-state, partner identity and rally-winner sections, a matched rally is one paired by
   its serve.
 - `dink eval agreement` pairs two labellers' rallies the same way for its rally and rally-winner
@@ -135,7 +136,7 @@ the two teams have the same names.
 - Each recording takes one of two namings of the run's teams: as named, or with A and B swapped. A
   swap trades p1 with p3, p2 with p4 and winner A with winner B. It never swaps partners.
 - Eval takes the naming whose serving team agrees with gold on more of the recording's matched
-  rallies, paired by serve within 3 seconds. A tie, or a recording with no matched rally, stays as
+  rallies, paired by serve. A tie, or a recording with no matched rally, stays as
   named.
 - The choice reads only the serving team. It never reads rally winners, because the rally-winner
   gate reads rows that use the choice.
@@ -256,8 +257,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 
 ## Rally-winner rows
 
-- The rows use the rallies paired by serve within 3 seconds, whatever their ends (see Rally
-  pairing). Only gold rallies of a scored gold game count, and a video with no `events.json` is
+- The rows use the rallies paired by serve (see Rally pairing). Only gold rallies of a scored gold game count, and a video with no `events.json` is
   left out.
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the

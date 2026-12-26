@@ -22,7 +22,7 @@ R = TypeVar("R", bound=Timed)
 T = TypeVar("T")
 
 MAX_RALLY_GAP_S = 0.5
-"""A rally matches when its start and its end are both at most this far from gold's."""
+"""The rally rows pair a rally when its start and its end are both at most this far from gold's."""
 MAX_SERVE_GAP_S = 3.0
 """A run serve pairs with a gold serve when they are at most this far apart. Gold serve times are
 often about 0.5 s late, so the rows that judge a rally's server or winner use this gap."""
