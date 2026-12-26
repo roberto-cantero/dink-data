@@ -74,8 +74,9 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
   Matching comes before the gold game limit: a run event that matches a gold event counts even
   if it falls just outside the gold game, as a first serve found 1 frame early does. Only
   unmatched run events outside every gold game are left out.
-- Gold bounces include a wall, fence or ledge touch after the ball landed in, which labellers
-  mark with X (docs/LABELLING.md). The bounce rows count it like any bounce.
+- Gold bounces include the wall, fence or ledge touch that ends a rally, whether the ball landed
+  in first or not. Labellers mark it with X (docs/LABELLING.md). The bounce rows count it like
+  any bounce.
 - Rallies pair with gold in two ways, both one to one and by time. The rally rows pair a rally
   when its start and its end are both within 0.5 seconds. The rows that judge a rally's server
   or winner pair it when its serve is within 3 seconds, whatever its end is (see Rally pairing).
