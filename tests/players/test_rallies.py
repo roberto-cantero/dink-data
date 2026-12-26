@@ -6,8 +6,11 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from dinkdata.players.flights import Flight
 from dinkdata.players.game_mode import label_runs
 from dinkdata.players.rallies import (
+    DOUBT_CONF,
+    DOUBT_GAP_S,
     MAX_RALLY_S,
     NO_BALL_S,
     REST_LAG_S,
@@ -547,6 +550,53 @@ def test_a_dropped_serve_no_longer_decides_the_winner_before_it():
     assert build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "B"
     marked = mark_no_ball(calls, ball)
     assert build_games(marked, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "A"
+
+
+def trips(*starts: float) -> list[Flight]:
+    """The ball going over the net from the back of the court at these times."""
+    return [Flight(start_t=t, cross_t=t + 0.5, half="near", x=15.0) for t in starts]
+
+
+def first_rally(next_t: float, flights: list[Flight] | None):
+    """The rally served at 10 s, whose ball is last seen at 18 s, with a next serve at `next_t`."""
+    calls = [call(10.0, "p1"), call(next_t, "p3")]
+    ball = ball_at((10, 18), (next_t, next_t + 8)).t
+    return build_games(calls, TIMES, ball, last_t=599.9, flights=flights)[0].rallies[0]
+
+
+def test_play_in_a_long_gap_makes_the_winner_doubtful_and_keeps_it():
+    """Two trips over the net after the rally ended: the run missed a serve there."""
+    doubtful = first_rally(50.0, trips(25.0, 27.0))
+    assert doubtful.end_t == pytest.approx(18.0)
+    assert doubtful.winner_team == "B"
+    assert doubtful.winner_source == "next_serve"
+    assert doubtful.conf == pytest.approx(DOUBT_CONF)
+    assert DOUBT_CONF < 0.5
+
+
+def test_a_long_gap_without_play_keeps_the_winners_confidence():
+    """One ball over the net is often someone passing it to the server."""
+    sure = first_rally(50.0, [])
+    assert first_rally(50.0, trips(25.0)) == sure
+    assert first_rally(50.0, None) == sure
+    assert sure.conf > 0.5
+
+
+def test_play_in_a_short_gap_keeps_the_winners_confidence():
+    next_t = 18.0 + DOUBT_GAP_S - 1
+    assert first_rally(next_t, trips(20.0, 22.0)).conf > 0.5
+
+
+def test_the_rallys_own_flights_and_the_next_serves_dont_make_it_doubtful():
+    assert first_rally(50.0, trips(11.0, 13.0, 15.0, 47.0, 50.0)).conf > 0.5
+
+
+def test_a_rally_with_no_winner_isnt_marked():
+    calls = [call(10.0, "p1", team_conf=0.8)]
+    ball = ball_at((10, 18)).t
+    (game,) = build_games(calls, TIMES, ball, last_t=599.9, flights=trips(25.0, 27.0))
+    assert game.rallies[0].winner_team is None
+    assert game.rallies[0].conf == pytest.approx(0.8)
 
 
 HEIGHT = 1000
