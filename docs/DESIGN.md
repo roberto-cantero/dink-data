@@ -929,8 +929,8 @@ a few of these. DinkData treats this as normal, in three ways.
    No report, stat or reel shows the score, games won, points scored, rallies won or rule
    deviations.
 2. **Rally winners come from local evidence.** The next-serve hint looks only at the next
-   serve, and the ball decides when it is confident, so one mistake by the players changes at
-   most one rally.
+   serve, and from M3 `pick_winner` (6.9) weighs it against the ball, so one mistake by the
+   players changes at most one rally.
 3. **Gold labels record what was played.** The rally labeller replays the score and flags
    rallies where the serves break the rules, and the labeller marks each rule deviation in
    `rallies.json`. The labeller marks every rally's winner by hand, so the replay checks the
