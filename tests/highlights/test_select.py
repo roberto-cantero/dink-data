@@ -300,7 +300,8 @@ def test_a_double_bounce_is_a_winner_even_when_the_bounce_has_no_position():
     assert "winner" in reasons_of(game_with_shots(*shots, end="double_bounce"))["p2"]
 
 
-def test_a_replayed_rally_gives_no_winner():
+def test_a_replay_is_never_picked_with_winners_on():
+    """A replay has no `winner_team` (the contract), so only its long rally could pick it."""
     events = game_with_shots(*WINNER, winner=None)
     events.games[0].rallies[0].replay = True
     assert not reasons_of(events)
