@@ -8,6 +8,7 @@ from dinkdata.eval.rallies import (
     score_rallies,
     score_serve_states,
     swap_notes,
+    team_choices,
     unfinished_notes,
 )
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
@@ -54,7 +55,6 @@ def test_a_rally_whose_end_is_off_is_both_missed_and_extra():
     assert got["start_and_end_within_0_5s"] == (0.5, 2)
     assert got["missed_rallies"] == (1, 2)
     assert got["extra_rallies"] == (1, 2)
-    assert got["server_accuracy"] == (1, 1)
 
 
 def test_a_run_rally_outside_every_gold_game_is_counted_apart_never_as_extra():
@@ -184,10 +184,11 @@ def test_rallies_with_the_same_id_in_event_and_rally_gold_stay_in_their_own_game
     rallies = rally_labels(V1, [at(100, 108, "p3")])
     run = event_log(V1, [at(10, 18)], [at(100, 108, "p4")])
     games = rally_games(eval_set(video(1, run=run, events=events, rallies=rallies)))
-    assert [(g.source, [(a.id, b.id) for a, b in g.pairs]) for g in games] == [
+    assert [(g.source, [(a.id, b.id) for a, b in g.rally_pairs]) for g in games] == [
         ("gold-events", [("g1_r1", "g1_r1")]),
         ("gold-rallies", [("g1_r1", "g2_r1")]),
     ]
+    assert [g.serve_pairs for g in games] == [g.rally_pairs for g in games]
     got = scored(video(1, run=run, events=events, rallies=rallies))
     assert got["server_accuracy"] == (0.5, 2)
 
@@ -222,6 +223,56 @@ def test_a_run_rally_in_the_part_of_a_rally_gold_game_that_event_gold_left_uncov
     got = scored(video(1, run=run, events=events, rallies=rallies))
     assert got["extra_rallies"] == (0, 1)
     assert got["outside_gold_games"] == (1, 1)
+
+
+# The serve-state rows pair rallies by serve time within 3 s, and the rally rows don't
+
+
+def test_a_late_gold_start_leaves_the_rally_missed_but_its_server_judged():
+    # Gold starts 0.9 s after the hit, which the run times right.
+    gold = rally_labels(V1, [at(10.9, 18), at(20.9, 28, "p3", "left")])
+    run = event_log(V1, [at(10, 18), at(20, 28, "p4", "left")])
+    got = scored(video(1, run=run, rallies=gold))
+    assert got["start_and_end_within_0_5s"] == (0, 2)
+    assert got["missed_rallies"] == (2, 2)
+    assert got["extra_rallies"] == (2, 2)
+    assert got["server_accuracy"] == (0.5, 2)
+    assert got["side_accuracy"] == (1, 2)
+    assert got["team_accuracy"] == (1, 2)
+
+
+def test_a_late_rally_end_doesnt_take_the_rally_out_of_the_serve_rows():
+    gold = rally_labels(V1, [at(10, 14), at(30, 34)])
+    run = event_log(V1, [at(10, 29), at(30, 34)])
+    got = scored(video(1, run=run, rallies=gold))
+    assert got["start_and_end_within_0_5s"] == (0.5, 2)
+    assert got["server_accuracy"] == (1, 2)
+
+
+@pytest.mark.parametrize(("start", "judged"), [(13.0, 2), (13.1, 1), (7.0, 2), (6.9, 1)])
+def test_a_serve_more_than_3_s_away_isnt_judged(start, judged):
+    gold = rally_labels(V1, [at(10, 18), at(30, 38)])
+    run = event_log(V1, [at(start, 18), at(30, 38)])
+    assert scored(video(1, run=run, rallies=gold))["server_accuracy"] == (1, judged)
+
+
+def test_an_extra_serve_near_a_real_one_isnt_judged():
+    # The run has a false serve by p3 at 8 s. The real serve at 10 s is nearer to gold.
+    gold = rally_labels(V1, [at(10.4, 18), at(30, 38)])
+    run = event_log(V1, [at(8, 9.8, "p3"), at(10, 18), at(30, 38)])
+    got = scored(video(1, run=run, rallies=gold))
+    assert got["server_accuracy"] == (1, 2)
+    assert got["team_accuracy"] == (1, 2)
+
+
+def test_the_team_choice_reads_the_rallies_paired_by_serve():
+    # The run swaps the teams, and only the first rally has its end within 0.5 s.
+    gold = rally_labels(V1, [at(10, 18, "p1"), at(20, 28, "p2"), at(30, 38, "p3")])
+    run = event_log(V1, [at(10, 18, "p1"), at(20, 29, "p4"), at(30, 39, "p1")])
+    es = eval_set(video(1, run=run, rallies=gold))
+    choice = team_choices(es)["v_5eed00000000e001"]
+    assert (choice.matched_rallies, choice.agree_swapped, choice.swapped) == (3, 2, True)
+    assert table(score_serve_states(es))["server_accuracy"] == (pytest.approx(2 / 3), 3)
 
 
 # One A/B team choice per recording

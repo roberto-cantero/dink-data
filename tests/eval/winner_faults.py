@@ -1,16 +1,15 @@
 """The rally-winner faults of the smoke test's bucket, and the rows they must give.
 
 Each video's event gold game has two rallies served by p1, both won by team A, so the first is
-settled and the second is the game's last. The runs name team A too. V1's run matches only the
-first rally. V2's rally gold game g1 has no rule deviation, and V2's event gold game replaces it,
-so that game counts as one without deviations. V1 has no rally gold, so its game is in neither
-deviation row.
+settled and the second is the game's last. The runs name team A too. V2's rally gold game g1 has no
+rule deviation, and V2's event gold game replaces it, so that game counts as one without
+deviations. V1 has no rally gold, so its game is in neither deviation row.
 
-V2's rally gold game g2 gets winners and a rule deviation. p3 wins the first serve of the game
-and serves again, so it is settled. p3 then loses, and the partner p4 serves next although the
-serve should pass to team A, which the labeller marks as `missed_side_out`. So the second rally
-can't be settled by the serves, and the third is the game's last. The run matches the first two
-rallies and names team A for both, so it gets the first wrong and the second right.
+V2's rally gold game g2 gets winners and a rule deviation. p3 wins the first serve of the game and
+serves again, so it is settled. p3 then loses, and the partner p4 serves next although the serve
+should pass to team A, which the labeller marks as `missed_side_out`. So the second rally can't be
+settled by the serves, and the third is the game's last. The run matches all three and names team A
+for the first two and nobody for the third, so only the second is right.
 """
 
 import json
@@ -49,14 +48,14 @@ def _read(bucket: Bucket, path: str) -> dict:
 
 
 WINNER_TABLE = """\
-| rally_winners | accuracy | 0.8 (0.5 to 1), n=5 | 1 (1 to 1), n=1 | 0.75 (0.5 to 1), n=4 |
+| rally_winners | accuracy | 0.714 (0.333 to 1), n=7 | 1 (1 to 1), n=2 | 0.6 (0.333 to 1), n=5 |
 | rally_winners | settled_accuracy | 0.667 (0 to 1), n=3 | 1 (1 to 1), n=1 | 0.5 (0 to 1), n=2 |
 | rally_winners | settled_share | 0.429 (0.333 to 0.5), n=7 | 0.5 (0.5 to 0.5), n=2 \
 | 0.4 (0.333 to 0.5), n=5 |
 | rally_winners | unsettled_accuracy | 1 (1 to 1), n=1 | not measured | 1 (1 to 1), n=1 |
-| rally_winners | last_rally_accuracy | 1 (1 to 1), n=1 | not measured | 1 (1 to 1), n=1 |
-| rally_winners | games_with_deviations_accuracy | 0.5 (0.5 to 0.5), n=2 | not measured \
-| 0.5 (0.5 to 0.5), n=2 |
+| rally_winners | last_rally_accuracy | 0.667 (0 to 1), n=3 | 1 (1 to 1), n=1 | 0.5 (0 to 1), n=2 |
+| rally_winners | games_with_deviations_accuracy | 0.333 (0.333 to 0.333), n=3 | not measured \
+| 0.333 (0.333 to 0.333), n=3 |
 | rally_winners | games_without_deviations_accuracy | 1 (1 to 1), n=2 | not measured \
 | 1 (1 to 1), n=2 |
 | games | boundaries_right | 1 (1 to 1), n=3 | 1 (1 to 1), n=1 | 1 (1 to 1), n=2 |
@@ -67,11 +66,11 @@ WINNER_TABLE = """\
 _NO_LABELS = "dtl_low: no game has rally gold, which records rule deviations"
 _UNMEASURED = {
     "unsettled_accuracy": "dtl_low: no matched rally has the partner serving next",
-    "last_rally_accuracy": "dtl_low: no game's last rally was matched",
     "games_with_deviations_accuracy": _NO_LABELS,
     "games_without_deviations_accuracy": _NO_LABELS,
 }
-"""Why V1's setup has no value: its matched rally is settled and its game has no rally gold."""
+"""Why V1's setup has no value: one matched rally is settled, the other is the game's last, and its
+game has no rally gold."""
 
 _NOT_COVERED = "no recording has gold over every game"
 WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items()) + (
@@ -82,12 +81,12 @@ WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASUR
 """The reasons of the rally-winner rows, then of the game-boundary rows."""
 
 _VALUES: list[tuple[str, tuple[float, float, float], int, tuple[float, float, float], int]] = [
-    ("accuracy", (4 / 5, 1 / 2, 1), 1, (3 / 4, 1 / 2, 1), 4),
+    ("accuracy", (5 / 7, 1 / 3, 1), 2, (3 / 5, 1 / 3, 1), 5),
     ("settled_accuracy", (2 / 3, 0, 1), 1, (1 / 2, 0, 1), 2),
     ("settled_share", (3 / 7, 1 / 3, 1 / 2), 2, (2 / 5, 1 / 3, 1 / 2), 5),
     ("unsettled_accuracy", (1, 1, 1), 0, (1, 1, 1), 1),
-    ("last_rally_accuracy", (1, 1, 1), 0, (1, 1, 1), 1),
-    ("games_with_deviations_accuracy", (1 / 2, 1 / 2, 1 / 2), 0, (1 / 2, 1 / 2, 1 / 2), 2),
+    ("last_rally_accuracy", (2 / 3, 0, 1), 1, (1 / 2, 0, 1), 2),
+    ("games_with_deviations_accuracy", (1 / 3, 1 / 3, 1 / 3), 0, (1 / 3, 1 / 3, 1 / 3), 3),
     ("games_without_deviations_accuracy", (1, 1, 1), 0, (1, 1, 1), 2),
 ]
 """Metric, (value, lo, hi) over both videos, V1's `n` (its value is in `V1_VALUES`, or 1 when

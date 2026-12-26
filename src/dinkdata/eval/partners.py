@@ -1,7 +1,8 @@
 """The partner-identity rows (docs/EVAL.md, "Partner identity rows").
 
-Partner identity is server accuracy over the matched rallies where the run names the server,
-split by the half the serving team stands in, near or far, as the M0 serve check splits it
+Rallies match by serve time within 3 s, whatever their ends (`RallyGame.serve_pairs`). Partner
+identity is server accuracy over the matched rallies where the run names the server, split by the
+half the serving team stands in, near or far, as the M0 serve check splits it
 (`dinkdata.players.serve_check`). A serve whose `conf` is below 0.5 has an unknown server: it
 doesn't count against accuracy, and its share of the matched rallies is a row of its own (spec
 decision 3 on #187).
@@ -96,10 +97,10 @@ def score_partners(eval_set: EvalSet) -> list[EvalRow]:
     for game, a_half in split:
         camera = game.video.camera
         game_framing = None if camera is None else framing(camera)
-        paired = pair_ids(game.pairs)
+        paired = pair_ids(game.serve_pairs)
         right: dict[Half, list[bool]] = {"near": [], "far": []}
         unnamed: dict[Half, list[bool]] = {"near": [], "far": []}
-        for gold, run in game.pairs:
+        for gold, run in game.serve_pairs:
             serving = a_half if team_of(gold.serve.server) == "A" else other_half(a_half)
             named = run.serve.conf >= KNOWN_CONF
             unnamed[serving].append(not named)
@@ -231,7 +232,7 @@ def partner_notes(eval_set: EvalSet) -> list[str]:
     ]
     notes += [
         f"{g.video.video_id} {g.game.id}: no serve formation in players.parquet, so the "
-        f"partner-identity rows leave out {_rallies(len(g.pairs))}."
+        f"partner-identity rows leave out {_rallies(len(g.serve_pairs))}."
         for g in unsplit
     ]
     return notes

@@ -67,6 +67,16 @@ def test_a_clip_outside_every_gold_game_is_left_out_and_counted_apart():
     assert table(rows) == {WHOLE: (1, 1), OUTSIDE: (1, 1)}
 
 
+def test_a_run_rally_paired_only_by_its_serve_goes_by_its_time_span():
+    """The run's second serve is on gold's, but its rally ends 32 s late, so its middle is outside
+    the gold game and its clip counts there. The 3 s serve pairing doesn't place clips."""
+    gold = rally_labels(V1, [at(10, 18), at(20, 28)])
+    run = event_log(V1, [at(10, 18), at(20, 60)])
+    clips = highlights(V1, ("g1_r1", 9.5, 18.5), ("g1_r2", 19.5, 60.5))
+    rows = score_highlights(eval_set(video(1, run=run, rallies=gold, highlights=clips)))
+    assert table(rows) == {WHOLE: (1, 1), OUTSIDE: (1, 1)}
+
+
 def test_full_event_gold_gives_the_rally_times_when_it_has_the_game():
     """Rally gold starts the first rally 0.6 s late, but event gold replaces it."""
     events = event_log(V1, [at(10, 18), at(20, 28)])

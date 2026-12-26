@@ -1,13 +1,14 @@
 """The rally-winner rows (docs/EVAL.md, "Rally-winner rows").
 
-Each accuracy row is the share of matched rallies whose run winner is gold's winner, read
-through the recording's one A/B team choice (`dinkdata.eval.teams`). The gold next serve puts a
-rally in a group: settled when the other team or the same server serves next, unsettled when the
-partner does, and the game's last rally, which has no next serve. A second split puts each game
-with or without a rule deviation in its rally gold. The settled share is the share of gold
-rallies with a known winner that the next serve settles, matched or not, which tells how much of
-the game the M2 gate covers. Every row is a share, so nothing here counts rallies won, points,
-games or deviations (ADR 0019).
+Rallies match by serve time within 3 s, whatever their ends (`RallyGame.serve_pairs`). Each
+accuracy row is the share of matched rallies whose run winner is gold's winner, read through the
+recording's one A/B team choice (`dinkdata.eval.teams`). The gold next serve puts a rally in a
+group: settled when the other team or the same server serves next, unsettled when the partner
+does, and the game's last rally, which has no next serve. A second split puts each game with or
+without a rule deviation in its rally gold. The settled share is the share of gold rallies with a
+known winner that the next serve settles, matched or not, which tells how much of the game the M2
+gate covers. Every row is a share, so nothing here counts rallies won, points, games or deviations
+(ADR 0019).
 """
 
 from collections.abc import Sequence
@@ -107,7 +108,7 @@ def _judged(game: RallyGame) -> list[tuple[Group, bool]]:
             groups[gold.id],
             run.winner_team is not None and game.teams.team(run.winner_team) == gold.winner_team,
         )
-        for gold, run in game.pairs
+        for gold, run in game.serve_pairs
         if _has_winner(gold)
     ]
 

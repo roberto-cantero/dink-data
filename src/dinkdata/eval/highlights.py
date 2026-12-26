@@ -7,9 +7,10 @@ on the clip against the gold timeline instead of writing it again.
 A clip follows its run rally, which the rally rows have already placed: inside a scored gold
 game, outside every gold game, or inside an unfinished gold game that has no rally gold, where it
 counts nowhere. Its gold rally is the one gold rally in that game its run rally overlaps in
-time, not the rally rows' 0.5 s pairing, so a run rally whose edges are a little off still scores
-its clip. A clip whose run rally overlaps no gold rally of its game, or more than one, fails.
-Clips outside every gold game are left out of the share and counted in their own row.
+time, neither of the two pairings of the rally and serve rows, so a run rally whose edges are a
+little off still scores its clip. A clip whose run rally overlaps no gold rally of its game, or
+more than one, fails. Clips outside every gold game are left out of the share and counted in their
+own row.
 """
 
 from collections.abc import Sequence
