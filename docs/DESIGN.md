@@ -978,7 +978,7 @@ the frame, overlays and a timeline. Saves go to a local folder first, then to R2
 
 | Mode | Milestone | Keys |
 |---|---|---|
-| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. S moves the nearest rally start, D the nearest rally end and R whichever is nearer. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or a wall, fence or ledge touch after the ball landed in. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
+| Events | M1 | Builds on the video's rally gold, whose rallies, serves and winners arrive as suggestions at their nearest frames. Left and right arrows move one frame, with Shift for 10. S moves the nearest rally start, D the nearest rally end and R whichever is nearer. H then 1 to 4 marks a hit and its hitter. B then a click marks a bounce. X marks a bounce out of view, or the wall, fence or ledge touch that ends a rally. N marks the net. W then A or B marks the winner. E then 1 to 6 marks the end reason. Enter accepts a suggestion, Delete rejects it and J jumps to the next uncertain item |
 | Rally level | M0, as a minimal tool | A single local web page with a video player. Mark each serve's time, server and side, and each rally's winner. It needs no exact frames, so a browser player is enough. The studio absorbs it later and proposes serves from M2 |
 | Feet | M1 | Steps through 25 serve frames picked from the rally gold. A click marks the floor point midway between a player's feet, H marks a player hidden and O out of frame. Enter, N, P and J move between frames, and the arrows look 5 frames either side |
 | Calibrate | M1, as `dink calibrate` | Click points, lines and net tops, then check the fitted court and its error. The click tool is this mode |
@@ -1060,7 +1060,8 @@ set to `null`. Full-event gold starts this way.
 The end reasons are these.
 - `net`: the ball touched the net before the floor and didn't get over.
 - `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or the
-  wrong service court also counts.
+  wrong service court also counts. So does a ball that crosses the net and hits a wall, fence or
+  ledge before the floor.
 - `double_bounce`: the ball landed in, then bounced again before anyone hit it, or hit a wall,
   fence or ledge untouched.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
