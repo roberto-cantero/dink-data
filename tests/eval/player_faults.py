@@ -1,11 +1,11 @@
 """The partner-identity faults of the smoke test's bucket, and the rows they must give.
 
-The run's players.parquet shows a serve formation before every gold serve. Team A stands near
-on V1 and far on both games of V2. The run of V1 gives the first of p1's two near serves to
-the partner and the second to p1. That is a switch in the middle of the game, so one of the two is
-wrong. V2's matched serves are all right: two far serves by p1 in the event gold game and three
-near serves by p3 and p4 in the rally gold game. Every run
-serve names its server, so no serve is unknown, and every camera sees all four corners.
+The run's players.parquet shows a serve formation before every gold serve. Team A stands near on V1
+and far on both games of V2. The run of V1 gives the first of p1's two near serves to the partner
+and the second to p1. That is a switch in the middle of the game, so one of the two is wrong. V2's
+matched serves are all right: two far serves by p1 in the event gold game and three near serves by
+p3 and p4 in the rally gold game. Every run serve names its server, so no serve is unknown, and
+every camera sees all four corners.
 """
 
 from dinkdata.contracts.players import write_players

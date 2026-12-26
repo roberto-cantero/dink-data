@@ -1,15 +1,15 @@
 """The rally-winner faults of the smoke test's bucket, and the rows they must give.
 
 Each video's event gold game has two rallies served by p1, both won by team A, so the first is
-settled and the second is the game's last. The runs name team A too.
-V2's rally gold game g1 has no rule deviation, and V2's event gold game replaces it, so that game
-counts as one without deviations. V1 has no rally gold, so its game is in neither deviation row.
+settled and the second is the game's last. The runs name team A too. V2's rally gold game g1 has no
+rule deviation, and V2's event gold game replaces it, so that game counts as one without
+deviations. V1 has no rally gold, so its game is in neither deviation row.
 
-V2's rally gold game g2 gets winners and a rule deviation. p3 wins the first serve of the game
-and serves again, so it is settled. p3 then loses, and the partner p4 serves next although the
-serve should pass to team A, which the labeller marks as `missed_side_out`. So the second rally
-can't be settled by the serves, and the third is the game's last. The run matches all three
-and names team A for the first two and nobody for the third, so only the second is right.
+V2's rally gold game g2 gets winners and a rule deviation. p3 wins the first serve of the game and
+serves again, so it is settled. p3 then loses, and the partner p4 serves next although the serve
+should pass to team A, which the labeller marks as `missed_side_out`. So the second rally can't be
+settled by the serves, and the third is the game's last. The run matches all three and names team A
+for the first two and nobody for the third, so only the second is right.
 """
 
 import json
@@ -69,8 +69,8 @@ _UNMEASURED = {
     "games_with_deviations_accuracy": _NO_LABELS,
     "games_without_deviations_accuracy": _NO_LABELS,
 }
-"""Why V1's setup has no value: one matched rally is settled, the other is the
-game's last, and its game has no rally gold."""
+"""Why V1's setup has no value: one matched rally is settled, the other is the game's last, and its
+game has no rally gold."""
 
 _NOT_COVERED = "no recording has gold over every game"
 WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASURED.items()) + (

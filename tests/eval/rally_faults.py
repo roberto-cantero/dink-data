@@ -1,18 +1,17 @@
 """The rally, serve-state and serve-detection faults of the smoke test's bucket, and the rows
 they must give.
 
-Each video's event gold is the game in event_faults.py: rallies at 1 to 9 s and 11 to 19 s,
-both served by p1 from the right. The run of V1 gives the first rally to the partner p2 and ends
-the second 0.8 s late, so it is missed and extra. The serve-state rows judge both rallies, because
-both serves are on time. Its second game, at 21 to 29 s, is outside
-gold. Its third game is inside V1's unfinished gold game, which has no rally gold, so no row
-counts it.
+Each video's event gold is the game in event_faults.py: rallies at 1 to 9 s and 11 to 19 s, both
+served by p1 from the right. The run of V1 gives the first rally to the partner p2 and ends the
+second 0.8 s late, so it is missed and extra. The serve-state rows judge both rallies, because both
+serves are on time. Its second game, at 21 to 29 s, is outside gold. Its third game is inside V1's
+unfinished gold game, which has no rally gold, so no row counts it.
 
-V2 also has rally gold from marti. Its first game repeats the event gold game with the first
-start 0.6 s late, and full-event gold replaces it. Its second game has three rallies from
-101 s. The run of V2 finds the first, puts the second on the wrong side, and finds a rally in
-the middle of the third that is too short to match it. That rally starts 3 s after gold's, so
-its serve is found within 3 s but not within 0.5 s, and the serve-state rows judge it.
+V2 also has rally gold from marti. Its first game repeats the event gold game with the first start
+0.6 s late, and full-event gold replaces it. Its second game has three rallies from 101 s. The run
+of V2 finds the first, puts the second on the wrong side, and finds a rally in the middle of the
+third that is too short to match it. That rally starts 3 s after gold's, so its serve is found
+within 3 s but not within 0.5 s, and the serve-state rows judge it.
 """
 
 import json
