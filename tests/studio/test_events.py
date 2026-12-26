@@ -90,6 +90,16 @@ def test_a_rally_is_reviewed_once_every_suggestion_is_settled(basis):
     assert all(r.reviewed and r.uncertain == [] for r in view.rallies)
 
 
+def test_a_gold_rally_with_its_winner_rejected_isnt_reviewed(basis):
+    """What Delete on the winner does. Only silver counts a rally as reviewed without one."""
+    marks = settled(basis)
+    marks.rallies[0].winner = None
+    marks.rallies[0].confirmed = ["start", "end"]
+    view = events.review(marks, basis)
+    assert [r.reviewed for r in view.rallies] == [False, True]
+    assert [i.what for i in view.rallies[0].uncertain] == ["winner"]
+
+
 # ---- R moves the nearest start or end ----
 
 
@@ -289,7 +299,8 @@ def test_a_replay_has_no_winner():
     basis = Basis(rally.to_labels(marks, VIDEO_ID, "marti"), FOOTAGE)
     marks_ = settled(basis)
     assert marks_.rallies[0].winner is None
-    events.to_log(marks_, basis, CROPS)
+    saved = events.to_log(marks_, basis, CROPS).games[0].rallies
+    assert [(r.winner_team, r.reviewed) for r in saved] == [(None, True), ("B", True)]
     marks_.rallies[0].winner = "A"
     with pytest.raises(IncompleteMarks, match="replay"):
         events.to_log(marks_, basis, CROPS)

@@ -4,7 +4,9 @@ Labels are saved under a local `labels/` folder, which git ignores, then uploade
 (`dinkdata.studio.sync`, docs/DATA.md). The layout matches R2's:
 `labels/gold-rallies/<video_id>/<labeller>/v<n>.json`, with the player reference crops beside
 it in `crops/<player>/v<n>.png`, `labels/gold-events/<video_id>/<labeller>/v<n>.json`, and
-foot clicks in `labels/feet/<video_id>/<labeller>/v<n>.parquet`.
+foot clicks in `labels/feet/<video_id>/<labeller>/v<n>.parquet`. Silver labels for the event
+spotter are in `labels/silver-events/<video_id>/<labeller>/v<n>.json`, and Claude's drafts of
+them in `labels/silver-drafts/<video_id>/claude/v<n>.json`. Eval reads neither.
 """
 
 import re
@@ -14,6 +16,10 @@ from dinkdata.contracts.common import PlayerId
 
 GOLD_RALLIES = "gold-rallies"
 GOLD_EVENTS = "gold-events"
+SILVER_EVENTS = "silver-events"
+SILVER_DRAFTS = "silver-drafts"
+DRAFTER = "claude"
+"""Whose folder silver drafts are in. Claude drafts them all (ADR 0022)."""
 FEET = "feet"
 NAMED_FEET = "named_feet"
 

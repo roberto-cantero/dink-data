@@ -32,6 +32,11 @@ let checkTimer = null;
 let checkSeq = 0;
 let nextId = 0;
 
+// Silver labels start from Claude's draft and have no winner.
+function silver() {
+  return session.draft !== null;
+}
+
 // ---- server ----
 
 async function api(path, body) {
@@ -52,14 +57,17 @@ async function start() {
   marks = session.marks;
   review = session.review;
   stage.style.aspectRatio = `${session.width} / ${session.height}`;
-  $("who").textContent = `${session.video_id} · ${session.labeller} · rallies from ${session.rallies_from}`;
+  const from = silver() ? "silver, from Claude's draft" : `rallies from ${session.rallies_from}`;
+  $("who").textContent = `${session.video_id} · ${session.labeller} · ${from}`;
+  document.body.classList.toggle("silver", silver());
   showR2(session.r2);
   const loaded = session.version ? `Loaded v${session.version}.` : "No saved events yet.";
-  const gold = session.rally_gold;
-  if (session.r2.on && !gold.refreshed) {
-    say(`Couldn't refresh rally gold from R2, so this uses this Mac's v${gold.version}. ${loaded}`, true);
+  const basis = session.draft ?? session.rally_gold;
+  const [name, title] = silver() ? ["the draft", "Draft"] : ["rally gold", "Rally gold"];
+  if (session.r2.on && !basis.refreshed) {
+    say(`Couldn't refresh ${name} from R2, so this uses this Mac's v${basis.version}. ${loaded}`, true);
   } else {
-    say(`${loaded} Rally gold v${gold.version}. ${review.uncertain.length} items to check. J jumps to the next.`);
+    say(`${loaded} ${title} v${basis.version}. ${review.uncertain.length} items to check. J jumps to the next.`);
   }
   const first = marks.rallies[0];
   showFrame(first ? first.start_frame ?? 0 : 0);
@@ -424,7 +432,10 @@ document.addEventListener("keydown", (event) => {
     d: () => moveBoundary("end"),
     h: () => { pending = "h"; },
     b: () => { pause(); pending = "b"; },
-    w: () => { pending = "w"; },
+    w: () => {
+      if (silver()) return say("Silver labels have no winner.");
+      pending = "w";
+    },
     e: () => { pending = "e"; },
     x: () => addEvent("bounce", { image_xy: null }),
     n: () => addEvent("net", {}),
@@ -571,7 +582,7 @@ function renderCurrent() {
   const box = $("current");
   const r = currentRally();
   if (!r) {
-    box.innerHTML = "<p>No rallies in rally gold.</p>";
+    box.innerHTML = `<p>No rallies in ${silver() ? "the draft" : "rally gold"}.</p>`;
     return;
   }
   const view = viewOf(r.id) || { events: [], warnings: [], problems: [], uncertain: [] };
@@ -583,6 +594,7 @@ function renderCurrent() {
     return field(what, `frame ${value} · ${clock(times[value])} · ${state}`, state, what, value);
   };
   const winnerState = r.confirmed.includes("winner") ? "set" : "suggested";
+  const side = silver() ? "" : ` from the ${view.side}`; // nobody checks silver's side
   const winner = r.winner ? `team ${r.winner}` : view.replay ? "none, a replay" : "none";
   const reason = r.end_reason
     ? field("end reason", r.end_reason.replace("_", " "), "set", "end_reason", endOf(r))
@@ -605,11 +617,11 @@ function renderCurrent() {
     })
     .join("");
   box.innerHTML = `
-    <h2>${r.id} · serve ${view.server} from the ${view.side}${view.replay ? " · replay" : ""}</h2>
+    <h2>${r.id} · serve ${view.server}${side}${view.replay ? " · replay" : ""}</h2>
     <div class="fields">
       ${frameField("start")}
       ${frameField("end")}
-      ${field("winner", `${winner} · ${winnerState}`, isSel("winner") || winnerState === "set" ? winnerState : "suggested", "winner", endOf(r))}
+      ${silver() ? "" : field("winner", `${winner} · ${winnerState}`, isSel("winner") || winnerState === "set" ? winnerState : "suggested", "winner", endOf(r))}
       ${reason}
     </div>
     <table><thead><tr><th>Frame</th><th>Event</th><th>Who</th><th>Shot</th></tr></thead><tbody>${rows}</tbody></table>
@@ -654,7 +666,7 @@ function renderTable() {
           ? '<span class="reviewed">reviewed</span>'
           : `<span class="todo">${view.uncertain.length} to check</span>`;
       const cls = [r === current ? "current" : "", view.problems.length ? "problem" : ""].join(" ");
-      return `<tr class="${cls}" data-rally="${r.id}"><td>${r.id}</td><td>${clock(times[startOf(r)])}</td><td>${r.events.length}</td><td>${r.winner || ""}</td><td>${(r.end_reason || "").replace("_", " ")}</td><td>${state}</td></tr>`;
+      return `<tr class="${cls}" data-rally="${r.id}"><td>${r.id}</td><td>${clock(times[startOf(r)])}</td><td>${r.events.length}</td><td class="winner">${r.winner || ""}</td><td>${(r.end_reason || "").replace("_", " ")}</td><td>${state}</td></tr>`;
     })
     .join("");
   body.querySelectorAll("tr").forEach((row) =>
