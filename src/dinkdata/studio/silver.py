@@ -165,8 +165,8 @@ def same_in_every_draft(draft: EventLog, reviewed: EventLog, drafts: Sequence[Ev
     if differ:
         raise ValueError(
             f"Claude's drafts differ on {', '.join(differ)}, and the reviewed file doesn't say "
-            "which one was reviewed. If every rally was reviewed on one draft, name it with "
-            "--draft-version."
+            "which one was reviewed. If one draft has every rally as it was when it was "
+            "reviewed, name it with --draft-version."
         )
 
 

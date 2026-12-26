@@ -399,8 +399,8 @@ def silver_changes(
     draft_version: Annotated[
         int | None,
         typer.Option(
-            help="The draft every rally was reviewed on, when Claude made more than one. "
-            "Defaults to the latest.",
+            help="The draft that has every rally as it was when it was reviewed, when Claude "
+            "made more than one. Defaults to the latest.",
             show_default=False,
             min=1,
         ),
