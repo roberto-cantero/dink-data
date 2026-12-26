@@ -786,17 +786,20 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    ball after it.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
-   formation's own time when no flight does (#188). From M2 the rule-based end is the last
-   ball detection before a gap of 1.5 s with no ball, counting only rows that are visible, not
-   interpolated, and above a confidence floor, because the tracker sometimes takes a head or a
-   paddle for the ball (K14). The end never passes the start of the next serve formation, in its
-   game or the next one. Without `ball.parquet`, or with no gap, the rally runs to the next
-   formation. No rally runs longer than 60 s, so a game's last rally ends in the break. Gold
-   ends a rally at the deciding moment and the ball often rolls on in view, so this end is
-   usually late on purpose: every event must fall inside the rally. This end is the one the
-   game log keeps. The events stage doesn't move it (section 6.8, #214). The floor is the ball
-   stage's `REAL_DETECTION_CONF` (section 6.5). The gap is tuned on dev (#188), and the eval table
-   reports both end rules (`dink run --rally-end ball` or `serve`).
+   formation's own time when no flight does (#188). From M2 the rule-based end is the earlier of
+   two moments. One is the last ball detection before a gap of 1.5 s with no ball. The other is
+   0.6 s after the ball comes to rest, which means that every detection in the next 1.8 s stays
+   within 0.11 picture heights, up, down and sideways (#223). Both count only rows that are
+   visible, not interpolated, and above a confidence floor, because the tracker sometimes takes a
+   head or a paddle for the ball (K14). The end never passes the start of the next serve
+   formation, in its game or the next one. Without `ball.parquet`, or when neither moment comes,
+   the rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
+   ends in the break. Gold ends a rally at the deciding moment and the ball often rolls on in
+   view, so this end is more often late than early. This end is the one the game log keeps. The
+   events stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor
+   is the ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are
+   tuned on dev, and the eval table reports both end rules (`dink run --rally-end ball` or
+   `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.

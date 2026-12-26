@@ -15,7 +15,7 @@ The prototype's problems are summarised in ADR 0001.
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
 | K6 | Players | With serve times from the ball, the serve detector puts 81% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
-| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 9% of gold rallies within 0.5 s | Medium | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 15% of gold rallies within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
@@ -225,6 +225,14 @@ The prototype's problems are summarised in ADR 0001.
   player and ball files, keeping them took matched rallies on dev from 61 to 79 of 853 (9.3%)
   and clips with the whole rally from 358 of 657 (54.5%) to 423 of 583 (72.6%).
 - False serves (#223): see K6.
+- Ball at rest (#223): the v7 tracker follows the ball after the rally is over, so many rallies ran
+  to the next formation. A rally now also ends 0.6 s after the ball comes to rest (DESIGN 6.6 step
+  9). On the 14 dev cameras that aren't held out, the median dead time in a clip went from 7.4 s to
+  4.3 s, and clips with the whole rally from 365 of 382 (95.5%) to 425 of 439 (96.8%). Rallies with
+  start and end both within 0.5 s went from 8.3% to 15.3% of 636. What it costs: 25% of the rallies
+  end more than 0.5 s early, against 14% before. If each rally were cut as a clip, 92.8% would
+  reach the gold end, against 95.9%. Reels lose less because they pick long rallies. The 5 held-out
+  cameras are scored at the end of #223.
 
 ## K9 · The lens model can't fit one camera
 

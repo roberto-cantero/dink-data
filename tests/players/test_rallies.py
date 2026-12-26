@@ -1,5 +1,7 @@
 """Rallies from serves: each rally's end and the games of the game log (DESIGN 6.6 step 9, 6.9)."""
 
+from dataclasses import replace
+
 import numpy as np
 import pyarrow as pa
 import pytest
@@ -8,7 +10,11 @@ from dinkdata.players.game_mode import label_runs
 from dinkdata.players.rallies import (
     MAX_RALLY_S,
     NO_BALL_S,
+    REST_LAG_S,
+    REST_REACH,
+    REST_S,
     ServeCall,
+    ball_at_rest,
     build_games,
     mark_no_ball,
     rally_end,
@@ -541,3 +547,81 @@ def test_a_dropped_serve_no_longer_decides_the_winner_before_it():
     assert build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "B"
     marked = mark_no_ball(calls, ball)
     assert build_games(marked, TIMES, ball.t, last_t=599.9)[0].rallies[0].winner_team == "A"
+
+
+HEIGHT = 1000
+"""The picture's height in pixels for the rest rule."""
+
+
+def moving(*spans: tuple[float, float, float]) -> BallSeen:
+    """A ball seen in every frame of each (start, end, reach) span, going up and down once a second
+    over `reach` picture heights."""
+    parts = [(TIMES[(a <= TIMES) & (b >= TIMES)], reach) for a, b, reach in spans]
+    t = np.concatenate([times for times, _ in parts])
+    y = np.concatenate([(times % 1.0) * reach * HEIGHT / 0.9 for times, reach in parts])
+    return BallSeen(
+        frame=np.searchsorted(TIMES, t - 1e-9),
+        t=t,
+        x=np.zeros(len(t)),
+        y=y,
+        clock_frame=np.arange(len(TIMES)),
+        clock_t=TIMES,
+    )
+
+
+def test_a_ball_that_stops_is_at_rest_from_its_first_sighting_there():
+    ball = moving((10, 20, 0.5), (20.1, 30, REST_REACH / 2))
+    rest = ball_at_rest(ball, HEIGHT)
+    # 20.0 is the bottom of the last swing, which is where the ball then stays
+    assert rest[0] == pytest.approx(20.0)
+    assert rest[-1] == pytest.approx(30.0)
+
+
+def test_a_ball_that_moves_across_the_picture_is_never_at_rest():
+    ball = moving((10, 30, REST_REACH * 1.5))
+    assert not np.any(ball_at_rest(ball, HEIGHT) < 30.0 - REST_S)
+
+
+def test_a_short_stop_isnt_rest():
+    """A player who catches a slow ball on the paddle holds it for less than `REST_S`."""
+    ball = moving((10, 20, 0.5), (20.1, 20 + REST_S - 0.3, 0.01), (20 + REST_S - 0.2, 30, 0.5))
+    assert not np.any(ball_at_rest(ball, HEIGHT) < 30.0 - REST_S)
+
+
+def test_rest_scales_with_the_picture():
+    ball = moving((10, 30, REST_REACH * 1.5))
+    assert ball_at_rest(ball, HEIGHT * 2)[0] == pytest.approx(10.0)
+
+
+def test_sideways_moves_count_as_much_as_up_and_down():
+    up = moving((10, 30, 0.5))
+    sideways = replace(up, x=up.y, y=up.x)
+    assert not np.any(ball_at_rest(sideways, HEIGHT) < 30.0 - REST_S)
+
+
+def test_the_rally_ends_just_after_the_ball_comes_to_rest():
+    ball_t = np.arange(10.1, 30.0, 0.1)
+    rest = np.array([20.0, 20.1, 25.0])
+    assert rally_end(10.0, 30.0, ball_t, rest) == pytest.approx(20.0 + REST_LAG_S)
+
+
+def test_a_ball_at_rest_before_the_serve_or_after_the_limit_doesnt_count():
+    ball_t = np.arange(10.1, 30.0, 0.1)
+    assert rally_end(10.0, 30.0, ball_t, np.array([9.0, 10.0, 30.5])) == 30.0
+
+
+def test_rest_never_makes_a_rally_longer():
+    ball_t = np.array([10.2, 11.0, 12.0, 13.0, 20.0])
+    assert rally_end(10.0, 30.0, ball_t, np.array([13.0])) == 13.0  # the gap ends it first
+    near_limit = np.arange(10.1, 30.1, 0.1)
+    assert rally_end(10.0, 30.0, near_limit, np.array([29.9])) == 30.0
+
+
+def test_a_game_ends_its_rallies_at_rest():
+    calls = [call(10.0, "p1"), call(40.0, "p1", "left")]
+    ball = moving((10, 20, 0.5), (20.1, 36, 0.01), (40, 50, 0.5))
+    late = build_games(calls, TIMES, ball.t, last_t=599.9)[0].rallies[0]
+    early = build_games(calls, TIMES, ball.t, ball_at_rest(ball, HEIGHT), last_t=599.9)[0]
+    assert late.end_t == pytest.approx(36.0)
+    assert early.rallies[0].end_t == pytest.approx(20.0 + REST_LAG_S)
+    assert early.rallies[1].start_t == 40.0

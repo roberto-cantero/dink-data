@@ -3,19 +3,20 @@
 A rally starts at a detected serve, at the hit that `serve_time` finds from the ball, or at
 the formation's time when no flight leaves the server. It ends when the ball is dead, which the
 rule-based version reads from the ball track: the last ball seen before a gap of `BALL_GAP_S`
-with no ball. Only real detections count, visible, not interpolated and at least
-`REAL_DETECTION_CONF` confident, because the tracker sometimes takes a head or a paddle for the
-ball (K14). The rally never runs past the start of the next serve formation, by which time the
-players are walking back. Without a ball track, or with no gap, the rally ends where the next
-formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in the
-break to the next game.
+with no ball, or `REST_LAG_S` after the ball comes to rest (`ball_at_rest`), whichever is first
+(#223). Only real detections count, visible, not interpolated and at least `REAL_DETECTION_CONF`
+confident, because the tracker sometimes takes a head or a paddle for the ball (K14). The rally
+never runs past the start of the next serve formation, by which time the players are walking back.
+Without a ball track, or when the ball neither goes missing nor rests, the rally ends where the
+next formation starts. No rally runs longer than `MAX_RALLY_S`, which ends a game's last rally in
+the break to the next game.
 
 Players also line up as if to serve between rallies. No ball is in play then, so `mark_no_ball`
 marks a serve when no ball is seen in the `NO_BALL_S` after it, and `build_games` drops it (#223).
 
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
-end is usually late. That is on purpose: the window must hold every event. The events stage
-keeps this end (#214).
+end is more often late than early. The events stage keeps this end and looks for events only up to
+it (#214).
 
 Times come from the video's frame timestamps, so a rally's frames are looked up, never
 computed from a frame rate (ADR 0005).
@@ -42,6 +43,17 @@ BALL_GAP_S = 1.5
 real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally when the next game starts later."""
+REST_S = 1.8
+"""A ball that stays in one small place for this long is at rest."""
+REST_REACH = 0.11
+"""How small that place is: the ball goes no farther than this up, down or sideways, in picture
+heights. In the second before a gold end it covers 0.13 to 0.25 at the median, and 0.08 to 0.09 in
+the second after."""
+REST_LAG_S = 0.6
+"""A rally ends this long after its ball comes to rest. Tuned with `REST_S` and `REST_REACH` for
+#223 on the 14 dev cameras that aren't held out, with the v7 tracker, by the share of clips with the
+whole rally at a median dead time of at most 4.8 s. With one camera left out in turn, all 14 picks
+were these."""
 NO_BALL_S = 3.0
 """A serve with no ball seen for this long after it counts as false. Tuned for #223 on the 14 dev
 cameras that aren't held out, with the v7 tracker, from 2.0, 3.0 and 4.0. Of the serves whose rally
@@ -209,11 +221,29 @@ def mark_no_ball(calls: Sequence[ServeCall], ball: BallSeen | None) -> list[Serv
     return marked
 
 
+def ball_at_rest(ball: BallSeen, height: int) -> np.ndarray:
+    """The sorted times of the sightings from which the ball stays within `REST_REACH` picture
+    heights for `REST_S`. Frames where it isn't seen don't count against it. `height` is the
+    picture's, in pixels."""
+    until = np.searchsorted(ball.t, ball.t + REST_S + 1e-9)
+    rest = [
+        max(np.ptp(ball.x[i:j]), np.ptp(ball.y[i:j])) < REST_REACH * height
+        for i, j in enumerate(until)
+    ]
+    return ball.t[np.array(rest, dtype=bool)]
+
+
 def rally_end(
-    start_t: float, limit_t: float, ball_t: np.ndarray | None, *, gap: float = BALL_GAP_S
+    start_t: float,
+    limit_t: float,
+    ball_t: np.ndarray | None,
+    rest_t: np.ndarray | None = None,
+    *,
+    gap: float = BALL_GAP_S,
 ) -> float:
     """When the rally that starts at `start_t` ends, at the latest `limit_t`. `ball_t` holds the
-    sorted times of frames where the ball tracker saw the ball, or None without a ball track."""
+    sorted times of frames where the ball tracker saw the ball, or None without a ball track.
+    `rest_t` holds those from which the ball is at rest (`ball_at_rest`)."""
     if ball_t is None:
         return limit_t
     seen = ball_t[(ball_t > start_t) & (ball_t <= limit_t)]
@@ -221,15 +251,27 @@ def rally_end(
         return limit_t
     breaks = np.flatnonzero(np.diff(seen) > gap)
     if len(breaks):
-        return float(seen[breaks[0]])
-    return float(seen[-1]) if limit_t - seen[-1] > gap else limit_t
+        end_t = float(seen[breaks[0]])
+    else:
+        end_t = float(seen[-1]) if limit_t - seen[-1] > gap else limit_t
+    if rest_t is not None:
+        first = int(np.searchsorted(rest_t, start_t, side="right"))
+        if first < len(rest_t):
+            end_t = min(end_t, float(rest_t[first]) + REST_LAG_S)
+    return end_t
 
 
 def build_games(
-    calls: Sequence[ServeCall], times: np.ndarray, ball_t: np.ndarray | None, *, last_t: float
+    calls: Sequence[ServeCall],
+    times: np.ndarray,
+    ball_t: np.ndarray | None,
+    rest_t: np.ndarray | None = None,
+    *,
+    last_t: float,
 ) -> list[Game]:
     """The game log's games from time-ordered serves. `times` is every frame's t, from
-    frames.parquet, and `last_t` the time the recording's last rally can run to.
+    frames.parquet, and `last_t` the time the recording's last rally can run to. `ball_t`
+    and `rest_t` are as in `rally_end`.
 
     Serves marked `no_ball` get no rally. A game whose serves are all marked keeps them, because
     then the tracker lost the ball for the whole game and says nothing about its serves. Dropped
@@ -249,7 +291,7 @@ def build_games(
             limit = min(call.t + MAX_RALLY_S, last_t)
             if following is not None:
                 limit = min(limit, following.formation_start_t)
-            end_t = rally_end(call.t, limit, ball_t)
+            end_t = rally_end(call.t, limit, ball_t, rest_t)
             end_frame = min(int(np.searchsorted(times, end_t + 1e-9)) - 1, len(times) - 1)
             if following is not None:
                 end_frame = min(end_frame, following.frame - 1)
