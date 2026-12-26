@@ -270,6 +270,29 @@ The prototype's problems are summarised in ADR 0001.
   unseen. Allowing at most 1 s unseen kept the same 96.8% of clips whole, and at most 0.75 s kept
   95.0%. A ball that the server holds still can also end a rally before the hit, when the rally
   starts about 2 s or more too early. Asking that the ball moves first kept 96.4%.
+- Play that carries on (#258) was tried and left out. A rest didn't end the rally when the ball flew
+  over the net again soon after it. A flight was a ball seen above the net's tape in the picture and
+  then clearly below it, or the other way round, within 1.5 s. 16 variants were scored on the 17
+  tuning cameras, which are the 14 above and the 3 low ones of #242: 1 or 2 flights, within 2 to 5 s
+  of the rest, and 0.03 or 0.06 picture heights below the tape. The aim was at most 20% of rallies
+  ending over 0.5 s early, at most 4.8 s of dead time and no fewer whole clips. No variant reached 20%.
+  With each camera left out in turn, 16 of 17 picks were the rule as it is. The closest variant is 1
+  flight within 2 s and 0.06, picked with all 17 cameras in view, so its numbers flatter it:
+
+  | 17 tuning cameras | Rule as it is | Closest variant |
+  |---|---|---|
+  | Rallies ending over 0.5 s early | 152 of 620 (24.5%) | 139 of 620 (22.4%) |
+  | Rallies ending over 1.0 s early | 88 (14.2%) | 78 (12.6%) |
+  | Median dead time in a clip | 4.1 s | 4.5 s |
+  | Clips with the whole rally | 495 of 527 (93.9%) | 482 of 518 (93.1%) |
+  | The same on low cameras | 203 of 230 (88.3%) | 193 of 224 (86.2%) |
+
+  The signal works: 91% of 775 gold rallies have a flight. It misses for two reasons. Only 72 of the
+  152 early ends come from a rest. The other 80 come from a ball gap or the next formation. And in 31%
+  of gold rallies the ball flies over the net again within 3 s of the end, so waiting for a flight
+  brings dead time back. Even without the rest rule, 95 of 620 (15.3%) end early.
+- Events after the end (#258): on the 3 tuning games with full-event gold, 17 of 385 gold hits and 30
+  of 288 gold bounces fall after the run's end, in 21 of 95 rallies. The events stage can't find them.
 
 ## K9 · The lens model can't fit one camera
 
