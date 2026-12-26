@@ -13,9 +13,9 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 81% of gold serves within 3 s but only 44% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 82% of gold serves within 3 s but only 45% within 0.5 s | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
-| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and ball-rule ends pair only 15% of 636 gold rallies within 0.5 s on the 14 dev cameras that aren't held out | Medium | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 16% of 853 gold rallies on dev have both ends within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
@@ -131,7 +131,8 @@ The prototype's problems are summarised in ADR 0001.
   seen but no formation lasts long enough. In 16 the formation is found more than 3 s off. Of
   the 123 false serves, 100 are between rallies. The rules now end a formation earlier, so
   `SERVE_LEAD_S` puts serves too early. With formation times, found within 0.5 s fell from 29%
-  to 27%. #223 tunes the times.
+  to 27%. #223 left the lead alone: with its two fixes in, 1 of 439 reel clips on the 14 tune
+  cameras fails because the rally starts late, which is too few to tune on.
 - Not used (#233): reading a formation without the receiver's partner. It matched 27 more gold
   serves within 3 s and added none with the right half and side, because the team that stands
   back may also be receiving. A time match alone can't show that, so check the half and
@@ -169,7 +170,13 @@ The prototype's problems are summarised in ADR 0001.
   550 whose rally overlaps a gold one. Clips with the whole rally went from 327 of 352 (92.9%) to
   365 of 382 (95.5%): 87.0% to 92.6% on low down-the-line cameras, 95.1% to 95.3% on high ones and
   95.4% to 99.1% on diagonal ones. The other 66 false serves have a ball after them and need
-  another sign. The 5 held-out cameras are scored at the end of #223.
+  another sign.
+- Final check of the false-serve rule (#223): clips with the whole rally went from 73 of 86 (84.9%)
+  to 95 of 102 (93.1%) on the 5 held-out cameras, all high ones, and from 400 of 438 (91.3%) to 460
+  of 484 (95.0%) on all 19 dev cameras. On 3 new low games that nothing was tuned on (#242) they
+  went from 46 of 68 (67.6%) to 56 of 80 (70.0%). On all 19 dev cameras, correct serves within 3 s
+  went from 81.6% to 85.9%, and found ones from 82.8% to 82.4% of 853. Found within 0.5 s stayed at
+  44.7%.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -237,7 +244,26 @@ The prototype's problems are summarised in ADR 0001.
   0.992 on diagonal ones. Rallies with start and end both within 0.5 s went from 8.3% to 15.3% of
   636. What it costs: 25% of the rallies end more than 0.5 s early, against 14% before. If each
   rally were cut as a clip, 92.8% would reach the gold end, against 95.9%. Reels lose less because
-  they pick long rallies. The 5 held-out cameras are scored at the end of #223.
+  they pick long rallies.
+- Final check of the rest rule (#223). Before is the code with the false-serve rule only:
+
+  | Cameras | Clips with the whole rally | Rallies ending over 0.5 s early | Median dead time |
+  |---|---|---|---|
+  | 5 held-out dev cameras, all high | 95 of 102 (93.1%) to 106 of 118 (89.8%) | 44 (22.6%) to 71 (36.4%) of 195 | 6.0 to 3.5 s |
+  | All 19 dev cameras | 460 of 484 (95.0%) to 531 of 557 (95.3%) | 116 (16.4%) to 197 (27.8%) of 708 | 7.0 to 4.1 s |
+  | 3 new low games (#242), not in the dev rows | 56 of 80 (70.0%) to 70 of 88 (79.5%) | 23 (21.5%) to 26 (24.3%) of 107 | 5.7 to 3.2 s |
+
+  After it, the 95% intervals are 81.9% to 99.0% on the held-out cameras, 91.5% to 98.6% on all of
+  dev and 71.9% to 84.4% on the new games. The held-out share fell from 93.1% to 89.8%, within its
+  interval. Dev is just above the reel gate's 95% in total, and the gate itself is read on test. On
+  dev, low cameras are at 133 of 142 (93.7%), high ones at 275 of 291 (94.5%) and diagonal ones at
+  123 of 124 (99.2%). Low cameras that nothing was tuned on are well below it. With the 3 new games
+  in dev, the total would be 601 of 645 (93.2%). Rallies with both ends within 0.5 s went from 10.2%
+  to 15.9% of 853 on dev.
+- Skipping doubtful clips (#223) was tried and left out. 76 signs of a bad clip were tried, and a
+  clip with the sign was swapped for the player's next best rally. With the sign picked with each of
+  the 14 cameras left out in turn, 420 of 434 clips were whole (96.8%), against 425 of 439 (96.8%)
+  without skipping.
 - Weak spots of the rest rule (#223), not fixed: a ball that the tracker loses for 1.0 to 1.5 s can
   look like a ball at rest and end a live rally. On the same 14 cameras, rests with over 1 s unseen
   ended a rally more than 0.5 s early 10 of 52 times, against 38 of 183 for rests with under 0.5 s

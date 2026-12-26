@@ -796,11 +796,12 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    formation, in its game or the next one. Without `ball.parquet`, or when neither moment comes,
    the rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
    ends in the break. Gold ends a rally at the deciding moment and the ball often rolls on in
-   view, so this end is more often late than early. This end is the one the game log keeps. The
-   events stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor
-   is the ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are
-   tuned on dev, and the eval table reports both end rules (`dink run --rally-end ball` or
-   `serve`).
+   view, so on dev this end is more often late than early: 35% of 708 rallies end over 0.5 s late
+   and 28% over 0.5 s early. On the 5 dev cameras held out of tuning, all high ones, it is the other
+   way round, with 23% late and 36% early (#223). This end is the one the game log keeps. The events
+   stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor is the
+   ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on
+   dev, and the eval table reports both end rules (`dink run --rally-end ball` or `serve`).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.

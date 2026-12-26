@@ -80,7 +80,7 @@ SERVE_LEAD_S = 2.25
 """Seconds from the serve hit to the formation's last frame. Tuned on dev (#160) from 1.5,
 the first guess, over 0.5 to 3.0. With #160's rules the formation's last frame came 0.9 to 4.3 s
 after the serve on dev (10th to 90th percentile), so no single lead puts most serves within
-0.5 s. #233 changed the rules and left the lead alone, and #223 tunes serve times on them."""
+0.5 s. #233 changed the rules, and it and #223 left the lead alone."""
 
 
 @dataclass(frozen=True)
