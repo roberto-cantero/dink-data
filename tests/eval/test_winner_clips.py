@@ -6,7 +6,7 @@ The logs come from `game_log`, whose rally k of the recording runs from 10k + 1 
 import pytest
 
 from dinkdata.contracts.highlights import ClipReason, Highlights
-from dinkdata.eval.highlights import score_highlights
+from dinkdata.eval.highlights import highlight_notes, score_highlights
 from tests.eval.clips import highlights
 from tests.eval.event_logs import camera, reviewed, studio_gold
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
@@ -117,6 +117,11 @@ def test_a_clip_gold_cant_judge_is_left_out_of_right_and_found():
     assert score(log, log, *clips) == {RIGHT: (1, 1), FOUND: (1, 1), WHOLE: (1, 2)}
     clips.append(clip("g1_r2", 1, player="p3"))
     assert score(log, log, *clips) == {RIGHT: (0.5, 2), FOUND: (1, 1), WHOLE: (1, 3)}
+    vid = video(1, run=log, events=reviewed(log), highlights=joined(*clips))
+    assert highlight_notes(eval_set(vid)) == [
+        "Winner and ace clips in games with full-event gold: 3. Gold can't judge 1 of them, so "
+        "winner_clips_right leaves those out."
+    ]
 
 
 def test_only_clips_gold_cant_judge_is_not_measured():
@@ -202,8 +207,9 @@ def test_no_full_event_gold_is_not_measured():
 def test_a_run_with_no_winner_or_ace_clip_is_not_measured():
     """Gold has a winner, but the run doesn't pick winners yet, so found isn't 0."""
     log = game_log([WINNER])
-    got = score(log, log, clip("g1_r1", 0, "long_rally", "serve_won"))
-    assert got == dict.fromkeys([RIGHT, FOUND, WHOLE], NO_CLIPS)
+    cut = clip("g1_r1", 0, "long_rally", "serve_won")
+    assert score(log, log, cut) == dict.fromkeys([RIGHT, FOUND, WHOLE], NO_CLIPS)
+    assert highlight_notes(eval_set(video(1, run=log, events=reviewed(log), highlights=cut))) == []
 
 
 def test_no_highlights_json_anywhere_is_not_run():
@@ -219,8 +225,21 @@ def test_rows_split_by_camera_setup_and_count_a_skipped_videos_winners_as_missed
     low = video(1, run=log, events=reviewed(log), highlights=joined(clip("g1_r1", 0)))
     two = game_log([WINNER, ACE])
     skipped = video(2, run=two, events=reviewed(two), setup="diagonal")
-    rows = score_highlights(eval_set(low, skipped))
+    es = eval_set(low, skipped)
+    rows = score_highlights(es)
+    assert highlight_notes(es)[0].endswith("no clips to score. Its gold winners count as missed.")
     assert table(rows) == {RIGHT: (1, 1), FOUND: (pytest.approx(1 / 3), 3), WHOLE: (1, 1)}
     assert table(rows, "dtl_low") == {RIGHT: (1, 1), FOUND: (1, 1), WHOLE: (1, 1)}
     no_clip = ("not_measured", "diagonal: no winner or ace clip is in a game with full-event gold")
     assert table(rows, "diagonal") == {RIGHT: no_clip, FOUND: (0, 2), WHOLE: no_clip}
+
+
+def test_winners_count_as_missed_when_only_a_video_without_gold_has_highlights_json():
+    log = game_log([WINNER])
+    skipped = video(1, run=log, events=reviewed(log))
+    no_gold = video(2, run=log, highlights=joined(clip("g1_r1", 0)))
+    no_clip = ("not_measured", "no winner or ace clip is in a game with full-event gold")
+    rows = score_highlights(eval_set(skipped, no_gold))
+    assert table(rows) == {RIGHT: no_clip, FOUND: (0, 1), WHOLE: no_clip}
+    old = [r for r in rows if r.metric in ("clips_with_whole_rally", "outside_gold_games")]
+    assert {r.reason for r in old} == {"no video with gold games has a highlights.json"}

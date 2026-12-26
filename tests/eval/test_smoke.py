@@ -22,6 +22,7 @@ from tests.eval.event_faults import EVENT_ROWS, EVENT_TABLE, add_event_faults
 from tests.eval.foot_faults import FOOT_REASONS, FOOT_ROWS, FOOT_TABLE, add_foot_faults
 from tests.eval.gpu_seconds import GPU_ROWS, GPU_TABLE, add_gpu_seconds
 from tests.eval.highlight_faults import (
+    HIGHLIGHT_NOTE,
     HIGHLIGHT_REASONS,
     HIGHLIGHT_ROWS,
     HIGHLIGHT_TABLE,
@@ -90,7 +91,8 @@ Notes:
 - Skipped labels/ball/{V1}/robby/v1.parquet: its rows are in the train split, not dev.
 - {V2} gold-rallies: used marti, the gold owner, of marti, robby.
 {REVIEW_NOTES}{smoke_ball.NOTES}- {RALLY_NOTE}
-{GAME_NOTES}- {BASELINE_NOTE}
+{GAME_NOTES}- {HIGHLIGHT_NOTE}
+- {BASELINE_NOTE}
 """
 
 GOLD = (

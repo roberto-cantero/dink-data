@@ -87,8 +87,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
   `events.json` names. If the run names none, it uses the latest calibration of the video's
   camera. That one can be newer than the video, so the feet are wrong if the camera moved in
-  between. Only the gold stats use those feet. The bounce rows leave such a video out, because
-  the run couldn't place a bounce either, and the notes list it.
+  between. Only the gold stats and the winner and ace clip rows use those feet. The bounce rows
+  leave such a video out, because the run couldn't place a bounce either, and the notes list it.
 - A bounce's `in` says whether the shot was in, not whether the ball landed inside the lines. A
   serve must land in the diagonal service court, a return in the servers' half and a later shot
   in the opponents' half. When the half or the hitter isn't known, landing in the court is
@@ -426,7 +426,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   winner, as in the stats.
 - A clip goes to a gold rally as in the other highlights rows. A reel's player id pairs with a gold
   person per game, as in the partner identity rows, so a swap that lasts a whole game isn't an
-  error.
+  error. That pairing reads serves only. A player with no matched serve that names them keeps the
+  run's id where it can, so in a very short game a swapped partner's clips can count as wrong.
 - `winner_clips_right` is the share of winner and ace clips where gold has a winner or an ace by
   that player in that rally. A clip whose run rally overlaps no gold rally of its game, or more
   than one, is wrong. A clip is left out when gold can't tell whether that player's shot was a
@@ -440,7 +441,7 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
 - `n` is the number of clips for the right and whole-rally rows, and the number of gold winners and
   aces for the found row. Few dev games have full-event gold, so read `n` before the share. The
   whole-rally row can have more clips than the right row, because it also counts the clips gold
-  can't judge.
+  can't judge. The notes give the number of clips and how many of them gold can't judge.
 - A run with no winner or ace clip on any video of the split is `not measured` in all three rows,
   because it doesn't pick them yet.
 - None of the rows needs or shows a score (ADR 0019).

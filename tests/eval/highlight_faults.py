@@ -51,6 +51,10 @@ HIGHLIGHT_TABLE = """\
 
 _NO_CLIP = "dtl_low: no winner or ace clip is in a game with full-event gold"
 _NO_WINNER = "gold has no winner or ace"
+HIGHLIGHT_NOTE = (
+    "Winner and ace clips in games with full-event gold: 1. Gold can't judge 0 of them, so "
+    "winner_clips_right leaves those out."
+)
 HIGHLIGHT_REASONS = f"""\
 - highlights winner_clips_right: {_NO_CLIP}
 - highlights winners_found: {_NO_WINNER}
