@@ -235,6 +235,12 @@ The prototype's problems are summarised in ADR 0001.
   636. What it costs: 25% of the rallies end more than 0.5 s early, against 14% before. If each
   rally were cut as a clip, 92.8% would reach the gold end, against 95.9%. Reels lose less because
   they pick long rallies. The 5 held-out cameras are scored at the end of #223.
+- Weak spots of the rest rule (#223), not fixed: a ball that the tracker loses for 1.0 to 1.5 s can
+  look like a ball at rest and end a live rally. On the same 14 cameras, rests with over 1 s unseen
+  ended a rally more than 0.5 s early 10 of 52 times, against 38 of 183 for rests with under 0.5 s
+  unseen. Allowing at most 1 s unseen kept the same 96.8% of clips whole, and at most 0.75 s kept
+  95.0%. A ball that the server holds still can also end a rally before the hit, when the rally
+  starts about 2 s or more too early. Asking that the ball moves first kept 96.4%.
 
 ## K9 · The lens model can't fit one camera
 
