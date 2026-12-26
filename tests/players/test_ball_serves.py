@@ -6,7 +6,6 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from dinkdata.court.floor import court_to_image
 from dinkdata.court.zones import Point
 from dinkdata.players.ball_serves import (
     MIN_APART_S,
@@ -16,41 +15,13 @@ from dinkdata.players.ball_serves import (
 from dinkdata.players.flights import Flight, find_flights
 from dinkdata.players.rallies import build_games
 from dinkdata.players.serve_time import BallSeen
-from tests.court.cameras import HEIGHT, SETUPS, WIDTH, looking_at
+from tests.court.cameras import SETUPS, looking_at
+from tests.players.test_flights import CLOCK, FAR_SERVER, NEAR_SERVER, flight_path, seen
 from tests.players.test_rallies import call
 
-CLOCK = np.round(np.arange(0, 300, 1 / 30), 4)
-"""Every frame's t. Real recordings drop frames, so the code only ever looks times up."""
-
-NEAR_SERVER, FAR_SERVER = (15.0, 45.0), (5.0, -1.0)
 NEAR_PARTNER, FAR_PARTNER = (5.0, 45.0), (15.0, -1.0)
 FAR_RECEIVER, FAR_FRONT = (5.0, -2.0), (15.0, 14.0)
 NEAR_RECEIVER, NEAR_FRONT = (15.0, 46.0), (5.0, 30.0)
-
-
-def flight_path(start: tuple[float, float], end: tuple[float, float], at: float, seconds=1.0):
-    """(t, x, y, height) of a ball hit at waist height that lands at `end`."""
-    out = []
-    for t in CLOCK[(at <= CLOCK) & (at + seconds >= CLOCK)]:
-        k = (t - at) / seconds
-        height = 2.5 + 8 * k * (1 - k) * 2.2 - 2.5 * k
-        out.append((t, *(np.array(start) + k * (np.array(end) - start)), height))
-    return out
-
-
-def seen(camera, *paths) -> BallSeen:
-    rows = np.array(sorted(p for path in paths for p in path))
-    xy = court_to_image(camera, rows[:, 1:], video_size=(WIDTH, HEIGHT))
-    inside = (xy >= 0).all(axis=1) & (xy[:, 0] <= WIDTH) & (xy[:, 1] <= HEIGHT)
-    t = rows[inside, 0]
-    return BallSeen(
-        frame=np.searchsorted(CLOCK, t - 1e-6),
-        t=t,
-        x=xy[inside, 0],
-        y=xy[inside, 1],
-        clock_frame=np.arange(len(CLOCK)),
-        clock_t=CLOCK,
-    )
 
 
 def track(ball_t=()) -> BallSeen:
@@ -77,33 +48,6 @@ FAR_SERVES = {"p1": NEAR_RECEIVER, "p2": NEAR_FRONT, "p3": FAR_SERVER, "p4": FAR
 NEAR_FLIGHT = Flight(start_t=50.0, cross_t=50.5, half="near", x=15.0)
 FAR_FLIGHT = Flight(start_t=50.0, cross_t=50.5, half="far", x=5.0)
 AROUND = [call(20.0, "p1"), call(80.0, "p3")]
-
-
-@pytest.mark.parametrize("setup", SETUPS)
-def test_a_serve_from_either_end_is_a_flight(setup):
-    camera = looking_at(**SETUPS[setup])
-    near = flight_path(NEAR_SERVER, (5.0, 8.0), 10.0)
-    far = flight_path(FAR_SERVER, (14.0, 34.0), 30.0)
-    first, second = find_flights(seen(camera, near, far), camera)
-    assert (first.half, second.half) == ("near", "far")
-    assert first.start_t == pytest.approx(10.0, abs=0.5)
-    assert second.start_t == pytest.approx(30.0, abs=1.0)
-    assert first.cross_t > first.start_t
-
-
-@pytest.mark.parametrize("setup", SETUPS)
-def test_a_ball_that_stays_in_one_half_is_no_flight(setup):
-    camera = looking_at(**SETUPS[setup])
-    toss = [(t, 15.0, 42.0, 3.0) for t in CLOCK[300:360]]
-    dink = [(t, 8.0 + (t - 20), 10.0, 1.0) for t in CLOCK[600:660]]
-    assert find_flights(seen(camera, toss, dink), camera) == []
-
-
-def test_a_flight_the_tracker_loses_for_long_is_no_flight():
-    camera = looking_at(**SETUPS["dtl_high"])
-    path = flight_path(NEAR_SERVER, (5.0, 8.0), 10.0, seconds=4.0)
-    path = [p for p in path if not 10.3 < p[0] < 13.0]
-    assert find_flights(seen(camera, path), camera) == []
 
 
 def test_a_flight_after_a_pause_adds_the_serve_the_formation_missed():

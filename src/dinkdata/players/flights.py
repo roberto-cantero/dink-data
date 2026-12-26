@@ -56,9 +56,12 @@ class Flight:
 
 def _sight_lines(ball: BallSeen, camera: CameraCalibration, y: float) -> tuple[np.ndarray, ...]:
     """Where each sighting's sight line meets the upright plane across the court at `y`: how far
-    across and how high, in feet. NaN where it never does."""
+    across and how high, in feet. NaN where it never does.
+
+    A ball track holds no video size, so nothing here compares it with the calibration's. The
+    players stage does that for the same run, and raises when they differ."""
     lens = camera.intrinsics
-    pixels = np.column_stack([ball.x, ball.y]) + 0.5
+    pixels = np.column_stack([ball.x, ball.y])
     ideal = undistort(camera, (pixels - [lens.cx, lens.cy]) / [lens.fx, lens.fy])
     rot = rotation(camera.rotation)
     rays = np.column_stack([ideal, np.ones(len(ideal))]) @ rot
