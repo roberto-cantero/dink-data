@@ -439,8 +439,8 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower `conf`
-and set the winner when the ball winner passes its threshold (section 6.8). Highlights runs
+events and end reasons, and keeps each rally's start and end (#214). From M3 it also writes the
+winner, its source and the `conf` that `pick_winner` gives each rally (6.9). Highlights runs
 last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
@@ -864,10 +864,10 @@ low-confidence hit. Some legal but unusual sequences are allowed with a penalty,
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
 
-The output is a clean event list, the end reason and the winner implied by the ball. When the
-ball-based winner's confidence passes its threshold, it decides the rally. Otherwise the
-next-serve hint decides. A disagreement lowers the rally's `conf`, so a stat can leave the
-rally out instead of guessing. Out calls follow what the players did.
+The output is a clean event list, the end reason, and the winner implied by the ball with its
+confidence. This stage doesn't choose between that winner and the serves' winner. It calls
+`pick_winner` (6.9, Marti) and writes the winner, the source and the rally's `conf` that come
+back. Out calls follow what the players did.
 
 ### 6.9 Serve sequence (`dinkdata.serves`, Marti)
 
@@ -895,11 +895,39 @@ players often lose track of side-out scoring.
 | Serving team lost with server 2, or the first server at `0-0-2` | Side-out. The other team serves from the right |
 | Replay | Same server, same side, same score |
 
-3. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
+3. **Picking the winner, from M3.** The events stage (Robby) gives the ball's winner and its
+   confidence. The serve sequence (Marti) gives the serves' winner. `pick_winner` in
+   `dinkdata.serves.pick` (Marti) picks between them, and the events stage calls it.
+   - If only one side has an answer, that side decides. If neither has one, the winner stays
+     unknown.
+   - If both have one and the next serve doesn't settle the rally, the ball decides, however
+     unsure it is. That is when the partner serves next, or the same team does and a server is
+     unknown.
+   - If both have one and the next serve settles the rally, the ball decides when its confidence
+     reaches a threshold, and the serves decide otherwise. A setting can let the serves go before
+     a sure ball on rallies they settle clearly. Dev numbers choose that setting, the threshold
+     and the longest gap below (#272).
+   - The serves settle a rally clearly when the other team or the same server serves next, both
+     servers are known, the rally's `conf` is above 0.5, and the next serve comes soon after the
+     rally ends. A long gap may hide a missed serve. All of this comes from the run, never from
+     gold.
+   - Agreement never lowers the rally's `conf`. It can raise it to the ball's confidence, but no
+     higher than `serve.conf`, because the ball can't confirm the serving team. `serve.conf` is how
+     sure the server is. It stands in for the team's confidence, which `events.json` doesn't keep.
+   - A ball that decides counts for no more than the rally's own `conf`. When only the ball has an
+     answer, the rally takes the lower of the two.
+   - A disagreement always lowers the rally's `conf`, to the picked side's confidence times one
+     minus the other side's. Serves at 0.9 that win against a ball at 0.8 give 0.18, and against a
+     weak ball at 0.2 they give 0.72. A ball at 0.95 that wins against a rally at 0.3 counts as
+     0.3, so it gives 0.21. A ball at 0 that loses to the serves is the one exception, and leaves
+     `conf` as it was. A ball at 0 that decides puts it at 0.
+   - The events stage keeps the serves' original answer. A second run that picked from its own
+     output could lower `conf` twice or change the winner.
+4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
    reset their formation for a first serve from the right. The replay's guess at a game end
    is only a hint. A game has an id, a start, an end and its rallies, and no target, winner or
    final score.
-4. If fewer than four players are on court, the recording is singles, which v1 doesn't
+5. If fewer than four players are on court, the recording is singles, which v1 doesn't
    support. Any scoring system works, because no stat reads the score. Gold labels are
    side-out only for now, so eval can't yet measure rally-scoring games.
 
@@ -915,8 +943,8 @@ a few of these. DinkData treats this as normal, in three ways.
    No report, stat or reel shows the score, games won, points scored, rallies won or rule
    deviations.
 2. **Rally winners come from local evidence.** The next-serve hint looks only at the next
-   serve, and the ball decides when it is confident, so one mistake by the players changes at
-   most one rally.
+   serve, and from M3 `pick_winner` (6.9) weighs it against the ball, so one mistake by the
+   players changes at most one rally.
 3. **Gold labels record what was played.** The rally labeller replays the score and flags
    rallies where the serves break the rules, and the labeller marks each rule deviation in
    `rallies.json`. The labeller marks every rally's winner by hand, so the replay checks the
