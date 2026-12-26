@@ -177,6 +177,24 @@ The prototype's problems are summarised in ADR 0001.
   went from 46 of 68 (67.6%) to 56 of 80 (70.0%). On all 19 dev cameras, correct serves within 3 s
   went from 81.6% to 85.9%, and found ones from 82.8% to 82.4% of 853. Found within 0.5 s stayed at
   44.7%.
+- Serves from the ball (#263): `players/ball_serves.py` adds a serve where the ball leaves the back
+  of the court after a pause, though no formation shows it. On the 17 tuning cameras, with each one
+  left out in turn, found within 3 s went from 617 to 677 of 775 (79.6% to 87.4%), and correct from
+  83.7% to 82.2%. Settled gold rallies with the right winner went from 346 to 374 of 548 (63.1% to
+  68.2%). The settled winner row counts only rallies whose serve was found, and it went from 79.2%
+  to 78.7%, because the serves found this way are harder to name. High cameras lost more than 2
+  points there (83.1% to 80.7%), on correct serves (84.7% to 81.8%) and on whole-rally clips (97.7%
+  to 95.5%), which Marti accepted. The settings that ship were picked on all 17 cameras, and lose
+  less than 2 points on each setup there.
+- Serves from the ball have an unknown server (#263). Naming the player on the serving side was
+  right for 13 of 26 near serves and 13 of 22 far ones, and took server identity from 95.0% to
+  89.9% near and from 95.8% to 93.2% far. Without names both stay where they were, and Marti
+  accepted more unknown servers: 31.3% to 39.2% near and 10.5% to 16.2% far. With corners cut the
+  near share is 45.4%, over the 40% ceiling, and with all corners in frame it is 27.6% near and
+  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%.
+- What #263 leaves: 98 of the 775 gold serves are still missed. The false serves it adds are balls
+  sent over the net between rallies. Asking for more play after the trip removes some of them, but
+  loses more right winners than it saves.
 
 ## K7 · A false or missed first serve swaps ids
 

@@ -773,10 +773,19 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    formation, and otherwise the server is unknown. When some frames show both near players, a
    lone one must also stand nearer to the server's place to count as the server (#239). Of two
    formations less than 7 s apart, only the later one is a serve, because players also pass
-   through formations on the way back to their places (#233). Internally it also notes whether
-   each team stands on its starting sides, which hints at score parity. Players who lose track
-   of the score and teams that stack both make that hint wrong, so it only breaks a tie when the
-   appearance check can't tell partners apart, and it never goes into a file.
+   through formations on the way back to their places (#233). The ball adds serves that no
+   formation shows, such as when the camera cuts off a near player (#263). Such a serve is a trip
+   of the ball from behind a baseline to the other side of the net, with no other trip in the 3 s
+   before and no other serve within 7 s. The players who are seen must also stand as for a serve,
+   and the next serve's formation must not have begun, because between rallies players send the
+   ball back to the server. The trip is read from sight lines in the picture, never from a court
+   position of the ball. The team comes from the half the ball leaves, and the side from the
+   receiver, or from the ball's start when the two receiving players aren't both in view. The
+   server is always unknown, because naming the player on that side was right only about half the
+   time. The limits are tuned on dev. Internally it also notes whether each team stands on its
+   starting sides, which hints at score parity. Players who lose track of the score and teams
+   that stack both make that hint wrong, so it only breaks a tie when the appearance check can't
+   tell partners apart, and it never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the
@@ -784,7 +793,8 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    players also line up as if to serve between rallies (#223). The 3 s is tuned on dev. A dropped
    serve still ends the rally before it and still counts for where games split. A serve is kept
    without `ball.parquet`, in the last 3 s of the recording, or when no serve in its game has a
-   ball after it.
+   ball after it. Serves found from the ball join a game after these labels are set, so they
+   never turn a warmup into a game.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the earlier of
@@ -802,6 +812,12 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor is the
    ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on
    dev, and the eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+10. A rally's winner comes from the next serve (section 6.9), so a missed serve gives a doubtful
+    one. The next serve looks missed when it comes more than 12 s after the rally's end and the
+    ball went over the net from the back of the court at least twice in between (#263). The winner
+    stays in the game log and the rally's `conf` drops to 0.4 at most. The rally then earns no
+    `serve_won` clip, but a long or last rally can still be in a reel, because only its winner is
+    in doubt. Stats still count it, with that confidence.
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.

@@ -14,6 +14,10 @@ the break to the next game.
 Players also line up as if to serve between rallies. No ball is in play then, so `mark_no_ball`
 marks a serve when no ball is seen in the `NO_BALL_S` after it, and `build_games` drops it (#223).
 
+A rally's winner comes from the next serve. When that serve looks missed, because the ball was
+played in a long gap before the next one found, the rally keeps its winner with a low `conf`
+(`next_serve_looks_missed`, #263).
+
 Gold ends a rally at the deciding moment, and the ball often rolls on in view after it, so this
 end is more often late than early. The events stage keeps this end and looks for events only up to
 it (#214).
@@ -32,6 +36,7 @@ import pyarrow as pa
 from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.contracts.game_log import Game, Rally
 from dinkdata.contracts.games import KNOWN_SERVER_CONF, Serve
+from dinkdata.players.flights import Flight
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
 from dinkdata.players.serve_time import BallSeen, ServerView, Source, serve_time
@@ -59,6 +64,19 @@ NO_BALL_S = 3.0
 cameras that aren't held out, with the v7 tracker, from 2.0, 3.0 and 4.0. Of the serves whose rally
 overlaps a gold one, 2.0 dropped 25, 3.0 dropped 11 and 4.0 dropped 9 of 550. Of the false ones
 they dropped 29, 26 and 23 of 92."""
+
+DOUBT_GAP_S = 12.0
+"""The next serve looks missed when it comes more than this long after the rally's end, with
+`DOUBT_FLIGHTS` trips of the ball over the net in between. Tuned for #263 on the 17 tuning cameras,
+from 8 to 20 s and 1 to 3 trips. The pick marks the most rallies whose next serve was missed, minus
+the others it marks. With one camera left out in turn, 16 of 17 picks were these, and a serve was
+missed after 13 of the 17 confident rallies they marked."""
+DOUBT_FLIGHTS = 2
+"""One trip is often a player sending the ball back to the server."""
+DOUBT_CONF = 0.4
+"""The most a doubtful winner's rally keeps. Below 0.5, so no stat or reel takes it as sure."""
+AFTER_RALLY_S = 0.5
+"""A trip that starts this soon after the rally's end is still the rally's own."""
 
 
 @dataclass(frozen=True)
@@ -262,6 +280,15 @@ def rally_end(
     return end_t
 
 
+def next_serve_looks_missed(end_t: float, after: ServeCall, flights: Sequence[Flight]) -> bool:
+    """Whether the ball was played between a rally's end and `after`, the next serve found."""
+    if after.t - end_t <= DOUBT_GAP_S:
+        return False
+    since = end_t + AFTER_RALLY_S
+    between = [f for f in flights if f.start_t > since and f.cross_t < after.formation_start_t]
+    return len(between) >= DOUBT_FLIGHTS
+
+
 def build_games(
     calls: Sequence[ServeCall],
     times: np.ndarray,
@@ -269,10 +296,14 @@ def build_games(
     rest_t: np.ndarray | None = None,
     *,
     last_t: float,
+    flights: Sequence[Flight] | None = None,
 ) -> list[Game]:
     """The game log's games from time-ordered serves. `times` is every frame's t, from
     frames.parquet, and `last_t` the time the recording's last rally can run to. `ball_t`
     and `rest_t` are as in `rally_end`.
+
+    With `flights` (`flights.find_flights`), a rally whose next serve looks missed keeps its winner,
+    and its `conf` drops to at most `DOUBT_CONF`, because that winner comes from the wrong serve.
 
     Serves marked `no_ball` get no rally. A game whose serves are all marked keeps them, because
     then the tracker lost the ball for the whole game and says nothing about its serves. Dropped
@@ -297,7 +328,11 @@ def build_games(
             if following is not None:
                 end_frame = min(end_frame, following.frame - 1)
             end_frame = max(end_frame, call.frame + 1)
-            conf = call.team_conf if winner.team is None else min(call.team_conf, winner.conf)
+            conf = call.team_conf
+            if winner.team is not None:
+                conf = min(conf, winner.conf)
+                if next_serve_looks_missed(float(times[end_frame]), played[r], flights or ()):
+                    conf = min(conf, DOUBT_CONF)
             rallies.append(
                 Rally(
                     id=f"g{n}_r{r}",
