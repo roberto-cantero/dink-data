@@ -42,7 +42,10 @@ def bucket(tmp_path_factory) -> SilverBucket:
 
 @pytest.fixture(scope="module")
 def model(bucket) -> Path:
-    return train(bucket.folder, "v1", SpotterConfig(run=RUN_ID), log=quiet)
+    """A spotter of the ball's motion alone. With the players it also needs rallies where all four
+    hit, which these don't have, so test_trained_players.py covers that one. Trained on these it
+    calls a hit 5 frames before one serve (K20)."""
+    return train(bucket.folder, "v1", SpotterConfig(run=RUN_ID, inputs=["motion"]), log=quiet)
 
 
 @pytest.mark.parametrize("seed", UNSEEN)
@@ -68,7 +71,9 @@ def test_only_a_ball_that_was_seen_or_that_two_curves_meet_at_gets_a_place(model
     view = CourtView(played.cam, (played.cam.image_size.width, played.cam.image_size.height))
     rally = played.log.games[0].rallies[0]
 
-    found = load_spotter(model).spot(played.ball, view, [(rally.start_frame, rally.end_frame)])
+    found = load_spotter(model).spot(
+        played.ball, view, None, [(rally.start_frame, rally.end_frame)]
+    )
 
     serve, returned = (
         next(c for c in found if abs(c.frame - frame) <= NEAR) for frame, _ in played.truth.hits[:2]

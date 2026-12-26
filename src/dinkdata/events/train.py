@@ -1,8 +1,10 @@
 """Training the event spotter's trees on silver labels (DESIGN 6.7 step 4): `dink events train`.
 
-It reads the latest silver game log of each game in `labels/silver-events/` and the game's
-ball.parquet in one run. Only train games are read. A game of another split stops the training
-before its labels are opened, because dev, test and gold measure and never train.
+It reads the latest silver game log of each game in `labels/silver-events/`, and the game's
+ball.parquet, players.parquet and events.json in one run. events.json says who the run thinks
+served, which matches its player names to the labels' (`dinkdata.events.names`). Only train games
+are read. A game of another split stops the training before its labels are opened, because dev,
+test and gold measure and never train.
 
 Labellers mark a rally from its start to its end and nothing outside it, so only those frames
 teach. A frame outside is unknown, not "nothing". So is a frame within `NEAR_FRAMES` of an event,
@@ -10,38 +12,57 @@ because a label can be that far off and eval still counts it. Rallies nobody has
 out.
 
 `models/spotter/{version}/` gets `model.pkl` and `training.json`, which records the settings, the
-seed, each game's label file, camera and ball tracker, the inputs, the commit and the scikit-learn
-version. The same labels, settings and seed give the same model.
+seed, each game's label file, camera, ball tracker and matched names, the inputs, the commit and
+the scikit-learn version. The same labels, settings and seed give the same model.
 """
 
 import json
 import pickle
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import pyarrow as pa
 from pydantic import Field
 
 from dinkdata.ball.clips import LabelFile, labellers, latest_labels, video_splits
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.common import RunId, StrictModel, load
+from dinkdata.contracts.events import Hit
 from dinkdata.contracts.game_log import EventLog, Rally
+from dinkdata.contracts.players import read_players
 from dinkdata.contracts.tables import column
 from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
 from dinkdata.eval.events import MAX_GAP_FRAMES
-from dinkdata.events.inputs import INPUT_NAMES, frame_inputs
+from dinkdata.events.inputs import (
+    GROUPS,
+    HITTER_NAMES,
+    INPUT_NAMES,
+    FrameInputs,
+    Group,
+    frame_inputs,
+    input_names,
+)
+from dinkdata.events.names import Names, match_names
 from dinkdata.events.trained import (
     KINDS,
     MODEL_FILE,
     MODELS,
     RECORD_FILE,
+    TrainedSpotter,
     sklearn_version,
 )
 from dinkdata.events.view import CourtView
+from dinkdata.events.wrists import PLAYER_IDS, Wrists
+from dinkdata.players.stage import BALL_FILE, EVENTS_FILE, PLAYERS_FILE
 from dinkdata.run.commit import git_commit
 from dinkdata.video.reader import TOLERANCE
+
+if TYPE_CHECKING:
+    from sklearn.ensemble import HistGradientBoostingClassifier
 
 LABELS = "labels/silver-events"
 NEAR_FRAMES = MAX_GAP_FRAMES
@@ -53,7 +74,12 @@ UNKNOWN = -1
 class SpotterConfig(StrictModel):
     """The settings of a training run, saved in training.json. #283 picks better ones."""
 
-    run: RunId = Field(description="The run whose ball.parquet files the spotter learns from.")
+    run: RunId = Field(description="The run whose ball and players the spotter learns from.")
+    inputs: list[Group] = Field(
+        default_factory=lambda: list(GROUPS),
+        min_length=1,
+        description="The groups of inputs to learn from. Without players it names no hitter.",
+    )
     seed: int = Field(default=0, ge=0)
     rounds: int = Field(default=150, gt=0, description="Boosting rounds, one tree a kind each.")
     learning_rate: float = Field(default=0.1, gt=0)
@@ -84,32 +110,68 @@ def silver_files(folder: Path) -> list[LabelFile]:
     return found
 
 
-def train(
-    folder: Path,
-    version: str,
-    config: SpotterConfig,
-    *,
-    log: Callable[[str], None] = print,
-) -> Path:
-    """Train version `version` on the silver labels in `folder`. Returns its `model.pkl`."""
+@dataclass(frozen=True)
+class SilverGame:
+    """A game's silver labels beside what a run saw of it."""
+
+    record: dict[str, Any]
+    """What training.json says of the game."""
+    camera_id: str
+    ball: pa.Table
+    view: CourtView
+    wrists: Wrists | None
+    inputs: FrameInputs
+    kinds: np.ndarray
+    """The kind of each row of `ball`, or UNKNOWN where nothing is taught."""
+    hitters: np.ndarray
+    """The run's player who hits the ball at each row, as a place in PLAYER_IDS, or UNKNOWN. The
+    rows within NEAR_FRAMES of a hit count too, because a candidate can be that far off."""
+    rallies: list[tuple[Rally, Names | None]]
+    """The reviewed rallies. No names without the players."""
+
+
+def read_games(
+    folder: Path, run_id: str, *, players: bool, log: Callable[[str], None] = print
+) -> list[SilverGame]:
+    """Every game with silver labels in `folder`. Without `players` it reads only the ball."""
+    games = []
+    for file in silver_files(folder):
+        game = _read_game(folder, file, run_id, players=players)
+        log(f"{file.video_id}: {_summary(game)}")
+        games.append(game)
+    return games
+
+
+def fit(games: Sequence[SilverGame], config: SpotterConfig) -> TrainedSpotter:
+    """Train on `games`. The same games, settings and seed give the same spotter."""
+    names = input_names(config.inputs)
+    used = [INPUT_NAMES.index(name) for name in names]
+    rows = [game.kinds != UNKNOWN for game in games]
+    x = np.concatenate([g.inputs.values[r][:, used] for g, r in zip(games, rows, strict=True)])
+    y = np.concatenate([g.kinds[r] for g, r in zip(games, rows, strict=True)])
+    if len(np.unique(y)) < 2:
+        raise SpotterTrainError("the labels need reviewed rallies with events in them")
+    hitter = None
+    if "players" in config.inputs:
+        hits = [game.hitters != UNKNOWN for game in games]
+        each = np.concatenate([g.inputs.hitter[r] for g, r in zip(games, hits, strict=True)])
+        who = np.concatenate([g.hitters[r] for g, r in zip(games, hits, strict=True)])
+        if not len(who):
+            raise SpotterTrainError(
+                "no hit has a player that the run's names could be matched to. Train without the "
+                "players, or check the servers in the run's events.json"
+            )
+        is_hitter = who[:, None] == np.arange(len(PLAYER_IDS))
+        hitter = _fit_trees(each.reshape(-1, each.shape[2]), is_hitter.reshape(-1), config)
+    return TrainedSpotter(names, _fit_trees(x, y, config), hitter)
+
+
+def _fit_trees(
+    x: np.ndarray, y: np.ndarray, config: SpotterConfig
+) -> "HistGradientBoostingClassifier":
     from sklearn.ensemble import HistGradientBoostingClassifier
     from threadpoolctl import threadpool_limits
 
-    out = folder / MODELS / version
-    if (out / MODEL_FILE).exists():
-        raise SpotterTrainError(
-            f"{out / MODEL_FILE} exists, and a finished version is never replaced"
-        )
-    games, values, kinds = [], [], []
-    for file in silver_files(folder):
-        game, x, y = _examples(folder, file, config.run)
-        log(f"{file.video_id}: {game['rallies']} rallies, {_counts(y)}")
-        games.append(game)
-        values.append(x)
-        kinds.append(y)
-    x, y = np.concatenate(values), np.concatenate(kinds)
-    if len(np.unique(y)) < 2:
-        raise SpotterTrainError("the labels need reviewed rallies with events in them")
     trees = HistGradientBoostingClassifier(
         max_iter=config.rounds,
         learning_rate=config.learning_rate,
@@ -120,15 +182,34 @@ def train(
         early_stopping=False,  # pyright: ignore[reportArgumentType]
         random_state=config.seed,
     )
-    with threadpool_limits(
-        1
-    ):  # the file holds the number of threads, so another gives another file
+    # The file holds the number of threads, so another number gives another file.
+    with threadpool_limits(1):
         trees.fit(x, y)
+    return trees
+
+
+def train(
+    folder: Path,
+    version: str,
+    config: SpotterConfig,
+    *,
+    log: Callable[[str], None] = print,
+) -> Path:
+    """Train version `version` on the silver labels in `folder`. Returns its `model.pkl`."""
+    out = folder / MODELS / version
+    if (out / MODEL_FILE).exists():
+        raise SpotterTrainError(
+            f"{out / MODEL_FILE} exists, and a finished version is never replaced"
+        )
+    games = read_games(folder, config.run, players="players" in config.inputs, log=log)
+    spotter = fit(games, config)
+    kinds = np.concatenate([game.kinds for game in games])
     record: dict[str, Any] = {
         "config": config.model_dump(),
-        "games": games,
-        "frames": {kind: int((y == k).sum()) for k, kind in enumerate(KINDS)},
-        "inputs": list(INPUT_NAMES),
+        "games": [game.record for game in games],
+        "frames": {kind: int((kinds == k).sum()) for k, kind in enumerate(KINDS)},
+        "inputs": list(spotter.inputs),
+        "hitter_inputs": [] if spotter.hitter is None else list(HITTER_NAMES),
         "commit": git_commit(),
         "scikit_learn": sklearn_version(),
     }
@@ -136,17 +217,15 @@ def train(
     (out / RECORD_FILE).write_text(json.dumps(record, indent=2) + "\n")
     # Last and in one step, because a version counts as finished once it has a model.
     part = out / f"{MODEL_FILE}.part"
-    part.write_bytes(pickle.dumps(trees, protocol=5))
+    models = {"kinds": spotter.kinds, "hitter": spotter.hitter}
+    part.write_bytes(pickle.dumps(models, protocol=5))
     part.replace(out / MODEL_FILE)
-    log(f"trained on {len(games)} games, {_counts(y)}")
+    log(f"trained on {len(games)} games, {_counts(kinds)}")
     log(f"wrote {out / MODEL_FILE}")
     return out / MODEL_FILE
 
 
-def _examples(
-    folder: Path, file: LabelFile, run_id: str
-) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
-    """What training.json says of the game, and the inputs and kind of each frame that teaches."""
+def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> SilverGame:
     silver = load(EventLog, folder / file.path)
     if silver.video_id != file.video_id:
         raise SpotterTrainError(f"{file.path} is for {silver.video_id}")
@@ -154,28 +233,51 @@ def _examples(
     if camera is None:
         raise SpotterTrainError(f"the camera of {file.video_id} has no calibration in {folder}")
     run = folder / "runs" / run_id / file.video_id
-    if not (run / "ball.parquet").exists():
-        raise SpotterTrainError(
-            f"{run / 'ball.parquet'} is missing. Copy the run from R2 as docs/OPERATIONS.md says"
-        )
-    ball = BALL.read(run / "ball.parquet")
+    needed = (BALL_FILE, PLAYERS_FILE, EVENTS_FILE) if players else (BALL_FILE,)
+    for name in needed:
+        if not (run / name).exists():
+            raise SpotterTrainError(
+                f"{run / name} is missing. Copy the run from R2 as docs/OPERATIONS.md says"
+            )
+    ball = BALL.read(run / BALL_FILE)
+    wrists = Wrists(read_players(run / PLAYERS_FILE)) if players else None
+    found = (
+        [r for g in load(EventLog, run / EVENTS_FILE).games for r in g.rallies] if players else []
+    )
     frames, times = column(ball, "frame"), column(ball, "t")
-    rallies = [r for g in silver.games for r in g.rallies if r.reviewed]
-    kinds = np.full(len(frames), UNKNOWN)
-    for rally in rallies:
-        _check_times(file, rally, frames, times)
-        _mark(kinds, frames, rally)
-    teaches = kinds != UNKNOWN
-    view = CourtView(camera, (camera.image_size.width, camera.image_size.height))
+    kinds, hitters = np.full(len(frames), UNKNOWN), np.full(len(frames), UNKNOWN)
+    rallies: list[tuple[Rally, Names | None]] = []
+    matched = []
+    for game in silver.games:
+        reviewed = [r for r in game.rallies if r.reviewed]
+        names = match_names(reviewed, found) if players and reviewed else None
+        if names is not None:
+            matched.append({"run_ids": names.run_id, "agree": names.agree, "serves": names.serves})
+        for rally in reviewed:
+            _check_times(file, rally, frames, times)
+            _mark(kinds, frames, rally)
+            if names is not None:
+                _mark_hitters(hitters, frames, rally, names)
+            rallies.append((rally, names))
     tracker = run / "ball_tracker.txt"
-    game = {
+    view = CourtView(camera, (camera.image_size.width, camera.image_size.height))
+    record = {
         "video_id": file.video_id,
         "labels": file.path,
         "camera": f"{camera.camera_id} v{camera.version}",
         "ball_tracker": tracker.read_text().strip() if tracker.exists() else None,
         "rallies": len(rallies),
+        "names": matched,
     }
-    return game, frame_inputs(ball, view).values[teaches], kinds[teaches]
+    inputs = frame_inputs(ball, view, wrists)
+    return SilverGame(record, camera.camera_id, ball, view, wrists, inputs, kinds, hitters, rallies)
+
+
+def _mark_hitters(hitters: np.ndarray, frames: np.ndarray, rally: Rally, names: Names) -> None:
+    for event in rally.events:
+        if isinstance(event, Hit) and event.player in names.run_id:
+            player = PLAYER_IDS.index(names.run_id[event.player])
+            hitters[np.abs(frames - event.frame) <= NEAR_FRAMES] = player
 
 
 def _mark(kinds: np.ndarray, frames: np.ndarray, rally: Rally) -> None:
@@ -202,6 +304,17 @@ def _check_times(file: LabelFile, rally: Rally, frames: np.ndarray, times: np.nd
         )
 
 
-def _counts(y: np.ndarray) -> str:
-    hits, bounces, nets = (int((y == k).sum()) for k in range(1, len(KINDS)))
-    return f"{len(y)} frames with {hits} hits, {bounces} bounces and {nets} net touches"
+def _summary(game: SilverGame) -> str:
+    said = f"{len(game.rallies)} rallies, {_counts(game.kinds)}"
+    for names in game.record["names"]:
+        said += (
+            f"; {len(names['run_ids'])} of 4 players matched, "
+            f"{names['agree']} of {names['serves']} serves agree"
+        )
+    return said
+
+
+def _counts(kinds: np.ndarray) -> str:
+    hits, bounces, nets = (int((kinds == k).sum()) for k in range(1, len(KINDS)))
+    frames = int((kinds != UNKNOWN).sum())
+    return f"{frames} frames with {hits} hits, {bounces} bounces and {nets} net touches"

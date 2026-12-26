@@ -22,7 +22,7 @@ from dinkdata.contracts.common import dump
 from dinkdata.contracts.frames import FRAMES, FrameRow
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table, write_players
-from dinkdata.court.floor import court_to_image
+from dinkdata.court.floor import court_to_image, rotation
 from tests.court.cameras import SETUPS, looking_at
 
 VIDEO_ID = "v_5eed000000015601"
@@ -35,10 +35,13 @@ FRICTION = 0.85
 """A bounce keeps this share of the ball's speed along the floor."""
 NET_TOP_FT = 3.0
 HIT_HEIGHT_FT = 2.5
+WRIST_FT = 3.0
+"""How high a wrist hangs at a player's side."""
 LEAD_S = 1.0
 """Frames before the serve, so the rally starts inside the video."""
 
-STANDS: dict[str, tuple[float, float]] = {
+Stands = dict[str, tuple[float, float]]
+STANDS: Stands = {
     "p1": (14.0, 44.5),
     "p2": (6.0, 44.5),
     "p3": (5.0, -0.5),
@@ -51,6 +54,16 @@ and the receiver's partner at the kitchen line."""
 def camera() -> CameraCalibration:
     """A camera 15 ft up behind the near baseline, looking down the court."""
     return looking_at(**SETUPS["dtl_high"])
+
+
+def in_front_of(point: tuple[float, float]) -> tuple[float, float]:
+    """Where a player stands when a ball on the floor at `point` is behind their hanging wrist in
+    the picture. At the near end the ball then bounces just in front of them (K16)."""
+    cam = camera()
+    eye = -rotation(cam.rotation).T @ np.asarray(cam.translation)
+    share = WRIST_FT / -eye[2]
+    x, y = (p + (e - p) * share for p, e in zip(point, eye[:2], strict=True))
+    return float(x) - 1.0, float(y)
 
 
 @dataclass(frozen=True)
@@ -98,12 +111,12 @@ def _flight(start: np.ndarray, target: tuple[float, float], seconds: float) -> n
 
 
 def _path(
-    shots: list[Shot], end_s: float, times: np.ndarray
+    shots: list[Shot], end_s: float, times: np.ndarray, stands: Stands
 ) -> tuple[np.ndarray, list[tuple[float, str, Any]], float]:
     """Ball positions (x, y, height) at `times` after the serve, NaN before the serve and once
     the ball is dead, the true events as (second, kind, detail), and the second it died."""
     first = shots[0]
-    pos = np.array([*STANDS[first.player], HIT_HEIGHT_FT])
+    pos = np.array([*stands[first.player], HIT_HEIGHT_FT])
     vel = _flight(pos, first.target, first.flight_s)
     t = first.t
     queue = list(shots[1:])
@@ -140,8 +153,10 @@ def play(
     hidden_around_hits: int = 4,
     rally_end_late_s: float = 3.0,
     serve_late_frames: int = -10,
+    stands: Stands = STANDS,
 ) -> Played:
-    """Play `shots` and return the files the events stage reads, and the truth.
+    """Play `shots` and return the files the events stage reads, and the truth. The players stand
+    at `stands`.
 
     The rally in events.json starts `serve_late_frames` after the real serve, so before it by
     default, and ends
@@ -150,7 +165,7 @@ def play(
     size = (cam.image_size.width, cam.image_size.height)
     times = frame_times(LEAD_S + seconds + rally_end_late_s + 1.0)
     serve_t = LEAD_S
-    positions, events, dead_s = _path(shots, seconds, times - serve_t)
+    positions, events, dead_s = _path(shots, seconds, times - serve_t, stands)
     truth = Truth()
 
     def frame_of(at: float) -> int:
@@ -197,14 +212,16 @@ def play(
     return Played(
         frames=frames,
         ball=BALL.table(rows),
-        players=_players(times, positions, truth, cam),
+        players=_players(times, positions, truth, cam, stands),
         log=rally_log(times, start, end, server=shots[0].player),
         truth=truth,
         cam=cam,
     )
 
 
-def _players(times: np.ndarray, ball: np.ndarray, truth: Truth, cam: CameraCalibration) -> pa.Table:
+def _players(
+    times: np.ndarray, ball: np.ndarray, truth: Truth, cam: CameraCalibration, stands: Stands
+) -> pa.Table:
     """Each player standing still, sampled every 0.1 s. The hitter's wrist is at the ball at
     the hit, and every other wrist hangs at the player's side."""
     size = (cam.image_size.width, cam.image_size.height)
@@ -215,9 +232,9 @@ def _players(times: np.ndarray, ball: np.ndarray, truth: Truth, cam: CameraCalib
         if t - last < 0.1 - 1e-6:
             continue
         last = t
-        for track, (player, (x, y)) in enumerate(STANDS.items()):
+        for track, (player, (x, y)) in enumerate(stands.items()):
             feet, head = court_to_image(cam, np.array([[x, y, 0.0], [x, y, 5.6]]), video_size=size)
-            wrist = court_to_image(cam, np.array([[x + 1.0, y, 3.0]]), video_size=size)[0]
+            wrist = court_to_image(cam, np.array([[x + 1.0, y, WRIST_FT]]), video_size=size)[0]
             for frame, hitter in hit_at.items():
                 if hitter == player and abs(times[frame] - t) <= 0.051:
                     wrist = court_to_image(cam, ball[frame][None], video_size=size)[0]
@@ -251,13 +268,14 @@ def _players(times: np.ndarray, ball: np.ndarray, truth: Truth, cam: CameraCalib
 def rally_log(times: np.ndarray, start: int, end: int, *, server: str = "p1") -> EventLog:
     """events.json as the rallies stage writes it: one game, one rally, no events."""
     end = min(end, len(times) - 2)
+    receiver = "p3" if server in ("p1", "p2") else "p1"
     rally = {
         "id": "g1_r1",
         "start_t": float(times[start]),
         "end_t": float(times[end]),
         "start_frame": start,
         "end_frame": end,
-        "serve": {"server": server, "side": "right", "receiver": "p3", "conf": 0.8},
+        "serve": {"server": server, "side": "right", "receiver": receiver, "conf": 0.8},
         "winner_team": "B",
         "winner_source": "next_serve",
         "replay": False,

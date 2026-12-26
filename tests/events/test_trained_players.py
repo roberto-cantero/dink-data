@@ -1,0 +1,240 @@
+"""What the trained spotter does with the players and the court. Every rally is made up.
+
+The bucket's rallies have four hitters, and in half of them a player's wrist hangs in front of a
+bounce in the picture. In each game all four players serve, so a run's names can be matched."""
+
+import json
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
+from dinkdata.contracts.common import PlayerId
+from dinkdata.events.decode import MIN_P
+from dinkdata.events.stage import run_events
+from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
+from dinkdata.events.trained import load_spotter
+from dinkdata.events.wrists import PLAYER_IDS
+from tests.events.rallies import STANDS, Played, Shot, in_front_of, play, write_run
+from tests.events.silver import (
+    RUN_ID,
+    SilverBucket,
+    four_player_game,
+    four_player_rally,
+    renamed,
+    video_id,
+)
+
+GAMES = 10
+NEAR = 2
+"""Frames a found event may be from the real one, as eval pairs them."""
+SWAPS: tuple[dict[PlayerId, PlayerId], ...] = (
+    {"p1": "p2", "p2": "p1", "p3": "p3", "p4": "p4"},
+    {"p1": "p4", "p2": "p3", "p3": "p1", "p4": "p2"},
+    {"p1": "p1", "p2": "p2", "p3": "p4", "p4": "p3"},
+)
+"""How a run can name the real players."""
+
+
+def quiet(line: str) -> None:
+    """Drop a log line."""
+
+
+def bucket_of(folder: Path, *, swapped: bool) -> SilverBucket:
+    bucket = SilverBucket(folder)
+    for n in range(GAMES):
+        game = four_player_game(n)
+        bucket.silver(game.silver_for(video_id(n)))
+        bucket.game(video_id(n), renamed(game, SWAPS[n % 3]) if swapped else game)
+    return bucket
+
+
+@pytest.fixture(scope="module")
+def model(tmp_path_factory) -> Path:
+    folder = bucket_of(tmp_path_factory.mktemp("bucket"), swapped=False).folder
+    return train(folder, "v1", SpotterConfig(run=RUN_ID), log=quiet)
+
+
+def candidates(
+    model: Path, folder: Path, played: Played, *, players: bool = True, camera: bool = True
+) -> list[CandidateRow]:
+    out = write_run(folder / "run", played, players=players)
+    size = (played.cam.image_size.width, played.cam.image_size.height)
+    cam = played.cam if camera else None
+    run_events(out, played.frames, cam, video_size=size, spotter=load_spotter(model), log=quiet)
+    return CANDIDATES.rows(CANDIDATES.read(out / "candidates.parquet"))
+
+
+def at(rows: list[CandidateRow], frame: int) -> CandidateRow:
+    near = [r for r in rows if abs(r.frame - frame) <= NEAR]
+    assert len(near) == 1, (frame, rows)
+    return near[0]
+
+
+def hitter(row: CandidateRow) -> str:
+    assert row.hitter is not None
+    return PLAYER_IDS[row.hitter.index(max(row.hitter))]
+
+
+@pytest.mark.parametrize("server", PLAYER_IDS)
+def test_it_finds_every_event_of_a_rally_it_hasnt_seen_and_nothing_else(model, tmp_path, server):
+    played = four_player_rally(5000, server)
+
+    rows = candidates(model, tmp_path, played)
+
+    likely = [r for r in rows if max(r.p_hit, r.p_bounce, r.p_net) >= MIN_P]
+    hits = [r for r in likely if r.p_hit > max(r.p_bounce, r.p_net)]
+    bounces = [r for r in likely if r.p_bounce > max(r.p_hit, r.p_net)]
+    assert len(hits) + len(bounces) == len(likely)
+    assert [hitter(r) for r in hits] == [player for _, player in played.truth.hits]
+    for found, real in ((hits, played.truth.hits), (bounces, played.truth.bounces)):
+        assert len(found) == len(real)
+        assert all(abs(r.frame - f) <= NEAR for r, (f, _) in zip(found, real, strict=True))
+
+
+def partners_near_the_ball(returner: str) -> Played:
+    """p3 and p4 stand 3 ft apart where the serve comes up, and `returner` hits it. The ball and
+    both players' places are the same whoever hits."""
+    shots = [
+        Shot("p1", 0.0, (8.0, 9.0), 1.1),
+        Shot(returner, 1.4, (9.0, 36.0), 1.0),
+        Shot("p2", 2.7, (12.0, 9.0), 1.0),
+    ]
+    return play(shots, seconds=3.9, stands=STANDS | {"p3": (5.5, 3.0), "p4": (8.5, 3.0)})
+
+
+@pytest.mark.parametrize("returner", ["p3", "p4"])
+def test_the_right_partner_is_the_hitter(model, tmp_path, returner):
+    played = partners_near_the_ball(returner)
+
+    rows = candidates(model, tmp_path, played)
+
+    for frame, player in played.truth.hits:
+        assert hitter(at(rows, frame)) == player
+
+
+def test_a_run_that_names_the_players_differently_teaches_the_same_hitters(tmp_path):
+    """The labels keep the real names. Without matching the names first, two of three games would
+    teach that somebody else hit the ball."""
+    folder = bucket_of(tmp_path, swapped=True).folder
+    model = train(folder, "v1", SpotterConfig(run=RUN_ID), log=quiet)
+
+    for returner in ("p3", "p4"):
+        played = partners_near_the_ball(returner)
+        rows = candidates(model, tmp_path / returner, played)
+        assert [hitter(at(rows, frame)) for frame, _ in played.truth.hits] == ["p1", returner, "p2"]
+
+
+def test_a_bounce_just_in_front_of_a_player_is_no_hit(model, tmp_path):
+    """The ball passes the wrist of the near player in the picture as it bounces (K16)."""
+    bounce = (14.0, 37.0)
+    shots = [
+        Shot("p1", 0.0, (6.0, 9.0), 1.1),
+        Shot("p3", 1.4, bounce, 1.0),
+        Shot("p2", 2.75, (12.0, 9.0), 1.0),
+    ]
+    played = play(shots, seconds=4.0, stands=STANDS | {"p2": in_front_of(bounce)})
+    frame, _ = played.truth.bounces[1]
+
+    row = at(candidates(model, tmp_path, played), frame)
+
+    assert row.p_bounce > 0.5 > row.p_hit
+
+
+@pytest.mark.parametrize("hidden", [2, 5])
+def test_a_hit_in_a_gap_in_the_balls_path_is_found_with_its_hitter(model, tmp_path, hidden):
+    """The tracker loses the ball for `hidden` frames on each side of the hit (K14)."""
+    shots = [
+        Shot("p1", 0.0, (6.0, 9.0), 1.1),
+        Shot("p3", 1.4, (8.0, 34.0), 1.0),
+        Shot("p2", 2.75, (12.0, 9.0), 1.0),
+    ]
+    played = play(shots, seconds=4.0, hidden_around_hits=hidden)
+
+    rows = candidates(model, tmp_path, played)
+
+    for frame, player in played.truth.hits[1:]:
+        row = at(rows, frame)
+        assert row.p_hit > 0.5
+        assert hitter(row) == player
+
+
+@pytest.mark.parametrize(("players", "camera"), [(False, True), (True, False), (False, False)])
+def test_without_the_players_or_the_camera_it_still_finds_the_events(
+    model, tmp_path, players, camera
+):
+    played = partners_near_the_ball("p4")
+
+    rows = candidates(model, tmp_path, played, players=players, camera=camera)
+
+    for frame, player in played.truth.hits:
+        row = at(rows, frame)
+        assert row.p_hit > 0.5
+        assert row.hitter is None if not players else hitter(row) == player
+    for frame, _ in played.truth.bounces[:3]:
+        assert at(rows, frame).p_bounce > 0.5
+
+
+QUICK = SpotterConfig(run=RUN_ID, rounds=2)
+
+
+def names_after(folder: Path, serves: Sequence[str], wrong: int = 0) -> dict:
+    """What training.json says of the names in a game with `serves`, from a run that swaps the
+    teams and names the wrong partner at the last `wrong` serves."""
+    game = renamed(four_player_game(0, serves), SWAPS[1])
+    log = game.log.model_copy(deep=True)
+    rallies = log.games[0].rallies
+    for n in range(len(rallies) - wrong, len(rallies)):
+        serve = rallies[n].serve
+        partner = SWAPS[0].get(serve.server, serve.server)
+        serve = serve.model_copy(update={"server": partner})
+        rallies[n] = rallies[n].model_copy(update={"serve": serve})
+    bucket = SilverBucket(folder)
+    bucket.game(video_id(0), replace(game, log=log))
+    bucket.silver(game.silver_for(video_id(0)))
+    model = train(folder, "v1", QUICK, log=quiet)
+    return json.loads((model.parent / "training.json").read_text())["games"][0]["names"][0]
+
+
+def test_only_players_whose_serves_agree_are_matched(tmp_path):
+    """Two servers say nothing about their partners. With three, the fourth is the one left."""
+    assert names_after(tmp_path / "2", ["p1", "p3"]) == {
+        "run_ids": {"p1": "p4", "p3": "p1"}, "agree": 2, "serves": 2,
+    }  # fmt: skip
+    assert names_after(tmp_path / "3", ["p1", "p3", "p2"])["run_ids"] == SWAPS[1]
+
+
+def test_a_server_the_run_names_wrong_once_is_still_matched(tmp_path):
+    found = names_after(tmp_path, ["p3", "p1", "p4", "p2", "p3"], wrong=1)
+
+    assert found == {"run_ids": SWAPS[1], "agree": 4, "serves": 5}
+
+
+@pytest.mark.parametrize("file", ["players.parquet", "events.json"])
+def test_training_with_the_players_needs_their_files(tmp_path, file):
+    game = four_player_game(0)
+    bucket = SilverBucket(tmp_path)
+    bucket.game(video_id(0), game)
+    bucket.silver(game.silver_for(video_id(0)))
+    (tmp_path / "runs" / RUN_ID / video_id(0) / file).unlink()
+
+    with pytest.raises(SpotterTrainError, match=f"{file} is missing"):
+        train(tmp_path, "v1", QUICK, log=quiet)
+    ball_only = QUICK.model_copy(update={"inputs": ["motion", "track", "conf", "court"]})
+    train(tmp_path, "v1", ball_only, log=quiet)
+
+
+def test_a_spotter_trained_without_the_players_names_no_hitter(tmp_path):
+    game = four_player_game(0)
+    bucket = SilverBucket(tmp_path)
+    bucket.game(video_id(0), game)
+    bucket.silver(game.silver_for(video_id(0)))
+    config = SpotterConfig(run=RUN_ID, inputs=["motion"], rounds=20)
+
+    rows = candidates(
+        train(tmp_path, "v1", config, log=quiet), tmp_path, partners_near_the_ball("p3")
+    )
+
+    assert rows and all(r.hitter is None for r in rows)
