@@ -136,8 +136,7 @@ the two teams have the same names.
 - Each recording takes one of two namings of the run's teams: as named, or with A and B swapped. A
   swap trades p1 with p3, p2 with p4 and winner A with winner B. It never swaps partners.
 - Eval takes the naming whose serving team agrees with gold on more of the recording's matched
-  rallies, paired by serve. A tie, or a recording with no matched rally, stays as
-  named.
+  rallies, paired by serve. A tie, or a recording with no matched rally, stays as named.
 - The choice reads only the serving team. It never reads rally winners, because the rally-winner
   gate reads rows that use the choice.
 - There is one choice per recording, never one per game. A run whose team names flip partway
@@ -257,8 +256,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 
 ## Rally-winner rows
 
-- The rows use the rallies paired by serve (see Rally pairing). Only gold rallies of a scored gold game count, and a video with no `events.json` is
-  left out.
+- The rows use the rallies paired by serve (see Rally pairing). Only gold rallies of a scored gold
+  game count, and a video with no `events.json` is left out.
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
