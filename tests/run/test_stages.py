@@ -554,3 +554,107 @@ def test_dink_run_says_whose_ball_it_keeps_and_warns_about_another(synthetic_cli
     kept = run("background")
     assert message.format("rules tracker") in kept and warning.format("rules tracker") in kept
     assert tracker.read_text() == "rules\n", "a run without the ball stage keeps the old ball"
+
+
+@pytest.fixture(scope="module")
+def spotter_model(tmp_path_factory) -> Path:
+    """The folder of a trained spotter that saw too little to find much."""
+    from dinkdata.events.train import SpotterConfig, train
+    from tests.events.silver import RUN_ID, silver_bucket
+
+    folder = tmp_path_factory.mktemp("spotter")
+    silver_bucket(folder, 2)
+    return train(folder, "v1", SpotterConfig(run=RUN_ID, rounds=3), log=quiet).parent
+
+
+@pytest.fixture
+def spotter_run(synthetic_clip, tmp_path, monkeypatch, spotter_model):
+    """`dink run` with only the events stage, on a made-up rally, with spotter v1 in the bucket.
+    Returns the bucket's folder, the run's folder and a function that runs it."""
+    from typer.testing import CliRunner
+
+    from dinkdata.cli import app
+    from tests.events.rallies import SERVE_RETURN_THIRD_NET, play, write_run
+
+    paths = write_inputs(tmp_path, synthetic_clip)
+    played = play(SERVE_RETURN_THIRD_NET, seconds=4.0)
+    FRAMES.write(played.frames, paths["videos"] / f"{VIDEO_ID}.frames.parquet")
+    camera = paths["folder"] / "cameras" / CAMERA_ID / "v1" / "camera.json"
+    camera.write_text(played.cam.model_dump_json(by_alias=True))
+    shutil.copytree(spotter_model, paths["folder"] / "models" / "spotter" / "v1")
+    out = write_run(paths["folder"] / "runs" / "r1" / VIDEO_ID, played)
+    monkeypatch.setattr(stages, "STAGES", [s for s in STAGES if s.name == "events"])
+
+    def run(*option: str) -> tuple[int, str]:
+        args = ["run", VIDEO_ID, "--run-id", "r1", *option]
+        result = CliRunner().invoke(app, [*args, *(f"--{k}={v}" for k, v in paths.items())])
+        return result.exit_code, " ".join(result.output.split())
+
+    return paths["folder"], out, run
+
+
+def test_the_spotter_option_picks_the_spotter_and_changing_it_spots_again(spotter_run):
+    _, out, run = spotter_run
+    skipped = "events: candidates.parquet, events.json already there, skipped"
+    name = out / "event_spotter.txt"
+
+    code, output = run()
+    assert code == 0 and "events: running" in output and "events: using" not in output
+    by_rules = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
+    assert not name.exists(), "a run with the rules writes the files it always wrote"
+    assert skipped in run()[1]
+
+    code, output = run("--spotter", "v1")
+    assert code == 0 and "events: using the trained spotter v1" in output
+    assert name.read_text() == "v1\n"
+    assert (out / "candidates.parquet").read_bytes() != by_rules[0]
+    assert skipped in run("--spotter", "v1")[1]
+
+    code, output = run("--spotter", "rules")
+    assert code == 0 and "events: running" in output
+    assert not name.exists()
+    again = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
+    assert again == by_rules
+
+
+def test_a_missing_spotter_stops_dink_run_and_says_how_to_get_it(spotter_run):
+    folder, out, run = spotter_run
+    shutil.rmtree(folder / "models" / "spotter")
+    code, output = run("--spotter", "v1")
+    assert code == 1
+    assert "rclone copy r2:dinkdata/models/spotter/v1 " in output
+    assert "events: running" not in output and not (out / "candidates.parquet").exists()
+    assert run()[0] == 0, "the rules need no model"
+
+
+def test_a_spotter_from_another_scikit_learn_stops_dink_run_and_says_what_to_do(spotter_run):
+    folder, out, run = spotter_run
+    record = folder / "models" / "spotter" / "v1" / "training.json"
+    record.write_text(json.dumps(json.loads(record.read_text()) | {"scikit_learn": "1.0.0"}))
+    code, output = run("--spotter", "v1")
+    assert code == 1
+    assert "was made with scikit-learn 1.0.0" in output and "dink events train" in output
+    assert "events: running" not in output and not (out / "candidates.parquet").exists()
+
+
+def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
+    _, _, run = spotter_run
+    later = Stage("later", "Marti", (), lambda ctx: None)
+    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
+    message = "events.json is from the {}, not the {}. Add events to --stages"
+    assert run("--stages", "events")[0] == 0
+    assert (
+        message.format("rule spotter", "trained spotter v1")
+        in run("--stages", "later", "--spotter", "v1")[1]
+    )
+    assert run("--stages", "events", "--spotter", "v1")[0] == 0
+    kept = run("--stages", "later")[1]
+    assert message.format("trained spotter v1", "rule spotter") in kept
+    assert "events.json is from" not in run("--stages", "later", "--spotter", "v1")[1]
+
+
+@pytest.mark.parametrize("name", ["../v1", "trees"])
+def test_a_spotter_name_that_isnt_rules_or_a_version_is_refused(synthetic_clip, tmp_path, name):
+    paths = write_inputs(tmp_path, synthetic_clip)
+    with pytest.raises(RunInputError, match="must be rules or a trained version such as v1"):
+        opened(paths, spotter=name)

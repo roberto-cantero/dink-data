@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Annotated, cast
 import typer
 
 from dinkdata.ball import DEFAULT_TRACKER
+from dinkdata.events import DEFAULT_SPOTTER
 from dinkdata.run.commit import git_commit
 
 if TYPE_CHECKING:
@@ -559,6 +560,13 @@ def run_pipeline(
             help="The version of the ball tracker, such as v1, read from models/ball/ in --folder."
         ),
     ] = DEFAULT_TRACKER,
+    spotter: Annotated[
+        str,
+        typer.Option(
+            help="rules, or the version of a trained event spotter, such as v1, read from "
+            "models/spotter/ in --folder."
+        ),
+    ] = DEFAULT_SPOTTER,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -573,6 +581,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_kept_events,
         check_model,
         check_tracker,
         default_run_id,
@@ -596,9 +605,11 @@ def run_pipeline(
             use_ball=rally_end == "ball",
             log=typer.echo,
             ball_tracker=ball_tracker,
+            spotter=spotter,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)
+        check_kept_events(ctx, only)
 
         def check(will_run: list[str]) -> None:
             check_model(ctx, will_run)
@@ -953,6 +964,64 @@ def ball_train(
     typer.echo(
         f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
         f"r2:dinkdata/{MODELS}/{version} --immutable --exclude resume.pt"
+    )
+
+
+events_app = typer.Typer(help="The trained event spotter (DESIGN 6.7).", no_args_is_help=True)
+app.add_typer(events_app, name="events")
+
+
+@events_app.command("train")
+def events_train(
+    version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
+    run: Annotated[
+        str, typer.Option(help="The run with each game's ball.parquet, in runs/ in --folder.")
+    ],
+    folder: Annotated[
+        Path,
+        typer.Option(help="The local folder laid out like the R2 bucket. The model goes here."),
+    ] = Path("data/r2"),
+    seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
+    rounds: Annotated[int, typer.Option(help="Boosting rounds.")] = 150,
+    learning_rate: Annotated[float, typer.Option(help="How far each round moves.")] = 0.1,
+    leaves: Annotated[int, typer.Option(help="The most leaves of a tree.")] = 15,
+    leaf_frames: Annotated[int, typer.Option(help="The fewest frames in a leaf.")] = 10,
+    l2: Annotated[float, typer.Option(help="Pulls the value of a small leaf to 0.")] = 1.0,
+    input_share: Annotated[
+        float, typer.Option(help="The share of the inputs each split picks from.")
+    ] = 0.5,
+) -> None:
+    """Train the event spotter on the silver labels, into models/spotter/{version}/ (DESIGN 6.7).
+
+    It needs no GPU. It reads only local files, and stops at a game that isn't in the train split.
+    """
+    import re
+
+    from dinkdata.events.train import SpotterConfig, train
+    from dinkdata.events.trained import MODELS, VERSION
+
+    if not re.fullmatch(VERSION, version):
+        typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        config = SpotterConfig(
+            run=run,
+            seed=seed,
+            rounds=rounds,
+            learning_rate=learning_rate,
+            leaves=leaves,
+            leaf_frames=leaf_frames,
+            l2=l2,
+            input_share=input_share,
+        )
+        model = train(folder, version, config, log=typer.echo)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("Upload it with")
+    typer.echo(
+        f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
+        f"r2:dinkdata/{MODELS}/{version} --immutable"
     )
 
 

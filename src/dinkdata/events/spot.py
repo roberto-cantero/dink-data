@@ -114,14 +114,9 @@ def _fit(t: np.ndarray, xy: np.ndarray, at: float) -> _Fit:
 def spot(ball: pa.Table, view: CourtView, wrists: Wrists | None) -> list[Candidate]:
     """The candidates in a ball.parquet table, in frame order."""
     frames, times = column(ball, "frame"), column(ball, "t")
-    sure = (
-        column(ball, "visible")
-        & ~column(ball, "interpolated")
-        & (column(ball, "conf") >= REAL_DETECTION_CONF)
-    )
     xs = ball.column("x").to_numpy(zero_copy_only=False)
     ys = ball.column("y").to_numpy(zero_copy_only=False)
-    rows = np.flatnonzero(sure)
+    rows = np.flatnonzero(sure_rows(ball))
     found: list[Candidate] = []
     flights = _flights(rows, times)
     spotter = _Spotter(frames, times, np.column_stack([xs, ys]).astype(float), view, wrists)
@@ -137,7 +132,16 @@ def spot(ball: pa.Table, view: CourtView, wrists: Wrists | None) -> list[Candida
         found += spotter.joins(
             None if before is None else before[1], None if after is None else after[0]
         )
-    return _merge(found)
+    return merge(found)
+
+
+def sure_rows(ball: pa.Table) -> np.ndarray:
+    """Which rows of a ball.parquet table are real detections (`REAL_DETECTION_CONF`)."""
+    return (
+        column(ball, "visible")
+        & ~column(ball, "interpolated")
+        & (column(ball, "conf") >= REAL_DETECTION_CONF)
+    )
 
 
 def candidates_table(candidates: Sequence[Candidate]) -> pa.Table:
@@ -152,7 +156,7 @@ def _flights(rows: np.ndarray, times: np.ndarray) -> list[np.ndarray]:
     return [f for f in np.split(rows, breaks) if len(f) >= MIN_SIDE_POINTS]
 
 
-def _merge(found: list[Candidate]) -> list[Candidate]:
+def merge(found: list[Candidate]) -> list[Candidate]:
     """One candidate per event: the strongest of any within MERGE_FRAMES of each other."""
     kept: list[Candidate] = []
     for c in sorted(found, key=lambda c: -c.conf):
