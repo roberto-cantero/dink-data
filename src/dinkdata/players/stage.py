@@ -14,6 +14,7 @@ import, and pick their device themselves.
 
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
@@ -29,7 +30,9 @@ from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
 from dinkdata.players.appearance import colour_feature
+from dinkdata.players.ball_serves import add_ball_serves
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
+from dinkdata.players.flights import find_flights
 from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
@@ -117,7 +120,8 @@ def run_rallies(
 ) -> EventLog:
     """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
     `out`/ball.parquet, serve times come from the ball (`serve_time`) and serves with no ball after
-    them are dropped (`rallies.mark_no_ball`), under both end rules. With
+    them are dropped (`rallies.mark_no_ball`), under both end rules. Serves in games that no
+    formation shows are added from the ball (`ball_serves`). With
     `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
     the next serve formation starts. With `video`, a server whose colours don't tell them from
     their partner is unknown. Without it, that rule is skipped."""
@@ -136,17 +140,30 @@ def run_rallies(
         calls = mark_colour_unknown(calls, margins)
     calls = mark_no_ball(calls, ball)
     runs = label_runs(calls)
+    from_ball = 0
+    flights = None
+    if ball is not None:
+        flights = find_flights(ball, camera)
+        found = len(game_calls(runs))
+        runs = [
+            replace(r, calls=add_ball_serves(r.calls, flights, ball, table))
+            if r.type == "game"
+            else r
+            for r in runs
+        ]
+        from_ball = len(game_calls(runs)) - found
     played = game_calls(runs)
-    games = build_games(played, times, ball_t, rest_t, last_t=float(times[-1]))
+    games = build_games(played, times, ball_t, rest_t, last_t=float(times[-1]), flights=flights)
     segments = mode_segments(runs, games, times)
     dropped = len(played) - sum(len(g.rallies) for g in games)
     ball_note = "with" if ball is not None else "without"
     timed = Counter(c.timed_by for c in calls)
     unknown = sum(c.conf < KNOWN_CONF for c in calls)
     log(
-        f"rallies: {len(calls)} serves, {unknown} with an unknown server, {len(played)} in "
-        f"games, {dropped} of them dropped with no ball after them, "
-        f"{len(games)} games, {ball_note} a ball track. Serve times from the ball "
+        f"rallies: {len(calls)} serves, {unknown} with an unknown server, and "
+        f"{from_ball} more from the ball. {len(played)} in games, {dropped} of them dropped "
+        f"with no ball after them, {len(games)} games, {ball_note} a ball track. "
+        f"Serve times from the ball "
         f"{timed['ball']}, from the formation {timed['formation']}. Rallies end at the "
         f"{'ball' if ball_t is not None else 'serve'}."
     )

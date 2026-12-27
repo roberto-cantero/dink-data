@@ -125,11 +125,13 @@ class FoundServe:
     """The times of the earlier formations dropped because this one came too soon after."""
 
 
-def _from_net(point: Point) -> float:
+def from_net(point: Point) -> float:
+    """How far a foot point is from the net, in feet."""
     return abs(point[1] - NET_Y)
 
 
-def _side(point: Point, half: Half) -> Side:
+def side_of(point: Point, half: Half) -> Side:
+    """The side of the centre line, from the view of a player in `half`."""
     rightness = point[0] - CENTRE_X if half == "near" else CENTRE_X - point[0]
     return "right" if rightness >= 0 else "left"
 
@@ -145,25 +147,25 @@ def _serving_from(feet: Sequence[Point], half: Half) -> Stance | None:
     """The formation with the team on `half` serving, or None when the feet don't fit it."""
     by_half = halves(feet)
     serving, receiving = by_half[half], by_half[other_half(half)]
-    if not serving or not all(_from_net(feet[i]) >= DEEP_FT for i in serving):
+    if not serving or not all(from_net(feet[i]) >= DEEP_FT for i in serving):
         return None
     lone = len(serving) == 1
     kitchen = LONE_KITCHEN_FT if lone else KITCHEN_FT
-    back = [i for i in receiving if _from_net(feet[i]) >= RECEIVER_FT]
-    front = [i for i in receiving if _from_net(feet[i]) <= kitchen]
+    back = [i for i in receiving if from_net(feet[i]) >= RECEIVER_FT]
+    front = [i for i in receiving if from_net(feet[i]) <= kitchen]
     if len(front) != 1 or len(back) != len(receiving) - 1:
         return None
     if lone and (half == "far" or not back):
         return None
     receiver = back[0] if back else None
     if receiver is not None:
-        side = _side(feet[receiver], other_half(half))
+        side = side_of(feet[receiver], other_half(half))
     else:  # the receiver stands on the other side from their partner
-        side = "left" if _side(feet[front[0]], other_half(half)) == "right" else "right"
+        side = "left" if side_of(feet[front[0]], other_half(half)) == "right" else "right"
     server: int | None
     partner: int | None
     if lone:
-        on_side = _side(feet[serving[0]], half) == side
+        on_side = side_of(feet[serving[0]], half) == side
         server, partner = (serving[0], None) if on_side else (None, serving[0])
     else:
         s, p = split_server([feet[i][0] for i in serving], half, side)
