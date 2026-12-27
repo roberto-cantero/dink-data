@@ -7,7 +7,9 @@ import pyarrow as pa
 import pytest
 
 from dinkdata.contracts.frames import FRAMES, FrameRow
-from dinkdata.video.reader import VideoReader
+from dinkdata.video.reader import VideoReader, first_timestamp
+from tests.fixtures.make_browser_clip import KEPT as BROWSER_KEPT
+from tests.fixtures.make_browser_clip import make_browser_clip
 from tests.fixtures.make_gappy_clip import CUT, HEIGHT, KEPT, WIDTH, camera_t, read_number
 
 
@@ -117,3 +119,14 @@ def test_a_closed_reader_cannot_read(gappy_clip):
     video.close()
     with pytest.raises(ValueError, match="closed"):
         video[0]
+
+
+def test_a_late_first_picture_moves_the_files_clock_but_not_t(tmp_path):
+    clip = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
+    assert first_timestamp(clip) == pytest.approx(0.8)
+    with VideoReader(clip) as video:
+        assert video.times == pytest.approx([camera_t(n) for n in BROWSER_KEPT])
+
+
+def test_the_first_timestamp_of_a_clip_that_starts_at_zero(gappy_clip):
+    assert first_timestamp(gappy_clip) == 0
