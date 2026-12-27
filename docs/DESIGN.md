@@ -251,8 +251,13 @@ DinkData scores every rally for each player and keeps the best ones. The v1 rule
 | A rally the player's team won on that player's serve | Medium | M2, from the rally winner |
 | The final rally of the game | Bonus | M2 |
 | A winner hit by the player | High | M3, from hitter attribution |
-| An ace: the player's serve that the receiver didn't return | High | M3 |
+| An ace: a winner whose last shot is the player's serve | High | M3 |
 | A long dink exchange | Medium | Later, once dinks exist |
+
+A winner in a reel is a winner in the stats. Reels ask the stat code's `judge_winner`, so the reel
+and the report agree. A serve the receiver's paddle touches isn't an ace, because a shot an
+opponent's paddle touched isn't a winner (`docs/STATS.md`). When the stat code can't judge the
+shot, the clip gets no winner or ace reason.
 
 A reel holds the top-scoring clips in time order, about 5 to 8 clips and 30 to 90 seconds in
 total. Each clip starts about 1 second before the serve and ends about 1.5 seconds after the
@@ -267,7 +272,10 @@ cuts without re-encoding can only start on keyframes.
 A reel is good if every clip contains the whole rally, the player appears in every clip and
 the marker sits on the right person. Beta players also rate their reels. The eval command
 checks clip boundaries against the rally gold labels, and the marker against named foot clicks,
-as section 10 describes.
+as section 10 describes. It checks winner and ace clips against full-event gold: how many are
+right, how many of gold's winners and aces the reels show, and how many clips contain the whole
+rally. At least 90% should be right, provisionally. Both owners confirm that target after the
+first dev result.
 
 ### 3.4 Accuracy, coverage and review
 
@@ -277,7 +285,7 @@ as section 10 describes.
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
-| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
+| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player in at least 95% of player-frames for each camera setup | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at 95% or more of the serves where the pipeline names a server, for the near and the far team and each framing, with the share of unknown serves under a ceiling per framing | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
 
@@ -371,7 +379,7 @@ dink stats. It doesn't use audio, and it flags close line calls but never rules 
 | Pretrained, fine-tuning | Already trained on general data, and trained further on ours |
 | Train, dev and test splits | Data to learn from, data to tune choices on, and data used only to report results |
 | Held-out facility, overfitting | A facility used only for testing, and a model that memorises its training data |
-| Gold, silver labels | The answer key a person made or checked, which never trains, and model output corrected by a person, which does |
+| Gold, silver labels | The answer key a person made or checked, which never trains, and model output or Claude's drafts checked by a person, which do |
 | Self-training | A model labels new data and retrains on its confident labels |
 | Confidence | The model's certainty from 0 to 1. It decides review order and which stats ship |
 | Precision, recall, F1 | Of what we found, the share that was right. Of what was there, the share we found. F1 combines both |
@@ -763,8 +771,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
    field of its own. The eval reports partner identity per framing, for the near and far team,
    with the share of unknown serves next to it. A team gets serve stats only when the end it
-   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
-   framings that miss, rally winners lean on the ball from M3.
+   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On test
+   only the far team with the corners cut passes (#224). On the framings that miss, rally winners
+   lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from which
    side and who receives. A formation counts without the receiver, whom a low camera often cuts
    off, and then the receiver is unknown. It also counts with only one near serving player in
@@ -808,18 +817,22 @@ players outside the frame at the serve and partners swapping ids. The appearance
 
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
-1. The spotter proposes candidates and aims to miss fewer than 1% of real events. A candidate
-   is a sharp change of direction, a V-shaped dip in image height, which is typical of a
-   bounce, a jump in speed, the start or end of a track, or a wrist close to the ball.
-2. For each candidate it computes features over 10 frames on each side. These are ball
+1. The spotter proposes candidates and aims to miss fewer than 1% of real events. Version 0
+   proposes a frame where the ball's path changes. In the run `dev-v7-222`, 76% of the 575 gold
+   hits on the 4 full-event dev games have a candidate within 2 frames, and 86% of the 422
+   bounces. The M3 gate asks for a hit F1 of 0.956, which a model that judges only those can't
+   reach. From version 1, the spotter judges every frame of a rally, and the frames where an
+   event is likely become the candidates.
+2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, the side of the net, and heat map strength.
 3. Version 0 uses rules, so a change of direction near a swinging wrist is a hit. Version 1
    uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
    output is the probability of a hit, bounce, net event or nothing, and for hits the
    probability of each player.
-4. Only silver labels train it. In M3, people correct the rule-based version's suggestions on
-   about 10 training games, and beta corrections add more later. Gold games never train.
+4. Only silver labels train it. In M3, Claude drafts about 14 rallies in a row from each of 10
+   training games and Robby reviews every rally (ADR 0022). Beta corrections add more later. Gold
+   games never train.
 5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
    10 frames, perspective bends the path of a ball near the camera by more than a ball width.
    A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
@@ -993,6 +1006,10 @@ what the rounding still gives away. The report shows no score and no rule deviat
 In M0 the player and renderer work from a hand-written list of rallies, so they need no models. In M2 it
 uses detected rallies and their winners. In M3 it adds winners and aces.
 
+On the M2 test read (#224) no camera setup met the 95% reel gate: low cameras are at 80.3%, high
+ones at 70.1% and diagonal ones at 84.0%. `dink run` still makes reels for every camera, for the
+prototype, but none is ready to ship.
+
 ### 6.13 Studio (`dinkdata.studio`, both)
 
 The studio is a local web app for every human task. A FastAPI server decodes frames by exact
@@ -1114,6 +1131,7 @@ labels/gold-drafts/{video_id}/claude/v{n}.json, labels/gold-drafts/{video_id}/cl
 labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
+labels/silver-events/{video_id}/{labeller}/v{n}.json, labels/silver-drafts/{video_id}/claude/v{n}.json
 runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv, eval/agreement/{video_id}.csv
@@ -1176,7 +1194,7 @@ side. Frame rate, resolution and size come from the file at fetch time.
 | Ball clicks | Training and measuring the ball tracker | About 4,000 training frames and 1,000 test frames, in 2-second clips |
 | Foot clicks | Measuring foot position error | About 200 serve frames from test games |
 | Named foot clicks | Measuring whether the reel marker is on the right person | About 200 frames during rallies, on the same 8 test videos |
-| Silver | Training the event spotter | About 10 corrected training games in M3, then beta corrections |
+| Silver | Training the event spotter | About 14 rallies from each of 10 training games in M3, drafted by Claude and reviewed by Robby, then beta corrections |
 | Agreement game | Checking Claude's drafts and measuring how far a hand label lands from reviewed gold, the realistic ceiling | One of the 8 test games, `v_642722c65f9a99e5`. Marti labels it by hand without seeing Claude's draft or Robby's reviewed version |
 
 Labels are files that point into the unchanged video by frame and timestamp. That's why exact
@@ -1281,7 +1299,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
 | GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
@@ -1291,13 +1309,20 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
-| Game boundaries | A target set after the first measurement on dev | M2 |
+| Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
+| Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The M2 gates were read on test once (#224). Server identity passed only for the far team with the
+corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
+Gates. Both owners accepted the result, so M2 closes with these misses and M3 works on them. The
+numbers are provisional, because the studio saved some rally labels late and the test labels may be
+late too (#224).
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
 after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any
@@ -1555,7 +1580,7 @@ Work that only serves integration or production cost waits for M4.
 | Setup | Section 14.2 | The docs and package layout are merged and the issues are ready |
 | M0 Foundations | Contracts v1, the endpoint spec sent, 150 hand-picked and hand-downloaded games prepared with `dink ingest` and stored in R2, cloud accounts with guardrails, stats v1 on hand-written logs and CVAT ball clicks with a converter (Robby). The Docker image, the highlight renderer on a hand-written rally list, the minimal rally labeller and the player spike with partner-identity accuracy (Marti). Rally-level labelling starts | Contract tests pass, 150 games with timestamps are in R2, stats tests cover every v1 rule, a reel renders from a hand-written list, and partner-identity accuracy is measured for near and far teams |
 | M1 Ground truth | The calibration tool and calibrations, the camera-moved check, the studio with its events mode, the rest of the rally-level gold set and the first full-event games, the eval command with baselines and coverage per setup, and a first end-to-end version that produces a report and a reel | `dink run` produces a report and reels, `dink eval` prints every metric, and agreement is measured |
-| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px |
+| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px. The test read (#224) missed most of these, and both owners accepted that |
 | M3 Ball stats and full reels | Silver labels, the spotter, the rally grammar and attribution, bounces and in/out, stats 2 to 5 and the landing map (Robby). Reels with winners and aces (Marti) | The stats and events gates pass, with coverage reported |
 | M4 Integration and beta, after PickleCam approves the prototype | Automatic intake (endpoint, `dink catalog sync`, `dink sample`, `dink fetch` and the daily workflow), `dink run` on loose files with automatic camera matching, reels played over PickleCam's video, the play-segment and rally-only speed-ups, the batch runner, review mode, automatic calibration, thresholds, delivery to beta players, retraining, the optimized Linux Docker image, and the provider benchmark on 100 games | A week of reviewed games with fewer than 1 stat in 10 changed, and cost under $0.01 a video |
 
@@ -1732,6 +1757,8 @@ review.
 | 43 | A fresh Claude review in CI gates every PR, and the other owner approves only shared files | Waiting on each other's approval slowed both owners more than it caught. ADR 0021 |
 | 44 | In M1, Claude drafts every camera's calibration with the studio's solver and save code, and Robby reviews each camera's fitted lines | Hand clicks for 133 cameras take about 11 hours, and the review takes about 1 minute a camera. ADR 0022 |
 | 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Marti labels one drafted test game by hand, and that game is the agreement game, which checks the drafts and sets the hit and bounce targets. If hit or bounce F1 is below 0.95, both owners go through every difference first | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
+| 46 | In M3, Claude drafts the event spotter's first training labels from the video and Robby reviews every rally | The rule-based version's game log holds 27% of gold hits (`dev-v7-222`), so correcting it means marking most of a rally by hand. ADR 0022 |
+| 47 | The learned spotter judges every frame of a rally instead of only version 0's candidates | In `dev-v7-222`, 24% of gold hits on dev have no version 0 candidate within 2 frames |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
