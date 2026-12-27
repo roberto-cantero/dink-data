@@ -248,7 +248,8 @@ Foot clicks on frames during rallies in which the labeller also names each playe
 _Avoid_: identity labels, marker labels
 
 **Silver labels**:
-Model output corrected by a person, used for training.
+Labels for training that a person checked. They start as model output or as a draft by Claude. They train models and help pick their settings, and no gate is measured on them.
+_Avoid_: training gold
 
 **Agreement game**:
 A test game that Marti labels by hand and Robby reviews from Claude's draft. Comparing the two checks the drafts and sets the hit and bounce targets (ADR 0022).
