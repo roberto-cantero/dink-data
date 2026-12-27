@@ -573,6 +573,9 @@ No camera setup meets the reel gate, so no reel is ready to ship. `dink run` sti
 every camera, for the prototype. Serve stats ship only for the far team with the corners cut
 (`docs/STATS.md`, Serve stats by framing and end).
 
+These numbers are provisional. The studio saved some rally labels late, so the times in the test
+labels may be late too. #224 has the details.
+
 ## Rules
 
 - Nobody trains or tunes on test data. Training uses silver labels only, and gold never trains.
