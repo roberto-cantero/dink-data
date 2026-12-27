@@ -317,6 +317,21 @@ def test_rally_page_never_marks_before_the_first_picture(open_page, late_clip, t
     expect(page.locator(".game-card")).to_contain_text("0:00")
 
 
+def test_rally_page_takes_no_marks_until_the_session_has_loaded(open_page, late_clip, tmp_path, r2):
+    """Until then the page doesn't know when the first picture is."""
+    page = open_page(create_app(late_clip, VIDEO_ID, "marti", tmp_path / "labels", store=r2))
+    held = []
+    page.route("**/api/session", held.append)
+    page.reload()
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+    page.keyboard.press("g")
+    expect(page.locator(".game-card")).to_have_count(0)
+    held[0].continue_()
+    expect(page.locator("#status")).to_contain_text("No saved labels yet")
+    page.keyboard.press("g")
+    expect(page.locator(".game-card")).to_have_count(1)
+
+
 def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, frames, labels, r2):
     page = open_page(
         create_app(late_clip, VIDEO_ID, "marti", labels, mode="events", frames=frames, store=r2)
@@ -331,7 +346,8 @@ def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, f
     page.keyboard.press("ArrowRight")
     expect(frame_no).to_have_text(f"frame {start + 1}")
     page.wait_for_function("document.getElementById('video').currentTime > 0")
-    assert frame_in(video) == start + 1
+    # Chrome can round a seek to a frame's exact time down onto the frame before it.
+    assert frame_in(video) in (start, start + 1)
 
     # Moving a rally's start while playing, then pausing on the exact frame. The slowest speed
     # leaves room to press both keys before the clip ends.
@@ -349,10 +365,11 @@ def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, f
     after = frame_in(video)
     sent_t = sent.value.post_data_json["t"]
     assert TIMES[before] - 0.001 <= sent_t <= TIMES[after + 1] + 0.001
-    page.keyboard.press("Space")
-    page.wait_for_function("document.getElementById('video').paused")
+    with page.expect_response("**/api/snap*") as snapped:
+        page.keyboard.press("Space")
+    snapped_to = snapped.value.json()["frame"]
+    expect(page.locator("#frame")).to_have_attribute("src", re.compile(rf"/{snapped_to}$"))
     expect(page.locator("#stage")).not_to_have_class("playing")
-    expect(frame_no).to_have_text(re.compile(r"frame \d+"))
     paused_on = picture.frame()
     expect(frame_no).to_have_text(f"frame {paused_on}")
     assert paused_on >= after
@@ -513,8 +530,7 @@ def test_named_foot_clip_plays_around_the_frame_shown(named_late_page):
         }"""
     )
     page.locator("#play").click()
-    expect(page.locator("#clip")).to_be_visible()
-    expect(page.locator("#clip")).to_be_hidden()
+    page.wait_for_function("window.from !== undefined && document.getElementById('clip').hidden")
     first = camera_t(LATE_START)
     assert page.evaluate("window.from") == pytest.approx(first + TIMES[shown] - around, abs=0.04)
     # The page checks the time about 4 times a second, so it can stop a little late, never early.

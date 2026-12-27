@@ -122,7 +122,7 @@ def test_a_closed_reader_cannot_read(gappy_clip):
 
 
 def test_a_late_first_picture_moves_the_files_clock_but_not_t(tmp_path):
-    clip = make_browser_clip(tmp_path / "late.mp4", starts_at=24)
+    clip = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
     assert first_timestamp(clip) == pytest.approx(0.8)
     with VideoReader(clip) as video:
         assert video.times == pytest.approx([camera_t(n) for n in BROWSER_KEPT])

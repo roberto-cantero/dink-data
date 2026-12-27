@@ -8,7 +8,12 @@
 class VideoClock {
   constructor(video) {
     this.video = video;
-    this.first = 0; // the first picture's `currentTime`, which the session gives
+    this.first = null; // the first picture's `currentTime`, null (so 0) until the session gives it
+  }
+
+  // False until the session has loaded. A mark made before that would be on the wrong clock.
+  get ready() {
+    return this.first !== null;
   }
 
   // Seconds from the first picture, never below 0.

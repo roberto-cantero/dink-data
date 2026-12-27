@@ -170,6 +170,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!playhead.ready) return;
   if (pickerOpen) return pickerKey(event);
 
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -249,6 +250,7 @@ function pickerKey(event) {
 // ---- reference crops ----
 
 function startPicking() {
+  if (!playhead.ready) return;
   video.pause();
   picking = 0;
   render();

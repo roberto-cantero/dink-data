@@ -76,7 +76,7 @@ class Crop(BaseModel):
 
 
 class BoundaryRequest(BaseModel):
-    """R, S or D: the playhead as a frame when paused, or as the browser's time while playing.
+    """R, S or D: the playhead as a frame when paused, or as the page's `t` while playing.
     S and D send `field`, so only the nearest start or the nearest end moves."""
 
     marks: events.Marks
@@ -230,7 +230,7 @@ def _rally_app(
 
     folder = store.rally_folder(labels, video_id, labeller)
     r2 = R2(labels_store, labels, str(folder.relative_to(labels)))
-    starts_at = first_timestamp(video)
+    video_first_timestamp = first_timestamp(video)
     app = _base_app("rally.html")
     _video_route(app, video)
 
@@ -241,7 +241,7 @@ def _rally_app(
         return {
             "video_id": video_id,
             "labeller": labeller,
-            "first_timestamp": starts_at,
+            "first_timestamp": video_first_timestamp,
             "version": len(store.versions(folder, ".json")),
             "marks": marks.model_dump(mode="json"),
             "crops": [p for p in _PLAYERS if store.latest(_crops(p), ".png")],
@@ -551,7 +551,7 @@ def _feet_app(
             "version": len(store.versions(feet_folder, ".parquet")),
             "r2": r2.status(),
             "video_url": "/video" if named else None,
-            "first_timestamp": source.first_timestamp,
+            "first_timestamp": source.first_timestamp if named else None,
             "frames": [
                 {**f.model_dump(mode="json"), **frame_info(f.frame)}
                 for f in saved_frames()

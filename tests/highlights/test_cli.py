@@ -152,7 +152,7 @@ def test_render_reports_no_matching_reel(tmp_path):
 
 
 def test_player_writes_a_page_that_knows_when_the_video_starts(tmp_path):
-    video = make_browser_clip(tmp_path / "late.mp4", starts_at=24)
+    video = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
     highlights = tmp_path / "highlights.json"
     write_json(highlights, highlights_json())
     out = tmp_path / "reel.html"
@@ -173,7 +173,6 @@ def test_player_writes_a_page_that_knows_when_the_video_starts(tmp_path):
 
 
 def test_player_reports_no_matching_reel(tmp_path, synthetic_clip):
-    video = synthetic_clip
     highlights = tmp_path / "highlights.json"
     write_json(highlights, highlights_json())
     result = runner.invoke(
@@ -183,7 +182,7 @@ def test_player_reports_no_matching_reel(tmp_path, synthetic_clip):
             "--highlights", str(highlights),
             "--game", "g1",
             "--player", "p2",
-            "--video", str(video),
+            "--video", str(synthetic_clip),
             "--video-src", "video.mp4",
         ],
     )  # fmt: skip

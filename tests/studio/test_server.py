@@ -58,7 +58,7 @@ def test_a_new_session_starts_empty(client):
 def test_the_session_says_when_the_first_picture_is(client, tmp_path, labels):
     """The page needs it to turn the browser's clock into contract time."""
     assert client.get("/api/session").json()["first_timestamp"] == 0
-    late = make_browser_clip(tmp_path / "late.mp4", starts_at=24)
+    late = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
     session = TestClient(create_app(late, VIDEO_ID, "marti", labels)).get("/api/session").json()
     assert session["first_timestamp"] == pytest.approx(0.8)
 
