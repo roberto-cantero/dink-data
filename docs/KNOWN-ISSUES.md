@@ -270,6 +270,40 @@ The prototype's problems are summarised in ADR 0001.
   unseen. Allowing at most 1 s unseen kept the same 96.8% of clips whole, and at most 0.75 s kept
   95.0%. A ball that the server holds still can also end a rally before the hit, when the rally
   starts about 2 s or more too early. Asking that the ball moves first kept 96.4%.
+- Waiting for the ball to cross the net again (#258) was tried and left out. The idea was that a
+  rest doesn't end the rally when the ball crosses the net soon after it. A crossing is a ball seen
+  above the net's tape in the picture and also some way below it, within 1.5 s, in either order. The
+  settings were 1 or 2 crossings, 2, 3, 4 or 5 s after the rest starts, and 0.03 or 0.06 picture
+  heights below the tape, so 16 variants. They were scored on 17 tuning cameras: the 14 above and
+  the 3 low ones of #242, which count as tuning cameras from now on.
+- The aim of #258 was at most 20% of rallies ending over 0.5 s early, a median dead time of at most
+  4.8 s and no lower share of whole clips. Each camera was left out in turn, and the other 16 picked
+  the variant with the fewest early ends within the dead-time and whole-clip limits. 16 of 17 picks
+  were the rule as it is. The other pick, 2 crossings in 2 s for one low camera, lost 3 whole clips
+  there and left its number of early ends the same. The fewest early ends of any variant were 127
+  (20.5%), with 6.0 s of dead time. The last column is the variant with the fewest early ends at 4.8
+  s or less, 1 crossing in 2 s and 0.06 picture heights. It was chosen by hand on all 17 cameras,
+  and its share of whole clips is too low. The 620 are the rallies that overlap exactly one gold
+  rally:
+
+  | 17 tuning cameras | Rule as it is | Left-out picks | 1 crossing in 2 s |
+  |---|---|---|---|
+  | Rallies ending over 0.5 s early | 152 of 620 (24.5%) | 152 (24.5%) | 139 (22.4%) |
+  | Rallies ending over 1.0 s early | 88 (14.2%) | 88 (14.2%) | 78 (12.6%) |
+  | Median dead time in a clip | 4.1 s | 4.1 s | 4.5 s |
+  | Clips with the whole rally | 495 of 527 (93.9%) | 492 of 527 (93.4%) | 482 of 518 (93.1%) |
+  | The same on low cameras | 203 of 230 (88.3%) | 200 of 230 (87.0%) | 193 of 224 (86.2%) |
+
+- Why crossings don't help (#258). First, a rest causes only 72 of the 152 early ends. A ball gap or
+  the next formation causes the other 80. Second, in 37 of those 72 the ball doesn't cross the net
+  between the rest and the gold end. Third, the ball crosses the net again within 3 s of the end in
+  31% of 775 gold rallies, so waiting for a crossing adds dead time. With no rest rule at all, 95 of
+  620 (15.3%) would still end early: the 80, and 15 of the 72, which then end early for another
+  reason.
+- Events after the rally's end (#258): the events stage looks only up to the end, so it can't find
+  them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
+  gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
+  weren't counted, because they overlap no run rally or several.
 
 ## K9 · The lens model can't fit one camera
 
