@@ -144,8 +144,9 @@ right (`docs/DESIGN.md` 6.6 step 6). The M2 test read (#224) set which pairs shi
 
 The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. Until a pair passes on
 test, it stays left out, whatever dev says. On a camera with all four corners in frame, no player
-gets serve stats. Robby decided on 22 December 2026 to leave out only the team at the failing end
-(#203, decision 3).
+gets serve stats. A team that changes ends during a game, or whose end no rally shows, gets none on
+any camera. Robby decided on 22 December 2026 to leave out only the team at the failing end (#203,
+decision 3).
 
 - A team that plays from an end that doesn't ship gets no serve in %, serve depth or serve
   faults in that game, for both partners. Its landing map leaves out its serves and is judged on
