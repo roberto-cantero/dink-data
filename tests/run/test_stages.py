@@ -32,6 +32,7 @@ from dinkdata.run.stages import (
     run_info,
 )
 from dinkdata.stats.compute import compute_stats
+from dinkdata.stats.stage import serve_view
 from dinkdata.video.reader import VideoReader
 from tests.court.cameras import CAMERA_ID, camera_json
 from tests.court.drawn import camera as drawn_camera
@@ -223,7 +224,8 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_cl
     log = load(EventLog, ctx.out / "events.json")
     highlights = load(Highlights, ctx.out / "highlights.json")
     assert log.games and log.games[0].rallies
-    assert load(Stats, ctx.out / "stats.json") == compute_stats(log, "r1")
+    view = serve_view(log, ctx.camera, ctx.out / "players.parquet")
+    assert load(Stats, ctx.out / "stats.json") == compute_stats(log, "r1", view)
     report = (ctx.out / "report.html").read_text(encoding="utf-8")
     photos = sum(p.crop is not None for p in log.players)
     assert photos > 0 and report.count("data:image/jpeg") == photos

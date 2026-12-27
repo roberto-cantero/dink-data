@@ -205,8 +205,11 @@ The prototype's problems are summarised in ADR 0001.
   rows. Swapped partners still count as wrong there.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
-  that team gets no serve stats (#215, `docs/STATS.md`).
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+- On test (#224) that same pair is the only one that passes, at 98.7% of 309 serves. With the
+  corners cut, near servers are right at 92.3% of 195. With all corners in frame, near servers are
+  right at 93.3% of 164 and far ones at 91.9% of 198. Those three get no serve stats until a later
+  test read passes them (`docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
@@ -304,6 +307,9 @@ The prototype's problems are summarised in ADR 0001.
   them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
   gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
   weren't counted, because they overlap no run rally or several.
+- On test (#224), 78.2% of 916 clips hold the whole rally (95% interval 68.7% to 86.2%): 80.3% on low
+  cameras, 70.1% on high ones and 84.0% on diagonal ones. Each setup's whole interval is below 95%.
+  Serves within 3 s of gold are also rarer than on dev, 73.1% against 82.4% (K6).
 
 ## K9 · The lens model can't fit one camera
 

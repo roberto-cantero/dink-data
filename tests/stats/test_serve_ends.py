@@ -1,14 +1,18 @@
 """Which team gets serve stats, by the camera's framing and the end the team plays from
 (docs/STATS.md, "Serve stats by framing and end").
 
-In these logs team A (p1, p2) stands at the near end and team B (p3, p4) at the far end. On dev
-only the far team on a camera that cuts the corners misses the 95% partner-identity target.
+In these logs team A (p1, p2) stands at the near end and team B (p3, p4) at the far end. Most tests
+are about the rule, so they use a made-up list where only the far team on a camera that cuts the
+corners fails. `test_stage.py` tests the list that ships.
 """
+
+import pytest
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.stats import LandingMap, Stats
 from dinkdata.court.framing import Framing
 from dinkdata.court.zones import Half, other_half
+from dinkdata.stats import serve_ends
 from dinkdata.stats.compute import compute_stats
 from dinkdata.stats.serve_ends import ServeView
 from tests.stats.logs import bounce, game_log, hit, rally, stat
@@ -44,6 +48,12 @@ FAR_SERVE = rally(
 """The same rally from the far end: p3 serves, p1 returns and p3 hits a winner."""
 FAR_FAULT = rally(hit("p3", 1), bounce(5, 36), end="out", server="p3", receiver="p1", winner="A")
 """p3 serves out from the far end."""
+
+
+@pytest.fixture(autouse=True)
+def one_failing_pair(monkeypatch):
+    pairs = {("all_corners", "near"), ("all_corners", "far"), ("corners_cut", "near")}
+    monkeypatch.setattr(serve_ends, "SERVE_STATS_SHIP", frozenset(pairs))
 
 
 def view(log: EventLog, framing: Framing, *a_halves: Half) -> ServeView:

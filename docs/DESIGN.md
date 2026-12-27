@@ -285,7 +285,7 @@ first dev result.
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
-| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
+| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player in at least 95% of player-frames for each camera setup | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at 95% or more of the serves where the pipeline names a server, for the near and the far team and each framing, with the share of unknown serves under a ceiling per framing | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
 
@@ -771,8 +771,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
    field of its own. The eval reports partner identity per framing, for the near and far team,
    with the share of unknown serves next to it. A team gets serve stats only when the end it
-   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
-   framings that miss, rally winners lean on the ball from M3.
+   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On test
+   only the far team with the corners cut passes (#224). On the framings that miss, rally winners
+   lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from which
    side and who receives. A formation counts without the receiver, whom a low camera often cuts
    off, and then the receiver is unknown. It also counts with only one near serving player in
@@ -976,6 +977,10 @@ what the rounding still gives away. The report shows no score and no rule deviat
 
 In M0 the player and renderer work from a hand-written list of rallies, so they need no models. In M2 it
 uses detected rallies and their winners. In M3 it adds winners and aces.
+
+On the M2 test read (#224) no camera setup met the 95% reel gate: low cameras are at 80.3%, high
+ones at 70.1% and diagonal ones at 84.0%. `dink run` still makes reels for every camera, for the
+prototype, but none is ready to ship.
 
 ### 6.13 Studio (`dinkdata.studio`, both)
 
@@ -1276,13 +1281,20 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
-| Game boundaries | A target set after the first measurement on dev | M2 |
+| Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
+| Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The M2 gates were read on test once (#224). Server identity passed only for the far team with the
+corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
+Gates. Both owners accepted the result, so M2 closes with these misses and M3 works on them. The
+numbers are provisional, because the studio saved some rally labels late and the test labels may be
+late too (#224).
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
 after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any
@@ -1540,7 +1552,7 @@ Work that only serves integration or production cost waits for M4.
 | Setup | Section 14.2 | The docs and package layout are merged and the issues are ready |
 | M0 Foundations | Contracts v1, the endpoint spec sent, 150 hand-picked and hand-downloaded games prepared with `dink ingest` and stored in R2, cloud accounts with guardrails, stats v1 on hand-written logs and CVAT ball clicks with a converter (Robby). The Docker image, the highlight renderer on a hand-written rally list, the minimal rally labeller and the player spike with partner-identity accuracy (Marti). Rally-level labelling starts | Contract tests pass, 150 games with timestamps are in R2, stats tests cover every v1 rule, a reel renders from a hand-written list, and partner-identity accuracy is measured for near and far teams |
 | M1 Ground truth | The calibration tool and calibrations, the camera-moved check, the studio with its events mode, the rest of the rally-level gold set and the first full-event games, the eval command with baselines and coverage per setup, and a first end-to-end version that produces a report and a reel | `dink run` produces a report and reels, `dink eval` prints every metric, and agreement is measured |
-| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px |
+| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px. The test read (#224) missed most of these, and both owners accepted that |
 | M3 Ball stats and full reels | Silver labels, the spotter, the rally grammar and attribution, bounces and in/out, stats 2 to 5 and the landing map (Robby). Reels with winners and aces (Marti) | The stats and events gates pass, with coverage reported |
 | M4 Integration and beta, after PickleCam approves the prototype | Automatic intake (endpoint, `dink catalog sync`, `dink sample`, `dink fetch` and the daily workflow), `dink run` on loose files with automatic camera matching, reels played over PickleCam's video, the play-segment and rally-only speed-ups, the batch runner, review mode, automatic calibration, thresholds, delivery to beta players, retraining, the optimized Linux Docker image, and the provider benchmark on 100 games | A week of reviewed games with fewer than 1 stat in 10 changed, and cost under $0.01 a video |
 
