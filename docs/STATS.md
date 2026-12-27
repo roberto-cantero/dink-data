@@ -135,16 +135,17 @@ the 90% target at up to 50 rallies and miss it at 60, with about 85% off by at m
 A serve stat is only right when the pipeline tells the server from their partner. How often it
 does depends on the camera's framing, whether all four court corners are in frame, and on the end
 the serving team stands at, near the camera or far from it. The target is 95% of named servers
-right (`docs/DESIGN.md` 6.6 step 6). These pairs ship, from the dev results in K7:
+right (`docs/DESIGN.md` 6.6 step 6). The M2 test read (#224) set which pairs ship:
 
 | Framing | Near team | Far team |
 |---|---|---|
-| All four corners in frame | Ships, 107 of 111 | Ships, 120 of 120 |
-| Corners cut | Ships, 123 of 125 | Left out, 118 of 126 (93.7%) |
+| All four corners in frame | Left out, 93.3% of 164 | Left out, 91.9% of 198 |
+| Corners cut | Left out, 92.3% of 195 | Ships, 98.7% of 309 |
 
-The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. The M2 test read (#224)
-checks each pair against the same 95% and sets the final list. Robby decided on 22 December 2026
-to leave out only the team at the failing end (#203, decision 3).
+The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. Until a pair passes on
+test, it stays left out, whatever dev says. On a camera with all four corners in frame, no player
+gets serve stats. Robby decided on 22 December 2026 to leave out only the team at the failing end
+(#203, decision 3).
 
 - A team that plays from an end that doesn't ship gets no serve in %, serve depth or serve
   faults in that game, for both partners. Its landing map leaves out its serves and is judged on

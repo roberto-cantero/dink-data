@@ -452,8 +452,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   counted all when the camera has none, so a run never scores better by skipping a video. With
   no `players.parquet` on any video of the split, `marker_on_right_player` says `not run`.
   With no named foot clicks on the split, both rows say `not measured`.
-- The intervals resample whole videos. There is no target yet. One is agreed after the first
-  real measurement, as for partner identity.
+- The intervals resample whole videos. The target is 95% for each camera setup, for M3. Both
+  owners set it after the M2 test read (#224).
 
 ## GPU time rows
 
@@ -513,13 +513,34 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
-| Game boundaries | A target set after the first measurement on dev | M2 |
+| Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
+| Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The M2 gates were read on test once, on 27 December 2026 (#224): run `m2-test-69f20d2`, 37 games.
+Both owners accepted the result, misses included. Fixes are tuned on dev, and nobody looks for
+causes in the test games.
+
+| M2 result on test | Needed | Test, with the 95% interval |
+|---|---|---|
+| Clips with the whole rally | 95% | 78.2% (68.7 to 86.2): low 80.3%, high 70.1%, diagonal 84.0% |
+| Server identity, all corners in frame | 95% | Near 93.3% (85.9 to 98.6), far 91.9% (81.5 to 99.0) |
+| Server identity, corners cut | 95% | Near 92.3% (86.7 to 96.6), far 98.7% (96.8 to 100) |
+| Unknown servers, all corners in frame | At most 20% near, 25% far | Near 15.0%, far 12.0% |
+| Unknown servers, corners cut | At most 40% near, 25% far | Near 39.4%, far 9.6% |
+| Rally winners, settled | 95% | 78.6% (73.1 to 83.8) |
+| Ball at 10 px | 90% | Precision 88.4% (78.7 to 95.9), recall 88.4% (77.2 to 97.2) |
+| Marker on the right player | None then, 95% in M3 | 82.7% (71.5 to 92.2): low 63.1%, high 95.8%, diagonal 90.2% |
+| Game boundaries | None then, 90% in M3 | 16.2% of 37 (5.4 to 29.7) |
+
+No camera setup meets the reel gate, so no reel is ready to ship. `dink run` still makes reels for
+every camera, for the prototype. Serve stats ship only for the far team with the corners cut
+(`docs/STATS.md`, Serve stats by framing and end).
 
 ## Rules
 

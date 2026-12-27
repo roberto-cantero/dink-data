@@ -10,6 +10,7 @@ from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table, writ
 from dinkdata.contracts.stats import Stats
 from dinkdata.court.framing import framing
 from dinkdata.stats.compute import compute_stats
+from dinkdata.stats.serve_ends import ServeView
 from dinkdata.stats.stage import run_stats
 from tests.court.cameras import SETUPS, looking_at
 from tests.stats.logs import bounce, game_log, hit, rally, stat
@@ -69,28 +70,35 @@ def stats_of(tmp_path, camera, near: str | None, said: list[str] | None = None) 
     )
 
 
-@pytest.mark.parametrize(("near", "keeps", "loses"), [("A", "p1", "p3"), ("B", "p3", "p1")])
-def test_the_feet_say_which_team_is_far_and_loses_its_serve_stats(tmp_path, near, keeps, loses):
+@pytest.mark.parametrize(("near", "keeps", "loses"), [("A", "p3", "p1"), ("B", "p1", "p3")])
+def test_with_corners_cut_only_the_far_team_keeps_its_serve_stats(tmp_path, near, keeps, loses):
     assert framing(CORNERS_CUT) == "corners_cut"
     said: list[str] = []
     stats = stats_of(tmp_path, CORNERS_CUT, near, said)
     assert stat(stats, "serve_in_pct", keeps).shipped
     assert stat(stats, "serve_in_pct", loses).reason == "low_attribution_conf"
     assert load(Stats, tmp_path / "stats.json") == stats
-    far = "B" if near == "A" else "A"
-    assert any(f"g1 team {far}" in line and "corners_cut" in line for line in said)
+    assert [line for line in said if "gets no serve stats" in line] == [
+        f"stats: g1 team {near} gets no serve stats, from an end it plays from "
+        "with framing corners_cut"
+    ]
 
 
-def test_both_teams_keep_their_serve_stats_with_all_corners_in_frame(tmp_path):
+def test_neither_team_gets_serve_stats_with_all_corners_in_frame(tmp_path):
     stats = stats_of(tmp_path, ALL_CORNERS, "A")
-    assert stats == compute_stats(game_log(SERVES), "r1")
+    for player in ("p1", "p2", "p3", "p4"):
+        for name in ("serve_in_pct", "serve_depth", "serve_faults"):
+            assert stat(stats, name, player).reason == "low_attribution_conf"
+    without_rule = compute_stats(game_log(SERVES), "r1")
+    for name in ("return_in_pct", "return_depth", "net_errors", "out_errors", "winners"):
+        assert stat(stats, name, "p1") == stat(without_rule, name, "p1")
 
 
-def test_without_players_parquet_no_end_is_known(tmp_path):
-    stats = stats_of(tmp_path, CORNERS_CUT, None)
+@pytest.mark.parametrize("camera", [CORNERS_CUT, ALL_CORNERS])
+def test_without_players_parquet_no_end_is_known(tmp_path, camera):
+    stats = stats_of(tmp_path, camera, None)
     assert not stat(stats, "serve_in_pct", "p1").shipped
     assert not stat(stats, "serve_in_pct", "p3").shipped
-    assert stat(stats_of(tmp_path, ALL_CORNERS, None), "serve_in_pct", "p1").shipped
 
 
 @pytest.mark.parametrize(
@@ -112,7 +120,9 @@ def test_stats_json_is_compute_stats_on_the_same_log(tmp_path, log):
         players=tmp_path / "players.parquet",
         log=quiet,
     )
-    assert load(Stats, tmp_path / "stats.json") == compute_stats(log, "r1")
+    assert load(Stats, tmp_path / "stats.json") == compute_stats(
+        log, "r1", ServeView("all_corners", {})
+    )
 
 
 def test_an_invalid_game_log_fails_the_stage(tmp_path):
