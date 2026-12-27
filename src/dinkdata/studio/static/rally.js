@@ -47,7 +47,18 @@ async function start() {
   playhead.first = data.first_timestamp;
   marks = data.marks;
   sortMarks();
-  say(data.version ? `Loaded v${data.version}.` : "No saved labels yet. Press G at the first game start.");
+  if (!data.version) {
+    say("No saved labels yet. Press G at the first game start.");
+  } else if (playhead.first > 0) {
+    // The file doesn't say which clock made it, so this can't tell an old file from a new one.
+    say(
+      `Loaded v${data.version}. This video starts ${playhead.first.toFixed(2)} s late. If these labels ` +
+        "are from before K20 was fixed, their marks are late too, so don't edit them yet.",
+      true,
+    );
+  } else {
+    say(`Loaded v${data.version}.`);
+  }
   for (const player of data.crops) showCrop(player);
   check();
 }

@@ -531,7 +531,9 @@ Three more limits of v0, to follow up after #156:
 - What is left: the rally labels already saved are still late. The plan is to save each as a new
   version with the first timestamp taken off, once per file, and to keep the old versions. Until
   then the fixed studio shows those marks late by that amount. Don't edit such a file by hand before
-  that, because one version would then mix both clocks. The note on time at the top of
+  that, because one version would then mix both clocks. Rally mode warns about this when it opens a
+  saved file of a video that starts late. A label file doesn't say which clock made it, so list the
+  files to correct before anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
 

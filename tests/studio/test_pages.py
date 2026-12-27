@@ -332,6 +332,19 @@ def test_rally_page_takes_no_marks_until_the_session_has_loaded(open_page, late_
     expect(page.locator(".game-card")).to_have_count(1)
 
 
+def test_rally_page_warns_that_a_saved_file_may_be_on_the_old_clock(
+    open_page, clip, late_clip, labels, r2
+):
+    """Editing a file saved before K20 was fixed would mix two clocks in one version."""
+    status = open_page(create_app(late_clip, VIDEO_ID, "marti", labels, store=r2)).locator(
+        "#status"
+    )
+    expect(status).to_contain_text("Loaded v1. This video starts 0.80 s late")
+    expect(status).to_have_class("error")
+    status = open_page(create_app(clip, VIDEO_ID, "marti", labels, store=r2)).locator("#status")
+    expect(status).to_have_text("Loaded v1.")
+
+
 def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, frames, labels, r2):
     page = open_page(
         create_app(late_clip, VIDEO_ID, "marti", labels, mode="events", frames=frames, store=r2)
