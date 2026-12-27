@@ -26,6 +26,7 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -500,6 +501,37 @@ Three more limits of v0, to follow up after #156:
 - Fix: since #254 the rows that judge a rally's server or winner pair by serve time within 3 s, so
   late gold no longer takes rallies out of them. Both owners agreed on #224 to leave the gold times
   as they are, so the 0.5 s rows still have the problem.
+- Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
+  40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
+  game is on a held-out camera, so it wasn't opened.
+
+## K20 · The studio's rally labels are late by the time of the first picture
+
+- Where: `now()` in `src/dinkdata/studio/static/rally.js`, and every other read or seek of
+  `video.currentTime` in the studio's pages and in `src/dinkdata/highlights/player.py`
+- What: a browser counts `currentTime` from the file's own zero, and the contract counts `t` from the
+  first frame. A PickleCam recording's first frame can come later than that zero, and `dink ingest`
+  keeps the gap, because it copies the stream. Rally mode saved `currentTime` as `t`, so every
+  start, end and game time in a label file is late by the same amount.
+- How much: 21 of the 22 tuning games start late, by a median 0.48 s and at most 1.03 s. 14 are over
+  0.25 s and 10 over 0.5 s. Three of these games also have event gold, which uses exact frames, and
+  their rally labels start 0.09, 0.35 and 0.48 s after it. Their first frames come at 0.10, 0.30
+  and 0.50 s. The held-out dev cameras and the test games weren't opened, but labels made in the
+  same page would be late in the same way.
+- Not affected: marks made on a paused frame in events mode, foot clicks, runs and rendered reels.
+  They all use frame timestamps. In events mode, only R, S or D pressed while playing saved a
+  late frame.
+- What it does to the scores: with each game's first timestamp taken off its gold, rallies that end
+  more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
+  stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
+  ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
+  were tuned on late gold, so they need another look once the gold is corrected.
+- Fix: the session now sends the video's first timestamp, and the pages read and set the time through
+  `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
+- What is left: the rally labels already saved are still late. The plan is to save each as a new
+  version with the first timestamp taken off, once per file, and to keep the old versions. Until
+  then the fixed studio shows those marks late by that amount. Don't edit such a file by hand before
+  that, because one version would then mix both clocks.
 
 ## Entry format
 

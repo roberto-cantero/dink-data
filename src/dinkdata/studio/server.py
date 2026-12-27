@@ -9,11 +9,15 @@ Start it with `dink studio --rallies <video_id>` for rally mode, `dink studio --
 shows a median picture of one of the camera's videos, fits the clicks and saves a versioned
 calibration (`dinkdata.studio.calibrate`).
 
-Rally mode plays the video in the browser, which needs no exact frames. Events mode and both
-foot modes serve each frame exactly, by index, from the video reader, and every `t` they save comes
-from the frame's timestamp (`dinkdata.studio.frames`). Saves are validated against the contracts,
-written locally as a new version (`dinkdata.studio.store`), then uploaded to R2
-(`dinkdata.studio.sync`).
+Rally mode plays the video in the browser, which needs no exact frames. The browser counts time
+from the file's own zero, which can be up to about a second before the first frame. So the session
+gives the page `first_timestamp`, and the page's `VideoClock` (`static/clock.js`) turns one into
+the other.
+
+Events mode and both foot modes serve each frame exactly, by index, from the video reader. Every
+`t` they save comes from the frame's timestamp (`dinkdata.studio.frames`). Saves are validated
+against the contracts, written locally as a new version (`dinkdata.studio.store`), then uploaded
+to R2 (`dinkdata.studio.sync`).
 """
 
 import base64
@@ -222,8 +226,11 @@ def _errors(error: ValidationError) -> list[str]:
 def _rally_app(
     video: Path, video_id: str, labeller: str, labels: Path, labels_store: sync.LabelStore | None
 ) -> FastAPI:
+    from dinkdata.video.reader import first_timestamp  # needs the cv extra
+
     folder = store.rally_folder(labels, video_id, labeller)
     r2 = R2(labels_store, labels, str(folder.relative_to(labels)))
+    starts_at = first_timestamp(video)
     app = _base_app("rally.html")
     _video_route(app, video)
 
@@ -234,6 +241,7 @@ def _rally_app(
         return {
             "video_id": video_id,
             "labeller": labeller,
+            "first_timestamp": starts_at,
             "version": len(store.versions(folder, ".json")),
             "marks": marks.model_dump(mode="json"),
             "crops": [p for p in _PLAYERS if store.latest(_crops(p), ".png")],
@@ -301,7 +309,7 @@ def _events_app(
     labels_store: sync.LabelStore | None,
     rallies_from: str | None,
 ) -> FastAPI:
-    from dinkdata.studio.frames import FrameSource  # needs the cv extra, which rally mode doesn't
+    from dinkdata.studio.frames import FrameSource  # needs the cv extra
 
     if frames is None or not frames.is_file():
         raise ValueError(f"events mode needs the video's frames.parquet, not {frames}")
@@ -355,6 +363,7 @@ def _events_app(
             "rallies_from": source_handle,
             "rally_gold": rally_gold,
             "frame_url": f"/api/frame/{video_id}",
+            "first_timestamp": source.first_timestamp,
             "version": len(store.versions(events_folder, ".json")),
             "frames": len(source),
             "width": source.width,
@@ -474,7 +483,7 @@ def _feet_app(
     """Foot mode, or with `named` named foot mode. Both click 4 players on frames planned from
     rally gold. Named foot mode plans frames through the rallies, names each player, tells the
     page each frame's game and gold server, and serves the video for the play-around button."""
-    from dinkdata.studio.frames import FrameSource  # needs the cv extra, which rally mode doesn't
+    from dinkdata.studio.frames import FrameSource  # needs the cv extra
 
     if frames is None or not frames.is_file():
         raise ValueError(f"foot mode needs the video's frames.parquet, not {frames}")
@@ -542,6 +551,7 @@ def _feet_app(
             "version": len(store.versions(feet_folder, ".parquet")),
             "r2": r2.status(),
             "video_url": "/video" if named else None,
+            "first_timestamp": source.first_timestamp,
             "frames": [
                 {**f.model_dump(mode="json"), **frame_info(f.frame)}
                 for f in saved_frames()

@@ -8,6 +8,9 @@ Two marker squares let a test find the picture inside a screenshot of the page, 
 page's layout. A ball moves the same distance every frame, so its place says which frame is on
 screen. Four standing figures, each in its own colour, stand in for the players.
 
+PickleCam's recordings can put their first picture later than 0 on the file's own clock, which is
+the one a browser's `currentTime` counts on. `starts_at` makes such a clip.
+
 Usage: uv run python tests/fixtures/make_browser_clip.py out/clip.mp4
 """
 
@@ -57,9 +60,10 @@ def paint(index: int) -> np.ndarray:
     return image
 
 
-def make_browser_clip(path: Path) -> Path:
-    """Write the clip to `path` and return it."""
-    pictures = [(number, paint(index)) for index, number in enumerate(KEPT)]
+def make_browser_clip(path: Path, starts_at: int = 0) -> Path:
+    """Write the clip to `path` and return it. Its first picture is at the time of camera frame
+    `starts_at` on the file's own clock. The frames' contract times are the same for any start."""
+    pictures = [(starts_at + number, paint(index)) for index, number in enumerate(KEPT)]
     return write_clip(path, pictures, "libx264", {"g": "12", "preset": "veryfast"})
 
 
