@@ -209,6 +209,23 @@ def test_without_the_players_or_the_camera_it_still_finds_the_events(
         assert at(rows, frame).p_bounce > 0.5
 
 
+@pytest.mark.parametrize(("players", "camera"), [(False, True), (True, False), (False, False)])
+def test_the_chosen_inputs_miss_at_most_the_serve_without_the_players_or_the_camera(
+    model, tmp_path, players, camera
+):
+    """The default of `dink run`. It needs the players to find the serve here, but nothing else."""
+    played = partners_near_the_ball("p4")
+
+    rows = candidates(model, tmp_path, played, players=players, camera=camera)
+
+    for frame, player in played.truth.hits if players else played.truth.hits[1:]:
+        row = at(rows, frame)
+        assert row.p_hit > 0.5
+        assert row.hitter is None if not players else hitter(row) == player
+    for frame, _ in played.truth.bounces[:3]:
+        assert at(rows, frame).p_bounce > 0.5
+
+
 QUICK = SpotterConfig(run=RUN_ID, rounds=2)
 
 
