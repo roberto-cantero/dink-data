@@ -390,7 +390,15 @@ The prototype's problems are summarised in ADR 0001.
   | The same, high | 171 of 175 (97.7%) | 171 of 175 (97.7%) | 163 of 170 (95.9%) |
   | The same, diagonal | 122 of 123 (99.2%) | 119 of 120 (99.2%) | 111 of 112 (99.1%) |
   | The same, all | 496 of 529 (93.8%) | 487 of 525 (92.8%) | 464 of 499 (93.0%) |
-  | Median dead time in a clip | 4.5 s | 4.7 s | 5.3 s |
+
+  | Today to left out | Low | High | Diagonal | All |
+  |---|---|---|---|---|
+  | Ball gap (#311): rallies ending over 0.5 s early | 50 to 46 of 315 | 29 to 28 of 245 | 12 to 10 of 115 | 91 to 84 of 675 |
+  | Ball gap: settled winners right, no change | 174 of 267 | 146 of 188 | 71 of 93 | 391 of 548 |
+  | Ball gap: median dead time in a clip | 4.4 to 4.6 s | 4.6 to 4.7 s | 4.5 to 4.8 s | 4.5 to 4.7 s |
+  | Longer clips (#312): median dead time in a clip | 4.4 to 5.3 s | 4.6 to 4.9 s | 4.5 to 5.4 s | 4.5 to 5.3 s |
+  | Longer clips: mean clips in a reel | 6.7 to 6.5 | 6.3 to 6.1 | 6.2 to 5.6 | 6.5 to 6.2 |
+  | Longer clips: mean seconds in a reel | 81.5 to 82.1 | 86.8 to 87.6 | 85.0 to 84.6 | 83.8 to 84.2 |
 
 - A check made after seeing that result (#312): with today's clips kept and only made longer, low
   cameras reach 208 of 231 (90.0%) left out and the other setups stay the same. The median dead time
