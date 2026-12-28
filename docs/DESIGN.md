@@ -1124,7 +1124,8 @@ The end reasons are these.
 - `double_bounce`: the ball landed in, then bounced again before anyone hit it, or hit a wall,
   fence or ledge untouched.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
-  first, such as a bounce on the hitter's own side.
+  first, such as a bounce on the hitter's own side or a touch on a wall, fence or ledge there
+  before the floor.
 - `fault`: a rule break such as a volleyed return, a kitchen volley, the ball hitting a player
   or a foot fault.
 - `unexplained`: the rally ended for a reason we can't see.
