@@ -27,7 +27,7 @@ The prototype's problems are summarised in ADR 0001.
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
-| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
@@ -568,8 +568,8 @@ Three more limits of v0, to follow up after #156:
 - Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
   40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
   game is on a held-out camera, so it wasn't opened.
-- What is left: the tuning games and the test games marked by hand are right since 28 December 2026.
-  The held-out dev games and the test games that started from drafts aren't corrected (K20).
+- What is left: the tuning games and the test games are right since 28 December 2026. The held-out
+  dev games aren't corrected (K20).
 
 ## K19 · A gold rally can reopen as reviewed without a winner
 
@@ -609,13 +609,14 @@ Three more limits of v0, to follow up after #156:
 - Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked
   by hand have a new version with the first timestamp taken off. The other 3 of those test games
   start at 0. The old versions are kept.
-- What is left: the 13 test games that started from Claude's drafts keep their times, because they
-  failed the agreed check, and 111 of their 892 marks are probably still late (`docs/EVAL.md`,
-  Gates). The 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks late by
-  the first timestamp. Don't edit such a file by hand before it is corrected, because one version
-  would then mix both clocks. Rally mode warns about this when it opens a saved file of a video that
-  starts late. A label file doesn't say which clock made it, so list the files to correct before
-  anyone labels with the fixed studio. The note on time at the top of
+- Set again on 28 December 2026 (#302): the 13 test games that started from Claude's drafts failed
+  the agreed check, so Marti set every time in them again in the fixed studio (`docs/EVAL.md`,
+  Gates). The old versions are kept.
+- What is left: the 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks
+  late by the first timestamp. Don't edit such a file by hand before it is corrected, because one
+  version would then mix both clocks. Rally mode warns about this when it opens a saved file of a
+  video that starts late. A label file doesn't say which clock made it, so list the files to correct
+  before anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
 
