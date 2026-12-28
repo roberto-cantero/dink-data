@@ -13,9 +13,9 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 50% within 0.5 s (17 tuning cameras, #263) | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 61% within 0.5 s (17 tuning cameras, #304) | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
-| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 16% of 853 gold rallies on dev have both ends within 0.5 s | Medium | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 22% of 775 gold rallies on the tuning cameras have both ends within 0.5 s (#304) | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
@@ -25,9 +25,9 @@ The prototype's problems are summarised in ADR 0001.
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
-| K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
+| K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
-| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -201,6 +201,12 @@ The prototype's problems are summarised in ADR 0001.
   them, but loses more right winners than it saves. A low camera's sight lines can't tell a low
   ball in mid-court from one at the baseline, so there some trips start further in than they read.
   Such a trip can add a false serve or mark a right winner as doubtful.
+- Timing on the corrected labels (#304): the shares within 0.5 s above were measured on labels that
+  were late (K20), and so were the tuned times. On the 17 tuning cameras with corrected labels, the
+  serve now goes 0.7 s before the ball's last sighting near the server, not 0.3 s (`HIT_LEAD_S`).
+  With each camera left out in turn, serves found within 0.5 s went from 388 to 467 of 775 (50.1% to
+  60.3%): 47.2% to 55.1% on low cameras, 46.5% to 60.9% on high ones and 66.4% to 74.4% on diagonal
+  ones. Within 3 s it stayed at 87%. `SERVE_LEAD_S` kept 2.25 s on all 17 picks.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -331,6 +337,13 @@ The prototype's problems are summarised in ADR 0001.
   them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
   gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
   weren't counted, because they overlap no run rally or several.
+- Timing on the corrected labels (#304): the counts of early ends above were measured on late labels
+  (K20), which made ends look earlier than they are. On corrected labels, of the 676 gold rallies on
+  the 17 tuning cameras whose serve is found, 91 (13.5%) end over 0.5 s early and 339 (50.1%) over
+  0.5 s late. `BALL_GAP_S`, `REST_S` and `REST_LAG_S` were tried again and kept their values. A rest
+  of 1.6 s with a lag of 0.2 s would put 291 of 775 ends within 0.5 s instead of 246, but it cuts
+  whole clips from 92.8% to 90.1%. With the new `HIT_LEAD_S`, both ends are within 0.5 s for 171 of
+  775 rallies (22.1%), up from 143 (18.5%).
 - On test (#224), 78.4% of 916 clips hold the whole rally (95% interval 69.4% to 86.2%): 81.6% on low
   cameras, 70.1% on high ones and 81.9% on diagonal ones. Each setup's whole interval is below 95%.
   Serves within 3 s of gold are also rarer than on dev, 73.8% against 82.4% (K6).
@@ -527,6 +540,8 @@ Three more limits of v0, to follow up after #156:
 - Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
   40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
   game is on a held-out camera, so it wasn't opened.
+- What is left: the tuning games and the test games marked by hand are right since 28 December 2026.
+  The held-out dev games and the test games that started from drafts aren't corrected (K20).
 
 ## K19 · A gold rally can reopen as reviewed without a winner
 
@@ -559,8 +574,8 @@ Three more limits of v0, to follow up after #156:
   more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
   stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
   ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
-  were tuned on late gold, so they need another look on the corrected tuning gold
-  (#304).
+  were tuned on late gold. #304 tried them again on the corrected tuning gold and changed one,
+  `HIT_LEAD_S` (K6, K8).
 - Fix: the session now sends the video's first timestamp, and the pages read and set the time through
   `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
 - Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked

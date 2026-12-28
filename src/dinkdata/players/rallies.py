@@ -45,11 +45,14 @@ from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
 """Seconds with no ball seen after which the ball counts as dead. Tuned on dev for #188 with
-real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends."""
+real detections only: 1.0, 2.0 and 3.0 paired fewer rallies within 0.5 s at both ends. Tried again
+for #304 on the 17 tuning cameras, on the rally labels corrected in December 2026 (K20), over 0.75
+to 3.0. 1.75 paired 145 of 775 against 143, but with one camera left out in turn the picks paired
+143 too, so it kept its value."""
 MAX_RALLY_S = 60.0
 """The longest any rally runs. It ends a game's last rally when the next game starts later."""
 REST_S = 1.8
-"""A ball that stays in one small place for this long is at rest."""
+"""A ball that stays in one small place for this long is at rest. Tuned with `REST_LAG_S`."""
 REST_REACH = 0.11
 """How small that place is: the ball goes no farther than this up, down or sideways, in picture
 heights. In the second before a gold end the ball covers a median 0.25 on low down-the-line cameras,
@@ -58,7 +61,11 @@ REST_LAG_S = 0.6
 """A rally ends this long after its ball comes to rest. Tuned with `REST_S` and `REST_REACH` for
 #223 on the 14 dev cameras that aren't held out, with the v7 tracker, by the share of clips with the
 whole rally. A clip could hold a median of at most 4.8 s before the gold serve and after the gold
-end. With one camera left out in turn, all 14 picks were these."""
+end. With one camera left out in turn, all 14 picks were these. `REST_S` and `REST_LAG_S` were tried
+again for #304 on the 17 tuning cameras, on the rally labels corrected in December 2026 (K20), over
+1.2 to 2.5 and 0 to 1.5. The left-out picks, mostly 1.8 and 1.25, kept fewer clips whole (92.2%
+against 92.8%), so both kept their values. 1.6 and 0.2 put the most rally ends within 0.5 s, 291 of
+775 against 246, but keep only 90.1% of clips whole."""
 NO_BALL_S = 3.0
 """A serve with no ball seen for this long after it counts as false. Tuned for #223 on the 14 dev
 cameras that aren't held out, with the v7 tracker, from 2.0, 3.0 and 4.0. Of the serves whose rally
