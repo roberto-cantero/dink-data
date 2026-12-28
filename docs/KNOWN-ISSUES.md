@@ -211,6 +211,20 @@ The prototype's problems are summarised in ADR 0001.
   With each camera left out in turn, serves found within 0.5 s went from 388 to 467 of 775 (50.1% to
   60.3%): 47.2% to 55.1% on low cameras, 46.5% to 60.9% on high ones and 66.4% to 74.4% on diagonal
   ones. Within 3 s it stayed at 87%. `SERVE_LEAD_S` kept 2.25 s on all 17 picks.
+- Not used (#265): dropping false serves by a second sign. On the 17 tuning cameras with corrected
+  labels, after #263, #264 and #304, 143 of the 818 serves in gold games are false, 120 from
+  formations and 23 from the ball. Removing all of them would take settled winners from 391 to 404 of
+  548. No ball crossing the net near a formation is a weak sign: the strictest test marks 82 false
+  serves and 90 real ones. Tests that also asked for a short ball path, or for the same formation
+  again next, were tried with each camera left out in turn. Serves correct went from 82.5% to 84.0%,
+  but serves found went from 675 to 669 of 775 and settled winners from 391 to 386, with high cameras
+  losing 2.2 points. So the rules stay as they were.
+- Two rules for a later try (#265). Of two formations less than 7 s apart, keep the one the ball
+  crosses the net after, where today the later one always stays. Left out, settled winners go from
+  391 to 396 and serves found from 675 to 679, but it removes almost no false serves. Together with
+  dropping a formation that has no crossing and comes again with the same half and side, settled
+  winners reach 399 and serves correct 84.2%. That pair was chosen after seeing the results, so it
+  needs new cameras to check it. Both gains are small enough to be chance.
 
 ## K7 · A false or missed first serve swaps ids
 
