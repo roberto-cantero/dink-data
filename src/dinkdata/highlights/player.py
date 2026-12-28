@@ -2,7 +2,8 @@
 
 M0 needs no exact frames and no title card or marker drawn in the browser: those are M4 work,
 once a serverless renderer and tracking exist. The page just seeks a `<video>` through the
-reel's clips in order, skipping the gaps between them.
+reel's clips in order, skipping the gaps between them. Clip times count from the first frame and
+the browser counts from the file's own zero, so the page adds the first frame's timestamp.
 """
 
 import html
@@ -28,6 +29,7 @@ _TEMPLATE = """<!doctype html>
 <p id="status"></p>
 <script>
   const clips = {clips_json};
+  const firstTimestamp = {first_timestamp_json};
   const video = document.getElementById("player");
   const status = document.getElementById("status");
   let current = 0;
@@ -40,12 +42,12 @@ _TEMPLATE = """<!doctype html>
     }}
     current = n;
     status.textContent = `Clip ${{n + 1}} of ${{clips.length}}: ${{clips[n].reasons.join(", ")}}`;
-    video.currentTime = clips[n].start_t;
+    video.currentTime = clips[n].start_t + firstTimestamp;
     video.play();
   }}
 
   video.addEventListener("timeupdate", () => {{
-    if (current < clips.length && video.currentTime >= clips[current].end_t) {{
+    if (current < clips.length && video.currentTime >= clips[current].end_t + firstTimestamp) {{
       playClip(current + 1);
     }}
   }});
@@ -57,13 +59,18 @@ _TEMPLATE = """<!doctype html>
 """
 
 
-def write_player_page(reel: Reel, video_src: str, out: Path, *, title: str | None = None) -> Path:
-    """Write a static HTML page at `out` that plays `reel`'s clips, in order, from `video_src`."""
+def write_player_page(
+    reel: Reel, video_src: str, out: Path, *, first_timestamp: float, title: str | None = None
+) -> Path:
+    """Write a static HTML page at `out` that plays `reel`'s clips, in order, from `video_src`.
+
+    `first_timestamp` is that video's, from `dinkdata.video.reader.first_timestamp`."""
     clips = [{"start_t": c.start_t, "end_t": c.end_t, "reasons": c.reasons} for c in reel.clips]
     page = _TEMPLATE.format(
         title=html.escape(title or f"{reel.game_id} / {reel.player_id} reel"),
         video_src=html.escape(video_src, quote=True),
         clips_json=json.dumps(clips),
+        first_timestamp_json=json.dumps(first_timestamp),
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)

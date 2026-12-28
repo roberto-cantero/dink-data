@@ -42,6 +42,21 @@ class VideoFrame:
     """Height x width x 3, uint8, in the reader's pixel format (RGB unless asked)."""
 
 
+def first_timestamp(path: Path) -> float:
+    """The first frame's timestamp on the file's own clock, in seconds.
+
+    A browser's `video.currentTime` and FFmpeg's raw timestamps count on that clock. A PickleCam
+    recording can start late on it, by up to about a second. `t` counts from the first frame, so
+    `t` is the file's time minus this.
+    """
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        frame = next(container.decode(stream), None)
+        if frame is None or frame.pts is None or stream.time_base is None:
+            raise ValueError("the video's first frame has no timestamp")
+        return float(frame.pts * Fraction(stream.time_base))
+
+
 class VideoReader:
     """Frames of a video file's first video stream. Use it as a context manager.
 

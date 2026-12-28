@@ -25,6 +25,7 @@ const img = $("image");
 const overlay = $("overlay");
 const loupe = $("loupe");
 const clip = $("clip");
+const playhead = new VideoClock(clip);
 
 let session = null;
 let frames = []; // [{frame, t, planned, game, server, feet: [{player_id, status, x, y}]}]
@@ -54,6 +55,7 @@ async function start() {
   const { ok, data } = await api("/api/session");
   if (!ok) return say(data.detail || "Couldn't load the session.", true);
   session = data;
+  playhead.first = session.first_timestamp;
   frames = session.frames;
   stage.style.aspectRatio = `${session.width} / ${session.height}`;
   overlay.width = session.width;
@@ -243,7 +245,7 @@ function playClip() {
   const f = current();
   if (!clip.hidden) return stopClip();
   clip.hidden = false;
-  clip.currentTime = Math.max(0, f.t - PLAY_S);
+  playhead.t = f.t - PLAY_S;
   clip.play().catch(() => say("The browser couldn't play the video.", true));
   say(`Playing ${PLAY_S} s either side. V or Escape stops.`);
 }
@@ -255,7 +257,7 @@ function stopClip() {
 }
 
 clip.addEventListener("timeupdate", () => {
-  if (!clip.hidden && clip.currentTime >= current().t + PLAY_S) stopClip();
+  if (!clip.hidden && playhead.t >= current().t + PLAY_S) stopClip();
 });
 
 // ---- render ----
