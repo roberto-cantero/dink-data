@@ -27,7 +27,7 @@ The prototype's problems are summarised in ADR 0001.
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
-| K21 | Stats | A serve or return that hits a wall before the floor is left out of serve in % and return in % instead of counting as not in | Medium | Open |
+| K22 | Stats | A serve or return that hits a wall before the floor is left out of serve in % and return in % instead of counting as not in | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -559,7 +559,7 @@ Three more limits of v0, to follow up after #156:
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
 
-## K21 · A serve or return into a wall is left out instead of counting as not in
+## K22 · A serve or return into a wall is left out instead of counting as not in
 
 - Where: `_judge_landing`, `judge_serve` and `judge_return` in `src/dinkdata/stats/compute.py`
 - What: a ball that crosses the net and hits a wall, fence or ledge before the floor ends the rally
