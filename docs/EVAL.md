@@ -556,26 +556,41 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 
 The M2 gates were read on test once, on 27 December 2026 (#224): run `m2-test-69f20d2`, 37 games.
 Both owners accepted the result, misses included. Fixes are tuned on dev, and nobody looks for
-causes in the test games.
+causes in the test games. The table has the second score of that run, from 28 December 2026.
 
 | M2 result on test | Needed | Test, with the 95% interval |
 |---|---|---|
-| Clips with the whole rally | 95% | 78.2% (68.7 to 86.2): low 80.3%, high 70.1%, diagonal 84.0% |
-| Server identity, all corners in frame | 95% | Near 93.3% (85.9 to 98.6), far 91.9% (81.5 to 99.0) |
-| Server identity, corners cut | 95% | Near 92.3% (86.7 to 96.6), far 98.7% (96.8 to 100) |
-| Unknown servers, all corners in frame | At most 20% near, 25% far | Near 15.0%, far 12.0% |
-| Unknown servers, corners cut | At most 40% near, 25% far | Near 39.4%, far 9.6% |
-| Rally winners, settled | 95% | 78.6% (73.1 to 83.8) |
+| Clips with the whole rally | 95% | 78.4% (69.4 to 86.2): low 81.6%, high 70.1%, diagonal 81.9% |
+| Server identity, all corners in frame | 95% | Near 92.7% (84.3 to 98.6), far 90.6% (80.4 to 98.5) |
+| Server identity, corners cut | 95% | Near 92.3% (86.7 to 96.6), far 99.0% (97.8 to 100) |
+| Unknown servers, all corners in frame | At most 20% near, 25% far | Near 14.9%, far 12.6% |
+| Unknown servers, corners cut | At most 40% near, 25% far | Near 39.3%, far 9.5% |
+| Rally winners, settled | 95% | 77.9% (72.0 to 83.3) |
 | Ball at 10 px | 90% | Precision 88.4% (78.7 to 95.9), recall 88.4% (77.2 to 97.2) |
 | Marker on the right player | None then, 95% in M3 | 82.7% (71.5 to 92.2): low 63.1%, high 95.8%, diagonal 90.2% |
-| Game boundaries | None then, 90% in M3 | 16.2% of 37 (5.4 to 29.7) |
+| Game boundaries | None then, 90% in M3 | 18.9% of 37 (8.0 to 32.4) |
 
 No camera setup meets the reel gate, so no reel is ready to ship. `dink run` still makes reels for
 every camera, for the prototype. Serve stats ship only for the far team with the corners cut
 (`docs/STATS.md`, Serve stats by framing and end).
 
-These numbers are provisional. The studio saved some rally labels late, so the times in the test
-labels may be late too. #224 has the details.
+The run was scored twice, because the studio had saved some rally labels late (K20). Both owners
+agreed on the correction rules before anyone saw the second score. The run, its code and the eval
+code stayed the same, and only label times changed. Of the 24 test games marked by hand, 21 got new
+label versions with the video's start time taken off, and 3 start at 0. The other 13 started from
+Claude's drafts. Their labels failed the agreed check against exact frames, so they stayed as they
+were, and 111 of their 892 marks are probably still late.
+
+| Second score, by how the labels were made | 24 games marked by hand | 13 games drafted by Claude |
+|---|---|---|
+| Clips with the whole rally | 89.8% (85.2 to 93.9) of 578 | 58.9% (43.5 to 74.0) of 338 |
+| Serves found within 3 s | 77.9% (71.5 to 83.8) of 1,047 | 63.7% (52.8 to 75.1) of 433 |
+| Rally winners, settled | 78.7% (70.9 to 85.3) of 573 | 75.8% (64.7 to 84.5) of 207 |
+
+The two groups are different games, so the table can't say how much of the gap comes from the
+labels. Neither group meets the reel gate. The first score gave 78.2% of clips with the whole rally
+and 78.6% of settled winners, and every gate gave the same verdict. `eval/m2-test-69f20d2.csv` in R2
+keeps both scores, and #224 has the details.
 
 ## Rules
 

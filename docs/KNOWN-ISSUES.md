@@ -230,9 +230,9 @@ The prototype's problems are summarised in ADR 0001.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
   a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
-- On test (#224) that same pair is the only one that passes, at 98.7% of 309 serves. With the
+- On test (#224) that same pair is the only one that passes, at 99.0% of 313 serves. With the
   corners cut, near servers are right at 92.3% of 195. With all corners in frame, near servers are
-  right at 93.3% of 164 and far ones at 91.9% of 198. Those three get no serve stats until a later
+  right at 92.7% of 165 and far ones at 90.6% of 202. Those three get no serve stats until a later
   test read passes them (`docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
@@ -331,9 +331,9 @@ The prototype's problems are summarised in ADR 0001.
   them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
   gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
   weren't counted, because they overlap no run rally or several.
-- On test (#224), 78.2% of 916 clips hold the whole rally (95% interval 68.7% to 86.2%): 80.3% on low
-  cameras, 70.1% on high ones and 84.0% on diagonal ones. Each setup's whole interval is below 95%.
-  Serves within 3 s of gold are also rarer than on dev, 73.1% against 82.4% (K6).
+- On test (#224), 78.4% of 916 clips hold the whole rally (95% interval 69.4% to 86.2%): 81.6% on low
+  cameras, 70.1% on high ones and 81.9% on diagonal ones. Each setup's whole interval is below 95%.
+  Serves within 3 s of gold are also rarer than on dev, 73.8% against 82.4% (K6).
 
 ## K9 · The lens model can't fit one camera
 
@@ -559,15 +559,20 @@ Three more limits of v0, to follow up after #156:
   more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
   stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
   ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
-  were tuned on late gold, so they need another look once the gold is corrected.
+  were tuned on late gold, so they need another look on the corrected tuning gold
+  (#304).
 - Fix: the session now sends the video's first timestamp, and the pages read and set the time through
   `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
-- What is left: the rally labels already saved are still late. The plan is to save each as a new
-  version with the first timestamp taken off, once per file, and to keep the old versions. Until
-  then the fixed studio shows those marks late by that amount. Don't edit such a file by hand before
-  that, because one version would then mix both clocks. Rally mode warns about this when it opens a
-  saved file of a video that starts late. A label file doesn't say which clock made it, so list the
-  files to correct before anyone labels with the fixed studio. The note on time at the top of
+- Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked
+  by hand have a new version with the first timestamp taken off. The other 3 of those test games
+  start at 0. The old versions are kept.
+- What is left: the 13 test games that started from Claude's drafts keep their times, because they
+  failed the agreed check, and 111 of their 892 marks are probably still late (`docs/EVAL.md`,
+  Gates). The 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks late by
+  the first timestamp. Don't edit such a file by hand before it is corrected, because one version
+  would then mix both clocks. Rally mode warns about this when it opens a saved file of a video that
+  starts late. A label file doesn't say which clock made it, so list the files to correct before
+  anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
 

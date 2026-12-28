@@ -1024,8 +1024,8 @@ what the rounding still gives away. The report shows no score and no rule deviat
 In M0 the player and renderer work from a hand-written list of rallies, so they need no models. In M2 it
 uses detected rallies and their winners. In M3 it adds winners and aces.
 
-On the M2 test read (#224) no camera setup met the 95% reel gate: low cameras are at 80.3%, high
-ones at 70.1% and diagonal ones at 84.0%. `dink run` still makes reels for every camera, for the
+On the M2 test read (#224) no camera setup met the 95% reel gate: low cameras are at 81.6%, high
+ones at 70.1% and diagonal ones at 81.9%. `dink run` still makes reels for every camera, for the
 prototype, but none is ready to ship.
 
 ### 6.13 Studio (`dinkdata.studio`, both)
@@ -1342,8 +1342,8 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 The M2 gates were read on test once (#224). Server identity passed only for the far team with the
 corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
 Gates. Both owners accepted the result, so M2 closes with these misses and M3 works on them. The
-numbers are provisional, because the studio saved some rally labels late and the test labels may be
-late too (#224).
+studio had saved some test rally labels late (K20), so the same saved run was scored once more on 28
+December 2026 with the times of 21 games corrected. No gate changed its verdict.
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
 after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any
