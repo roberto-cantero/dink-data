@@ -251,8 +251,13 @@ DinkData scores every rally for each player and keeps the best ones. The v1 rule
 | A rally the player's team won on that player's serve | Medium | M2, from the rally winner |
 | The final rally of the game | Bonus | M2 |
 | A winner hit by the player | High | M3, from hitter attribution |
-| An ace: the player's serve that the receiver didn't return | High | M3 |
+| An ace: a winner whose last shot is the player's serve | High | M3 |
 | A long dink exchange | Medium | Later, once dinks exist |
+
+A winner in a reel is a winner in the stats. Reels ask the stat code's `judge_winner`, so the reel
+and the report agree. A serve the receiver's paddle touches isn't an ace, because a shot an
+opponent's paddle touched isn't a winner (`docs/STATS.md`). When the stat code can't judge the
+shot, the clip gets no winner or ace reason.
 
 A reel holds the top-scoring clips in time order, about 5 to 8 clips and 30 to 90 seconds in
 total. Each clip starts about 1 second before the serve and ends about 1.5 seconds after the
@@ -267,7 +272,10 @@ cuts without re-encoding can only start on keyframes.
 A reel is good if every clip contains the whole rally, the player appears in every clip and
 the marker sits on the right person. Beta players also rate their reels. The eval command
 checks clip boundaries against the rally gold labels, and the marker against named foot clicks,
-as section 10 describes.
+as section 10 describes. It checks winner and ace clips against full-event gold: how many are
+right, how many of gold's winners and aces the reels show, and how many clips contain the whole
+rally. At least 90% should be right, provisionally. Both owners confirm that target after the
+first dev result.
 
 ### 3.4 Accuracy, coverage and review
 
@@ -277,7 +285,7 @@ as section 10 describes.
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
-| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player, with a target set after its first measurement | Rally-level gold, named foot clicks and beta review |
+| Highlight clips | At least 95% of clips contain the whole rally, and the marker is on the right player in at least 95% of player-frames for each camera setup | Rally-level gold, named foot clicks and beta review |
 | Partner identity | The server's identity is right at 95% or more of the serves where the pipeline names a server, for the near and the far team and each framing, with the share of unknown serves under a ceiling per framing | Hand-labelled serves, then the rally-level gold set |
 | Coverage | Reported overall and per camera setup. Provisionally each stat ships for at least 70% of player-games overall. Floors per setup are set after M1 | All gold sets |
 
@@ -439,8 +447,8 @@ stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of 
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
 `events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it may lower `conf`
-and set the winner when the ball winner passes its threshold (section 6.8). Highlights runs
+events and end reasons, and keeps each rally's start and end (#214). From M3 it also writes the
+winner, its source and the `conf` that `pick_winner` gives each rally (6.9). Highlights runs
 last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
 resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
 earlier one, because it may read what changed. `run.json` in the video's folder replaces the
@@ -763,8 +771,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    corners are in frame, is worked out from the calibration (`dinkdata.court.framing`) with no
    field of its own. The eval reports partner identity per framing, for the near and far team,
    with the share of unknown serves next to it. A team gets serve stats only when the end it
-   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On the
-   framings that miss, rally winners lean on the ball from M3.
+   plays from passes on that framing (`docs/STATS.md`, Serve stats by framing and end). On test
+   only the far team with the corners cut passes (#224). On the framings that miss, rally winners
+   lean on the ball from M3.
 7. At each serve formation the serve state records which team serves, which player, from which
    side and who receives. A formation counts without the receiver, whom a low camera often cuts
    off, and then the receiver is unknown. It also counts with only one near serving player in
@@ -773,10 +782,21 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    formation, and otherwise the server is unknown. When some frames show both near players, a
    lone one must also stand nearer to the server's place to count as the server (#239). Of two
    formations less than 7 s apart, only the later one is a serve, because players also pass
-   through formations on the way back to their places (#233). Internally it also notes whether
-   each team stands on its starting sides, which hints at score parity. Players who lose track
-   of the score and teams that stack both make that hint wrong, so it only breaks a tie when the
-   appearance check can't tell partners apart, and it never goes into a file.
+   through formations on the way back to their places (#233). The ball adds serves that no
+   formation shows, such as when the camera cuts off a near player (#263). Such a serve is a trip
+   of the ball from behind a baseline to the other side of the net, with no other trip in the 3 s
+   before and no other formation within 7 s. The players who are seen must also stand as for a
+   serve, and the next serve's formation must not have begun, because between rallies players
+   send the ball back to the server. The trip is read from sight lines in the picture, never from
+   a court position of the ball. The team comes from the half the ball leaves, and the side from
+   the receiver, or from the ball's start when the two receiving players aren't both in view. The
+   server is always unknown, because naming the player on that side was right only about half the
+   time. A game where no serve has a ball after it (step 8) gets none, and nothing is added
+   before a game's first found serve or after its last. The limits are tuned on dev. Internally
+   it also notes whether each team stands on its starting sides, which hints at score parity.
+   Players who lose track of the score and teams that stack both make that hint wrong, so it only
+   breaks a tie when the appearance check can't tell partners apart, and it never goes into a
+   file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the
@@ -784,7 +804,8 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    players also line up as if to serve between rallies (#223). The 3 s is tuned on dev. A dropped
    serve still ends the rally before it and still counts for where games split. A serve is kept
    without `ball.parquet`, in the last 3 s of the recording, or when no serve in its game has a
-   ball after it.
+   ball after it. Serves found from the ball join a game after these labels are set, so they
+   never turn a warmup into a game.
 9. A rally starts at a detected serve and ends when the ball is dead. The serve's time is the
    hit: the first ball flight that leaves the server's box during the formation, or the
    formation's own time when no flight does (#188). From M2 the rule-based end is the earlier of
@@ -802,6 +823,12 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor is the
    ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on
    dev, and the eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+10. A rally's winner comes from the next serve (section 6.9), so a missed serve gives a doubtful
+    one. The next serve looks missed when it comes more than 12 s after the rally's end and the
+    ball went over the net from the back of the court at least twice in between (#263). The winner
+    stays in the game log and the rally's `conf` drops to 0.4 at most. The rally then earns no
+    `serve_won` clip, but a long or last rally can still be in a reel, because only its winner is
+    in doubt. Stats still count it, with that confidence.
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.
@@ -864,10 +891,10 @@ low-confidence hit. Some legal but unusual sequences are allowed with a penalty,
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
 
-The output is a clean event list, the end reason and the winner implied by the ball. When the
-ball-based winner's confidence passes its threshold, it decides the rally. Otherwise the
-next-serve hint decides. A disagreement lowers the rally's `conf`, so a stat can leave the
-rally out instead of guessing. Out calls follow what the players did.
+The output is a clean event list, the end reason, and the winner implied by the ball with its
+confidence. This stage doesn't choose between that winner and the serves' winner. It calls
+`pick_winner` (6.9, Marti) and writes the winner, the source and the rally's `conf` that come
+back. Out calls follow what the players did.
 
 ### 6.9 Serve sequence (`dinkdata.serves`, Marti)
 
@@ -895,11 +922,39 @@ players often lose track of side-out scoring.
 | Serving team lost with server 2, or the first server at `0-0-2` | Side-out. The other team serves from the right |
 | Replay | Same server, same side, same score |
 
-3. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
+3. **Picking the winner, from M3.** The events stage (Robby) gives the ball's winner and its
+   confidence. The serve sequence (Marti) gives the serves' winner. `pick_winner` in
+   `dinkdata.serves.pick` (Marti) picks between them, and the events stage calls it.
+   - If only one side has an answer, that side decides. If neither has one, the winner stays
+     unknown.
+   - If both have one and the next serve doesn't settle the rally, the ball decides, however
+     unsure it is. That is when the partner serves next, or the same team does and a server is
+     unknown.
+   - If both have one and the next serve settles the rally, the ball decides when its confidence
+     reaches a threshold, and the serves decide otherwise. A setting can let the serves go before
+     a sure ball on rallies they settle clearly. Dev numbers choose that setting, the threshold
+     and the longest gap below (#272).
+   - The serves settle a rally clearly when the other team or the same server serves next, both
+     servers are known, the rally's `conf` is above 0.5, and the next serve comes soon after the
+     rally ends. A long gap may hide a missed serve. All of this comes from the run, never from
+     gold.
+   - Agreement never lowers the rally's `conf`. It can raise it to the ball's confidence, but no
+     higher than `serve.conf`, because the ball can't confirm the serving team. `serve.conf` is how
+     sure the server is. It stands in for the team's confidence, which `events.json` doesn't keep.
+   - A ball that decides counts for no more than the rally's own `conf`. When only the ball has an
+     answer, the rally takes the lower of the two.
+   - A disagreement always lowers the rally's `conf`, to the picked side's confidence times one
+     minus the other side's. Serves at 0.9 that win against a ball at 0.8 give 0.18, and against a
+     weak ball at 0.2 they give 0.72. A ball at 0.95 that wins against a rally at 0.3 counts as
+     0.3, so it gives 0.21. A ball at 0 that loses to the serves is the one exception, and leaves
+     `conf` as it was. A ball at 0 that decides puts it at 0.
+   - The events stage keeps the serves' original answer. A second run that picked from its own
+     output could lower `conf` twice or change the winner.
+4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
    reset their formation for a first serve from the right. The replay's guess at a game end
    is only a hint. A game has an id, a start, an end and its rallies, and no target, winner or
    final score.
-4. If fewer than four players are on court, the recording is singles, which v1 doesn't
+5. If fewer than four players are on court, the recording is singles, which v1 doesn't
    support. Any scoring system works, because no stat reads the score. Gold labels are
    side-out only for now, so eval can't yet measure rally-scoring games.
 
@@ -915,8 +970,8 @@ a few of these. DinkData treats this as normal, in three ways.
    No report, stat or reel shows the score, games won, points scored, rallies won or rule
    deviations.
 2. **Rally winners come from local evidence.** The next-serve hint looks only at the next
-   serve, and the ball decides when it is confident, so one mistake by the players changes at
-   most one rally.
+   serve, and from M3 `pick_winner` (6.9) weighs it against the ball, so one mistake by the
+   players changes at most one rally.
 3. **Gold labels record what was played.** The rally labeller replays the score and flags
    rallies where the serves break the rules, and the labeller marks each rule deviation in
    `rallies.json`. The labeller marks every rally's winner by hand, so the replay checks the
@@ -968,6 +1023,10 @@ what the rounding still gives away. The report shows no score and no rule deviat
 
 In M0 the player and renderer work from a hand-written list of rallies, so they need no models. In M2 it
 uses detected rallies and their winners. In M3 it adds winners and aces.
+
+On the M2 test read (#224) no camera setup met the 95% reel gate: low cameras are at 80.3%, high
+ones at 70.1% and diagonal ones at 84.0%. `dink run` still makes reels for every camera, for the
+prototype, but none is ready to ship.
 
 ### 6.13 Studio (`dinkdata.studio`, both)
 
@@ -1260,7 +1319,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
 | GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 
@@ -1270,13 +1329,20 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
-| Game boundaries | A target set after the first measurement on dev | M2 |
+| Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
+| Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the median-count baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The M2 gates were read on test once (#224). Server identity passed only for the far team with the
+corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
+Gates. Both owners accepted the result, so M2 closes with these misses and M3 works on them. The
+numbers are provisional, because the studio saved some rally labels late and the test labels may be
+late too (#224).
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
 after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any
@@ -1534,7 +1600,7 @@ Work that only serves integration or production cost waits for M4.
 | Setup | Section 14.2 | The docs and package layout are merged and the issues are ready |
 | M0 Foundations | Contracts v1, the endpoint spec sent, 150 hand-picked and hand-downloaded games prepared with `dink ingest` and stored in R2, cloud accounts with guardrails, stats v1 on hand-written logs and CVAT ball clicks with a converter (Robby). The Docker image, the highlight renderer on a hand-written rally list, the minimal rally labeller and the player spike with partner-identity accuracy (Marti). Rally-level labelling starts | Contract tests pass, 150 games with timestamps are in R2, stats tests cover every v1 rule, a reel renders from a hand-written list, and partner-identity accuracy is measured for near and far teams |
 | M1 Ground truth | The calibration tool and calibrations, the camera-moved check, the studio with its events mode, the rest of the rally-level gold set and the first full-event games, the eval command with baselines and coverage per setup, and a first end-to-end version that produces a report and a reel | `dink run` produces a report and reels, `dink eval` prints every metric, and agreement is measured |
-| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px |
+| M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px. The test read (#224) missed most of these, and both owners accepted that |
 | M3 Ball stats and full reels | Silver labels, the spotter, the rally grammar and attribution, bounces and in/out, stats 2 to 5 and the landing map (Robby). Reels with winners and aces (Marti) | The stats and events gates pass, with coverage reported |
 | M4 Integration and beta, after PickleCam approves the prototype | Automatic intake (endpoint, `dink catalog sync`, `dink sample`, `dink fetch` and the daily workflow), `dink run` on loose files with automatic camera matching, reels played over PickleCam's video, the play-segment and rally-only speed-ups, the batch runner, review mode, automatic calibration, thresholds, delivery to beta players, retraining, the optimized Linux Docker image, and the provider benchmark on 100 games | A week of reviewed games with fewer than 1 stat in 10 changed, and cost under $0.01 a video |
 

@@ -83,6 +83,14 @@ def split_games(serves: Sequence[S]) -> list[list[S]]:
     return games
 
 
+def next_serve_settles(server: PlayerId, after: PlayerId, *, servers_known: bool) -> bool:
+    """Whether a serve by `after` shows who won the rally that `server` served: the other team
+    serves, or the same server does and both servers are known."""
+    if team_of(after) != team_of(server):
+        return True
+    return servers_known and after == server
+
+
 def rally_winners(serves: Sequence[SeenServe]) -> list[Winner]:
     """The winner of each serve's rally in one game, in order."""
     if not serves:
@@ -96,11 +104,8 @@ def rally_winners(serves: Sequence[SeenServe]) -> list[Winner]:
             winners.append(Winner(None, None, 0.0))
             continue
         here, after = serves[i], serves[i + 1]
-        if team_of(after.server) != team_of(here.server):
-            settled = True
-        else:
-            known = here.server_known and after.server_known
-            settled = known and after.server == here.server
+        known = here.server_known and after.server_known
+        settled = next_serve_settles(here.server, after.server, servers_known=known)
         winners.append(
             Winner(rally.winner_team, "next_serve", SETTLED_CONF if settled else RULES_CONF)
         )

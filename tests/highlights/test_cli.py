@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 from dinkdata.cli import app
 from tests.contracts.examples import example
 from tests.fixtures.ffmpeg_clips import needs_ffmpeg
+from tests.fixtures.make_browser_clip import make_browser_clip
 
 runner = CliRunner()
 VIDEO_ID = "v_5eed00000000a001"
@@ -150,7 +151,8 @@ def test_render_reports_no_matching_reel(tmp_path):
     assert "No matching reel" in result.output
 
 
-def test_player_writes_a_page(tmp_path):
+def test_player_writes_a_page_that_knows_when_the_video_starts(tmp_path):
+    video = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
     highlights = tmp_path / "highlights.json"
     write_json(highlights, highlights_json())
     out = tmp_path / "reel.html"
@@ -161,15 +163,16 @@ def test_player_writes_a_page(tmp_path):
             "--highlights", str(highlights),
             "--game", "g1",
             "--player", "p1",
+            "--video", str(video),
             "--video-src", "video.mp4",
             "--out", str(out),
         ],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    assert out.exists()
+    assert "const firstTimestamp = 0.8;" in out.read_text()
 
 
-def test_player_reports_no_matching_reel(tmp_path):
+def test_player_reports_no_matching_reel(tmp_path, synthetic_clip):
     highlights = tmp_path / "highlights.json"
     write_json(highlights, highlights_json())
     result = runner.invoke(
@@ -179,8 +182,30 @@ def test_player_reports_no_matching_reel(tmp_path):
             "--highlights", str(highlights),
             "--game", "g1",
             "--player", "p2",
+            "--video", str(synthetic_clip),
             "--video-src", "video.mp4",
         ],
     )  # fmt: skip
     assert result.exit_code == 1
     assert "No reel" in result.output
+
+
+def test_player_reports_a_missing_video(tmp_path):
+    highlights = tmp_path / "highlights.json"
+    write_json(highlights, highlights_json())
+    out = tmp_path / "reel.html"
+    result = runner.invoke(
+        app,
+        [
+            "highlights", "player",
+            "--highlights", str(highlights),
+            "--game", "g1",
+            "--player", "p1",
+            "--video", str(tmp_path / "none.mp4"),
+            "--video-src", "video.mp4",
+            "--out", str(out),
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 1
+    assert "No video" in result.output
+    assert not out.exists()

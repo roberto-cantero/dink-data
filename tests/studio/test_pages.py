@@ -1,4 +1,5 @@
-"""Every studio page in a real browser: mark, click Save, then read the saved file.
+"""Every studio page in a real browser: mark, click Save, then read the saved file. The reel's web
+page is here too, because it plays a recording the same way.
 
 The other studio tests call the server, so they never run the pages' JavaScript. These drive the
 installed Google Chrome against the real app on a free port, with a synthetic clip, a temporary
@@ -10,6 +11,7 @@ running without anyone noticing.
 
 import math
 import os
+import re
 import socket
 import threading
 from collections.abc import Callable, Iterator, Sequence
@@ -20,7 +22,8 @@ import numpy as np
 import pytest
 import uvicorn
 from fastapi import FastAPI
-from playwright.sync_api import Browser, ConsoleMessage, Page, expect, sync_playwright
+from fastapi.responses import FileResponse
+from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, expect, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -31,9 +34,12 @@ from dinkdata.contracts.events import Bounce, Hit
 from dinkdata.contracts.feet import FOOT_LABELS
 from dinkdata.contracts.frames import FRAMES
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.highlights import Clip, Reel
 from dinkdata.contracts.named_feet import NAMED_FOOT_LABELS
 from dinkdata.contracts.rallies import RallyLabels
-from dinkdata.studio.server import create_app, create_calibrate_app
+from dinkdata.highlights.player import write_player_page
+from dinkdata.studio.server import STATIC, create_app, create_calibrate_app
+from dinkdata.video.reader import first_timestamp
 from tests.fixtures.folder_store import FolderStore
 from tests.fixtures.make_browser_clip import (
     BALL_COLOUR,
@@ -55,6 +61,9 @@ WITHIN_A_PIXEL = 1.0
 WAIT_MS = 10_000
 """How long a page may take to reach a state before the test fails."""
 
+LATE_START = 24
+"""The camera frame at whose time the late clip starts, so 0.8 s."""
+
 OpenPage = Callable[[FastAPI], Page]
 
 
@@ -65,7 +74,10 @@ def chrome() -> Iterator[Browser]:
     expect.set_options(timeout=WAIT_MS)
     with sync_playwright() as playwright:
         try:
-            browser = playwright.chromium.launch(channel="chrome")
+            browser = playwright.chromium.launch(
+                channel="chrome",
+                args=["--autoplay-policy=no-user-gesture-required"],  # the reel page plays itself
+            )
         except PlaywrightError as error:
             if "is not found at" not in error.message or os.environ.get("CI"):
                 raise
@@ -116,6 +128,12 @@ def _console_errors(message: ConsoleMessage) -> list[str]:
 @pytest.fixture(scope="module")
 def clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return make_browser_clip(tmp_path_factory.mktemp("clip") / "clip.mp4")
+
+
+@pytest.fixture(scope="module")
+def late_clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The same pictures at the same contract times, but the file's clock starts before them."""
+    return make_browser_clip(tmp_path_factory.mktemp("late") / "clip.mp4", LATE_START)
 
 
 @pytest.fixture
@@ -183,6 +201,29 @@ def _centre_of(image: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
     return np.array([xs.mean() + 0.5, ys.mean() + 0.5])
 
 
+def frame_in(video: Locator) -> int:
+    """The index of the frame a <video> shows, read from where its ball is. The page's clock isn't
+    used, so a page that reads or sets it wrongly fails."""
+    video.evaluate(
+        """v => new Promise(done => {
+          const check = () => (v.seeking || v.readyState < 2 ? setTimeout(check, 10) : done());
+          check();
+        })"""
+    )
+    row = video.evaluate(
+        """v => {
+          const c = document.createElement("canvas");
+          [c.width, c.height] = [v.videoWidth, v.videoHeight];
+          const ctx = c.getContext("2d");
+          ctx.drawImage(v, 0, 0);
+          return [...ctx.getImageData(0, 28, c.width, 1).data];
+        }"""
+    )
+    line = np.array(row, dtype=np.uint8).reshape(1, -1, 4)[:, :, :3]
+    x, _ = _centre_of(line, BALL_COLOUR)
+    return round((x - BALL_START) / BALL_STEP)
+
+
 def assert_same_point(saved: Sequence[float], clicked: Sequence[float]) -> None:
     assert math.dist(saved, clicked) <= WITHIN_A_PIXEL, f"saved {saved}, clicked {clicked}"
 
@@ -227,6 +268,124 @@ def test_rally_page_saves_a_game_and_a_rally(open_page, clip, tmp_path, r2):
     assert marked == pytest.approx([share * DURATION for share in (0.1, 0.2, 0.6, 0.9)], abs=0.01)
     assert not game.finished
     assert (rally.serve.server, rally.serve.side, rally.winner_team) == ("p3", "left", "B")
+
+
+def test_rally_page_saves_the_time_of_the_picture_on_screen(open_page, late_clip, tmp_path, r2):
+    """Every mark on a clip that starts late is the contract time of the picture it was made on,
+    and selecting a saved rally shows that picture again."""
+    labels = tmp_path / "labels"
+    page = open_page(create_app(late_clip, VIDEO_ID, "marti", labels, store=r2))
+    expect(page.locator("#status")).to_contain_text("No saved labels yet")
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+    video = page.locator("#video")
+    shown = []
+
+    def mark(share: float, *keys: str) -> None:
+        box = page.locator("#timeline").bounding_box()
+        assert box is not None
+        page.mouse.click(box["x"] + share * box["width"], box["y"] + box["height"] / 2)
+        shown.append(frame_in(video))
+        for key in keys:
+            page.keyboard.press(key)
+
+    mark(0.1, "g")
+    mark(0.3, "s", "3", "l")
+    mark(0.6, "e", "b")
+    mark(0.9, "Shift+G")
+    page.locator("#save").click()
+    expect(page.locator("#status")).to_contain_text("Saved v1")
+
+    (game,) = load(RallyLabels, labels / GOLD / "v1.json").games
+    (rally,) = game.rallies
+    assert sorted(set(shown)) == shown, "the timeline didn't reach four different pictures"
+    for marked, frame in zip(
+        [game.start_t, rally.start_t, rally.end_t, game.end_t], shown, strict=True
+    ):
+        # A mark falls while its picture is on screen, so before the next one. Times are saved
+        # to the millisecond.
+        assert TIMES[frame] - 0.001 <= marked <= TIMES[frame + 1] + 0.001
+
+    page.keyboard.press("ArrowUp")
+    assert frame_in(video) == shown[1]
+
+
+def test_rally_page_never_marks_before_the_first_picture(open_page, late_clip, tmp_path, r2):
+    page = open_page(create_app(late_clip, VIDEO_ID, "marti", tmp_path / "labels", store=r2))
+    expect(page.locator("#status")).to_contain_text("No saved labels yet")
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+    page.keyboard.press("g")  # the video hasn't moved, so its own clock is still at 0
+    expect(page.locator(".game-card")).to_contain_text("0:00")
+
+
+def test_rally_page_takes_no_marks_until_the_session_has_loaded(open_page, late_clip, tmp_path, r2):
+    """Until then the page doesn't know when the first picture is."""
+    page = open_page(create_app(late_clip, VIDEO_ID, "marti", tmp_path / "labels", store=r2))
+    held = []
+    page.route("**/api/session", held.append)
+    page.reload()
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+    page.keyboard.press("g")
+    expect(page.locator(".game-card")).to_have_count(0)
+    held[0].continue_()
+    expect(page.locator("#status")).to_contain_text("No saved labels yet")
+    page.keyboard.press("g")
+    expect(page.locator(".game-card")).to_have_count(1)
+
+
+def test_rally_page_warns_that_a_saved_file_may_be_on_the_old_clock(
+    open_page, clip, late_clip, labels, r2
+):
+    """Editing a file saved before K20 was fixed would mix two clocks in one version."""
+    status = open_page(create_app(late_clip, VIDEO_ID, "marti", labels, store=r2)).locator(
+        "#status"
+    )
+    expect(status).to_contain_text("Loaded v1. This video starts 0.80 s late")
+    expect(status).to_have_class("error")
+    status = open_page(create_app(clip, VIDEO_ID, "marti", labels, store=r2)).locator("#status")
+    expect(status).to_have_text("Loaded v1.")
+
+
+def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, frames, labels, r2):
+    page = open_page(
+        create_app(late_clip, VIDEO_ID, "marti", labels, mode="events", frames=frames, store=r2)
+    )
+    start = KEPT.index(6)
+    frame_no, video = page.locator("#frame-no"), page.locator("#video")
+    expect(frame_no).to_have_text(f"frame {start}")
+    picture = Picture(page)
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+
+    # Seeking the video to the frame shown, as every paused step does.
+    page.keyboard.press("ArrowRight")
+    expect(frame_no).to_have_text(f"frame {start + 1}")
+    page.wait_for_function("document.getElementById('video').currentTime > 0")
+    # Chrome can round a seek to a frame's exact time down onto the frame before it.
+    assert frame_in(video) in (start, start + 1)
+
+    # Moving a rally's start while playing, then pausing on the exact frame. The slowest speed
+    # leaves room to press both keys before the clip ends.
+    page.keyboard.press("[")
+    page.keyboard.press("[")
+    with page.expect_request("**/api/boundary") as sent:
+        page.keyboard.press("Space")
+        # Wait until it really plays: a pause before that makes Chrome log an error.
+        page.wait_for_function(
+            "from => document.getElementById('video').currentTime > from + 0.05",
+            arg=video.evaluate("v => v.currentTime"),
+        )
+        before = frame_in(video)
+        page.keyboard.press("s")
+    after = frame_in(video)
+    sent_t = sent.value.post_data_json["t"]
+    assert TIMES[before] - 0.001 <= sent_t <= TIMES[after + 1] + 0.001
+    with page.expect_response("**/api/snap*") as snapped:
+        page.keyboard.press("Space")
+    snapped_to = snapped.value.json()["frame"]
+    expect(page.locator("#frame")).to_have_attribute("src", re.compile(rf"/{snapped_to}$"))
+    expect(page.locator("#stage")).not_to_have_class("playing")
+    paused_on = picture.frame()
+    expect(frame_no).to_have_text(f"frame {paused_on}")
+    assert paused_on >= after
 
 
 def test_events_page_saves_a_hit_and_a_bounce(open_page, clip, frames, labels, r2):
@@ -295,8 +454,7 @@ def test_foot_page_saves_a_visible_foot_and_a_hidden_player(open_page, clip, fra
     assert [visible["t"], hidden["t"]] == pytest.approx([TIMES[shown]] * 2)
 
 
-@pytest.fixture
-def named_page(open_page: OpenPage, clip: Path, frames: Path, labels: Path, r2: FolderStore):
+def open_named(open_page: OpenPage, clip: Path, frames: Path, labels: Path, r2: FolderStore):
     app = create_app(
         clip,
         VIDEO_ID,
@@ -311,6 +469,18 @@ def named_page(open_page: OpenPage, clip: Path, frames: Path, labels: Path, r2: 
     page = open_page(app)
     expect(page.locator("#status")).to_have_text("Version 0 loaded.")
     return page
+
+
+@pytest.fixture
+def named_page(open_page: OpenPage, clip: Path, frames: Path, labels: Path, r2: FolderStore):
+    return open_named(open_page, clip, frames, labels, r2)
+
+
+@pytest.fixture
+def named_late_page(
+    open_page: OpenPage, late_clip: Path, frames: Path, labels: Path, r2: FolderStore
+):
+    return open_named(open_page, late_clip, frames, labels, r2)
 
 
 def mark_all_four(page: Page, picture: Picture, hidden: str | None = None) -> None:
@@ -354,6 +524,59 @@ def test_named_foot_clip_stays_hidden_until_play_is_pressed(named_page):
     named_page.wait_for_function("document.getElementById('clip').currentTime > 0")
     named_page.keyboard.press("Escape")
     expect(clip).to_be_hidden()
+
+
+def test_named_foot_clip_plays_around_the_frame_shown(named_late_page):
+    page, around = named_late_page, 0.15
+    # 2 s either side is longer than the clip, so play a shorter time around the frame.
+    script = (STATIC / "named_feet.js").read_text().replace("PLAY_S = 2;", f"PLAY_S = {around};")
+    assert f"PLAY_S = {around};" in script
+    page.route("**/static/named_feet.js", lambda route: route.fulfill(body=script))
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Version 0 loaded.")
+    shown = Picture(page).frame()
+    page.wait_for_function("document.getElementById('clip').readyState >= 1")
+    page.evaluate(
+        """() => {
+          const clip = document.getElementById("clip");
+          clip.addEventListener("seeking", () => (window.from = clip.currentTime), {once: true});
+        }"""
+    )
+    page.locator("#play").click()
+    page.wait_for_function("window.from !== undefined && document.getElementById('clip').hidden")
+    first = camera_t(LATE_START)
+    assert page.evaluate("window.from") == pytest.approx(first + TIMES[shown] - around, abs=0.04)
+    # The page checks the time about 4 times a second, so it can stop a little late, never early.
+    assert page.evaluate("document.getElementById('clip').currentTime") >= (
+        first + TIMES[shown] + around
+    )
+
+
+def test_reel_page_plays_the_clip_it_was_given(open_page, late_clip, tmp_path):
+    first, last = KEPT.index(30), KEPT.index(42)
+    clip = Clip(
+        id="g1_p1_c1",
+        rally_id="g1_r1",
+        start_t=TIMES[first],
+        end_t=TIMES[last],
+        reasons=["winner"],
+        score=1.0,
+    )
+    reel = Reel(game_id="g1", player_id="p1", clips=[clip], mp4=None)
+    html = write_player_page(
+        reel, "/video", tmp_path / "reel.html", first_timestamp=first_timestamp(late_clip)
+    )
+    app = FastAPI()
+    app.get("/")(lambda: FileResponse(html))
+    app.get("/video")(lambda: FileResponse(late_clip, media_type="video/mp4"))
+
+    page = open_page(app)
+    video = page.locator("#player")
+    page.wait_for_function("document.getElementById('player').currentTime > 0")
+    assert frame_in(video) >= first
+    expect(page.locator("#status")).to_have_text("Reel finished.")
+    # The page checks the time about 4 times a second, so it can stop a little late, never early.
+    assert frame_in(video) >= last
 
 
 def test_named_foot_crops_show_a_player_who_is_hidden_in_another_frame(named_page):

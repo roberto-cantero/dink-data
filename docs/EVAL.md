@@ -88,8 +88,8 @@ results to `eval/{run_id}.csv`. A small synthetic version runs in CI.
 - Gold bounces store pixels. Eval maps them to feet with the calibration the run's
   `events.json` names. If the run names none, it uses the latest calibration of the video's
   camera. That one can be newer than the video, so the feet are wrong if the camera moved in
-  between. Only the gold stats use those feet. The bounce rows leave such a video out, because
-  the run couldn't place a bounce either, and the notes list it.
+  between. Only the gold stats and the winner and ace clip rows use those feet. The bounce rows
+  leave such a video out, because the run couldn't place a bounce either, and the notes list it.
 - A bounce's `in` says whether the shot was in, not whether the ball landed inside the lines. A
   serve must land in the diagonal service court, a return in the servers' half and a later shot
   in the opponents' half. When the half or the hitter isn't known, landing in the court is
@@ -113,7 +113,7 @@ the rows that judge a server or a winner, and to leave the gold and the gate tar
 | Rally-winner rows. `settled_share` counts gold rallies only and needs no pairing | Serve within 3 seconds |
 | The recording's one team choice. Hitter accuracy and the stat, baseline and coverage rows use the choice but pair no rallies | Serve within 3 seconds |
 | Serve-detection rows | Serve within 3 seconds, and again within 0.5 seconds |
-| Highlights rows | A clip's run rally goes to a gold game as in the rally rows, then to the gold rally it overlaps |
+| Highlights rows, with the winner and ace clip rows | A clip's run rally goes to a gold game as in the rally rows, then to the gold rally it overlaps. The winner and ace clip rows pair player ids by the serves within 3 seconds |
 | Game-boundary rows | None. Games pair by overlap |
 
 - Both pairings cover the whole video before the gold game limit. Each rally pairs at most once,
@@ -190,7 +190,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
-| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks |
+| Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
 | Coverage | Among player-games where gold has a value, the share where the run shipped the stat, overall and per camera setup |
 | GPU time | Mean GPU-seconds per video, in total and for each stage, from the stages `run.json` says finished on CUDA. CPU and MPS seconds are a separate row. Information only. The cost-per-video target waits for M4 |
 
@@ -416,6 +416,37 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   the share, and the notes list it. With no `highlights.json` on any video of the split, the
   rows say `not run`.
 
+## Winner and ace clip rows
+
+- These three `highlights` rows say how often a clip picked for a winner or an ace is right. A
+  winner or ace clip has the reason `winner` or `ace` in `highlights.json`. The rows use only games
+  with finished full-event gold, because rally gold has no hits.
+- Gold's winners come from `judge_winner`, the stat code's own rule, run on the gold log with its
+  bounces in feet. An ace is a winner whose last shot is the serve (DESIGN 3.3), so it counts as a
+  winner here, and the rows don't check which of the two reasons a clip has. A replay has no
+  winner, as in the stats.
+- A clip goes to a gold rally as in the other highlights rows. A reel's player id pairs with a gold
+  person per game, as in the partner identity rows, so a swap that lasts a whole game isn't an
+  error. That pairing reads serves only. A player with no matched serve that names them keeps the
+  run's id where it can, so in a very short game a swapped partner's clips can count as wrong.
+- `winner_clips_right` is the share of winner and ace clips where gold has a winner or an ace by
+  that player in that rally. A clip whose run rally overlaps no gold rally of its game, or more
+  than one, is wrong. A clip is left out when gold can't tell whether that player's shot was a
+  winner, for example because nobody saw it land. The target is 90%, provisionally. Both owners
+  confirm or change it after the first dev result (#270).
+- `winners_found` is the share of gold's winners and aces that have a winner or ace clip in that
+  player's reel. A rally the reel shows for another reason only, such as a long rally, isn't
+  found. It is information, because a full reel leaves some winners out on purpose. A video with
+  full-event gold but no `highlights.json` counts its winners as missed.
+- `winner_clips_with_whole_rally` is `clips_with_whole_rally` over the winner and ace clips only.
+- `n` is the number of clips for the right and whole-rally rows, and the number of gold winners and
+  aces for the found row. Few dev games have full-event gold, so read `n` before the share. The
+  whole-rally row can have more clips than the right row, because it also counts the clips gold
+  can't judge. The notes give the number of clips and how many of them gold can't judge.
+- A run with no winner or ace clip on any video of the split is `not measured` in all three rows,
+  because it doesn't pick them yet.
+- None of the rows needs or shows a score (ADR 0019).
+
 ## Marker rows
 
 - Named foot clicks (`named_foot_labels`) mark the 4 players p1 to p4 on about 25 frames per
@@ -453,8 +484,8 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   counted all when the camera has none, so a run never scores better by skipping a video. With
   no `players.parquet` on any video of the split, `marker_on_right_player` says `not run`.
   With no named foot clicks on the split, both rows say `not measured`.
-- The intervals resample whole videos. There is no target yet. One is agreed after the first
-  real measurement, as for partner identity.
+- The intervals resample whole videos. The target is 95% for each camera setup, for M3. Both
+  owners set it after the M2 test read (#224).
 
 ## GPU time rows
 
@@ -514,13 +545,37 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
-| Game boundaries | A target set after the first measurement on dev | M2 |
+| Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
+| Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
 | Ball v1 | Recall and precision of at least 90% at 10 px on test frames with a clicked or hidden ball | M2 to M3 |
 | Ball stats ship | Each stat off by at most 1 in at least 90% of test player-games, better than the baseline, and at or above the coverage floor for each setup | M3 |
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The M2 gates were read on test once, on 27 December 2026 (#224): run `m2-test-69f20d2`, 37 games.
+Both owners accepted the result, misses included. Fixes are tuned on dev, and nobody looks for
+causes in the test games.
+
+| M2 result on test | Needed | Test, with the 95% interval |
+|---|---|---|
+| Clips with the whole rally | 95% | 78.2% (68.7 to 86.2): low 80.3%, high 70.1%, diagonal 84.0% |
+| Server identity, all corners in frame | 95% | Near 93.3% (85.9 to 98.6), far 91.9% (81.5 to 99.0) |
+| Server identity, corners cut | 95% | Near 92.3% (86.7 to 96.6), far 98.7% (96.8 to 100) |
+| Unknown servers, all corners in frame | At most 20% near, 25% far | Near 15.0%, far 12.0% |
+| Unknown servers, corners cut | At most 40% near, 25% far | Near 39.4%, far 9.6% |
+| Rally winners, settled | 95% | 78.6% (73.1 to 83.8) |
+| Ball at 10 px | 90% | Precision 88.4% (78.7 to 95.9), recall 88.4% (77.2 to 97.2) |
+| Marker on the right player | None then, 95% in M3 | 82.7% (71.5 to 92.2): low 63.1%, high 95.8%, diagonal 90.2% |
+| Game boundaries | None then, 90% in M3 | 16.2% of 37 (5.4 to 29.7) |
+
+No camera setup meets the reel gate, so no reel is ready to ship. `dink run` still makes reels for
+every camera, for the prototype. Serve stats ship only for the far team with the corners cut
+(`docs/STATS.md`, Serve stats by framing and end).
+
+These numbers are provisional. The studio saved some rally labels late, so the times in the test
+labels may be late too. #224 has the details.
 
 ## Rules
 

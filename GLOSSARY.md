@@ -76,6 +76,10 @@ A high shot over the opponents.
 **Winner**:
 The last shot of a rally won by the hitter's team, which no opponent returned. A ball that hits an opponent counts.
 
+**Ace**:
+A winner whose last shot is the serve. A serve the receiver's paddle touches isn't an ace.
+_Avoid_: service winner
+
 **Net error**:
 A rally-ending shot that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the hitter's own side first is `unreturned`, not a net error.
 

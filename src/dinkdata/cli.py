@@ -1039,6 +1039,10 @@ def highlights_player(
     highlights: Annotated[Path, typer.Option(help="highlights.json to read.")],
     game: Annotated[str, typer.Option(help="Game id, such as g1.")],
     player: Annotated[str, typer.Option(help="Player id, such as p1.")],
+    video: Annotated[
+        Path,
+        typer.Option(help="Local MP4 of the same video, to read when its first frame starts."),
+    ],
     video_src: Annotated[str, typer.Option(help="URL or path the browser should play from.")],
     out: Annotated[Path, typer.Option(help="Where to write the HTML page.")] = Path(
         "out/reel.html"
@@ -1048,13 +1052,17 @@ def highlights_player(
     from dinkdata.contracts.common import load
     from dinkdata.contracts.highlights import Highlights
     from dinkdata.highlights.player import write_player_page
+    from dinkdata.video.reader import first_timestamp
 
     data = load(Highlights, highlights)
     reel = next((r for r in data.reels if r.game_id == game and r.player_id == player), None)
     if reel is None:
         typer.echo(f"No reel for {game}/{player} in {highlights}.", err=True)
         raise typer.Exit(code=1)
-    write_player_page(reel, video_src, out)
+    if not video.is_file():
+        typer.echo(f"No video at {video}.", err=True)
+        raise typer.Exit(code=1)
+    write_player_page(reel, video_src, out, first_timestamp=first_timestamp(video))
     typer.echo(f"Wrote {out}")
 
 
