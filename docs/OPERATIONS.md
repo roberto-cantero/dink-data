@@ -230,6 +230,14 @@ uv run --env-file .env rclone copy r2:dinkdata/labels/silver-events data/r2/labe
 uv run --env-file .env rclone copy r2:dinkdata/runs/<silver_run> data/r2/runs/<silver_run>
 ```
 
+A run of only the players, background and ball stages has no `events.json`, because the rallies
+stage writes it. Add it for each game that lacks it. It needs no GPU, but it needs the game's video
+and frames in `data/videos`:
+
+```bash
+uv run dink run <video_id> --run-id <silver_run> --stages rallies
+```
+
 Then train:
 
 ```bash
@@ -238,7 +246,7 @@ uv run dink events train --version v1 --run <silver_run>
 
 - The version is a new name, such as `v1`. A finished version is never replaced.
 - It reads the latest labels of each game and only the rallies marked as reviewed. The 10 frames
-  before each labelled serve count as "nothing", so it learns not to find a hit there (K20). It
+  before each labelled serve count as "nothing", so it learns not to find a hit there (K21). It
   stops at a game that isn't in the train split, before it opens that game's labels.
 - It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
   with the settings, the seed, each game's label file, camera, ball tracker and matched names, the commit and

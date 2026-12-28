@@ -8,7 +8,7 @@ test and gold measure and never train.
 
 Labellers mark a rally from its serve to its end and nothing outside it. So the frames of a rally
 teach, and the `BEFORE_SERVE` frames before its serve teach "nothing": a run's rally can start
-early, and a server holding the ball looks much like one hitting it (K20). Any other frame outside
+early, and a server holding the ball looks much like one hitting it (K21). Any other frame outside
 is unknown, not "nothing". So is a frame within `NEAR_FRAMES` of an event, because a label can be
 that far off and eval still counts it. Rallies nobody has reviewed are left out.
 

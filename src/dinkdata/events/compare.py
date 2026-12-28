@@ -12,7 +12,7 @@ an event, of its likeliest kind and by its likeliest player. Events pair with th
 `dink eval`.
 
 It looks at each labelled rally, the 10 frames before its serve and 2 frames after its end. An event
-found before the serve is a false one (K20). A run's rally can start earlier still, and what the
+found before the serve is a false one (K21). A run's rally can start earlier still, and what the
 spotter finds there doesn't show here.
 
 Only silver labels of train games are read, as in training, and nothing is written.
