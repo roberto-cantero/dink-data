@@ -144,6 +144,6 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 - **Never:** commit secrets, `.env` files, data or checkpoints · push to `main` ·
   change `contracts/` alone · disable tests or lint rules to make a check pass ·
   put footage, personal data or client details in code, commits, issues, PRs or logs
-- **Ask first:** new dependencies · contract or schema changes · the other owner's area ·
-  CI or eval config · changing a stat definition · spending beyond the monthly budget
+- **Ask first:** the other owner's area ·
+  eval config · changing a stat definition · spending beyond the monthly budget
 - **Go ahead:** everything else inside the ticket
