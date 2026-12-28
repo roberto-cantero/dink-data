@@ -28,8 +28,10 @@ The prototype's problems are summarised in ADR 0001.
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
+| K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
+| K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -617,6 +619,22 @@ Three more limits of v0, to follow up after #156:
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
 
+## K21 · The trained spotter can find a hit just before the serve
+
+- Where: `src/dinkdata/events/train.py`, `_mark`
+- What: a labelled rally starts at the serve, and training takes no frame outside a rally as "nothing"
+  (#276). So nothing teaches the frames just before a serve, and a run's rally often starts earlier.
+  On 24 made-up rallies that start 10 frames early, a spotter of the ball's motion alone found a
+  false hit before every serve. With all the inputs of #282 it found none. Trained on
+  poorer rallies, where only two players hit, it still found one 5 frames before a serve. A server
+  who holds the ball has a wrist beside it, so real games could be worse. The decoder takes the first
+  likely hit as the serve.
+- Fix: fixed in #291. Robby decided that the 10 frames before a labelled serve teach "nothing", which
+  changes a rule of #276. It removed all 24 on the made-up rallies. The bounce of a drop serve can be
+  among those frames, and finding it would be wrong too, because it isn't an event of the rally.
+  `dink events compare` counts what is found in those 10 frames as false. Real games will show
+  whether 10 is enough, because a server can hold the ball for longer.
+
 ## K22 · A serve or return that failed doesn't always count as not in
 
 - Where: `_judge_landing`, `judge_serve` and `judge_return` in `src/dinkdata/stats/compute.py`
@@ -653,6 +671,19 @@ Three more limits of v0, to follow up after #156:
 - Fix: none yet. #300 has the options: set the thread count from the pod's CPU share, install the GPU
   build of onnxruntime, or both. `OMP_NUM_THREADS` and `taskset` don't help. In #277 a launcher
   outside the repo set `intra_op_num_threads`, and that did.
+
+## K24 · The run can name the server's partner as the server
+
+- Where: `split_server` in `src/dinkdata/players/serve_check.py`
+- What: it takes the serving partner who stands farther out on the serving side. A team that stacks
+  has both partners on that side, and the one farther out can be the partner. On the high game of
+  the silver set, 5 of the 12 servers the run named in the 14 labelled rallies are wrong, with a
+  `conf` from 0.72 to 1.0. In each of the 5 the team is right and the partners are swapped. The
+  other three silver games have none wrong in 30.
+- What it touches: serve stats by player. It also swapped two players in the first real table of
+  #282, because training matched names by who serves. Training now matches them by who is nearest
+  the ball at each hit, so it no longer reads the servers.
+- Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
 
 ## Entry format
 
