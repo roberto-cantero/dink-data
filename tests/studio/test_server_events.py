@@ -427,3 +427,17 @@ def test_rally_mode_saves_go_to_r2(synthetic_clip, tmp_path, r2):
     }
     assert client.post("/api/save", json=marks).json()["uploaded"] is True
     assert r2.puts == [f"labels/{GOLD}/v1.json"]
+
+
+# ---- silver doesn't change gold ----
+
+
+def test_a_gold_rally_isnt_reviewed_without_a_settled_winner(client, labels):
+    """Silver needs no winner (test_server_silver.py). Gold still does on every rally."""
+    marks = settled(client.get("/api/session").json())
+    marks["rallies"][0]["confirmed"] = ["start", "end"]
+    views = client.post("/api/check", json=marks).json()["rallies"]
+    assert [v["reviewed"] for v in views] == [False, True]
+    assert [i["what"] for i in views[0]["uncertain"]] == ["winner"]
+    path = client.post("/api/save", json=marks).json()["path"]
+    assert [r.reviewed for r in load(EventLog, labels / path).games[0].rallies] == [False, True]
