@@ -594,10 +594,10 @@ keeps both scores, and #224 has the details.
 
 The 13 drafted games are corrected since 28 December 2026 (#302), after both scores. Marti set every
 rally start, rally end, game start and game end again from the picture, without opening the run or a
-reel of any of them. Of the 432 rallies that were there before, 413 starts and 431 ends changed, by
-a median of 0.20 s and 2.20 s earlier. In the 2 of these games with full-event gold, the new starts
-and the new ends are a median 0.00 s from the exact frames, on 49 of 51 rallies each. The M2 result
-stays as it is, and the M3 test read uses the new labels.
+reel of any of them. Of the 432 rallies that stayed, 413 starts and 431 ends changed, by a median of
+0.20 s and 2.20 s earlier. In the 2 of these games with full-event gold, the new starts and the new
+ends are a median 0.00 s from the exact frames, on 49 of 51 rallies each. The M2 result stays as it
+is, and the M3 test read uses the new labels.
 
 ## Rules
 
