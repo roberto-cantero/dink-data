@@ -102,8 +102,19 @@ Start a pod from the saved `dinkdata` template, id `w9rs32bv7m`:
 
 ```bash
 runpodctl pod create --name dinkdata-<handle> --template-id w9rs32bv7m \
+  --image ghcr.io/roberto-cantero/dink-data:sha-<commit> \
   --cloud-type COMMUNITY --gpu-id "NVIDIA GeForce RTX 4090"
 ```
+
+- Pass `--image` with a `sha-<commit>` tag, where `<commit>` is the first 7 characters of a commit
+  on `main`, so you know which commit the pod runs. The template alone starts `main`, which moves
+  with every build. Until 28 December 2026 it started the old tag `pr-69`. Only an image built on
+  `main` gets a `sha-<commit>` tag, after a push that changes the image or a manual run. This prints
+  the 7 characters of the newest one:
+
+  ```bash
+  gh run list --workflow image.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha[:7]'
+  ```
 
 - `--cloud-type COMMUNITY` matters, because `runpodctl` picks Secure Cloud by default. Use
   `SECURE` when no community GPU is free.
