@@ -4,7 +4,7 @@
 players.parquet and a photo crop per player. `run_rallies` reads players.parquet back, finds the
 serves again from the same foot points, and writes the first events.json: game mode segments,
 and games and rallies from the serves in game segments, with no events yet. The events stage
-fills those in later. For the colour rule of an unknown server (`dinkdata.players.unknown`),
+fills those in later. To name the servers of a game together (`dinkdata.players.server_names`),
 `run_rallies` reads the frames of each serve's formation from the video again, because
 players.parquet keeps no colour.
 
@@ -40,12 +40,12 @@ from dinkdata.players.rallies import (
     ServeCall,
     ball_at_rest,
     build_games,
-    mark_colour_unknown,
     mark_no_ball,
     serve_calls,
 )
 from dinkdata.players.serve_time import ball_seen
-from dinkdata.players.unknown import KNOWN_CONF, FormationColours, colour_margins
+from dinkdata.players.server_names import FormationColours, name_servers
+from dinkdata.players.unknown import KNOWN_CONF
 from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
@@ -53,10 +53,6 @@ EVENTS_FILE = "events.json"
 CROPS = "crops"
 PLAYER_IDS: tuple[PlayerId, ...] = get_args(PlayerId)
 BALL_FILE = "ball.parquet"
-COLOUR_FRAMES = 10
-"""The formation frames nearest each serve whose colours the colour rule reads. The spike read
-the second before the serve, which is about 10 sampled frames."""
-
 Log = Callable[[str], None]
 
 
@@ -123,8 +119,8 @@ def run_rallies(
     them are dropped (`rallies.mark_no_ball`), under both end rules. Serves in games that no
     formation shows are added from the ball (`ball_serves`). With
     `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
-    the next serve formation starts. With `video`, a server whose colours don't tell them from
-    their partner is unknown. Without it, that rule is skipped."""
+    the next serve formation starts. With `video`, the servers of a game are named together from
+    their colours (`server_names`). Without it, they keep the names of their tracks."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
     ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
@@ -134,10 +130,9 @@ def run_rallies(
     times = frames.column("t").to_numpy()
     calls = serve_calls(table, ball)
     if video is None:
-        log("rallies: no video, so the colour rule for unknown servers is skipped")
+        log("rallies: no video, so servers keep the names of their tracks")
     else:
-        margins = colour_margins(formation_colours(video, frames, table, calls))
-        calls = mark_colour_unknown(calls, margins)
+        calls = name_servers(calls, formation_colours(video, frames, table, calls))
     calls = mark_no_ball(calls, ball)
     runs = label_runs(calls)
     from_ball = 0
@@ -201,10 +196,9 @@ def run_rallies(
 def formation_colours(
     video: Path, frames: pa.Table, table: pa.Table, calls: list[ServeCall]
 ) -> list[FormationColours]:
-    """Each serve's four people as mean colour features over the `COLOUR_FRAMES` formation
-    frames nearest the serve, read from the video with the boxes and keypoints in
-    players.parquet. A serving player those frames never show is None, and the receiving two are
-    left out when the frames never show the receiver."""
+    """Each serve's four people as mean colour features over all its formation frames, read from
+    the video with the boxes and keypoints in players.parquet. Reading only the 10 or 20
+    nearest the serve named more servers wrong on the tuning cameras (#264)."""
     frame = table.column("frame").to_numpy()
     boxes = np.asarray(table.column("box").to_pylist(), dtype=np.float64)
     keypoints = np.asarray(table.column("keypoints").to_pylist(), dtype=np.float64)
@@ -212,27 +206,11 @@ def formation_colours(
     with VideoReader(video, frames) as reader:
         for call in calls:
             # The receiver's partner is the one person every formation frame shows.
-            nearest = sorted(call.formation_rows, key=lambda r: abs(int(frame[r[3]]) - call.frame))
-            by_frame = {int(frame[r[3]]): r for r in nearest[:COLOUR_FRAMES]}
+            by_frame = {int(frame[r[3]]): r for r in call.formation_rows}
             features: list[list[np.ndarray]] = [[], [], [], []]
             for seen in reader.iter_frames(min(by_frame), max(by_frame) + 1):
-                rows = by_frame.get(seen.index)
-                if rows is None:
-                    continue
-                for k, r in enumerate(rows):
-                    if r is None:
-                        continue
-                    features[k].append(colour_feature(seen.image, boxes[r], keypoints[r]))
-            server, partner, *receiving = (np.mean(f, axis=0) if f else None for f in features)
-            both_receiving = [f for f in receiving if f is not None]
-            out.append(
-                FormationColours(
-                    server=call.server,
-                    receiver=call.receiver,
-                    serving=(server, partner),
-                    receiving=np.stack(both_receiving)
-                    if call.receiver is not None and len(both_receiving) == 2
-                    else None,
-                )
-            )
+                for k, r in enumerate(by_frame.get(seen.index, ())):
+                    if r is not None:
+                        features[k].append(colour_feature(seen.image, boxes[r], keypoints[r]))
+            out.append(FormationColours(*(np.mean(f, axis=0) if f else None for f in features)))
     return out

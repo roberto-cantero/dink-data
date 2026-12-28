@@ -748,8 +748,8 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
    trades partners. Colour profiles carry ids across games and end switches. Each player is
    enrolled from their clearest sighting in the first rallies, and a box cut by the frame edge is
-   never used. Keeping partners apart matters most, so each serve checks the server against both
-   stored profiles.
+   never used. Keeping partners apart matters most, so the servers of a game are then named
+   again, all together (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
@@ -760,9 +760,13 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    named the server at 58 of 58 serves. On a camera whose near baseline corners fall outside
    the frame, the near server was missing at 17 of 61 serves and named right at 37 of the
    other 44, while the far team stayed at 66 of 66. So the framing, not the far team's size,
-   is the risk. M2 gives a serve an unknown identity instead of a guess when the server has
-   no id, when the formation names them in under half of its frames, or when their colours fit
-   their partner's profile better than their own. A cut-off
+   is the risk. So M2 names all the servers of a game together (#264). Each serve that shows both
+   partners of a team, serving or receiving, gives the difference between their colours, and the
+   names are the ones that make those differences agree best over the game. When a serve's
+   colours clearly fit one name, they decide, even against the serving rules (ADR 0019). When
+   they don't, the serve is a tie. The server of a tie is known only when the serves next to it
+   are clear and the serving rules pick the name the colours lean to. Every other tie gets an
+   unknown identity instead of a guess, and so does a serve whose team isn't sure. A cut-off
    server isn't unknown for that alone: on dev, near servers behind the baseline were cut off
    at about 60% of serves on every framing, and those serves were named right at 169 of 171
    (#189). The serve keeps the team's best guess in `server` with a `serve.conf` below 0.5,
@@ -793,10 +797,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    server is always unknown, because naming the player on that side was right only about half the
    time. A game where no serve has a ball after it (step 8) gets none, and nothing is added
    before a game's first found serve or after its last. The limits are tuned on dev. Internally
-   it also notes whether each team stands on its starting sides, which hints at score parity.
-   Players who lose track of the score and teams that stack both make that hint wrong, so it only
-   breaks a tie when the appearance check can't tell partners apart, and it never goes into a
-   file.
+   it also replays the side-out rules over a tie and the serves next to it, once with each
+   partner as the server. Players who lose track of the score and teams that stack both make the
+   rules a weak hint, so they only break a tie that the colours can't settle (step 6), and the
+   replay's score never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the

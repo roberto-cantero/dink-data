@@ -101,10 +101,10 @@ def test_rallies_read_the_formations_colours_from_the_video(synthetic_clip, fram
         "v_0123456789abcdef", frames, CAMERA, 30.0, out, video=synthetic_clip, log=lines.append
     )
     (rally,) = log.games[0].rallies
-    # One serve is each team's first sighting, so its colours have nothing to compare.
+    # One serve has nothing to compare its colours with, so the tracks name the server.
     assert rally.serve.server == "p1"
     assert rally.serve.conf >= 0.5
-    assert not any("colour rule" in line for line in lines)
+    assert not any("no video" in line for line in lines)
 
 
 def test_rallies_read_colours_when_only_the_servers_partner_is_seen(
