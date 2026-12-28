@@ -38,6 +38,18 @@ class _Track:
     """Court y of the foot point. NaN where it isn't on the floor mapping."""
 
 
+@dataclass(frozen=True)
+class BesideBall:
+    """Each of p1 to p4 beside the ball, as (N, 4) arrays. NaN where a player wasn't seen."""
+
+    distance_ft: np.ndarray
+    """From the nearer wrist to the ball in the picture, in feet at the player's depth."""
+    speed_ft_s: np.ndarray
+    """That wrist's speed between the samples around the time."""
+    foot_y: np.ndarray
+    """The player's court y."""
+
+
 class Wrists:
     """The four players' wrists and feet over time."""
 
@@ -85,14 +97,28 @@ class Wrists:
             track = self._tracks.get(p)
             if track is None:
                 continue
-            placed = _at(track, t)
-            if placed is None:
-                continue
-            wrists, feet_per_px = placed
-            distance = np.nanmin(np.linalg.norm(wrists - xy, axis=1), initial=np.inf)
+            near = _at(track, np.array([t]))
+            distance = np.nanmin(np.linalg.norm(near.wrists[0] - xy, axis=1), initial=np.inf)
+            feet_per_px = float(near.feet_per_px[0])
             if np.isfinite(distance):
                 out[n] = float(np.exp(-((distance * feet_per_px / REACH_FT) ** 2)))
         return out
+
+    def beside(self, times: np.ndarray, xy: np.ndarray) -> "BesideBall":
+        """Each player's nearer wrist to the ball at `xy`, (N, 2), at each of `times`."""
+        shape = (len(times), len(PLAYER_IDS))
+        distance, speed, foot_y = (np.full(shape, np.nan) for _ in range(3))
+        for n, p in enumerate(PLAYER_IDS):
+            track = self._tracks.get(p)
+            if track is None:
+                continue
+            near = _at(track, times)
+            away = np.linalg.norm(near.wrists - xy[:, None], axis=2)
+            nearer = np.argmin(np.where(np.isfinite(away), away, np.inf), axis=1)[:, None]
+            distance[:, n] = np.take_along_axis(away, nearer, axis=1)[:, 0] * near.feet_per_px
+            speed[:, n] = np.take_along_axis(near.speed, nearer, axis=1)[:, 0] * near.feet_per_px
+            foot_y[:, n] = near.foot_y
+        return BesideBall(distance, speed, foot_y)
 
     def halves(self, start_t: float, end_t: float) -> dict[Team, Half] | None:
         """Each team's half from its players' median foot point during the rally. None when a
@@ -108,22 +134,39 @@ class Wrists:
         return None if a == b else {"A": a, "B": b}
 
 
-def _at(track: _Track, t: float) -> tuple[np.ndarray, float] | None:
-    """The wrists at `t`, interpolated between the samples around it, and feet per pixel."""
-    k = int(np.searchsorted(track.t, t))
-    around = [
-        i for i in (k - 1, k) if 0 <= i < len(track.t) and abs(track.t[i] - t) <= MAX_SAMPLE_S
-    ]
-    if not around:
-        return None
-    if len(around) == 1:
-        i = around[0]
-        return track.wrists[i], float(track.feet_per_px[i])
-    i, j = around
-    w = (t - track.t[i]) / (track.t[j] - track.t[i])
-    wrists = (1 - w) * track.wrists[i] + w * track.wrists[j]
-    missing = np.isnan(wrists).any(axis=1)
-    wrists[missing] = np.where(
-        np.isnan(track.wrists[i][missing]), track.wrists[j][missing], track.wrists[i][missing]
-    )
-    return wrists, float((1 - w) * track.feet_per_px[i] + w * track.feet_per_px[j])
+@dataclass(frozen=True)
+class _Near:
+    """A track at N times."""
+
+    wrists: np.ndarray
+    """(N, 2, 2), interpolated between the samples around each time. NaN without one."""
+    speed: np.ndarray
+    """(N, 2): each wrist's speed in pixels a second. NaN without a sample on both sides."""
+    feet_per_px: np.ndarray
+    foot_y: np.ndarray
+    """From the nearer sample."""
+
+
+def _at(track: _Track, times: np.ndarray) -> _Near:
+    after = np.searchsorted(track.t, times)
+    last = len(track.t) - 1
+    i, j = np.clip(after - 1, 0, last), np.clip(after, 0, last)
+    has_i = (after > 0) & (np.abs(track.t[i] - times) <= MAX_SAMPLE_S)
+    has_j = (after <= last) & (np.abs(track.t[j] - times) <= MAX_SAMPLE_S)
+    i, j = np.where(has_i, i, j), np.where(has_j, j, i)
+    apart = track.t[j] - track.t[i]
+    both = has_i & has_j
+    gap = np.where(both, apart, 1.0)
+    w = np.where(both, (times - track.t[i]) / gap, 0.0)
+    a, b = track.wrists[i], track.wrists[j]
+    wrists = (1 - w)[:, None, None] * a + w[:, None, None] * b
+    missing = np.isnan(wrists).any(axis=2, keepdims=True)
+    wrists = np.where(missing, np.where(np.isnan(a), b, a), wrists)
+    speed = np.linalg.norm(b - a, axis=2) / gap[:, None]
+    speed[~both] = np.nan
+    feet_per_px = (1 - w) * track.feet_per_px[i] + w * track.feet_per_px[j]
+    foot_y = np.where(w < 0.5, track.foot_y[i], track.foot_y[j])
+    none = ~(has_i | has_j)
+    wrists[none] = np.nan
+    foot_y[none] = np.nan
+    return _Near(wrists, speed, feet_per_px, foot_y)
