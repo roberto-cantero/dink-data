@@ -14,6 +14,8 @@
 #stage.playing img, #stage.playing canvas { visibility: hidden; }
 #stage:not(.playing) video { visibility: hidden; }
 
+.silver .winner { display: none; }
+
 #r2 { font-family: ui-monospace, monospace; color: var(--muted); }
 #r2.off, #r2.behind { color: var(--amber); }
 

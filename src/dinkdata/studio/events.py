@@ -7,6 +7,12 @@ only. Every `t` here comes from the video's frame times, so a `t` can't drift fr
 
 A rally's start, end and winner start as suggestions from rally gold. The labeller accepts or
 replaces each one, and a rally is reviewed once all three are settled and it has an end reason.
+Silver labels start from Claude's draft instead, a game log that already holds each rally's
+times, server and events (ADR 0022). They need no winner: a silver rally is reviewed once its
+start, end and end reason are settled, and the saved winner is null. Its server is the first
+hit's hitter, or the draft's server when the rally doesn't start with a hit. The side the server
+stood on is always the draft's, and nobody checks it.
+
 Events mode doesn't use a calibration, so a bounce keeps the pixel the labeller clicked, and
 `court_xy` and `in` stay null. Eval maps the bounces to feet with the video's calibration
 (`eval/gold_log.py`).
@@ -22,7 +28,8 @@ from pydantic import BaseModel, Field
 from dinkdata.contracts.common import Frame, PlayerId, RallyId, StrictModel, Team, team_of
 from dinkdata.contracts.events import EndReason
 from dinkdata.contracts.game_log import EventLog, Rally
-from dinkdata.contracts.rallies import LabelRally, RallyLabels
+from dinkdata.contracts.games import RallyBase
+from dinkdata.contracts.rallies import RallyLabels
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Settled = Literal["start", "end", "winner"]
@@ -88,7 +95,8 @@ class Marks(StrictModel):
     rallies: list[RallyMarks] = Field(default_factory=list)
     orphans: list[RallyMarks] = Field(
         default_factory=list,
-        description="Saved rallies that rally gold no longer has. A save waits until they go.",
+        description="Saved rallies that rally gold, or silver's draft, no longer has. A save "
+        "waits until they go.",
     )
 
 
@@ -141,49 +149,67 @@ class IncompleteMarks(ValueError):
 
 
 @dataclass(frozen=True)
-class _GoldRally:
+class _BasisRally:
     game: str
-    label: LabelRally
+    label: RallyBase
     start: int
     end: int
 
 
 @dataclass(frozen=True)
 class Basis:
-    """Rally gold and the video it labels, which every function here builds on."""
+    """Rally gold, or for silver Claude's draft game log, and the video it labels. Every
+    function here builds on it."""
 
-    gold: RallyLabels
+    source: RallyLabels | EventLog
     footage: Footage
-    _rallies: dict[str, _GoldRally] = field(init=False, repr=False, compare=False)
+    _rallies: dict[str, _BasisRally] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         rallies = {}
-        for game in self.gold.games:
+        for game in self.source.games:
             for r in game.rallies:
                 start = self.footage.nearest(r.start_t)
                 end = max(self.footage.nearest(r.end_t), min(start + 1, self.last))
-                rallies[r.id] = _GoldRally(game.id, r, start, end)
+                rallies[r.id] = _BasisRally(game.id, r, start, end)
         object.__setattr__(self, "_rallies", rallies)
+
+    @property
+    def silver(self) -> bool:
+        """Only silver starts from a game log. Gold always starts from rally gold."""
+        return isinstance(self.source, EventLog)
 
     @property
     def last(self) -> int:
         return len(self.footage.times) - 1
 
+    @property
+    def name(self) -> str:
+        """What the page calls the source."""
+        return "Claude's draft" if self.silver else "rally gold"
+
+    @property
+    def settles(self) -> tuple[Settled, ...]:
+        """The suggestions a labeller settles before a rally counts as reviewed."""
+        return ("start", "end") if self.silver else ("start", "end", "winner")
+
     def rally_ids(self) -> list[str]:
         return list(self._rallies)
 
-    def rally(self, rally_id: str) -> _GoldRally | None:
+    def rally(self, rally_id: str) -> _BasisRally | None:
         return self._rallies.get(rally_id)
 
     def suggested(self) -> Marks:
-        """Every rally gold rally at its nearest frames, with nothing accepted yet."""
+        """Every rally at its nearest frames, with nothing accepted yet. A draft's events come
+        along, and its end reason is proposed in the review."""
         return Marks(
             rallies=[
                 RallyMarks(
                     id=rally_id,
                     start_frame=g.start,
                     end_frame=g.end,
-                    winner=g.label.winner_team,
+                    winner=None if self.silver else g.label.winner_team,
+                    events=_event_marks(g.label) if isinstance(g.label, Rally) else [],
                 )
                 for rally_id, g in self._rallies.items()
             ]
@@ -226,9 +252,10 @@ def review(marks: Marks, basis: Basis) -> Review:
         views.append(view)
         if r.end_frame is not None:
             previous_end = r.end_frame
+    way_out = "Select it" if basis.silver else "Fix rally gold in rally mode, or select it"
     orphans = [
-        f"{o.id} has {len(o.events)} event(s) but isn't in rally gold any more. Fix rally gold "
-        "in rally mode, or select it and press Delete."
+        f"{o.id} has {len(o.events)} event(s) but isn't in {basis.name} any more. {way_out} "
+        "and press Delete."
         for o in marks.orphans
     ]
     uncertain = sorted((i for v in views for i in v.uncertain), key=lambda i: i.frame)
@@ -236,21 +263,21 @@ def review(marks: Marks, basis: Basis) -> Review:
 
 
 def to_log(marks: Marks, basis: Basis, crops: Mapping[str, str | None]) -> EventLog:
-    """The gold `events.json` for the marks. Raises IncompleteMarks or ValidationError."""
+    """The gold or silver `events.json` for the marks. Raises IncompleteMarks or ValidationError."""
     view = review(marks, basis)
     problems = [f"{v.id}: {p}" for v in view.rallies for p in v.problems] + view.orphans
     ids = [r.id for r in marks.rallies]
     missing = [g for g in basis.rally_ids() if g not in ids]
     if missing:
-        problems.append(f"rally gold has {', '.join(missing)}, which the marks leave out")
+        problems.append(f"{basis.name} has {', '.join(missing)}, which the marks leave out")
     if problems:
         raise IncompleteMarks(problems)
 
     times = basis.footage.times
     by_id = {r.id: (r, v) for r, v in zip(marks.rallies, view.rallies, strict=True)}
     games, segments = [], []
-    for game in basis.gold.games:
-        rallies = [_rally_json(*by_id[r.id], times) for r in game.rallies]
+    for game in basis.source.games:
+        rallies = [_rally_json(*by_id[r.id], times, basis.silver) for r in game.rallies]
         start = basis.footage.nearest(game.start_t)
         end = max(basis.footage.nearest(game.end_t), start + 1)
         if rallies:
@@ -286,8 +313,10 @@ def to_log(marks: Marks, basis: Basis, crops: Mapping[str, str | None]) -> Event
     )
 
 
-def merge(basis: Basis, saved: EventLog | None) -> Marks:
-    """The latest rally gold with the labeller's latest saved file on top.
+def merge(basis: Basis, saved: EventLog | None, drafts: Sequence[EventLog] = ()) -> Marks:
+    """The latest rally gold, or silver's latest draft, with the labeller's latest saved file on
+    top. A save holds every rally, so with silver's `drafts`, every version so far, a saved rally
+    nobody touched gives way to the latest draft.
 
     Rally ids are positions in rally gold, so a rally added in rally mode renumbers the ones
     after it. Saved rallies are matched to rally gold by how long they overlap, longest first.
@@ -300,7 +329,13 @@ def merge(basis: Basis, saved: EventLog | None) -> Marks:
     if saved is None:
         return marks
     times = basis.footage.times
-    saved_rallies = [r for g in saved.games for r in g.rallies]
+    drafted = [_drafted_marks(r) for d in drafts for g in d.games for r in g.rallies]
+    saved_rallies = [
+        r
+        for g in saved.games
+        for r in g.rallies
+        if r.reviewed or r.end_reason is not None or _drafted_marks(r) not in drafted
+    ]
     pairs = []
     for i, s in enumerate(saved_rallies):
         for j, r in enumerate(marks.rallies):
@@ -338,21 +373,26 @@ def _review_rally(r: RallyMarks, basis: Basis, previous_end: int | None) -> Rall
             gold_winner=None,
             suggested_start=0,
             suggested_end=0,
-            problems=[f"rally gold has no rally {r.id}"],
+            problems=[f"{basis.name} has no rally {r.id}"],
         )
+    ordered = _ordered(r.events)
+    server = g.label.serve.server
+    if basis.silver:
+        # Without the serve, the first hit marked may be the return, so the draft's server stays.
+        server = (ordered[0].player if _starts_with_hit(ordered) else None) or server
     view = RallyView(
         id=r.id,
         game=g.game,
-        server=g.label.serve.server,
+        server=server,
         side=g.label.serve.side,
         replay=g.label.replay,
-        gold_winner=g.label.winner_team,
+        gold_winner=None if basis.silver else g.label.winner_team,
         suggested_start=g.start,
         suggested_end=g.end,
     )
-    ordered = _ordered(r.events)
     view.events = _shots(ordered)
-    view.proposed_end_reason = _propose_end_reason(ordered)
+    drafted = g.label.end_reason if isinstance(g.label, Rally) else None
+    view.proposed_end_reason = drafted or _propose_end_reason(ordered)
     if any(s.shot_index == 2 and s.volley for s in view.events):
         view.warnings.append(
             "The return was hit before it bounced, which is a fault. Check the bounce and the "
@@ -360,14 +400,18 @@ def _review_rally(r: RallyMarks, basis: Basis, previous_end: int | None) -> Rall
         )
     _check_frames(r, basis, previous_end, view)
     _check_events(r, ordered, basis, view)
-    _check_serve(g, ordered, view)
-    if r.winner is not None and g.label.replay:
-        view.problems.append("Rally gold marks this rally as a replay, so it has no winner.")
-    if "winner" in r.confirmed and r.winner != g.label.winner_team:
+    if basis.silver and not _starts_with_hit(ordered):
         view.warnings.append(
-            f"The winner differs from rally gold ({g.label.winner_team or 'none'}). Check the "
-            "score in rally mode."
+            f"The rally doesn't start with a hit, so the server stays {view.server} from the "
+            "draft. Mark the serve with H and the player."
         )
+    else:
+        _check_serve(ordered, view)
+    if basis.silver:
+        if r.winner is not None:
+            view.problems.append("Silver labels have no winner.")
+    else:
+        _check_winner(r, g, view)
 
     at_start = r.start_frame if r.start_frame is not None else g.start
     at_end = r.end_frame if r.end_frame is not None else g.end
@@ -377,7 +421,7 @@ def _review_rally(r: RallyMarks, basis: Basis, previous_end: int | None) -> Rall
         ("winner", at_end),
     )
     for what, frame in suggestions:
-        if what not in r.confirmed:
+        if what in basis.settles and what not in r.confirmed:
             view.uncertain.append(Item(rally=r.id, frame=frame, what=what))
     if r.end_reason is None:
         view.uncertain.append(Item(rally=r.id, frame=at_end, what="end_reason"))
@@ -385,7 +429,7 @@ def _review_rally(r: RallyMarks, basis: Basis, previous_end: int | None) -> Rall
         if e.type == "hit" and e.player is None:
             view.uncertain.append(Item(rally=r.id, frame=e.frame, what="hitter", event=e.id))
     view.uncertain.sort(key=lambda i: i.frame)
-    settled = all(s in r.confirmed for s in ("start", "end", "winner"))
+    settled = all(what in r.confirmed for what in basis.settles)
     view.reviewed = settled and r.end_reason is not None and not view.problems
     return view
 
@@ -404,8 +448,8 @@ def _check_frames(r: RallyMarks, basis: Basis, previous_end: int | None, view: R
         view.problems.append("The end must come after the start. Press R again.")
     if r.end_frame <= view.suggested_start or r.start_frame >= view.suggested_end:
         view.warnings.append(
-            f"The rally doesn't overlap its rally gold, frames {view.suggested_start} to "
-            f"{view.suggested_end}. Check that it's the same rally."
+            f"The rally doesn't overlap its {'draft' if basis.silver else 'rally gold'}, frames "
+            f"{view.suggested_start} to {view.suggested_end}. Check that it's the same rally."
         )
     if previous_end is not None and r.start_frame <= previous_end:
         view.problems.append("The rally overlaps the one before it. Move its start or their end.")
@@ -430,15 +474,31 @@ def _check_events(r: RallyMarks, ordered: list[EventMark], basis: Basis, view: R
                 view.problems.append(f"The bounce at frame {e.frame} is off the picture.")
 
 
-def _check_serve(g: _GoldRally, ordered: list[EventMark], view: RallyView) -> None:
+def _check_winner(r: RallyMarks, g: _BasisRally, view: RallyView) -> None:
+    """Gold only: the winner against rally gold's."""
+    if r.winner is not None and g.label.replay:
+        view.problems.append("Rally gold marks this rally as a replay, so it has no winner.")
+    if "winner" in r.confirmed and r.winner != g.label.winner_team:
+        view.warnings.append(
+            f"The winner differs from rally gold ({g.label.winner_team or 'none'}). Check the "
+            "score in rally mode."
+        )
+
+
+def _check_serve(ordered: list[EventMark], view: RallyView) -> None:
     hits = [e for e in ordered if e.type == "hit"]
-    server = g.label.serve.server
+    server = view.server
     if hits and hits[0].player is not None and hits[0].player != server:
         view.warnings.append(
             f"The first hit is by {hits[0].player}, but rally gold says the server is {server}."
         )
     if len(hits) > 1 and _receiver(server, hits) is None and hits[1].player is not None:
         view.warnings.append("The return is by the serving team, so the rally has no receiver.")
+
+
+def _starts_with_hit(ordered: list[EventMark]) -> bool:
+    """Whether the serve is marked. A rally starts at the serve, so nothing comes before it."""
+    return bool(ordered) and ordered[0].type == "hit"
 
 
 def _ordered(events: list[EventMark]) -> list[EventMark]:
@@ -483,7 +543,7 @@ def _receiver(server: PlayerId, hits: list[EventMark]) -> PlayerId | None:
     return None if team_of(player) == team_of(server) else player
 
 
-def _rally_json(r: RallyMarks, view: RallyView, times: Sequence[float]) -> dict:
+def _rally_json(r: RallyMarks, view: RallyView, times: Sequence[float], silver: bool) -> dict:
     assert r.start_frame is not None and r.end_frame is not None
     ordered = _ordered(r.events)
     shots = {s.id: s for s in view.events}
@@ -516,6 +576,8 @@ def _rally_json(r: RallyMarks, view: RallyView, times: Sequence[float]) -> dict:
             events.append(common | {"conf": 1.0})
     hits = [e for e in ordered if e.type == "hit"]
     server: PlayerId = view.server
+    # With no serve marked, silver keeps the draft's server and hits[1] isn't the return.
+    no_serve = silver and not _starts_with_hit(ordered)
     return {
         "id": r.id,
         "start_frame": r.start_frame,
@@ -525,7 +587,7 @@ def _rally_json(r: RallyMarks, view: RallyView, times: Sequence[float]) -> dict:
         "serve": {
             "server": server,
             "side": view.side,
-            "receiver": _receiver(server, hits),
+            "receiver": None if no_serve else _receiver(server, hits),
             "conf": 1.0,
         },
         "winner_team": r.winner,
@@ -550,14 +612,6 @@ def _from_saved(saved: Rally, suggestion: RallyMarks) -> RallyMarks:
     for name, value, suggested in fields:
         if saved.reviewed or value != suggested:
             confirmed.append(name)
-    events = []
-    for e in saved.events:
-        mark = {"id": e.id, "type": e.type, "frame": e.frame}
-        if e.type == "hit":
-            mark["player"] = e.player
-        elif e.type == "bounce":
-            mark["image_xy"] = e.image_xy
-        events.append(EventMark.model_validate(mark))
     return RallyMarks(
         id=suggestion.id,
         start_frame=saved.start_frame,
@@ -565,5 +619,24 @@ def _from_saved(saved: Rally, suggestion: RallyMarks) -> RallyMarks:
         winner=saved.winner_team,
         end_reason=saved.end_reason,
         confirmed=confirmed,
-        events=events,
+        events=_event_marks(saved),
     )
+
+
+def _drafted_marks(r: Rally) -> tuple:
+    """A rally's marks without their ids, which a save numbers again."""
+    marks = [(e.type, e.frame, e.player, e.image_xy) for e in _event_marks(r)]
+    return r.start_frame, r.end_frame, marks
+
+
+def _event_marks(rally: Rally) -> list[EventMark]:
+    """A game log's events as the page marks them."""
+    marks = []
+    for e in rally.events:
+        mark = {"id": e.id, "type": e.type, "frame": e.frame}
+        if e.type == "hit":
+            mark["player"] = e.player
+        elif e.type == "bounce":
+            mark["image_xy"] = e.image_xy
+        marks.append(EventMark.model_validate(mark))
+    return marks
