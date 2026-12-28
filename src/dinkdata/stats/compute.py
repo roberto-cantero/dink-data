@@ -283,7 +283,7 @@ def judge_serve(rally: Rally) -> Item | None:
     item = _judge_landing(
         rally, serve, players, conf, lambda p: in_service_court(p, rally.serve.side)
     )
-    if _ended_in_net(rally, serve):
+    if _failed(rally, serve):
         item = replace(item or Item(players, conf), left_out=None, landed_in=False)
     if item is not None and unknown:
         item = replace(item, left_out="low_attribution_conf")
@@ -314,7 +314,7 @@ def judge_return(rally: Rally) -> Item | None:
         return in_court(p) and (servers is None or half(p) == servers)
 
     item = _judge_landing(rally, ret, players, conf, landed_in)
-    if ret.volley or _ended_in_net(rally, ret):
+    if ret.volley or _failed(rally, ret):
         item = replace(item or Item(players, conf), left_out=None, landed_in=False)
     if item is not None and returner is None:
         item = replace(item, left_out="low_attribution_conf")
@@ -408,8 +408,18 @@ def judge_winner(rally: Rally) -> Item | None:
     return None
 
 
-def _ended_in_net(rally: Rally, hit: Hit) -> bool:
-    return rally.end_reason == "net" and last_hit(rally) is hit
+def _failed(rally: Rally, hit: Hit) -> bool:
+    """Whether the end reason alone says the shot wasn't in.
+
+    A `net` shot never got over the net. An `out` or `unreturned` shot whose first bounce has no
+    position hit a wall first or landed out of view. One with a position is judged by it.
+    """
+    if last_hit(rally) is not hit:
+        return False
+    if rally.end_reason in ("out", "unreturned"):
+        landing = first_bounce(rally, hit)
+        return landing is None or landing.court_xy is None
+    return rally.end_reason == "net"
 
 
 def _judge_landing(
