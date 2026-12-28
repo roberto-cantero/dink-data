@@ -262,8 +262,8 @@ uv run dink events train --version v1 --run <silver_run>
   swapped. A hit without a match teaches that it is a hit, but not who hit it.
 - `--seed` seeds the random choices. The other settings are in `SpotterConfig`
   (`src/dinkdata/events/train.py`). #283 picked them on the 10 silver games, one camera left out at
-  a time, with a script outside the repo. `dink events compare` compares the input groups only. Pick
-  the settings again on silver when the labels grow, never on dev.
+  a time. To pick them again when the labels grow, run `scripts/spotter_settings.py`, which has its
+  command at the top. Use silver only, never dev.
 
 To see which inputs help, leave out each camera in turn:
 

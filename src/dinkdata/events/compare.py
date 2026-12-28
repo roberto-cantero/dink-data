@@ -100,7 +100,7 @@ def compare(
                 found = [spotter.judge(g.ball, g.inputs, g.spans) for g in left_out]
             score = Score()
             for game, candidates in zip(left_out, found, strict=True):
-                score.add(_score(game, candidates))
+                score.add(score_game(game, candidates))
             rows.append(Row(step, camera, score))
             whole.add(score)
         rows.append(Row(step, ALL, whole))
@@ -132,7 +132,8 @@ def _label(step: str) -> str:
     return step if step in (RULES, STEPS[1]) else f"+ {step}"
 
 
-def _score(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
+def score_game(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
+    """Count what a spotter found in the labelled rallies of one game."""
     score = Score()
     for (rally, names), (first, last) in zip(game.rallies, game.spans, strict=True):
         inside = [c for c in candidates if first <= c.frame <= last]
