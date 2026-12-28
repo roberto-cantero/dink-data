@@ -50,7 +50,7 @@ class Score:
     right: int = 0
     """The hits of `known` where it names the labelled one."""
     known: int = 0
-    """The paired hits whose labelled player is matched to one of the run's."""
+    """The paired hits whose labelled player is matched to one of the run's there."""
 
     def add(self, other: "Score") -> None:
         self.labelled += other.labelled
@@ -144,10 +144,10 @@ def _score(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
         for label, event in pairs:
             if not (isinstance(label, Hit) and isinstance(event, Hit)):
                 continue
-            if names is not None and label.player in names.run_id:
+            if names is not None and label.id in names.run_id:
                 score.known += 1
                 score.named += event.player is not None
-                score.right += event.player == names.run_id[label.player]
+                score.right += event.player == names.run_id[label.id]
     return score
 
 

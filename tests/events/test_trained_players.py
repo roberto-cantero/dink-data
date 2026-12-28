@@ -14,15 +14,16 @@ import pytest
 
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.common import PlayerId
+from dinkdata.contracts.events import Hit
 from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.events.decode import MIN_P
 from dinkdata.events.inputs import HITTER_NAMES
-from dinkdata.events.names import Names, match_names
+from dinkdata.events.names import LabelledHit, Names, match_names
 from dinkdata.events.stage import run_events
-from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
+from dinkdata.events.train import SpotterConfig, SpotterTrainError, read_games, train
 from dinkdata.events.trained import load_spotter
 from dinkdata.events.view import CourtView
-from dinkdata.events.wrists import PLAYER_IDS, Wrists
+from dinkdata.events.wrists import PLAYER_IDS, Pair, Wrists
 from tests.events.rallies import STANDS, Played, Shot, in_front_of, play, write_run
 from tests.events.silver import (
     RUN_ID,
@@ -218,8 +219,7 @@ def test_the_names_come_from_who_is_nearest_the_ball_at_each_hit(tmp_path):
 
     found = names_after(tmp_path, renamed(game, CROSSED))
 
-    assert found["run_ids"] == CROSSED
-    assert found["hits"] == hits
+    assert found == {"matched": hits, "agree": found["agree"], "hits": hits, "swaps": []}
     assert hits * 0.8 < found["agree"] < hits, "a partner is nearer at some hits"
 
 
@@ -234,40 +234,193 @@ def test_a_run_that_names_the_wrong_partner_as_server_doesnt_swap_them(tmp_path)
         serve = rally.serve.model_copy(update={"server": partner[rally.serve.server]})
         rallies[n] = rally.model_copy(update={"serve": serve})
 
-    found = names_after(tmp_path, replace(game, log=log))
+    found = hitters_after(tmp_path, replace(game, log=log))
 
-    assert found["run_ids"] == {p: p for p in PLAYER_IDS}
+    assert found == real_hitters(game)
 
 
-def test_one_hitter_of_each_team_matches_all_four():
-    """Partners are partners in both namings, so the other two follow."""
-    found = match_names([("p1", "p4"), ("p3", "p1")])
+def real_hitters(game: Recorded) -> dict[int, PlayerId]:
+    """The labelled hitter at each hit's frame."""
+    events = [e for r in game.silver.games[0].rallies for e in r.events]
+    return {e.frame: e.player for e in events if isinstance(e, Hit) and e.player is not None}
 
-    assert found == Names(CROSSED, agree=2, hits=2)
+
+def hitters_after(folder: Path, game: Recorded) -> dict[int, PlayerId]:
+    """The run's player that training learns as the hitter, at each hit's frame."""
+    bucket = SilverBucket(folder)
+    bucket.game(video_id(0), game)
+    bucket.silver(game.silver_for(video_id(0)))
+    (read,) = read_games(folder, RUN_ID, players=True, log=quiet)
+    return {
+        frame: PLAYER_IDS[read.hitters[frame]]
+        for frame in real_hitters(game)
+        if read.hitters[frame] >= 0
+    }
+
+
+def swapped(game: Recorded, a: PlayerId, b: PlayerId, *stretches: tuple[int, int]) -> Recorded:
+    """The same recording from a tracker that trades the ids of `a` and `b` in each stretch, from
+    its first frame up to and not including its last."""
+    other = {a: b, b: a}
+    rows = [
+        row.model_copy(update={"player_id": other[row.player_id]})
+        if row.player_id in other and any(first <= row.frame < last for first, last in stretches)
+        else row
+        for row in table_rows(game.players)
+    ]
+    return replace(game, players=players_table(rows))
+
+
+def test_a_swap_that_lasts_to_the_end_changes_the_hitters_after_it(tmp_path):
+    """The tracker trades p1 and p2 in the middle of the second rally and never trades back."""
+    game = four_player_game(0)
+    real = real_hitters(game)
+    at_frame = sorted(real)[len(real) // 3] + 10
+    trade: dict[PlayerId, PlayerId] = {"p1": "p2", "p2": "p1", "p3": "p3", "p4": "p4"}
+
+    found = hitters_after(tmp_path, swapped(game, "p1", "p2", (at_frame, 10**6)))
+
+    assert found == {f: trade[p] if f >= at_frame else p for f, p in real.items()}
+
+
+def test_swaps_that_last_for_one_hit_change_only_that_hitter(tmp_path):
+    """The ids trade and trade back inside a rally, a few samples on each side of a hit."""
+    game = four_player_game(0)
+    real = real_hitters(game)
+    far = [frame for frame, player in sorted(real.items()) if player in ("p3", "p4")]
+    wrong = [far[1], far[4]]
+
+    found = hitters_after(tmp_path, swapped(game, "p3", "p4", *((f - 12, f + 13) for f in wrong)))
+
+    other: dict[PlayerId, PlayerId] = {"p3": "p4", "p4": "p3"}
+    assert found == {f: other[p] if f in wrong else p for f, p in real.items()}
+
+
+def hit(n: int, player: PlayerId, near: PlayerId, *, t: float | None = None) -> LabelledHit:
+    """Hit `n`, a second after the one before, with `near` 1 ft from the ball and the rest 9 ft."""
+    away = np.where(np.array(PLAYER_IDS) == near, 1.0, 9.0)
+    return LabelledHit(f"e{n}", float(n) if t is None else t, player, away)
+
+
+def matched(hits: list[tuple[PlayerId, PlayerId]]) -> tuple[list[PlayerId | None], Names]:
+    """The run's id of each hitter, when nothing is known of where the players stand."""
+    found = match_names([hit(n, *pair) for n, pair in enumerate(hits)], {})
+    return [found.run_id.get(f"e{n}") for n in range(len(hits))], found
+
+
+def test_one_hitter_of_each_team_matches_their_partners_too():
+    """Partners are partners in both namings. Each partner's hit has all four equally near."""
+    even = np.full(4, 3.0)
+    hits = [hit(0, "p1", "p4"), hit(1, "p3", "p1")]
+    hits += [LabelledHit("p2", 2.0, "p2", even), LabelledHit("p4", 3.0, "p4", even)]
+
+    found = match_names(hits, {})
+
+    assert found.run_id == {"e0": "p4", "e1": "p1", "p2": "p3", "p4": "p2"}
 
 
 def test_one_team_says_nothing_about_who_is_who_in_the_other():
-    assert match_names([("p1", "p4")]).run_id == {"p1": "p4", "p2": "p3"}
+    even = np.full(4, 3.0)
+
+    found = match_names([hit(0, "p1", "p4"), LabelledHit("e1", 1.0, "p3", even)], {})
+
+    assert found.run_id == {"e0": "p4"}
 
 
-def test_one_hit_with_somebody_else_nearest_changes_nothing():
-    found = match_names([("p1", "p4"), ("p3", "p1"), ("p2", "p3"), ("p4", "p2"), ("p1", "p3")])
+def test_one_hit_with_somebody_else_nearest_changes_no_other_hit():
+    """That hit is left out, because the player it should be is 9 ft from the ball."""
+    players, found = matched(
+        [("p1", "p4"), ("p3", "p1"), ("p2", "p3"), ("p4", "p2"), ("p1", "p3"), ("p1", "p4")]
+    )
 
-    assert found == Names(CROSSED, agree=4, hits=5)
+    assert players == ["p4", "p1", "p3", "p2", None, "p4"]
+    assert (found.agree, found.hits, found.swaps) == (5, 6, ())
 
 
 def test_a_tie_matches_nobody_it_is_about():
     """Both partners were nearest once at the same player's hits, so either could be p1."""
-    found = match_names([("p1", "p1"), ("p1", "p2"), ("p3", "p3")])
+    players, _ = matched([("p1", "p1"), ("p1", "p2"), ("p3", "p3")])
 
-    assert found.run_id == {"p3": "p3", "p4": "p4"}
+    assert players == [None, None, "p3"]
 
 
 def test_partners_are_never_split():
     """Somebody of the other team was nearest at one hit."""
-    found = match_names([("p1", "p1"), ("p3", "p2"), ("p2", "p2"), ("p4", "p4")])
+    players, _ = matched([("p1", "p1"), ("p3", "p2"), ("p2", "p2"), ("p4", "p4")])
 
-    assert found.run_id == {p: p for p in PLAYER_IDS}
+    assert players == ["p1", None, "p2", "p4"]
+
+
+def standing(apart: float, *, swap_at: float = 1e9, seconds: float = 10.0) -> Pair:
+    """p1 and p2 `apart` body heights from each other, and their ids trade at `swap_at`."""
+    t = np.arange(0.0, seconds, 0.1)
+    xy = np.zeros((len(t), 2, 2))
+    xy[:, 1, 0] = apart * 200.0
+    late = t >= swap_at
+    xy[late] = xy[late][:, ::-1]
+    return Pair(t, xy, np.full(len(t), 200.0))
+
+
+def test_partners_who_cross_are_told_apart_by_the_hits_after():
+    """They stand in one place when the ids trade, so the boxes show no jump."""
+    hits = [hit(n, "p1", "p1" if n < 5 else "p2") for n in range(10)]
+
+    found = match_names(hits, {"A": standing(0.0)})
+
+    assert [found.run_id[h.id] for h in hits] == ["p1"] * 5 + ["p2"] * 5
+    assert len(found.swaps) == 1
+
+
+def test_two_hits_with_the_partner_nearest_arent_a_swap_when_nobody_jumped():
+    """The boxes stay 3 body heights apart, so the ids can't have traded."""
+    hits = [hit(n, "p1", "p2" if n in (4, 5) else "p1") for n in range(10)]
+
+    found = match_names(hits, {"A": standing(3.0)})
+
+    assert set(found.run_id.values()) == {"p1"}
+    assert (found.agree, found.swaps) == (8, ())
+
+
+def test_a_jump_is_a_swap_even_with_one_hit_after_it():
+    hits = [hit(1, "p1", "p1"), hit(2, "p1", "p1"), hit(6, "p1", "p2")]
+
+    found = match_names(hits, {"A": standing(3.0, swap_at=4.05)})
+
+    assert found.run_id == {"e1": "p1", "e2": "p1", "e6": "p2"}
+    assert [(s.team, round(s.t, 1)) for s in found.swaps] == [("A", 4.1)]
+
+
+@pytest.mark.parametrize(("odd", "swapped_to"), [(1, None), (2, "p2")])
+def test_two_clear_hits_between_crossings_are_a_swap_and_one_isnt(odd, swapped_to):
+    """The partners stand together all the time, so the boxes say nothing. One odd hit is left out
+    and changes no other."""
+    hits = [hit(n, "p1", "p2" if 4 <= n < 4 + odd else "p1") for n in range(10)]
+
+    found = match_names(hits, {"A": standing(0.0)})
+
+    expected = [swapped_to if 4 <= n < 4 + odd else "p1" for n in range(10)]
+    assert [found.run_id.get(h.id) for h in hits] == expected
+
+
+def test_a_hitter_the_tracker_lost_is_left_out():
+    """At the third hit the box named p1 is on somebody 9 ft from the ball, so it isn't the
+    hitter. At the fourth the run sees no p1 at all, which teaches nothing wrong."""
+    hits = [hit(n, "p1", "p1") for n in range(4)]
+    hits[2] = replace(hits[2], away_ft=np.array([9.0, 12.0, 20.0, 20.0]))
+    hits[3] = replace(hits[3], away_ft=np.array([np.nan, 12.0, 20.0, 20.0]))
+
+    found = match_names(hits, {"A": standing(3.0)})
+
+    assert found.run_id == {"e0": "p1", "e1": "p1", "e3": "p1"}
+
+
+def test_a_hit_at_the_moment_of_a_swap_is_left_out():
+    """The wrist there is between two people."""
+    hits = [hit(1, "p1", "p1"), hit(4, "p1", "p1", t=4.05), hit(6, "p1", "p2")]
+
+    found = match_names(hits, {"A": standing(3.0, swap_at=4.05)})
+
+    assert found.run_id == {"e1": "p1", "e6": "p2"}
 
 
 def test_a_hitter_nobody_saw_isnt_taken_for_somebody_else(model, tmp_path):

@@ -1,10 +1,10 @@
 """Training the event spotter's trees on silver labels (DESIGN 6.7 step 4): `dink events train`.
 
 It reads the latest silver game log of each game in `labels/silver-events/`, and the game's
-ball.parquet and players.parquet in one run. The run's player names are matched to the labels' by
-who is nearest the ball at each hit (`dinkdata.events.names`). Only train games are read. A game of
-another split stops the training before its labels are opened, because dev, test and gold measure
-and never train.
+ball.parquet and players.parquet in one run. The run's player names are matched to the labels' at
+each hit, because a tracker can trade two partners' ids during a game (`dinkdata.events.names`).
+Only train games are read. A game of another split stops the training before its labels are opened,
+because dev, test and gold measure and never train.
 
 Labellers mark a rally from its serve to its end and nothing outside it. So the frames of a rally
 teach, and the `BEFORE_SERVE` frames before its serve teach "nothing": a run's rally can start
@@ -30,7 +30,7 @@ from pydantic import Field
 
 from dinkdata.ball.clips import LabelFile, labellers, latest_labels, video_splits
 from dinkdata.contracts.ball import BALL
-from dinkdata.contracts.common import PlayerId, RunId, StrictModel, load
+from dinkdata.contracts.common import RunId, StrictModel, load
 from dinkdata.contracts.events import Hit
 from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.players import read_players
@@ -49,7 +49,7 @@ from dinkdata.events.inputs import (
     hitter_names,
     input_names,
 )
-from dinkdata.events.names import Names, match_names
+from dinkdata.events.names import LabelledHit, Names, match_names
 from dinkdata.events.trained import (
     KINDS,
     MODEL_FILE,
@@ -276,7 +276,8 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
             _check_times(file, rally, frames, times)
         names = None
         if players and reviewed:
-            names = match_names(_nearest_at_hits(inputs, frames, reviewed))
+            assert wrists is not None
+            names = match_names(_labelled_hits(inputs, frames, reviewed), wrists.pairs())
             matched.append(names)
         for rally in reviewed:
             _mark(kinds, frames, rally)
@@ -290,7 +291,15 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
         "camera": f"{camera.camera_id} v{camera.version}",
         "ball_tracker": tracker.read_text().strip() if tracker.exists() else None,
         "rallies": len(rallies),
-        "names": [{"run_ids": n.run_id, "agree": n.agree, "hits": n.hits} for n in matched],
+        "names": [
+            {
+                "matched": len(n.run_id),
+                "agree": n.agree,
+                "hits": n.hits,
+                "swaps": [{"team": s.team, "t": s.t} for s in n.swaps],
+            }
+            for n in matched
+        ],
     }
     return SilverGame(
         record=record,
@@ -306,26 +315,23 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
     )
 
 
-def _nearest_at_hits(
+def _labelled_hits(
     inputs: FrameInputs, frames: np.ndarray, rallies: Sequence[Rally]
-) -> list[tuple[PlayerId, PlayerId]]:
-    """The labelled hitter and the run's player with the nearest wrist, at each hit where the
-    ball and a wrist are in view."""
+) -> list[LabelledHit]:
+    """Each hit whose player is labelled, with every player's distance from the ball."""
     wrist_ft = inputs.hitter[:, :, HITTER_NAMES.index("wrist_ft")]
-    found = []
-    for event in (e for rally in rallies for e in rally.events):
-        if not isinstance(event, Hit) or event.player is None:
-            continue
-        away = wrist_ft[np.searchsorted(frames, event.frame)]
-        if np.isfinite(away).any():
-            found.append((event.player, PLAYER_IDS[int(np.nanargmin(away))]))
-    return found
+    return [
+        LabelledHit(e.id, e.t, e.player, wrist_ft[np.searchsorted(frames, e.frame)])
+        for rally in rallies
+        for e in rally.events
+        if isinstance(e, Hit) and e.player is not None
+    ]
 
 
 def _mark_hitters(hitters: np.ndarray, frames: np.ndarray, rally: Rally, names: Names) -> None:
     for event in rally.events:
-        if isinstance(event, Hit) and event.player in names.run_id:
-            player = PLAYER_IDS.index(names.run_id[event.player])
+        if isinstance(event, Hit) and event.id in names.run_id:
+            player = PLAYER_IDS.index(names.run_id[event.id])
             hitters[np.abs(frames - event.frame) <= NEAR_FRAMES] = player
 
 
@@ -367,7 +373,8 @@ def _summary(game: SilverGame) -> str:
     said = f"{len(game.rallies)} rallies, {_counts(game.kinds)}"
     for names in game.names:
         said += (
-            f"; {len(names.run_id)} of 4 players matched, {names.agree} of {names.hits} hits agree"
+            f"; {len(names.run_id)} of {names.hits} hitters matched, {names.agree} of them nearest "
+            f"the ball, {len(names.swaps)} swaps of partners"
         )
     return said
 
