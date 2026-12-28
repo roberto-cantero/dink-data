@@ -246,6 +246,60 @@ second bounce, or for `unreturned` the first floor touch after the paddle. A sho
 on the hitter's own side ends the rally at that bounce, even if the ball then touches the net.
 Don't mark that later net touch. A fault ends when play stops. Mark nothing after the end.
 
+## Silver labels for the event spotter
+
+Silver labels train the event spotter. Claude drafts them from train games, and Robby reviews
+every rally in events mode (ADR 0022). The rules for hits, bounces, net touches, end reasons and
+rally ends are the ones for full-event gold above. Three things differ:
+
+- Events mode starts from Claude's draft, so the game needs no rally gold.
+- A rally has no winner and the page never asks for one. A rally is reviewed once you settle its
+  start, end and end reason, and the saved winner is null.
+- The server is the player who hits first. When a rally's first mark isn't a hit, the first hit
+  may be the return, so the draft's server stays and the page tells you to mark the serve. Nobody
+  checks the side the server stood on, so the page doesn't show it.
+
+To review a game:
+
+1. Open the draft. This downloads it and the video from R2:
+
+   ```bash
+   uv run --env-file .env dink studio --label <video_id> --silver --labeller <handle>
+   ```
+
+   It works on train games only. The split comes from the catalog in R2, and the studio refuses a
+   dev or test game. Without R2, `--local --split train` opens the copies already on this Mac.
+2. Watch the rally, then check each mark in the table. To move a mark or change its click, select
+   it, press Delete and mark it again. To change a hitter, select the hit and press H and the
+   player.
+3. Press J to go through the start, the end and the end reason, and Enter to accept each one. The
+   draft's end reason is only a proposal until you accept it or pick another with E.
+4. Save with Cmd+S. Each save is a new version in `labels/silver-events/<video_id>/<handle>/`,
+   here and in R2. You are done when every rally says reviewed and the page says "0 to check".
+5. Count what the review changed, and post the table on the game's ticket:
+
+   ```bash
+   uv run dink silver-changes <video_id> --labeller <handle>
+   ```
+
+The command compares your latest file with Claude's latest draft and counts the hits, bounces and
+net touches you changed, added and removed. A mark counts as changed once when its frame, hitter,
+click or kind differs, so a hit you turned into a bounce is one changed hit. A mark that moved more
+than 0.15 seconds counts as one removed and one added. Rallies you haven't reviewed are left out.
+
+You can't add or remove a rally on the page. If the draft misses one or has one too many, ask
+Claude for a new draft version. The studio keeps the rallies you reviewed or edited and takes the
+rest from the new draft. Save once more before you count.
+
+Once a review has started, a new draft must keep every rally you reviewed mark for mark. The
+reviewed file doesn't say which draft a rally was reviewed on, so `silver-changes` stops when
+Claude's drafts differ on a reviewed rally. Otherwise Claude's own changes would count as yours. If
+one draft has every rally as it was when you reviewed it, name that draft with
+`--draft-version <n>`. That is the case when Claude redrafted a rally only before you reviewed it.
+
+Claude's drafts go to `labels/silver-drafts/<video_id>/claude/v<n>.json`. Eval reads neither
+folder, and silver never goes in `labels/gold-events/`.
+
 ## Agreement
 
 The agreement game is the test game `v_642722c65f9a99e5`. Marti labels it by hand, without
