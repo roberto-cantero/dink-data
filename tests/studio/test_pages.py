@@ -346,11 +346,24 @@ def test_rally_page_warns_that_a_saved_file_may_be_on_the_old_clock(
     expect(status).to_have_text("Loaded v1.")
 
 
-def test_events_page_plays_and_marks_on_the_frames_clock(open_page, late_clip, frames, labels, r2):
-    page = open_page(
-        create_app(late_clip, VIDEO_ID, "marti", labels, mode="events", frames=frames, store=r2)
+@pytest.mark.parametrize("silver", [False, True], ids=["gold", "silver"])
+def test_events_page_plays_and_marks_on_the_frames_clock(
+    open_page, late_clip, frames, labels, r2, silver
+):
+    write_draft(labels, draft(TIMES, dropped=0))
+    app = create_app(
+        late_clip,
+        VIDEO_ID,
+        "marti",
+        labels,
+        mode="events",
+        frames=frames,
+        store=r2,
+        silver=silver,
+        split="train",
     )
-    start = KEPT.index(6)
+    page = open_page(app)
+    start = 5 if silver else KEPT.index(6)  # the first rally's start, in the draft or in gold
     frame_no, video = page.locator("#frame-no"), page.locator("#video")
     expect(frame_no).to_have_text(f"frame {start}")
     picture = Picture(page)
