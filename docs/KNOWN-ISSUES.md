@@ -23,7 +23,7 @@ The prototype's problems are summarised in ADR 0001.
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The tracker misses the ball at many hits, and can take a head for the ball | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
-| K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
+| K16 | Events | The rule spotter reads a bounce just in front of a player as a hit, and the decoder leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
@@ -526,11 +526,16 @@ The prototype's problems are summarised in ADR 0001.
   ships for no one (K10). Without players.parquet each team's half comes from where the serve
   landed, as the stats read it, so a serve that bounces on the server's own side can't be told
   from one on the receivers' half.
-- Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
+- What #283 changed: `dink run` now uses the trained spotter, which reads the wrists and where the
+  ball would be on the floor. On 3 dev games, inside the labelled rally times, the rules find hits
+  with a precision of 0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829.
+  Through the whole run, hit F1 went from 0.273 to 0.516. The first problem stays in the rules,
+  which `--spotter rules` still runs. The decoder is the same, so the missing end reasons are open.
+- Fix: in M3, Viterbi for the decoder. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Three more limits of v0, to follow up after #156:
+Three more limits of v0, the rule spotter and the greedy decoder, to follow up after #156:
 
 - Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
   lands at frame 34, where the run with players finds it at frame 27.
@@ -682,8 +687,8 @@ Three more limits of v0, to follow up after #156:
   `conf` from 0.72 to 1.0. In each of the 5 the team is right and the partners are swapped. The
   other three silver games have none wrong in 30.
 - What it touches: serve stats by player. It also swapped two players in the first real table of
-  #282, because training matched names by who serves. Training now matches them by who is nearest
-  the ball at each hit, so it no longer reads the servers.
+  #282, because training matched names by who serves. Training now matches the hitter of each hit
+  by the wrist nearest the ball (#283), so it no longer reads the servers.
 - Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
 
 ## Entry format

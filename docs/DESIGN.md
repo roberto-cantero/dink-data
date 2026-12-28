@@ -597,7 +597,7 @@ start and end in milliseconds. A last window shorter than 1 minute joins the one
 This is the best recipe in the 2025 benchmark, and fixed cameras suit it. The WASB comparison
 and self-training wait until v1 stops improving. On low cameras the far ball is tiny, which
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
-event spotter also uses wrist keypoints and heat map peaks.
+event spotter also uses wrist keypoints.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
@@ -847,7 +847,8 @@ players outside the frame at the serve and partners swapping ids. The appearance
    event is likely become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
-   wrist speed, the side of the net, and heat map strength.
+   wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
+   (step 7).
 3. Version 0 uses rules, so a change of direction near a swinging wrist is a hit. Version 1
    uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
    output is the probability of a hit, bounce, net event or nothing, and for hits the
@@ -864,17 +865,29 @@ players outside the frame at the serve and partners swapping ids. The appearance
    probability and picks the hitter. A ball that stops inside the picture of the net is a net
    event. Lengths are in ball widths and times come from frame timestamps. Every candidate goes
    to `candidates.parquet`.
-6. Version 1 (#276, #282) judges every frame of a rally instead of step 1's candidates, and runs
-   only when a run names it. Its inputs come in five groups: the ball's motion, whether the tracker
+6. Version 1 (#276, #282) judges every frame of a rally instead of step 1's candidates. Its inputs
+   can come from five groups: the ball's motion, whether the tracker
    saw the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if it were
    on the floor, and the players' wrists. That floor point, and its side of the net, are only the
    ball's own at a bounce, so the trees weigh them with the rest and nothing reads them as a
    position. Players come in order of their distance to the ball, never by name. A second set of
    trees then gives each player seen beside a candidate the probability that they hit it. Players
-   who weren't seen share what is left. A run can name the players differently from the labels, so
-   training first matches them by who is nearest the ball at each hit, and keeps partners together.
+   who weren't seen share what is left. A run can name the players differently from the labels, and
+   the player tracker can swap two partners in the middle of a game. So training matches the hitter
+   of each labelled hit on its own, by the wrist nearest the ball there and by where a box jumps from
+   one partner to the other. A hit whose hitter isn't clear teaches only that it is a hit.
    The frames of a labelled rally teach, and so do the 10 before its serve, as "nothing" (K21).
    `dink events compare` shows what each group adds on cameras left out of training.
+7. Version 1 is the default of `dink run` since #283 (`dinkdata.events.DEFAULT_SPOTTER`), and
+   `--spotter rules` still runs version 0. It learns from 721 hits and 490 bounces in 10 silver
+   games. Its settings were picked by leaving out one silver camera at a time and posted on the
+   ticket before dev was scored. It uses the motion, court and player groups, because `track` and
+   `conf` added nothing beyond chance. On the 3 dev games with event gold that #283 was allowed to
+   read, on the same players, ball and rallies, hit F1 went from 0.273 to 0.516 and bounce F1 from 0.275 to
+   0.542. No diagonal game was among them. The only check on that setup is the diagonal silver
+   cameras left out of training. Inside the labelled rally times, before the decoder, the spotter
+   alone scores 0.856 for hits and 0.887 for bounces on the same dev games. So most of what is
+   missing to the M3 gate is lost to the run's rally times and the decoder.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 

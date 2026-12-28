@@ -21,9 +21,9 @@ its model, or the events stage without a trained spotter it can load. Then `chec
 the calibration with the video's paint. It reports a camera that moved, or that it can't tell
 about, and never stops the run.
 
-The events stage uses the rule spotter unless the run names a trained one. Then it also writes
-`event_spotter.txt` with that version, and a run with the rules removes it. A run that goes on with
-another spotter spots the events again.
+The events stage uses a trained spotter, `DEFAULT_SPOTTER` unless the run names another, and writes
+`event_spotter.txt` with its version. A run with `rules` uses the rule spotter and removes that
+file. A run that goes on with another spotter spots the events again.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
