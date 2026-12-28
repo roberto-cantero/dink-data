@@ -578,8 +578,8 @@ The run was scored twice, because the studio had saved some rally labels late (K
 agreed on the correction rules before anyone saw the second score. The run, its code and the eval
 code stayed the same, and only label times changed. Of the 24 test games marked by hand, 21 got new
 label versions with the video's start time taken off, and 3 start at 0. The other 13 started from
-Claude's drafts. Their labels failed the agreed check against exact frames, so they stayed as they
-were, and 111 of their 892 marks are probably still late.
+Claude's drafts. Their labels failed the agreed check against exact frames, so both scores used them
+as they were, with about 111 of their 892 marks probably late.
 
 | Second score, by how the labels were made | 24 games marked by hand | 13 games drafted by Claude |
 |---|---|---|
@@ -591,6 +591,13 @@ The two groups are different games, so the table can't say how much of the gap c
 labels. Neither group meets the reel gate. The first score gave 78.2% of clips with the whole rally
 and 78.6% of settled winners, and every gate gave the same verdict. `eval/m2-test-69f20d2.csv` in R2
 keeps both scores, and #224 has the details.
+
+The 13 drafted games are corrected since 28 December 2026 (#302), after both scores. Marti set every
+rally start, rally end, game start and game end again from the picture, without opening the run or a
+reel of any of them. Of the 432 rallies that were there before, 413 starts and 431 ends changed, by
+a median of 0.20 s and 2.20 s earlier. In the 2 of these games with full-event gold, the new starts
+and the new ends are a median 0.00 s from the exact frames, on 49 of 51 rallies each. The M2 result
+stays as it is, and the M3 test read uses the new labels.
 
 ## Rules
 
