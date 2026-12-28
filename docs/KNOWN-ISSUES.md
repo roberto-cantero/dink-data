@@ -28,7 +28,7 @@ The prototype's problems are summarised in ADR 0001.
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
-| K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count a serve that landed on the server's own side as in | Medium | Open |
+| K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -602,9 +602,14 @@ Three more limits of v0, to follow up after #156:
 - What else: a serve that lands on the server's own side ends the rally `unreturned`. The code takes
   every serve bounce to be on the receivers' half, so it can count that serve as in. The out error
   and serve fault counts are right in every case.
-- Fix: Robby decided on 28 December 2026 that a serve or return that hits a wall first counts as
-  not in. The next PR adds that to `docs/STATS.md` with the code and unit tests, and fixes the
-  serve on the server's own side with it.
+- Fix: the shots with no `court_xy` are fixed for #278. `_failed` counts the rally's last serve or
+  return as not in after `net`, and after `out` or `unreturned` when its bounce has no `court_xy`.
+  Robby decided the wall case on 28 December 2026.
+- What is left: a serve that landed on the server's own side can still count as in, and so can a
+  return on the returner's own side after a serve whose bounce wasn't seen. Trusting `unreturned`
+  would fix both for labels, where neither happens on dev. The rule decoder gives that end reason
+  far too often (K16), so on 27 dev games the run's serves in would go from 25 of 59 to 17 of 77.
+  On the 4 with event gold, 117 of 140 were in. Fix it once end reasons can be trusted.
 
 ## Entry format
 
