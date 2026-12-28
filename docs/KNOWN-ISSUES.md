@@ -29,6 +29,7 @@ The prototype's problems are summarised in ADR 0001.
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
+| K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count a serve that landed on the server's own side as in | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -586,6 +587,21 @@ Three more limits of v0, to follow up after #156:
   among those frames, and finding it would be wrong too, because it isn't an event of the rally.
   `dink events compare` counts what is found in those 10 frames as false. Real games will show
   whether 10 is enough, because a server can hold the ball for longer.
+
+## K22 · A serve or return that failed doesn't always count as not in
+
+- Where: `_judge_landing`, `judge_serve` and `judge_return` in `src/dinkdata/stats/compute.py`
+- What: a serve or return that hits a wall, fence or ledge before the floor ends the rally `out` or
+  `unreturned` with an X, which has no `court_xy`. `_judge_landing` reads that X as a bounce the
+  camera couldn't see and leaves the shot out, so the percentage comes out too high. The same
+  happens when the bounce of an `out` shot is out of view. Only the `net` end reason makes a serve
+  or return count as not in.
+- What else: a serve that lands on the server's own side ends the rally `unreturned`. The code takes
+  every serve bounce to be on the receivers' half, so it can count that serve as in. The out error
+  and serve fault counts are right in every case.
+- Fix: Robby decided on 28 December 2026 that a serve or return that hits a wall first counts as
+  not in. The next PR adds that to `docs/STATS.md` with the code and unit tests, and fixes the
+  serve on the server's own side with it.
 
 ## Entry format
 

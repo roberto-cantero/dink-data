@@ -218,17 +218,22 @@ Start with 2 dev and 2 test games so the eval has data early, then continue to 1
 
 ### End reasons
 
-The end reason says what happened after the last paddle touch. Robby agreed these rules, the
-last of them on 15 December 2026, and Marti labels by them.
+The end reason says what happened after the last paddle touch. Robby agreed these rules by 15
+December 2026, and Marti labels by them. On 26 and 28 December 2026 Robby added the rules for a
+ball that hits a wall before the floor.
 
 - `net`: the ball touched the net before the floor and didn't get over.
 - `unreturned`: the ball came off a paddle and never crossed the net, without touching the net
   first. A bounce on the hitter's own side counts, even a short one into their own kitchen. So
   does a ball that goes sideways, backwards or straight up. It needs a paddle touch. A serve
   that bounces on the server's own side is labelled `unreturned`, and the stats count it as a
-  serve fault.
+  serve fault. A ball that never crosses the net and hits a wall, fence or ledge on the hitter's
+  own side before the floor is `unreturned` too. Mark that touch with X and don't mark the floor
+  bounce after it.
 - `out`: the ball crossed the net and landed outside. On a serve, a bounce in the kitchen or in
-  the wrong service court also counts.
+  the wrong service court also counts. So does a ball that crosses the net and hits a wall, fence
+  or ledge before the floor. Mark that touch with X and don't mark the floor bounce after it. A
+  curtain or netting around the court counts as a wall.
 - `double_bounce`: the ball landed in, then bounced again before anyone hit it, including after
   a swing and miss. A ball that lands in and then hits a wall, fence or ledge untouched also
   counts. Mark that touch with X, because a click means a spot on the floor.
@@ -242,9 +247,11 @@ Out calls follow what the players did, but click the bounce where it really land
 ### Where a rally ends
 
 A rally ends when the ball dies. That is the net touch that stops it, the first out bounce, the
-second bounce, or for `unreturned` the first floor touch after the paddle. A shot that bounces
-on the hitter's own side ends the rally at that bounce, even if the ball then touches the net.
-Don't mark that later net touch. A fault ends when play stops. Mark nothing after the end.
+second bounce, or for `unreturned` the first floor touch after the paddle. It can also be the touch
+on a wall, fence or ledge, on either side of the net. Whichever comes first ends the rally.
+A shot that bounces on the hitter's own side ends the rally at that bounce, even if the ball then
+touches the net. Don't mark that later net touch. A fault ends when play stops. Mark nothing after
+the end.
 
 ## Silver labels for the event spotter
 
