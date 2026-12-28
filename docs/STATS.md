@@ -39,7 +39,7 @@ definition means updating this file, its tests and its code in one PR that both 
   court is in.
 - A return or third shot hit before it bounced is a fault, under the two-bounce rule.
 - A serve whose first bounce the camera can't see is left out of serve in % and depth. It
-  is not counted as in or out.
+  is not counted as in or out, unless it ended the rally `net`, `out` or `unreturned`.
 - A net-cord serve that lands in is in.
 - A close call is flagged for review and left out until reviewed. This covers the landing
   map's out errors too: an out error on an unreviewed close call isn't marked.
@@ -69,7 +69,10 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 - A return is in if it lands in the court on the servers' half. That half is the one the
   serve didn't land on. When the serve's bounce wasn't seen, the return only has to land in
   the court.
-- A serve or return that is the rally's last shot in a rally that ended `net` counts as not in.
+- A serve or return that is the rally's last shot in a rally that ended `net` counts as not in. In
+  a rally that ended `out` or `unreturned` it counts as not in when its first bounce has no
+  `court_xy`, because it hit a wall first or landed out of view. A shot with no bounce marked
+  counts the same way. Robby decided the wall case on 28 December 2026.
 - A return hit before the serve bounced counts as not in. The serve isn't judged.
 - When the third shot is hit before the return bounced, the return isn't judged.
 
@@ -139,8 +142,8 @@ right (`docs/DESIGN.md` 6.6 step 6). The M2 test read (#224) set which pairs shi
 
 | Framing | Near team | Far team |
 |---|---|---|
-| All four corners in frame | Left out, 93.3% of 164 | Left out, 91.9% of 198 |
-| Corners cut | Left out, 92.3% of 195 | Ships, 98.7% of 309 |
+| All four corners in frame | Left out, 92.7% of 165 | Left out, 90.6% of 202 |
+| Corners cut | Left out, 92.3% of 195 | Ships, 99.0% of 313 |
 
 The table is `SERVE_STATS_SHIP` in `src/dinkdata/stats/serve_ends.py`. Until a pair passes on
 test, it stays left out, whatever dev says. On a camera with all four corners in frame, no player

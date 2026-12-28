@@ -20,7 +20,9 @@ Times come from frame timestamps: a refined serve takes the frame and `t` of a b
 a time computed from a frame rate (ADR 0005).
 
 The constants were tuned on the dev cameras not held out for #188 and checked on the five held
-out, by serve start within 0.5 s and by rally pairs with start and end both within 0.5 s.
+out, by serve start within 0.5 s and by rally pairs with start and end both within 0.5 s. Those
+labels were late (K20). `HIT_LEAD_S` places the serve on the clock, so it was tuned again on the
+corrected labels (#304).
 """
 
 from collections.abc import Sequence
@@ -47,9 +49,12 @@ frames as it leaves the paddle, so 0.2 and 0.5 timed fewer serves on dev."""
 SEARCH_BEFORE_S = 1.5
 """The hit is looked for from this long before the formation's first frame, because the
 formation is sometimes first seen after the hit. 0 and 3 timed fewer serves on dev."""
-HIT_LEAD_S = 0.3
+HIT_LEAD_S = 0.7
 """The hit comes this long before the flight's last detection near the server, because the
-tracker often misses the ball next to a player. Tried 0 to 0.4 on dev."""
+tracker often misses the ball next to a player. Tuned for #304 on the 17 tuning cameras, on the
+rally labels corrected in December 2026 (K20), over -0.2 to 0.9, by the gold serves found within
+0.5 s: 388 of 775 at 0.3, the value from the late labels, and 469 at 0.7. With one camera left out
+in turn, 16 of 17 picks were 0.7 and one was 0.6."""
 
 Source = Literal["ball", "formation"]
 
