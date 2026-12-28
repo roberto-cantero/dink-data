@@ -19,7 +19,7 @@ import av
 import numpy as np
 import pyarrow as pa
 
-from dinkdata.video.reader import VideoFrame, VideoReader
+from dinkdata.video.reader import VideoFrame, VideoReader, first_timestamp
 
 QSCALE = 3
 """MJPEG quality, 2 (best) to 31. 3 gives a 1080p frame of about 200 KB in under 10 ms."""
@@ -43,6 +43,8 @@ class FrameSource:
             first = self._reader[0]
             self.height, self.width = first.image.shape[:2]
             self.fps_nominal = _nominal_rate(video)
+            self.first_timestamp = first_timestamp(video)
+            """The first frame's time on the file's own clock, which the browser counts on."""
         except BaseException:
             self._reader.close()
             raise

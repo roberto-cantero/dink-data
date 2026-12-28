@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from dinkdata.contracts.common import load
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.studio.server import create_app
+from tests.fixtures.make_browser_clip import make_browser_clip
 
 VIDEO_ID = "v_5eed00000000a001"
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode()
@@ -52,6 +53,14 @@ def test_a_new_session_starts_empty(client):
     assert session["version"] == 0
     assert session["marks"] == {"games": [], "rallies": []}
     assert session["crops"] == []
+
+
+def test_the_session_says_when_the_first_picture_is(client, tmp_path, labels):
+    """The page needs it to turn the browser's clock into contract time."""
+    assert client.get("/api/session").json()["first_timestamp"] == 0
+    late = make_browser_clip(tmp_path / "late.mp4", first_camera_frame=24)
+    session = TestClient(create_app(late, VIDEO_ID, "marti", labels)).get("/api/session").json()
+    assert session["first_timestamp"] == pytest.approx(0.8)
 
 
 def test_check_replays_the_score(client):

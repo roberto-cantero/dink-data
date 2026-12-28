@@ -212,6 +212,40 @@ def test_serves_are_marked_by_the_ball_and_the_log_counts_the_dropped(
     assert any("1 of them dropped with no ball after them" in line for line in lines)
 
 
+def test_serves_from_the_ball_join_the_game_and_the_log_counts_them(
+    synthetic_clip, frames, tmp_path, monkeypatch
+):
+    """The clip holds one serve and is too short for another, so both rules are stood in for."""
+    from dataclasses import replace
+
+    from dinkdata.contracts.ball import BALL, BallRow
+    from dinkdata.players import stage
+    from dinkdata.players.flights import Flight
+
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
+                    peaks=[]) for i, t in enumerate(frames.column("t").to_pylist())]  # fmt: skip
+    BALL.write(BALL.table(rows), out / "ball.parquet")
+    flight = Flight(start_t=1.6, cross_t=1.7, half="near", x=15.0)
+    given = []
+
+    def add(calls, flights, ball, table):
+        given.append((flights, len(ball.t), table.num_rows))
+        first = calls[0]
+        t, frame = float(ball.clock_t[48]), int(ball.clock_frame[48])
+        return [first, replace(first, t=t, frame=frame, formation_start_t=t - 0.1)]
+
+    monkeypatch.setattr(stage, "find_flights", lambda ball, camera: [flight])
+    monkeypatch.setattr(stage, "add_ball_serves", add)
+    lines: list[str] = []
+    log = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=lines.append)
+    assert [len(g.rallies) for g in log.games] == [2]
+    assert [(f, n) for f, n, _ in given] == [([flight], len(rows))]
+    assert any("1 more from the ball" in line for line in lines)
+
+
 def test_the_rallies_stage_measures_rest_in_picture_heights(
     synthetic_clip, frames, tmp_path, monkeypatch
 ):

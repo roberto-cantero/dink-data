@@ -15,6 +15,7 @@ const PENDING = {
 };
 
 const video = document.getElementById("video");
+const playhead = new VideoClock(video);
 const img = document.getElementById("frame");
 const stage = document.getElementById("stage");
 const overlay = document.getElementById("overlay");
@@ -53,6 +54,7 @@ async function start() {
   const [s, f] = await Promise.all([api("/api/session"), api("/api/frames")]);
   if (!s.ok || !f.ok) return say("Couldn't load the session.", true);
   session = s.data;
+  playhead.first = session.first_timestamp;
   times = f.data.t;
   marks = session.marks;
   review = session.review;
@@ -134,7 +136,7 @@ function nearest(t) {
 function showFrame(index) {
   frame = Math.max(0, Math.min(times.length - 1, index));
   img.src = `${session.frame_url}/${frame}`;
-  if (Math.abs(video.currentTime - times[frame]) > 0.001) video.currentTime = times[frame];
+  if (Math.abs(playhead.t - times[frame]) > 0.001) playhead.t = times[frame];
   for (let k = 1; k <= PREFETCH && frame + k < times.length; k++) new Image().src = `${session.frame_url}/${frame + k}`;
   render();
 }
@@ -146,14 +148,14 @@ function playing() {
 async function pause() {
   if (!playing()) return frame;
   video.pause();
-  const { ok, data } = await api(`/api/snap?t=${video.currentTime}`);
-  showFrame(ok ? data.frame : nearest(video.currentTime));
+  const { ok, data } = await api(`/api/snap?t=${playhead.t}`);
+  showFrame(ok ? data.frame : nearest(playhead.t));
   return frame;
 }
 
 function togglePlay() {
   if (playing()) return pause();
-  video.currentTime = times[frame];
+  playhead.t = times[frame];
   video.play();
   stage.classList.add("playing");
 }
@@ -163,7 +165,7 @@ video.addEventListener("play", () => stage.classList.add("playing"));
 
 function tick() {
   if (playing()) {
-    frame = nearest(video.currentTime);
+    frame = nearest(playhead.t);
     renderClock();
   }
   requestAnimationFrame(tick);
@@ -229,7 +231,7 @@ async function addEvent(type, extra) {
 }
 
 async function moveBoundary(field) {
-  const at = playing() ? { t: video.currentTime } : { frame };
+  const at = playing() ? { t: playhead.t } : { frame };
   const body = { marks, ...at, ...(field ? { field } : {}) };
   const { ok, data } = await api("/api/boundary", body);
   if (!ok) return say(data.detail || "Couldn't move a boundary.", true);
@@ -375,7 +377,7 @@ stage.addEventListener("click", (event) => {
 
 function seekTo(fraction, playingNow) {
   const t = fraction * times[times.length - 1];
-  if (playingNow) video.currentTime = t;
+  if (playingNow) playhead.t = t;
   else showFrame(nearest(t));
 }
 
@@ -472,7 +474,7 @@ function clock(t) {
 
 function renderClock() {
   if (!times.length) return;
-  const t = playing() ? video.currentTime : times[frame];
+  const t = playing() ? playhead.t : times[frame];
   $("time").textContent = clock(t);
   $("frame-no").textContent = playing() ? "playing" : `frame ${frame}`;
   $("rate").textContent = `${video.playbackRate}x`;

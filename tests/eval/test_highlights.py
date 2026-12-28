@@ -12,11 +12,12 @@ WHOLE, OUTSIDE = "clips_with_whole_rally", "outside_gold_games"
 
 
 def table(rows, setup="all"):
-    """metric: (value, n), or the status and reason when the row isn't ok."""
+    """metric: (value, n), or the status and reason when the row isn't ok. test_winner_clips.py
+    tests the winner rows."""
     return {
         r.metric: (r.value, r.n) if r.status == "ok" else (r.status, r.reason)
         for r in rows
-        if r.setup == setup
+        if r.setup == setup and "winner" not in r.metric
     }
 
 

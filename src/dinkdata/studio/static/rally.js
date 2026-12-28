@@ -16,6 +16,7 @@ const PLAYER_HINTS = {
 };
 
 const video = document.getElementById("video");
+const playhead = new VideoClock(video);
 const $ = (id) => document.getElementById(id);
 
 let marks = { games: [], rallies: [] };
@@ -43,9 +44,21 @@ async function start() {
   const { ok, data } = await api("/api/session");
   if (!ok) return say("Couldn't load the session.", true);
   $("who").textContent = `${data.video_id} · ${data.labeller}`;
+  playhead.first = data.first_timestamp;
   marks = data.marks;
   sortMarks();
-  say(data.version ? `Loaded v${data.version}.` : "No saved labels yet. Press G at the first game start.");
+  if (!data.version) {
+    say("No saved labels yet. Press G at the first game start.");
+  } else if (playhead.first > 0) {
+    // The file doesn't say which clock made it, so this can't tell an old file from a new one.
+    say(
+      `Loaded v${data.version}. This video starts ${playhead.first.toFixed(2)} s late. If these labels ` +
+        "are from before K20 was fixed, their marks are late too, so don't edit them yet.",
+      true,
+    );
+  } else {
+    say(`Loaded v${data.version}.`);
+  }
   for (const player of data.crops) showCrop(player);
   check();
 }
@@ -102,7 +115,7 @@ function selectedRally() {
 }
 
 function now() {
-  return Math.round(video.currentTime * 1000) / 1000;
+  return Math.round(playhead.t * 1000) / 1000;
 }
 
 function markServe() {
@@ -154,7 +167,7 @@ function step(delta) {
   let index = selected && selected.kind === "rally" ? selected.index + delta : 0;
   index = Math.max(0, Math.min(marks.rallies.length - 1, index));
   selected = { kind: "rally", index };
-  video.currentTime = marks.rallies[index].t;
+  playhead.t = marks.rallies[index].t;
   render();
 }
 
@@ -168,6 +181,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!playhead.ready) return;
   if (pickerOpen) return pickerKey(event);
 
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -209,7 +223,7 @@ function setWinner(rally, team) {
 }
 
 function seek(seconds) {
-  video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+  playhead.t = Math.min(playhead.duration, playhead.t + seconds);
 }
 
 function rate(direction) {
@@ -247,6 +261,7 @@ function pickerKey(event) {
 // ---- reference crops ----
 
 function startPicking() {
+  if (!playhead.ready) return;
   video.pause();
   picking = 0;
   render();
@@ -347,7 +362,7 @@ function renderGames() {
     card.addEventListener("click", (event) => {
       if (event.target.closest("select")) return;
       selected = { kind: "game", index };
-      video.currentTime = game.start_t;
+      playhead.t = game.start_t;
       render();
     });
     box.append(card);
@@ -387,7 +402,7 @@ function renderRallies() {
     row.innerHTML = cells.map((cell) => `<td>${cell}</td>`).join("");
     row.addEventListener("click", () => {
       selected = { kind: "rally", index };
-      video.currentTime = rally.t;
+      playhead.t = rally.t;
       render();
     });
     body.append(row);
@@ -398,7 +413,7 @@ function renderRallies() {
 
 function renderTimeline() {
   const line = $("timeline");
-  const duration = video.duration || 1;
+  const duration = playhead.duration || 1;
   const at = (t) => `${(100 * t) / duration}%`;
   line.querySelectorAll(".game, .tick").forEach((node) => node.remove());
   for (const game of marks.games) {
@@ -416,7 +431,7 @@ function renderTimeline() {
     tick.style.left = at(rally.t);
     line.append(tick);
   });
-  $("cursor").style.left = at(video.currentTime);
+  $("cursor").style.left = at(playhead.t);
 }
 
 function renderNotes() {
@@ -460,13 +475,13 @@ function renderPicker() {
 
 $("timeline").addEventListener("click", (event) => {
   const box = event.currentTarget.getBoundingClientRect();
-  video.currentTime = ((event.clientX - box.left) / box.width) * (video.duration || 0);
+  playhead.t = ((event.clientX - box.left) / box.width) * playhead.duration;
 });
 $("save").addEventListener("click", save);
 $("pick").addEventListener("click", startPicking);
 video.addEventListener("timeupdate", () => {
-  $("time").textContent = clock(video.currentTime);
-  $("cursor").style.left = `${(100 * video.currentTime) / (video.duration || 1)}%`;
+  $("time").textContent = clock(playhead.t);
+  $("cursor").style.left = `${(100 * playhead.t) / (playhead.duration || 1)}%`;
 });
 video.addEventListener("loadedmetadata", render);
 video.addEventListener("error", () => {
