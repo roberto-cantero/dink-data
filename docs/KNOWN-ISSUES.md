@@ -26,6 +26,7 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
+| K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
 
 ## K1 · Gitleaks doesn't scan in CI
@@ -525,6 +526,17 @@ Three more limits of v0, to follow up after #156:
 - Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
   40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
   game is on a held-out camera, so it wasn't opened.
+
+## K19 · A gold rally can reopen as reviewed without a winner
+
+- Where: `_from_saved` in `src/dinkdata/studio/events.py`
+- What: a saved file keeps only `reviewed`, so on reopening the studio counts a start, end or
+  winner that differs from rally gold as settled. Move a rally's start and end, set its end
+  reason, delete its winner and save. The file rightly says the rally isn't reviewed. Reopen it,
+  and the missing winner counts as settled, so the rally shows as reviewed and the next save
+  writes that. The page does warn that the winner differs from rally gold. Found in the review of
+  #275, which leaves gold as it was.
+- Fix: none yet. Count a missing winner as settled only when the file says the rally is reviewed.
 
 ## K20 · The studio's rally labels are late by the time of the first picture
 

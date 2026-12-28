@@ -22,6 +22,7 @@ def test_help_lists_every_command():
         "id",
         "ingest",
         "assign-camera",
+        "silver-changes",
         "highlights",
         "stats",
     ]:
@@ -293,3 +294,33 @@ def test_calibrate_from_needs_a_version_number(tmp_path):
     )
     assert result.exit_code == 1
     assert "v<n>" in result.output
+
+
+SILVER = ["studio", "--label", "v_5eed00000000a001", "--silver", "--labeller", "robby", "--local"]
+
+
+def test_silver_without_r2_needs_the_split(tmp_path):
+    result = runner.invoke(app, [*SILVER, "--videos", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "--split" in result.output
+
+
+@pytest.mark.parametrize("split", ["dev", "test"])
+def test_silver_refuses_a_dev_or_test_game_before_it_looks_for_the_video(tmp_path, split):
+    result = runner.invoke(app, [*SILVER, "--split", split, "--videos", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "train games only" in result.output
+
+
+def test_silver_on_a_train_game_goes_on_to_the_video(tmp_path):
+    result = runner.invoke(app, [*SILVER, "--split", "train", "--videos", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "v_5eed00000000a001.mp4" in result.output
+
+
+@pytest.mark.parametrize("mode", ["--rallies", "--feet", "--named-feet"])
+def test_silver_needs_events_mode(mode):
+    args = ["studio", mode, "v_5eed00000000a001", "--silver", "--labeller", "robby", "--local"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 1
+    assert "--silver goes with --label" in result.output
