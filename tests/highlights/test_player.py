@@ -33,7 +33,7 @@ def reel() -> Reel:
 
 
 def test_write_player_page_embeds_the_clip_times(tmp_path):
-    out = write_player_page(reel(), "video.mp4", tmp_path / "reel.html")
+    out = write_player_page(reel(), "video.mp4", tmp_path / "reel.html", first_timestamp=0.0)
     page = out.read_text()
     assert 'src="video.mp4"' in page
     start, end = json.loads(page.split("const clips = ", 1)[1].split(";", 1)[0])
@@ -43,17 +43,21 @@ def test_write_player_page_embeds_the_clip_times(tmp_path):
 
 
 def test_write_player_page_escapes_the_video_src(tmp_path):
-    out = write_player_page(reel(), 'x.mp4"><script>evil()</script>', tmp_path / "reel.html")
+    out = write_player_page(
+        reel(), 'x.mp4"><script>evil()</script>', tmp_path / "reel.html", first_timestamp=0.0
+    )
     page = out.read_text()
     assert "<script>evil()</script>" not in page
     assert "&lt;script&gt;evil()&lt;/script&gt;" in page
 
 
 def test_write_player_page_uses_a_default_title(tmp_path):
-    out = write_player_page(reel(), "video.mp4", tmp_path / "reel.html")
+    out = write_player_page(reel(), "video.mp4", tmp_path / "reel.html", first_timestamp=0.0)
     assert "g1 / p1 reel" in out.read_text()
 
 
 def test_write_player_page_accepts_a_custom_title(tmp_path):
-    out = write_player_page(reel(), "video.mp4", tmp_path / "reel.html", title="My reel")
+    out = write_player_page(
+        reel(), "video.mp4", tmp_path / "reel.html", first_timestamp=0.0, title="My reel"
+    )
     assert "My reel" in out.read_text()

@@ -13,7 +13,7 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 82% of gold serves within 3 s but only 45% within 0.5 s | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 50% within 0.5 s (17 tuning cameras, #263) | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
 | K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 16% of 853 gold rallies on dev have both ends within 0.5 s | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
@@ -26,7 +26,8 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
-| K20 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#282) |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
+| K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#282) |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -178,6 +179,27 @@ The prototype's problems are summarised in ADR 0001.
   went from 46 of 68 (67.6%) to 56 of 80 (70.0%). On all 19 dev cameras, correct serves within 3 s
   went from 81.6% to 85.9%, and found ones from 82.8% to 82.4% of 853. Found within 0.5 s stayed at
   44.7%.
+- Serves from the ball (#263): `players/ball_serves.py` adds a serve where the ball leaves the back
+  of the court after a pause, though no formation shows it. On the 17 tuning cameras, with each one
+  left out in turn, found within 3 s went from 617 to 677 of 775 (79.6% to 87.4%), and correct from
+  83.7% to 82.2%. Settled gold rallies with the right winner went from 346 to 374 of 548 (63.1% to
+  68.2%). The settled winner row counts only rallies whose serve was found, and it went from 79.2%
+  to 78.7%, because the serves found this way are harder to name. High cameras lost more than 2
+  points there (83.1% to 80.7%), on correct serves (84.7% to 81.8%) and on whole-rally clips (97.7%
+  to 95.5%), which Marti accepted. The settings that ship were picked on all 17 cameras, and lose
+  less than 2 points on each setup there.
+- Serves from the ball have an unknown server (#263). Naming the player on the serving side was
+  right for 13 of 26 near serves and 13 of 22 far ones, and took server identity from 95.0% to
+  89.9% near and from 95.8% to 93.2% far. Without names both stay where they were, and Marti
+  accepted more unknown servers: 31.3% to 39.2% near and 10.5% to 16.2% far. With corners cut the
+  near share is 45.4%, over the 40% ceiling, and with all corners in frame it is 27.6% near and
+  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%.
+- What #263 leaves: 98 of the 775 gold serves are still missed. A game's first and last serves are
+  never added, because the ball only fills gaps between found serves. The false serves it adds are
+  balls sent over the net between rallies. Asking for more play after the trip removes some of
+  them, but loses more right winners than it saves. A low camera's sight lines can't tell a low
+  ball in mid-court from one at the baseline, so there some trips start further in than they read.
+  Such a trip can add a false serve or mark a right winner as doubtful.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -206,8 +228,11 @@ The prototype's problems are summarised in ADR 0001.
   rows. Swapped partners still count as wrong there.
 - What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
   target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing. Until it passes,
-  that team gets no serve stats (#215, `docs/STATS.md`).
+  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+- On test (#224) that same pair is the only one that passes, at 98.7% of 309 serves. With the
+  corners cut, near servers are right at 92.3% of 195. With all corners in frame, near servers are
+  right at 93.3% of 164 and far ones at 91.9% of 198. Those three get no serve stats until a later
+  test read passes them (`docs/STATS.md`).
 
 ## K8 · Serve-rule rally ends are about 20 s late
 
@@ -271,6 +296,43 @@ The prototype's problems are summarised in ADR 0001.
   unseen. Allowing at most 1 s unseen kept the same 96.8% of clips whole, and at most 0.75 s kept
   95.0%. A ball that the server holds still can also end a rally before the hit, when the rally
   starts about 2 s or more too early. Asking that the ball moves first kept 96.4%.
+- Waiting for the ball to cross the net again (#258) was tried and left out. The idea was that a
+  rest doesn't end the rally when the ball crosses the net soon after it. A crossing is a ball seen
+  above the net's tape in the picture and also some way below it, within 1.5 s, in either order. The
+  settings were 1 or 2 crossings, 2, 3, 4 or 5 s after the rest starts, and 0.03 or 0.06 picture
+  heights below the tape, so 16 variants. They were scored on 17 tuning cameras: the 14 above and
+  the 3 low ones of #242, which count as tuning cameras from now on.
+- The aim of #258 was at most 20% of rallies ending over 0.5 s early, a median dead time of at most
+  4.8 s and no lower share of whole clips. Each camera was left out in turn, and the other 16 picked
+  the variant with the fewest early ends within the dead-time and whole-clip limits. 16 of 17 picks
+  were the rule as it is. The other pick, 2 crossings in 2 s for one low camera, lost 3 whole clips
+  there and left its number of early ends the same. The fewest early ends of any variant were 127
+  (20.5%), with 6.0 s of dead time. The last column is the variant with the fewest early ends at 4.8
+  s or less, 1 crossing in 2 s and 0.06 picture heights. It was chosen by hand on all 17 cameras,
+  and its share of whole clips is too low. The 620 are the rallies that overlap exactly one gold
+  rally:
+
+  | 17 tuning cameras | Rule as it is | Left-out picks | 1 crossing in 2 s |
+  |---|---|---|---|
+  | Rallies ending over 0.5 s early | 152 of 620 (24.5%) | 152 (24.5%) | 139 (22.4%) |
+  | Rallies ending over 1.0 s early | 88 (14.2%) | 88 (14.2%) | 78 (12.6%) |
+  | Median dead time in a clip | 4.1 s | 4.1 s | 4.5 s |
+  | Clips with the whole rally | 495 of 527 (93.9%) | 492 of 527 (93.4%) | 482 of 518 (93.1%) |
+  | The same on low cameras | 203 of 230 (88.3%) | 200 of 230 (87.0%) | 193 of 224 (86.2%) |
+
+- Why crossings don't help (#258). First, a rest causes only 72 of the 152 early ends. A ball gap or
+  the next formation causes the other 80. Second, in 37 of those 72 the ball doesn't cross the net
+  between the rest and the gold end. Third, the ball crosses the net again within 3 s of the end in
+  31% of 775 gold rallies, so waiting for a crossing adds dead time. With no rest rule at all, 95 of
+  620 (15.3%) would still end early: the 80, and 15 of the 72, which then end early for another
+  reason.
+- Events after the rally's end (#258): the events stage looks only up to the end, so it can't find
+  them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
+  gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
+  weren't counted, because they overlap no run rally or several.
+- On test (#224), 78.2% of 916 clips hold the whole rally (95% interval 68.7% to 86.2%): 80.3% on low
+  cameras, 70.1% on high ones and 84.0% on diagonal ones. Each setup's whole interval is below 95%.
+  Serves within 3 s of gold are also rarer than on dev, 73.1% against 82.4% (K6).
 
 ## K9 · The lens model can't fit one camera
 
@@ -461,8 +523,43 @@ Three more limits of v0, to follow up after #156:
 - Fix: since #254 the rows that judge a rally's server or winner pair by serve time within 3 s, so
   late gold no longer takes rallies out of them. Both owners agreed on #224 to leave the gold times
   as they are, so the 0.5 s rows still have the problem.
+- Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
+  40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
+  game is on a held-out camera, so it wasn't opened.
 
-## K20 · The trained spotter can find a hit just before the serve
+## K20 · The studio's rally labels are late by the time of the first picture
+
+- Where: `now()` in `src/dinkdata/studio/static/rally.js`, and every other read or seek of
+  `video.currentTime` in the studio's pages and in `src/dinkdata/highlights/player.py`
+- What: a browser counts `currentTime` from the file's own zero, and the contract counts `t` from the
+  first frame. A PickleCam recording's first frame can come later than that zero, and `dink ingest`
+  keeps the gap, because it copies the stream. Rally mode saved `currentTime` as `t`, so every
+  start, end and game time in a label file is late by the same amount.
+- How much: 21 of the 22 tuning games start late, by a median 0.48 s and at most 1.03 s. 14 are over
+  0.25 s and 10 over 0.5 s. Three of these games also have event gold, which uses exact frames, and
+  their rally labels start 0.09, 0.35 and 0.48 s after it. Their first frames come at 0.10, 0.30
+  and 0.50 s. The held-out dev cameras and the test games weren't opened, but labels made in the
+  same page would be late in the same way.
+- Not affected: marks made on a paused frame in events mode, foot clicks, runs and rendered reels.
+  They all use frame timestamps. In events mode, only R, S or D pressed while playing saved a
+  late frame.
+- What it does to the scores: with each game's first timestamp taken off its gold, rallies that end
+  more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
+  stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
+  ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
+  were tuned on late gold, so they need another look once the gold is corrected.
+- Fix: the session now sends the video's first timestamp, and the pages read and set the time through
+  `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
+- What is left: the rally labels already saved are still late. The plan is to save each as a new
+  version with the first timestamp taken off, once per file, and to keep the old versions. Until
+  then the fixed studio shows those marks late by that amount. Don't edit such a file by hand before
+  that, because one version would then mix both clocks. Rally mode warns about this when it opens a
+  saved file of a video that starts late. A label file doesn't say which clock made it, so list the
+  files to correct before anyone labels with the fixed studio. The note on time at the top of
+  `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
+  changing it needs both owners.
+
+## K21 · The trained spotter can find a hit just before the serve
 
 - Where: `src/dinkdata/events/train.py`, `_mark`
 - What: a labelled rally starts at the serve, and training takes no frame outside a rally as "nothing"

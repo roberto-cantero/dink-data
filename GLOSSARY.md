@@ -76,6 +76,10 @@ A high shot over the opponents.
 **Winner**:
 The last shot of a rally won by the hitter's team, which no opponent returned. A ball that hits an opponent counts.
 
+**Ace**:
+A winner whose last shot is the serve. A serve the receiver's paddle touches isn't an ace.
+_Avoid_: service winner
+
 **Net error**:
 A rally-ending shot that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the hitter's own side first is `unreturned`, not a net error.
 
@@ -248,7 +252,8 @@ Foot clicks on frames during rallies in which the labeller also names each playe
 _Avoid_: identity labels, marker labels
 
 **Silver labels**:
-Model output corrected by a person, used for training.
+Labels for training that a person checked. They start as model output or as a draft by Claude. They train models and help pick their settings, and no gate is measured on them.
+_Avoid_: training gold
 
 **Agreement game**:
 A test game that Marti labels by hand and Robby reviews from Claude's draft. Comparing the two checks the drafts and sets the hit and bounce targets (ADR 0022).
