@@ -28,7 +28,7 @@ definition means updating this file, its tests and its code in one PR that both 
 | Return in % | Player | Returns whose first bounce lands in the serving team's half, divided by returns |
 | Return depth | Player | Feet from the return's first bounce to the serving team's baseline, with the same buckets |
 | Net errors | Player | Rally-ending shots by the player that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the player's own side first is `unreturned`, not a net error |
-| Out errors | Player | Rally-ending shots by the player whose first bounce was outside the court |
+| Out errors | Player | Rally-ending shots by the player whose first bounce was outside the court, or that crossed the net and hit a wall, fence or ledge before the floor |
 | Serve faults | Player | Serves that ended the rally `net`, `out` or `unreturned`, including a serve that bounces on the server's own side. Counted separately from net and out errors |
 | Winners | Player | The last shot of a rally the player's team won, which no opponent returned. A ball that hits an opponent counts |
 | Landing map | Player | The court positions of the player's serve bounces, return bounces and out-error bounces |

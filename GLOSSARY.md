@@ -84,7 +84,7 @@ _Avoid_: service winner
 A rally-ending shot that hit the net before the floor and didn't get over, the `net` end reason. A shot that bounces on the hitter's own side first is `unreturned`, not a net error.
 
 **Out error**:
-A rally-ending shot whose first bounce was outside the court, or outside the service court for a serve.
+A rally-ending shot whose first bounce was outside the court, or outside the service court for a serve. A shot that crossed the net and hit a wall, fence or ledge before the floor is one too.
 
 **Close call**:
 A bounce near enough a line that we flag it for review instead of calling it in or out.
