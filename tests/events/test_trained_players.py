@@ -19,7 +19,7 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.contracts.tables import column
 from dinkdata.events.decode import MIN_P
-from dinkdata.events.inputs import HITTER_NAMES
+from dinkdata.events.inputs import GROUPS, HITTER_NAMES
 from dinkdata.events.names import LabelledHit, Names, match_names
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, read_games, train
@@ -65,6 +65,13 @@ def bucket_of(folder: Path, *, swapped: bool) -> SilverBucket:
 def model(tmp_path_factory) -> Path:
     folder = bucket_of(tmp_path_factory.mktemp("bucket"), swapped=False).folder
     return train(folder, "v1", SpotterConfig(run=RUN_ID), log=quiet)
+
+
+@pytest.fixture(scope="module")
+def all_inputs_model(tmp_path_factory) -> Path:
+    folder = bucket_of(tmp_path_factory.mktemp("bucket"), swapped=False).folder
+    config = SpotterConfig(run=RUN_ID, inputs=list(GROUPS))
+    return train(folder, "v1", config, log=quiet)
 
 
 def candidates(
@@ -186,11 +193,13 @@ def test_a_hit_in_a_gap_in_the_balls_path_is_found_with_its_hitter(model, tmp_pa
 
 @pytest.mark.parametrize(("players", "camera"), [(False, True), (True, False), (False, False)])
 def test_without_the_players_or_the_camera_it_still_finds_the_events(
-    model, tmp_path, players, camera
+    all_inputs_model, tmp_path, players, camera
 ):
+    """The chosen inputs leave out `track`. Without the players they then miss the serve of these
+    noise-free rallies, but not of real ones: see the PR of #283."""
     played = partners_near_the_ball("p4")
 
-    rows = candidates(model, tmp_path, played, players=players, camera=camera)
+    rows = candidates(all_inputs_model, tmp_path, played, players=players, camera=camera)
 
     for frame, player in played.truth.hits:
         row = at(rows, frame)

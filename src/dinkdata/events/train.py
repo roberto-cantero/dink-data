@@ -39,7 +39,6 @@ from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
 from dinkdata.eval.events import MAX_GAP_FRAMES
 from dinkdata.events.inputs import (
-    GROUPS,
     HITTER_NAMES,
     INPUT_NAMES,
     REACH,
@@ -78,20 +77,24 @@ BEFORE_SERVE = REACH
 back. The bounce of a drop serve can be among them. It isn't an event of the rally, so finding it
 would be wrong too."""
 UNKNOWN = -1
+CHOSEN: tuple[Group, ...] = ("motion", "court", "players")
+"""The groups a spotter learns from unless told otherwise. On the 10 silver games `track` and `conf`
+added nothing beyond noise to any score, and the others did (#283)."""
 
 
 class SpotterConfig(StrictModel):
-    """The settings of a training run, saved in training.json. #283 picks better ones."""
+    """The settings of a training run, saved in training.json. The defaults were picked on the 10
+    silver games of #283, with each camera left out in turn. Dev picked nothing."""
 
     run: RunId = Field(description="The run whose ball and players the spotter learns from.")
     inputs: list[Group] = Field(
-        default_factory=lambda: list(GROUPS),
+        default_factory=lambda: list(CHOSEN),
         min_length=1,
         description="The groups of inputs to learn from. Without players it names no hitter.",
     )
     seed: int = Field(default=0, ge=0)
-    rounds: int = Field(default=150, gt=0, description="Boosting rounds, one tree a kind each.")
-    learning_rate: float = Field(default=0.1, gt=0)
+    rounds: int = Field(default=300, gt=0, description="Boosting rounds, one tree a kind each.")
+    learning_rate: float = Field(default=0.05, gt=0)
     leaves: int = Field(default=15, ge=2, description="The most leaves of a tree.")
     leaf_frames: int = Field(default=10, gt=0, description="The fewest frames in a leaf.")
     l2: float = Field(default=1.0, ge=0, description="Pulls the value of a small leaf to 0.")
