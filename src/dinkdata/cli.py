@@ -1037,7 +1037,7 @@ def events_train(
     version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
     run: Annotated[
         str,
-        typer.Option(help="The run with each game's ball, players and rallies, in runs/."),
+        typer.Option(help="The run with each game's ball and players, in runs/."),
     ],
     folder: Annotated[
         Path,
@@ -1074,7 +1074,7 @@ def events_train(
 def events_compare(
     run: Annotated[
         str,
-        typer.Option(help="The run with each game's ball, players and rallies, in runs/."),
+        typer.Option(help="The run with each game's ball and players, in runs/."),
     ],
     folder: Annotated[
         Path, typer.Option(help="The local folder laid out like the R2 bucket.")
