@@ -27,6 +27,7 @@ The prototype's problems are summarised in ADR 0001.
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
+| K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -557,6 +558,23 @@ Three more limits of v0, to follow up after #156:
   files to correct before anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
+
+## K23 · The pose model runs on the CPU on GPU pods
+
+- Where: `RTMPose._load` in `src/dinkdata/players/models.py`, and `onnxruntime` in `pyproject.toml`
+- What: the code asks for `CUDAExecutionProvider`, but the project installs the CPU build of
+  onnxruntime. On a pod it offers only `AzureExecutionProvider` and `CPUExecutionProvider`, so the
+  pose model runs on the CPU without a warning, and the GPU is idle most of the time. `run.json` still
+  records the whole players stage as `cuda`, so the GPU time rows of `dink eval` count this time.
+- What else: onnxruntime picks its thread count from the host's cores, not the pod's share. On an RTX
+  A4000 pod with 6.8 cores on an 80-core host, one picture of 6 people took about 330 ms, and about
+  110 ms with 7 threads (#277, commit `69f20d2`).
+- How slow: a camera with 10 to 17 people near the court took about 0.3 s a picture or more, against
+  about 0.15 s with 4 people. The players stage of that 22-minute recording took 72 minutes with 8
+  threads. Check that a long, crowded game fits in the pod's 4-hour timer.
+- Fix: none yet. #300 has the options: set the thread count from the pod's CPU share, install the GPU
+  build of onnxruntime, or both. `OMP_NUM_THREADS` and `taskset` don't help. In #277 a launcher
+  outside the repo set `intra_op_num_threads`, and that did.
 
 ## Entry format
 
