@@ -10,7 +10,7 @@ from dinkdata.cli import app
 from dinkdata.contracts.common import PlayerId, load
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.tables import column
-from dinkdata.events.compare import STEPS, Score, compare
+from dinkdata.events.compare import STEPS, Row, Score, compare, table
 from dinkdata.events.spot import Candidate
 from dinkdata.events.train import SpotterConfig, SpotterTrainError
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
@@ -120,6 +120,21 @@ def test_a_hit_found_up_to_10_frames_before_the_serve_is_a_false_one(tmp_path, m
     rules = rules_that_find(tmp_path, monkeypatch, 12, 9)
 
     assert (rules.found["hit"], rules.paired["hit"]) == (2, 0)
+
+
+def test_each_number_in_the_table_says_how_many_marks_it_rests_on():
+    score = Score(
+        labelled=Counter(hit=8, bounce=5),
+        found=Counter(hit=8, bounce=3),
+        paired=Counter(hit=6, bounce=2),
+        known=5,
+        named=5,
+        right=4,
+    )
+
+    row = table([Row("players", "all", score)]).splitlines()[-1]
+
+    assert row == "| + players | all | 0.750 (8) | 0.500 (5) | none (0) | 0.800 (5) |"
 
 
 def test_one_camera_cant_be_left_out(tmp_path):

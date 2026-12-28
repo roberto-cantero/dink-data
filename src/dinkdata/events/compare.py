@@ -109,18 +109,21 @@ def compare(
 
 
 def table(rows: Sequence[Row]) -> str:
-    """The rows as a Markdown table."""
+    """The rows as a Markdown table. The count behind each number is what it rests on: the labelled
+    events of that kind, and for the hitter the hits found whose labelled player is matched."""
 
-    def shown(value: float | None) -> str:
-        return "none" if value is None else f"{value:.3f}"
+    def shown(value: float | None, count: int) -> str:
+        return f"none ({count})" if value is None else f"{value:.3f} ({count})"
 
     lines = [
         "| Inputs | Camera left out | Hit F1 | Bounce F1 | Net F1 | Hitter accuracy |",
         "|---|---|---|---|---|---|",
     ]
     for row in rows:
-        scores = [*(row.score.f1(kind) for kind in TYPES), row.score.hitter_accuracy]
-        cells = [_label(row.step), row.camera, *map(shown, scores)]
+        score = row.score
+        cells = [_label(row.step), row.camera]
+        cells += [shown(score.f1(kind), score.labelled[kind]) for kind in TYPES]
+        cells.append(shown(score.hitter_accuracy, score.known if score.named else 0))
         lines.append(f"| {' | '.join(cells)} |")
     return "\n".join(lines)
 

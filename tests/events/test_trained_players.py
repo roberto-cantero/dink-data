@@ -1,10 +1,10 @@
 """What the trained spotter does with the players and the court. Every rally is made up.
 
 The bucket's rallies have four hitters, and in half of them a player's wrist hangs in front of a
-bounce in the picture. In each game all four players serve, so a run's names can be matched."""
+bounce in the picture. In each game all four players hit the ball, so a run's names can be
+matched."""
 
 import json
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.events.decode import MIN_P
+from dinkdata.events.names import Names, match_names
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
 from dinkdata.events.trained import load_spotter
@@ -21,6 +22,7 @@ from dinkdata.events.wrists import PLAYER_IDS
 from tests.events.rallies import STANDS, Played, Shot, in_front_of, play, write_run
 from tests.events.silver import (
     RUN_ID,
+    Recorded,
     SilverBucket,
     four_player_game,
     four_player_rally,
@@ -194,55 +196,74 @@ def test_without_the_players_or_the_camera_it_still_finds_the_events(
 QUICK = SpotterConfig(run=RUN_ID, rounds=2)
 
 
-def names_after(folder: Path, serves: Sequence[PlayerId], said: Sequence[PlayerId]) -> dict:
-    """What training.json says of the names in a game where `serves` really served, and the run
-    says it was `said`."""
-    game = four_player_game(0, serves)
-    log = game.log.model_copy(deep=True)
-    rallies = log.games[0].rallies
-    for n, server in enumerate(said):
-        receiver = "p3" if server in ("p1", "p2") else "p1"
-        serve = rallies[n].serve.model_copy(update={"server": server, "receiver": receiver})
-        rallies[n] = rallies[n].model_copy(update={"serve": serve})
+CROSSED: dict[PlayerId, PlayerId] = {"p1": "p4", "p2": "p3", "p3": "p1", "p4": "p2"}
+
+
+def names_after(folder: Path, game: Recorded) -> dict:
+    """What training.json says of the names in `game`."""
     bucket = SilverBucket(folder)
-    bucket.game(video_id(0), replace(game, log=log))
+    bucket.game(video_id(0), game)
     bucket.silver(game.silver_for(video_id(0)))
     model = train(folder, "v1", QUICK, log=quiet)
     return json.loads((model.parent / "training.json").read_text())["games"][0]["names"][0]
 
 
-CROSSED = {"p1": "p4", "p2": "p3", "p3": "p1", "p4": "p2"}
+def test_the_names_come_from_who_is_nearest_the_ball_at_each_hit(tmp_path):
+    game = four_player_game(0)
+    hits = sum(e.type == "hit" for r in game.silver.games[0].rallies for e in r.events)
+
+    found = names_after(tmp_path, renamed(game, CROSSED))
+
+    assert found["run_ids"] == CROSSED
+    assert found["hits"] == hits
+    assert hits * 0.8 < found["agree"] < hits, "a partner is nearer at some hits"
 
 
-def test_one_server_of_each_team_matches_all_four(tmp_path):
-    """Partners are partners in both namings, so the other two follow."""
-    found = names_after(tmp_path, ["p1", "p3"], ["p4", "p1"])
+def test_a_run_that_names_the_wrong_partner_as_server_doesnt_swap_them(tmp_path):
+    """The rallies stage can take the server for their partner at most serves of a game, when both
+    stand on one side. The names in players.parquet are still right."""
+    game = four_player_game(0)
+    log = game.log.model_copy(deep=True)
+    partner = {"p1": "p2", "p2": "p1", "p3": "p4", "p4": "p3"}
+    rallies = log.games[0].rallies
+    for n, rally in enumerate(rallies):
+        serve = rally.serve.model_copy(update={"server": partner[rally.serve.server]})
+        rallies[n] = rally.model_copy(update={"serve": serve})
 
-    assert found == {"run_ids": CROSSED, "agree": 2, "serves": 2}
-
-
-def test_one_server_says_nothing_about_the_other_team(tmp_path):
-    assert names_after(tmp_path, ["p1"], ["p4"])["run_ids"] == {"p1": "p4", "p2": "p3"}
-
-
-def test_a_server_the_run_names_wrong_once_is_still_matched(tmp_path):
-    found = names_after(tmp_path, ["p1", "p3", "p2", "p4", "p1"], ["p4", "p1", "p3", "p2", "p3"])
-
-    assert found == {"run_ids": CROSSED, "agree": 4, "serves": 5}
-
-
-def test_a_tie_matches_nobody_it_is_about(tmp_path):
-    """The run names both partners once for the same server, so either could be p1."""
-    found = names_after(tmp_path, ["p1", "p1", "p3"], ["p1", "p2", "p3"])
-
-    assert found["run_ids"] == {"p3": "p3", "p4": "p4"}
-
-
-def test_partners_are_never_split(tmp_path):
-    """The run gives one serve to the wrong team."""
-    found = names_after(tmp_path, ["p1", "p3", "p2", "p4"], ["p1", "p2", "p2", "p4"])
+    found = names_after(tmp_path, replace(game, log=log))
 
     assert found["run_ids"] == {p: p for p in PLAYER_IDS}
+
+
+def test_one_hitter_of_each_team_matches_all_four():
+    """Partners are partners in both namings, so the other two follow."""
+    found = match_names([("p1", "p4"), ("p3", "p1")])
+
+    assert found == Names(CROSSED, agree=2, hits=2)
+
+
+def test_one_team_says_nothing_about_who_is_who_in_the_other():
+    assert match_names([("p1", "p4")]).run_id == {"p1": "p4", "p2": "p3"}
+
+
+def test_one_hit_with_somebody_else_nearest_changes_nothing():
+    found = match_names([("p1", "p4"), ("p3", "p1"), ("p2", "p3"), ("p4", "p2"), ("p1", "p3")])
+
+    assert found == Names(CROSSED, agree=4, hits=5)
+
+
+def test_a_tie_matches_nobody_it_is_about():
+    """Both partners were nearest once at the same player's hits, so either could be p1."""
+    found = match_names([("p1", "p1"), ("p1", "p2"), ("p3", "p3")])
+
+    assert found.run_id == {"p3": "p3", "p4": "p4"}
+
+
+def test_partners_are_never_split():
+    """Somebody of the other team was nearest at one hit."""
+    found = match_names([("p1", "p1"), ("p3", "p2"), ("p2", "p2"), ("p4", "p4")])
+
+    assert found.run_id == {p: p for p in PLAYER_IDS}
 
 
 def test_a_hitter_nobody_saw_isnt_taken_for_somebody_else(model, tmp_path):
@@ -260,18 +281,20 @@ def test_a_hitter_nobody_saw_isnt_taken_for_somebody_else(model, tmp_path):
     assert hitter(row) == "p3"
 
 
-@pytest.mark.parametrize("file", ["players.parquet", "events.json"])
-def test_training_with_the_players_needs_their_files(tmp_path, file):
+def test_training_with_the_players_needs_their_file(tmp_path):
     game = four_player_game(0)
     bucket = SilverBucket(tmp_path)
     bucket.game(video_id(0), game)
     bucket.silver(game.silver_for(video_id(0)))
-    (tmp_path / "runs" / RUN_ID / video_id(0) / file).unlink()
+    run = tmp_path / "runs" / RUN_ID / video_id(0)
+    (run / "events.json").unlink()
+    train(tmp_path, "v1", QUICK, log=quiet)
+    (run / "players.parquet").unlink()
 
-    with pytest.raises(SpotterTrainError, match=f"{file} is missing"):
-        train(tmp_path, "v1", QUICK, log=quiet)
+    with pytest.raises(SpotterTrainError, match="players.parquet is missing"):
+        train(tmp_path, "v2", QUICK, log=quiet)
     ball_only = QUICK.model_copy(update={"inputs": ["motion", "track", "conf", "court"]})
-    train(tmp_path, "v1", ball_only, log=quiet)
+    train(tmp_path, "v2", ball_only, log=quiet)
 
 
 def test_a_spotter_trained_without_the_players_names_no_hitter(tmp_path):

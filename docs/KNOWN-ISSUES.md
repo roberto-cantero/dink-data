@@ -30,6 +30,7 @@ The prototype's problems are summarised in ADR 0001.
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
+| K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -638,6 +639,19 @@ Three more limits of v0, to follow up after #156:
   would fix both for labels, where neither happens on dev. The rule decoder gives that end reason
   far too often (K16), so on 27 dev games the run's serves in would go from 25 of 59 to 17 of 77.
   On the 4 with event gold, 117 of 140 were in. Fix it once end reasons can be trusted.
+
+## K24 · The run can name the server's partner as the server
+
+- Where: `split_server` in `src/dinkdata/players/serve_check.py`
+- What: it takes the serving partner who stands farther out on the serving side. A team that stacks
+  has both partners on that side, and the one farther out can be the partner. On the high game of
+  the silver set, 5 of the 12 servers the run named in the 14 labelled rallies are wrong, with a
+  `conf` from 0.72 to 1.0. In each of the 5 the team is right and the partners are swapped. The
+  other three silver games have none wrong in 30.
+- What it touches: serve stats by player. It also swapped two players in the first real table of
+  #282, because training matched names by who serves. Training now matches them by who is nearest
+  the ball at each hit, so it no longer reads the servers.
+- Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
 
 ## Entry format
 
