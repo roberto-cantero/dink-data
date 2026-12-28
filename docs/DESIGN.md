@@ -1339,8 +1339,8 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 The M2 gates were read on test once (#224). Server identity passed only for the far team with the
 corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
 Gates. Both owners accepted the result, so M2 closes with these misses and M3 works on them. The
-numbers are provisional, because the studio saved some rally labels late and the test labels may be
-late too (#224).
+studio had saved some test rally labels late (K20), so the same saved run was scored once more on 28
+December 2026 with the times of 21 games corrected. No gate changed its verdict.
 
 Nobody trains or tunes on test data. Every accuracy change includes the table from before and
 after, with 95% intervals from a bootstrap over whole games. A stage with no run file on any

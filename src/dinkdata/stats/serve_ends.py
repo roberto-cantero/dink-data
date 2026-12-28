@@ -22,7 +22,7 @@ from dinkdata.court.zones import Half
 
 SERVE_STATS_SHIP: frozenset[tuple[Framing, Half]] = frozenset({("corners_cut", "far")})
 """The framing and end pairs whose serve stats ship, from the M2 test read (#224). The far team with
-the corners cut is named right at 98.7% of 309 serves. The other three pairs are at 91.9% to 93.3%,
+the corners cut is named right at 99.0% of 313 serves. The other three pairs are at 90.6% to 92.7%,
 under the 95% target."""
 
 
