@@ -546,7 +546,8 @@ Three more limits of v0, to follow up after #156:
   more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
   stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
   ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
-  were tuned on late gold, so they need another look once the gold is corrected.
+  were tuned on late gold, so they need another look on the corrected tuning gold. No ticket covers
+  that yet.
 - Fix: the session now sends the video's first timestamp, and the pages read and set the time through
   `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
 - Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked
