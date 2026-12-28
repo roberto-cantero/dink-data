@@ -100,13 +100,6 @@ def test_serve_into_a_wall_counts_as_not_in(end):
     assert (s.num, s.den) == (0, 1)
 
 
-def test_serve_on_the_servers_own_side_counts_as_not_in():
-    """(15, 38) is where a serve from the far end would be in."""
-    stats = run(rally(hit("p1", 1), bounce(15, 38), end="unreturned", winner="B"))
-    s = stat(stats, "serve_in_pct", "p1")
-    assert (s.num, s.den) == (0, 1)
-
-
 @pytest.mark.parametrize("end", ["out", "unreturned"])
 def test_return_into_a_wall_counts_as_not_in(end):
     stats = run(

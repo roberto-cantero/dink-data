@@ -412,18 +412,14 @@ def _failed(rally: Rally, hit: Hit) -> bool:
     """Whether the end reason alone says the shot wasn't in.
 
     A `net` shot never got over the net. An `out` or `unreturned` shot whose first bounce has no
-    position hit a wall first or landed out of view. A serve that ended `unreturned` landed on
-    the server's own side, which its position can't show, because `in_service_court` takes a serve
-    bounce to be on the receivers' half.
+    position hit a wall first or landed out of view. One with a position is judged by it.
     """
     if last_hit(rally) is not hit:
         return False
-    if rally.end_reason not in ("out", "unreturned"):
-        return rally.end_reason == "net"
-    if rally.end_reason == "unreturned" and hit.shot_index == 1:
-        return True
-    landing = first_bounce(rally, hit)
-    return landing is None or landing.court_xy is None
+    if rally.end_reason in ("out", "unreturned"):
+        landing = first_bounce(rally, hit)
+        return landing is None or landing.court_xy is None
+    return rally.end_reason == "net"
 
 
 def _judge_landing(

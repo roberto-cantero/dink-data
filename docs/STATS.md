@@ -69,11 +69,10 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 - A return is in if it lands in the court on the servers' half. That half is the one the
   serve didn't land on. When the serve's bounce wasn't seen, the return only has to land in
   the court.
-- A serve or return that is the rally's last shot counts as not in when:
-  - the rally ended `net`;
-  - the rally ended `out` or `unreturned` and the shot's first bounce has no `court_xy`, because it
-    hit a wall first or landed out of view. Robby decided the wall case on 28 December 2026;
-  - it is a serve and the rally ended `unreturned`, because it landed on the server's own side.
+- A serve or return that is the rally's last shot in a rally that ended `net` counts as not in. In
+  a rally that ended `out` or `unreturned` it counts as not in when its first bounce has no
+  `court_xy`, because it hit a wall first or landed out of view. Robby decided the wall case on 28
+  December 2026.
 - A return hit before the serve bounced counts as not in. The serve isn't judged.
 - When the third shot is hit before the return bounced, the return isn't judged.
 
