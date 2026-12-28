@@ -34,6 +34,7 @@ from dinkdata.events.inputs import (
     INPUT_NAMES,
     FrameInputs,
     frame_inputs,
+    hitter_names,
     input_names,
 )
 from dinkdata.events.spot import MERGE_FRAMES, Candidate, merge
@@ -94,7 +95,7 @@ def check_spotter(model: Path) -> None:
             f"{model} was made with scikit-learn {made}, and this install has {here}. {RETRAIN}"
         )
     groups = record.get("config", {}).get("inputs", [])
-    hitter = list(HITTER_NAMES) if "players" in groups else []
+    hitter = list(hitter_names(groups))
     if (record.get("inputs"), record.get("hitter_inputs")) != (list(input_names(groups)), hitter):
         raise SpotterModelError(
             f"{model} was trained on other inputs than this code computes. {RETRAIN}"
@@ -103,19 +104,22 @@ def check_spotter(model: Path) -> None:
 
 def load_spotter(model: Path) -> "TrainedSpotter":
     check_spotter(model)
-    inputs = json.loads(model.with_name(RECORD_FILE).read_text())["inputs"]
+    record = json.loads(model.with_name(RECORD_FILE).read_text())
     with model.open("rb") as file:
-        return TrainedSpotter(tuple(inputs), **pickle.load(file))
+        trees = pickle.load(file)
+    return TrainedSpotter(tuple(record["inputs"]), tuple(record["hitter_inputs"]), **trees)
 
 
 @dataclass(frozen=True)
 class TrainedSpotter:
     inputs: tuple[str, ...]
     """The names of the inputs `kinds` reads."""
+    hitter_inputs: tuple[str, ...]
+    """The names of the inputs `hitter` reads."""
     kinds: "HistGradientBoostingClassifier"
     """The kind of each frame."""
     hitter: "HistGradientBoostingClassifier | None"
-    """Whether one player hit the ball at a frame, from `HITTER_NAMES`. None when it was trained
+    """Whether one player hit the ball at a frame. None when it was trained
     without the players."""
 
     def spot(
@@ -161,17 +165,19 @@ class TrainedSpotter:
         if self.hitter is None or not count:
             return [None] * count
         seen = seen_players(players)
-        known = [bool(row.any()) for row in seen]
         p = np.zeros(seen.shape)
         if seen.any():
-            p[seen] = self.hitter.predict_proba(players[seen])[:, 1]
+            used = [HITTER_NAMES.index(name) for name in self.hitter_inputs]
+            p[seen] = self.hitter.predict_proba(players[seen][:, used])[:, 1]
         left = np.clip(1 - p.sum(axis=1), 0, None)
         unseen = (~seen).sum(axis=1)
         p = np.where(seen, p, (left / np.maximum(unseen, 1))[:, None])
-        p /= p.sum(axis=1, keepdims=True)
+        total = p.sum(axis=1, keepdims=True)
+        known = seen.any(axis=1) & (total[:, 0] > 0)
+        p /= np.where(total > 0, total, 1)
         return [
             (a, b, c, d) if somebody else None
-            for (a, b, c, d), somebody in zip(p.tolist(), known, strict=True)
+            for (a, b, c, d), somebody in zip(p.tolist(), known.tolist(), strict=True)
         ]
 
 

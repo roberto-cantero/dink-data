@@ -123,6 +123,15 @@ one of the others, so it is negative for the nearest. Those in `_SHARED` are the
 for all four: a ball that comes down the picture is on its way to a player on the near side."""
 
 
+def hitter_names(groups: Collection[str]) -> tuple[str, ...]:
+    """The names of one player's inputs when a spotter learns from `groups`. None without the
+    players. Those in `_SHARED` stay only with the group they are from."""
+    if "players" not in groups:
+        return ()
+    ball = input_names(groups)
+    return tuple(name for name in HITTER_NAMES if name not in _SHARED or name in ball)
+
+
 @dataclass(frozen=True)
 class FrameInputs:
     """The inputs of each row of a ball.parquet table."""

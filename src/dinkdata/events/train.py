@@ -46,6 +46,7 @@ from dinkdata.events.inputs import (
     FrameInputs,
     Group,
     frame_inputs,
+    hitter_names,
     input_names,
 )
 from dinkdata.events.names import Names, match_names
@@ -171,7 +172,8 @@ def fit(games: Sequence[SilverGame], config: SpotterConfig) -> TrainedSpotter:
     if len(np.unique(y)) < 2:
         raise SpotterTrainError("the labels need reviewed rallies with events in them")
     hitter = None
-    if "players" in config.inputs:
+    about_player = hitter_names(config.inputs)
+    if about_player:
         hits = [game.hitters != UNKNOWN for game in games]
         each = np.concatenate([g.inputs.hitter[r] for g, r in zip(games, hits, strict=True)])
         who = np.concatenate([g.hitters[r] for g, r in zip(games, hits, strict=True)])
@@ -182,8 +184,9 @@ def fit(games: Sequence[SilverGame], config: SpotterConfig) -> TrainedSpotter:
             )
         is_hitter = who[:, None] == np.arange(len(PLAYER_IDS))
         seen = seen_players(each)
-        hitter = _fit_trees(each[seen], is_hitter[seen], config)
-    return TrainedSpotter(names, _fit_trees(x, y, config), hitter)
+        read = [HITTER_NAMES.index(name) for name in about_player]
+        hitter = _fit_trees(each[seen][:, read], is_hitter[seen], config)
+    return TrainedSpotter(names, about_player, _fit_trees(x, y, config), hitter)
 
 
 def _fit_trees(
@@ -229,7 +232,7 @@ def train(
         "games": [game.record for game in games],
         "frames": {kind: int((kinds == k).sum()) for k, kind in enumerate(KINDS)},
         "inputs": list(spotter.inputs),
-        "hitter_inputs": [] if spotter.hitter is None else list(HITTER_NAMES),
+        "hitter_inputs": list(spotter.hitter_inputs),
         "commit": git_commit(),
         "scikit_learn": sklearn_version(),
     }

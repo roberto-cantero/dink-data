@@ -7,18 +7,22 @@ matched."""
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pytest
 
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.events.decode import MIN_P
+from dinkdata.events.inputs import HITTER_NAMES
 from dinkdata.events.names import Names, match_names
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
 from dinkdata.events.trained import load_spotter
-from dinkdata.events.wrists import PLAYER_IDS
+from dinkdata.events.view import CourtView
+from dinkdata.events.wrists import PLAYER_IDS, Wrists
 from tests.events.rallies import STANDS, Played, Shot, in_front_of, play, write_run
 from tests.events.silver import (
     RUN_ID,
@@ -295,6 +299,51 @@ def test_training_with_the_players_needs_their_file(tmp_path):
         train(tmp_path, "v2", QUICK, log=quiet)
     ball_only = QUICK.model_copy(update={"inputs": ["motion", "track", "conf", "court"]})
     train(tmp_path, "v2", ball_only, log=quiet)
+
+
+@pytest.mark.parametrize(
+    ("inputs", "unread"),
+    [
+        (["motion", "players"], {"floor_from_net_ft"}),
+        (["court", "players"], {"in_vy", "out_vy"}),
+        (["motion", "court", "players"], set()),
+    ],
+)
+def test_the_hitter_reads_nothing_from_a_group_that_is_left_out(tmp_path, inputs, unread):
+    game = four_player_game(0)
+    bucket = SilverBucket(tmp_path)
+    bucket.game(video_id(0), game)
+    bucket.silver(game.silver_for(video_id(0)))
+    config = SpotterConfig(run=RUN_ID, inputs=inputs, rounds=5)
+
+    model = train(tmp_path, "v1", config, log=quiet)
+
+    read = json.loads((model.parent / "training.json").read_text())["hitter_inputs"]
+    assert set(HITTER_NAMES) - set(read) == unread
+    spotter = load_spotter(model)
+    assert spotter.hitter is not None and spotter.hitter.n_features_in_ == len(read)
+    rows = candidates(model, tmp_path, partners_near_the_ball("p3"))
+    assert any(r.hitter is not None for r in rows)
+
+
+class NobodyHitIt:
+    """Trees that give every player exactly 0."""
+
+    def predict_proba(self, x: np.ndarray) -> np.ndarray:
+        return np.tile([1.0, 0.0], (len(x), 1))
+
+
+def test_no_hitter_is_named_when_every_player_gets_0(model):
+    played = partners_near_the_ball("p3")
+    size = (played.cam.image_size.width, played.cam.image_size.height)
+    nobody: Any = NobodyHitIt()
+    spotter = replace(load_spotter(model), hitter=nobody)
+
+    found = spotter.spot(
+        played.ball, CourtView(played.cam, size), Wrists(played.players), [(0, len(played.ball))]
+    )
+
+    assert found and all(c.hitter is None or np.isfinite(c.hitter).all() for c in found)
 
 
 def test_a_spotter_trained_without_the_players_names_no_hitter(tmp_path):
