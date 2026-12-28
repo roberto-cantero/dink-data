@@ -66,6 +66,17 @@ class Bucket:
         data = log.model_dump(mode="json", by_alias=True)
         self.write_json(f"labels/gold-events/{video_id}/{labeller}/v{version}.json", data)
 
+    def silver(self, video_id: str, version: int = 1) -> None:
+        """Robby's silver labels and Claude's draft of them. Both are the committed example
+        with its rallies reviewed and their events gone, so they score nothing like the gold."""
+        log = reviewed(EventLog.model_validate(events(video_id, None)))
+        data = log.model_dump(mode="json", by_alias=True)
+        for game in data["games"]:
+            for rally in game["rallies"]:
+                rally["events"] = []
+        for folder in (f"silver-events/{video_id}/robby", f"silver-drafts/{video_id}/claude"):
+            self.write_json(f"labels/{folder}/v{version}.json", data)
+
     def gold_rallies(self, video_id: str, labeller: str, version: int) -> None:
         data = example("rallies") | {"video_id": video_id, "labeller": labeller}
         self.write_json(f"labels/gold-rallies/{video_id}/{labeller}/v{version}.json", data)
