@@ -278,23 +278,6 @@ def test_a_ball_track_times_the_serve_at_the_hit():
     assert serve.formation_start_t == without.formation_start_t
 
 
-def test_a_server_below_the_colour_margin_is_unknown_and_keeps_the_team():
-    from dinkdata.players.rallies import mark_colour_unknown
-
-    calls = [call(20.0, "p1", conf=0.9), call(50.0, "p1", conf=0.9), call(80.0, "p2", conf=0.9)]
-    marked = mark_colour_unknown(calls, [float("inf"), 0.01, 0.3], min_margin=0.05)
-    assert [c.conf for c in marked] == [0.9, pytest.approx(0.25), 0.9]
-    assert [c.team_conf for c in marked] == [0.8, 0.8, 0.8]
-    assert [c.server for c in marked] == ["p1", "p1", "p2"]
-
-
-def test_a_colour_margin_that_isnt_a_number_is_unknown():
-    from dinkdata.players.rallies import mark_colour_unknown
-
-    (marked,) = mark_colour_unknown([call(20.0, "p1", conf=0.9)], [float("nan")])
-    assert marked.conf < 0.5
-
-
 def test_serve_calls_keep_each_formation_frames_rows():
     table = players([(3.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (5.0, RALLY, [None] * 4)])
     (serve,) = serve_calls(table)

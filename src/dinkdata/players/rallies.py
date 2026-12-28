@@ -40,7 +40,7 @@ from dinkdata.players.flights import Flight
 from dinkdata.players.formation import People, find_serves
 from dinkdata.players.serve_check import PARTNER
 from dinkdata.players.serve_time import BallSeen, ServerView, Source, serve_time
-from dinkdata.players.unknown import MIN_COLOUR_MARGIN, UNKNOWN_CONF
+from dinkdata.players.unknown import UNKNOWN_CONF
 from dinkdata.serves.sequence import SeenServe, rally_winners, split_games
 
 BALL_GAP_S = 1.5
@@ -101,7 +101,7 @@ class ServeCall(SeenServe):
     """What put the serve's time: the ball, or the formation alone."""
     formation_rows: tuple[tuple[int | None, int | None, int | None, int], ...] = ()
     """players.parquet rows of the server, partner, receiver and receiver's partner in each of
-    the formation's frames, for the colour rule. The row of anyone out of view is None."""
+    the formation's frames, for their colours. The row of anyone out of view is None."""
     dropped_t: tuple[float, ...] = ()
     """The times of the formations dropped for this serve, which game mode needs for the pace."""
     no_ball: bool = False
@@ -120,8 +120,8 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
     is named on the serving team. The partner stands in for a server who is out of view in a
     frame, or who has no id. `conf` is the formation's confidence times the share whose server
     id agrees. When the server has no id or is never in view, the partner's partner is the best
-    guess and the server is unknown, with `conf` at most `UNKNOWN_CONF`
-    (`dinkdata.players.unknown`). The colour rule comes later (`mark_colour_unknown`). A serve
+    guess and the server is unknown, with `conf` at most `UNKNOWN_CONF`. With a video, the servers
+    of a game are then named together from their colours (`dinkdata.players.server_names`). A serve
     whose serving team has no id is left out. A receiver who is never in view, or who is on the
     server's team, is unknown. Each serve's time comes from `serve_time`, with `ball` when there
     is a ball track. A server who is never in view keeps the formation's time."""
@@ -218,17 +218,6 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
             )
         )
     return calls
-
-
-def mark_colour_unknown(
-    calls: Sequence[ServeCall], margins: Sequence[float], *, min_margin: float = MIN_COLOUR_MARGIN
-) -> list[ServeCall]:
-    """The calls with `conf` capped at `UNKNOWN_CONF` where the server's colour margin
-    (`unknown.colour_margins`) is below `min_margin`, or isn't a number. `team_conf` stays."""
-    return [
-        c if m >= min_margin else replace(c, conf=min(c.conf, UNKNOWN_CONF))
-        for c, m in zip(calls, margins, strict=True)
-    ]
 
 
 def mark_no_ball(calls: Sequence[ServeCall], ball: BallSeen | None) -> list[ServeCall]:

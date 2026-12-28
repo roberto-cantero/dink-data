@@ -194,7 +194,8 @@ The prototype's problems are summarised in ADR 0001.
   89.9% near and from 95.8% to 93.2% far. Without names both stay where they were, and Marti
   accepted more unknown servers: 31.3% to 39.2% near and 10.5% to 16.2% far. With corners cut the
   near share is 45.4%, over the 40% ceiling, and with all corners in frame it is 27.6% near and
-  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%.
+  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%. #264 brought all four
+  back under their ceilings (K7).
 - What #263 leaves: 98 of the 775 gold serves are still missed. A game's first and last serves are
   never added, because the ball only fills gaps between found serves. The false serves it adds are
   balls sent over the net between rallies. Asking for more play after the trip removes some of
@@ -224,7 +225,7 @@ The prototype's problems are summarised in ADR 0001.
 - #189: the eval now pairs run ids with gold people per game before scoring partner identity,
   so a swap that lasts a whole game, as here, no longer counts as an error. Each person keeps
   their own photo, stats and reel. A switch in the middle of a game still counts. A server
-  whose colours fit their partner's profile better than their own is now unknown
+  whose colours fit their partner's profile better than their own became unknown
   (`serve.conf` below 0.5) instead of named wrong. On 23 dev videos, with 573 detected serves
   paired with gold serves within 3 s, named servers are right at 120 of 120 far and 107 of
   111 near serves with all four corners in frame, and at 118 of 126 far and 123 of 125 near
@@ -233,9 +234,19 @@ The prototype's problems are summarised in ADR 0001.
 - #201: a run can still name the two teams the other way round for a whole recording. The eval now
   allows one team swap per recording in the serve-state, rally-winner, hitter, stat and coverage
   rows. Swapped partners still count as wrong there.
-- What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
-  target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+- After #189 the far team on cameras that cut the corners was at 93.7%, below the 95%
+  target, with 8 errors in 3 games. Serve times were off by up to a few seconds (K6), and with
+  a 1.5 s pairing the same cell was at 89 of 90, so part of it was the pairing.
+- #264: `players/server_names.py` names the servers of a game together, from the colours of every
+  serve (DESIGN 6.6 step 6). On the 17 tuning cameras and the start times corrected on 28 December
+  2026, with each camera left out in turn, unknown servers went from 36.1% to 20.3% near and from
+  15.9% to 7.2% far. Named servers are right at 251 of 263 near (94.8% to 95.4%) and 308 of 320
+  far (95.9% to 96.2%). With all corners in frame 16.4% near and 7.6% far are unknown, and with
+  corners cut 22.4% and 7.1%, all under the ceilings.
+- What is left after #264: most unknown servers on those cameras are serves that only the ball
+  shows, 36 of the 64 near ones and 22 of the 24 far ones. Of the 26 wrong names, 17 are at serves
+  with a wrong team or side. Low cameras have the most of both: 25.7% of their near servers are
+  unknown, and named ones are right at 92.7% of 110.
 - On test (#224) that same pair is the only one that passes, at 99.0% of 313 serves. With the
   corners cut, near servers are right at 92.3% of 195. With all corners in frame, near servers are
   right at 92.7% of 165 and far ones at 90.6% of 202. Those three get no serve stats until a later
