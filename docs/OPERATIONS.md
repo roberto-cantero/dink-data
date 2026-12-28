@@ -262,7 +262,8 @@ uv run dink events train --version v1 --run <silver_run>
   swapped. A hit without a match teaches that it is a hit, but not who hit it.
 - `--seed` seeds the random choices. The other settings are in `SpotterConfig`
   (`src/dinkdata/events/train.py`). #283 picked them on the 10 silver games, one camera left out at
-  a time. Pick them again on silver when the labels grow, never on dev.
+  a time, with a script outside the repo. `dink events compare` compares the input groups only. Pick
+  the settings again on silver when the labels grow, never on dev.
 
 To see which inputs help, leave out each camera in turn:
 
@@ -298,7 +299,8 @@ uv run dink run <video_id> --run-id <run_id> --spotter rules
   scikit-learn doesn't support reading a model from another version. Train a new version then.
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
 - Without `players.parquet` the trained spotter names no hitter, and without a calibration it has no
-  `court` inputs. It runs either way.
+  `court` inputs. It runs either way. Without players it finds about as much on the silver cameras left
+  out of training (hit F1 0.850), but it missed the serve on made-up rallies.
 - On 3 dev games `v1` raised hit F1 from 0.273 to 0.516 and bounce F1 from 0.275 to 0.542 (#283).
   That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats to players.
 

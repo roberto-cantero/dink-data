@@ -434,6 +434,38 @@ def test_a_hit_at_the_moment_of_a_swap_is_left_out():
     assert found.run_id == {"e1": "p1", "e6": "p2"}
 
 
+def test_a_hit_far_from_any_sight_of_both_partners_isnt_matched_against_the_ball():
+    """The ids trade while only one partner is seen, so the boxes can't show it. Both are seen again
+    at 65 s, and the hits at 22 and 26 s are 5 ft from the player the history gives them."""
+    before, after = standing(3.0, seconds=5.0), standing(3.0, swap_at=0.0, seconds=5.0)
+    gap = Pair(
+        np.concatenate([before.t, after.t + 65.0]),
+        np.concatenate([before.xy, after.xy]),
+        np.concatenate([before.height, after.height]),
+    )
+    first, second = np.array([1.0, 5.0, 20.0, 20.0]), np.array([5.0, 1.0, 20.0, 20.0])
+    seen = [(t, first) for t in (1.0, 2.0, 3.0, 10.0, 15.0)]
+    seen += [(t, second) for t in (22.0, 26.0, 66.0, 67.0, 68.0)]
+    hits = [LabelledHit(f"e{t:.0f}", t, "p1", away) for t, away in seen]
+
+    found = match_names(hits, {"A": gap})
+
+    assert found.run_id == {
+        **{f"e{t}": "p1" for t in (1, 2, 3, 10, 15)},
+        **{f"e{t}": "p2" for t in (66, 67, 68)},
+    }
+
+
+def test_a_swap_outside_the_labelled_hits_isnt_counted():
+    """A recording can hold hours of other play, and each labelled game has its own count."""
+    hits = [hit(n, "p1", "p1") for n in range(1, 4)]
+
+    found = match_names(hits, {"A": standing(3.0, swap_at=6.05)})
+
+    assert set(found.run_id.values()) == {"p1"}
+    assert found.swaps == ()
+
+
 def test_a_hitter_nobody_saw_isnt_taken_for_somebody_else(model, tmp_path):
     """p3 is missing from players.parquet around their hit, as when they are out of the picture."""
     played = partners_near_the_ball("p3")

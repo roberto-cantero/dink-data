@@ -45,6 +45,8 @@ _LOST_FT = 2 * REACH_FT
 and their id was on somebody else."""
 _SURE = 2.0
 """How much worse the other partner must be for a match."""
+_BLIND_S = 1.0
+"""Farther than this from any sample with both partners, the boxes can't say who is who at a hit."""
 _MOST_PER_STEP = 15.0
 """The most that the boxes say between two samples."""
 _STILL = 0.15
@@ -81,6 +83,7 @@ class Names:
     hits: int
     """The labelled hits with a player."""
     swaps: tuple[Swap, ...]
+    """The trades between a team's first and last labelled hit."""
 
 
 def match_names(hits: Sequence[LabelledHit], pairs: Mapping[Team, Pair]) -> Names:
@@ -140,6 +143,7 @@ def _match_partners(
     state = np.argmin(total, axis=1)
     margin = np.abs(total[:, 0] - total[:, 1])
     trades = np.flatnonzero(np.diff(state))
+    first_hit, last_hit = min(h.t for h in hits), max(h.t for h in hits)
     found: dict[str, PlayerId] = {}
     for h, k in zip(hits, at, strict=True):
         before = int(np.searchsorted(times, h.t)) - 1
@@ -147,10 +151,14 @@ def _match_partners(
         during = before in trades and jumped[before] > _TRADE and h.t != times[before + 1]
         if margin[k] < _SURE or during:
             continue
-        place = run[labelled.index(PLAYER_IDS.index(h.player)) ^ int(state[k])]
+        slot = labelled.index(PLAYER_IDS.index(h.player)) ^ int(state[k])
+        place, partner = run[slot], run[1 - slot]
+        blind = abs(times[k] - h.t) > _BLIND_S
+        if blind and _says(h.away_ft[partner], h.away_ft[place]) > _SURE:
+            continue  # the partner is clearly nearer, and no box says the ids stayed as they were
         if not h.away_ft[place] > _LOST_FT:  # NaN when nobody saw them, which teaches nothing wrong
             found[h.id] = PLAYER_IDS[place]
-    return found, [float(times[k + 1]) for k in trades]
+    return found, [float(t) for t in times[trades + 1] if first_hit < t <= last_hit]
 
 
 def _says(own: float, partner: float) -> float:

@@ -13,7 +13,7 @@ is unknown, not "nothing". So is a frame within `NEAR_FRAMES` of an event, becau
 that far off and eval still counts it. Rallies nobody has reviewed are left out.
 
 `models/spotter/{version}/` gets `model.pkl` and `training.json`, which records the settings, the
-seed, each game's label file, camera, ball tracker and matched names, the inputs, the commit and
+seed, each game's label file, camera, ball tracker and matched hits, the inputs, the commit and
 the scikit-learn version. The same labels, run files, settings and seed give the same model.
 """
 

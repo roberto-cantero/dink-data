@@ -511,7 +511,7 @@ The prototype's problems are summarised in ADR 0001.
   keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
   first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
-## K16 · The rule decoder confuses a bounce in front of a player with a hit
+## K16 · The rule spotter confuses a bounce in front of a player with a hit
 
 - Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
 - What: the spotter sees only the picture. A ball that bounces just in front of a player, along
