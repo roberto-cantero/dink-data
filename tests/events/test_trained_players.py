@@ -343,7 +343,7 @@ def test_no_hitter_is_named_when_every_player_gets_0(model):
         played.ball, CourtView(played.cam, size), Wrists(played.players), [(0, len(played.ball))]
     )
 
-    assert found and all(c.hitter is None or np.isfinite(c.hitter).all() for c in found)
+    assert found and all(c.hitter is None for c in found)
 
 
 def test_a_spotter_trained_without_the_players_names_no_hitter(tmp_path):
