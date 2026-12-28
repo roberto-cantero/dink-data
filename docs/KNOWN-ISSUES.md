@@ -370,6 +370,32 @@ The prototype's problems are summarised in ADR 0001.
   of 1.6 s with a lag of 0.2 s would put 291 of 775 ends within 0.5 s instead of 246, but it cuts
   whole clips from 92.8% to 90.1%. With the new `HIT_LEAD_S`, both ends are within 0.5 s for 171 of
   775 rallies (22.1%), up from 143 (18.5%).
+- Two fixes for reels on low cameras (#257) were tried and left out. On the 10 low tuning games and
+  the corrected labels, 203 of 231 clips (87.9%) hold the whole rally. The 28 others come from 11
+  rallies. The rest rule causes 10 of them, a false serve formation that cuts the rally 6, the ball
+  gap 5, a missed next serve that joins two rallies 4, and a clip that starts too late 3. Settings
+  were picked with each of the 17 cameras left out in turn, and reels were picked again each time.
+- Going on after a ball gap (#311): a gap over 1.5 s didn't end the rally when the ball was seen
+  again within 2 to 3 s and then crossed the net within 0.5 to 2 s, 20 settings in all. On all 17
+  cameras the best one, 2.25 s and 1.5 s, saves both rallies that the gap cut. Left out, the pick
+  changes with the camera and low cameras lose.
+- Longer clips after a rest (#312): a clip whose rally the rest rule ended ran 0.25 to 1.5 s longer.
+  On all 17 cameras the best setting, 1.25 s, leaves no low clip that a rest cuts short. But longer
+  clips fill the 90 s of a reel sooner, so whole clips drop out and others come in. Left out, low and
+  high cameras lose.
+
+  | 17 tuning cameras | Today | Ball gap, left out | Longer clips, left out |
+  |---|---|---|---|
+  | Clips with the whole rally, low | 203 of 231 (87.9%) | 197 of 230 (85.7%) | 190 of 217 (87.6%) |
+  | The same, high | 171 of 175 (97.7%) | 171 of 175 (97.7%) | 163 of 170 (95.9%) |
+  | The same, diagonal | 122 of 123 (99.2%) | 119 of 120 (99.2%) | 111 of 112 (99.1%) |
+  | The same, all | 496 of 529 (93.8%) | 487 of 525 (92.8%) | 464 of 499 (93.0%) |
+  | Median dead time in a clip | 4.5 s | 4.7 s | 5.3 s |
+
+- A check made after seeing that result (#312): with today's clips kept and only made longer, low
+  cameras reach 208 of 231 (90.0%) left out and the other setups stay the same. The median dead time
+  is then 5.6 s and the longest reel 97.4 s, over the 90 s of DESIGN 3.3. The 5 clips gained come
+  from 2 games.
 - On test (#224), 78.4% of 916 clips hold the whole rally (95% interval 69.4% to 86.2%): 81.6% on low
   cameras, 70.1% on high ones and 81.9% on diagonal ones. Each setup's whole interval is below 95%.
   Serves within 3 s of gold are also rarer than on dev, 73.8% against 82.4% (K6).
