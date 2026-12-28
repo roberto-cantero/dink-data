@@ -28,7 +28,7 @@ The prototype's problems are summarised in ADR 0001.
 | K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
-| K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count a serve that landed on the server's own side as in | Medium | Open |
+| K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count a serve that landed on the server's own side as in | Medium | Fixed (#278) |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -582,9 +582,13 @@ Three more limits of v0, to follow up after #156:
 - What else: a serve that lands on the server's own side ends the rally `unreturned`. The code takes
   every serve bounce to be on the receivers' half, so it can count that serve as in. The out error
   and serve fault counts are right in every case.
-- Fix: Robby decided on 28 December 2026 that a serve or return that hits a wall first counts as
-  not in. The next PR adds that to `docs/STATS.md` with the code and unit tests, and fixes the
-  serve on the server's own side with it.
+- Fix: fixed for #278. `_failed` counts the rally's last serve or return as not in after `net`, and
+  after `out` or `unreturned` when its bounce has no `court_xy`. A serve that ended `unreturned` is
+  never in. Robby decided the wall case on 28 December 2026.
+- What is left: a return that landed on the returner's own side, after a serve whose bounce wasn't
+  seen, can still count as in, because nothing says which half it had to land on. Trusting the end
+  reason there would fix it for labels, but the rule decoder ends too many rallies `unreturned`
+  (K16): on 4 dev games the run's returns in would fall from 77% to 31%, and gold has 76%.
 
 ## Entry format
 
