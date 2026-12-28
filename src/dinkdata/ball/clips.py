@@ -81,27 +81,41 @@ def video_splits(folder: Path) -> dict[str, str]:
     return {row.video_id: row.split for row in CATALOG.rows(CATALOG.read(catalog))}
 
 
+def labellers(store: FolderStore, kind: str) -> dict[str, set[str]]:
+    """Who labelled each video, from the paths `{kind}/{video_id}/{labeller}/{file}`."""
+    found: dict[str, set[str]] = {}
+    for name in store.files(kind):
+        video_id, _, rest = name.partition("/")
+        if rest.count("/") == 1:
+            found.setdefault(video_id, set()).add(rest.partition("/")[0])
+    return found
+
+
+def latest_labels(
+    store: FolderStore, kind: str, video_id: str, handles: set[str], suffix: str
+) -> str:
+    """The path of the latest version by OWNER, or else by the first of `handles`."""
+    handle = OWNER if OWNER in handles else min(handles)
+    version = max(versions(store, f"{kind}/{video_id}/{handle}"))
+    return f"{kind}/{video_id}/{handle}/v{version}.{suffix}"
+
+
 def train_labels(folder: Path, only: Sequence[str] = ()) -> list[LabelFile]:
     """The latest ball labels of each train video in `folder`, or of the videos in `only`."""
     store = FolderStore(folder)
     split = video_splits(folder)
-    labellers: dict[str, set[str]] = {}
-    for name in store.files(LABELS):
-        video_id, _, rest = name.partition("/")
-        if rest.count("/") == 1:
-            labellers.setdefault(video_id, set()).add(rest.partition("/")[0])
+    handles = labellers(store, LABELS)
     for video_id in only:
-        if video_id not in labellers:
+        if video_id not in handles:
             raise ClipError(f"{video_id} has no ball labels in {folder}/{LABELS}")
         if split.get(video_id) != "train":
             raise ClipError(
                 f"{video_id} is in the {split.get(video_id)} split. Training reads only train"
             )
     found = []
-    for video_id in sorted(only or (v for v in labellers if split.get(v) == "train")):
-        handle = OWNER if OWNER in labellers[video_id] else min(labellers[video_id])
-        version = max(versions(store, f"{LABELS}/{video_id}/{handle}"))
-        found.append(LabelFile(video_id, f"{LABELS}/{video_id}/{handle}/v{version}.parquet"))
+    for video_id in sorted(only or (v for v in handles if split.get(v) == "train")):
+        path = latest_labels(store, LABELS, video_id, handles[video_id], "parquet")
+        found.append(LabelFile(video_id, path))
     if not found:
         raise ClipError(f"{folder}/{LABELS} has no labels of a train video")
     return found

@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING, Annotated, cast
 import typer
 
 from dinkdata.ball import DEFAULT_TRACKER
+from dinkdata.events import DEFAULT_SPOTTER
 from dinkdata.run.commit import git_commit
 
 if TYPE_CHECKING:
+    from dinkdata.contracts.common import Split
     from dinkdata.data.r2 import ListingStore
 
 app = typer.Typer(
@@ -260,10 +262,19 @@ def studio(
             show_default=False,
         ),
     ] = None,
+    silver: Annotated[
+        bool,
+        typer.Option(
+            "--silver",
+            help="Events mode: review Claude's draft of a train game instead of building on "
+            "rally gold. Saves silver labels, which need no winner.",
+        ),
+    ] = False,
     split: Annotated[
         SplitChoice | None,
         typer.Option(
-            help="Both foot modes: the video's split. Read from the catalog when R2 is on.",
+            help="Both foot modes and --silver: the video's split. Read from the catalog when R2 "
+            "is on.",
             show_default=False,
         ),
     ] = None,
@@ -297,6 +308,9 @@ def studio(
             err=True,
         )
         raise typer.Exit(code=1)
+    if silver and label is None:
+        typer.echo("--silver goes with --label: silver is reviewed in events mode.", err=True)
+        raise typer.Exit(code=1)
     video_id = chosen[0]
     try:
         import uvicorn
@@ -317,20 +331,8 @@ def studio(
         typer.echo("R2 is off, so labels stay in --labels. Run with uv run --env-file .env.")
     try:
         foot_video = feet or named_feet
+        video_split = _studio_split(store, video_id, split) if foot_video or silver else None
         if foot_video:
-            import tempfile
-
-            from dinkdata.contracts.common import Split
-            from dinkdata.eval.load import read_catalog
-            from dinkdata.studio.feet import resolve_split
-
-            given = cast(Split, split.value) if split else None
-            if store is None:
-                catalog = None
-            else:
-                with tempfile.TemporaryDirectory() as work:
-                    catalog = read_catalog(store, Path(work))
-            video_split = resolve_split(catalog, foot_video, given)
             video, frame_table = sync.fetch_video(store, videos, foot_video)
             studio_app = create_app(
                 video,
@@ -345,6 +347,10 @@ def studio(
                 count=frames,
             )
         elif label:
+            if silver:
+                from dinkdata.studio.silver import require_train
+
+                require_train(label, video_split)  # before it downloads the video
             video, frame_table = sync.fetch_video(store, videos, label)
             studio_app = create_app(
                 video,
@@ -355,6 +361,8 @@ def studio(
                 frames=frame_table,
                 store=store,
                 rallies_from=rallies_from,
+                split=video_split,
+                silver=silver,
             )
         else:
             studio_app = create_app(
@@ -366,6 +374,60 @@ def studio(
     mode = "Named foot" if named_feet else "Foot" if feet else "Events" if label else "Rally"
     typer.echo(f"{mode} mode for {video_id}: http://127.0.0.1:{port}")
     uvicorn.run(studio_app, host="127.0.0.1", port=port)
+
+
+def _studio_split(
+    store: "ListingStore | None", video_id: str, given: SplitChoice | None
+) -> "Split":
+    """The video's split, from the catalog in R2, or from --split when R2 is off."""
+    import tempfile
+
+    from dinkdata.eval.load import read_catalog
+    from dinkdata.studio.feet import resolve_split
+
+    if store is None:
+        catalog = None
+    else:
+        with tempfile.TemporaryDirectory() as work:
+            catalog = read_catalog(store, Path(work))
+    return resolve_split(catalog, video_id, cast("Split", given.value) if given else None)
+
+
+@app.command("silver-changes")
+def silver_changes(
+    video_id: Annotated[str, typer.Argument(help="The train game, reviewed with --silver.")],
+    labeller: Annotated[str, typer.Option(help="Whose reviewed file, such as robby.")],
+    draft_version: Annotated[
+        int | None,
+        typer.Option(
+            help="The draft that has every rally as it was when it was reviewed, when Claude "
+            "made more than one. Defaults to the latest.",
+            show_default=False,
+            min=1,
+        ),
+    ] = None,
+    labels: Annotated[Path, typer.Option(help="Local folder for label files.")] = Path("labels"),
+) -> None:
+    """Count the marks a review changed, added and removed in Claude's silver draft, by kind.
+
+    Compares the latest reviewed file with the latest draft, both from --labels, and prints a
+    markdown table for the game's ticket. It stops when Claude's drafts differ on a reviewed
+    rally, unless --draft-version names the draft.
+    """
+    from dinkdata.studio import silver
+
+    try:
+        draft, compared = silver.load_draft(labels, video_id, draft_version)
+        reviewed, version = silver.load_reviewed(labels, video_id, labeller)
+        if draft_version is None:
+            every = silver.load_every_draft(labels, video_id)
+            silver.same_in_every_draft(draft, reviewed, every)
+        changes = silver.compare(draft, reviewed)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    title = f"{video_id}: {labeller} v{version} against Claude's draft v{compared}"
+    typer.echo(silver.render(changes, title))
 
 
 LOCAL_CAMERAS = Path("data/cameras-local")
@@ -559,6 +621,13 @@ def run_pipeline(
             help="The version of the ball tracker, such as v1, read from models/ball/ in --folder."
         ),
     ] = DEFAULT_TRACKER,
+    spotter: Annotated[
+        str,
+        typer.Option(
+            help="rules, or the version of a trained event spotter, such as v1, read from "
+            "models/spotter/ in --folder."
+        ),
+    ] = DEFAULT_SPOTTER,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -573,6 +642,7 @@ def run_pipeline(
         STAGES,
         RunInputError,
         check_camera,
+        check_kept_events,
         check_model,
         check_tracker,
         default_run_id,
@@ -596,9 +666,11 @@ def run_pipeline(
             use_ball=rally_end == "ball",
             log=typer.echo,
             ball_tracker=ball_tracker,
+            spotter=spotter,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)
+        check_kept_events(ctx, only)
 
         def check(will_run: list[str]) -> None:
             check_model(ctx, will_run)
@@ -953,6 +1025,47 @@ def ball_train(
     typer.echo(
         f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
         f"r2:dinkdata/{MODELS}/{version} --immutable --exclude resume.pt"
+    )
+
+
+events_app = typer.Typer(help="The trained event spotter (DESIGN 6.7).", no_args_is_help=True)
+app.add_typer(events_app, name="events")
+
+
+@events_app.command("train")
+def events_train(
+    version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
+    run: Annotated[
+        str, typer.Option(help="The run with each game's ball.parquet, in runs/ in --folder.")
+    ],
+    folder: Annotated[
+        Path,
+        typer.Option(help="The local folder laid out like the R2 bucket. The model goes here."),
+    ] = Path("data/r2"),
+    seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
+) -> None:
+    """Train the event spotter on the silver labels, into models/spotter/{version}/ (DESIGN 6.7).
+
+    It needs no GPU. It reads only local files, and stops at a game that isn't in the train split.
+    """
+    import re
+
+    from dinkdata.events.train import SpotterConfig, train
+    from dinkdata.events.trained import MODELS, VERSION
+
+    if not re.fullmatch(VERSION, version):
+        typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        config = SpotterConfig(run=run, seed=seed)
+        model = train(folder, version, config, log=typer.echo)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("Upload it with")
+    typer.echo(
+        f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
+        f"r2:dinkdata/{MODELS}/{version} --immutable"
     )
 
 

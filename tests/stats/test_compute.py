@@ -92,6 +92,56 @@ def test_serve_into_the_net_counts_as_not_in():
     assert (s.num, s.den) == (0, 1)
 
 
+@pytest.mark.parametrize("end", ["out", "unreturned"])
+def test_serve_into_a_wall_counts_as_not_in(end):
+    """The wall touch is marked as a bounce out of view (docs/LABELLING.md, End reasons)."""
+    stats = run(rally(hit("p1", 1), unseen_bounce(), end=end, winner="B"))
+    s = stat(stats, "serve_in_pct", "p1")
+    assert (s.num, s.den) == (0, 1)
+
+
+@pytest.mark.parametrize("end", ["out", "unreturned"])
+def test_return_into_a_wall_counts_as_not_in(end):
+    stats = run(
+        rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), unseen_bounce(), end=end, winner="A")
+    )
+    s = stat(stats, "return_in_pct", "p3")
+    assert (s.num, s.den) == (0, 1)
+
+
+@pytest.mark.parametrize("end", ["out", "unreturned"])
+def test_a_last_shot_with_no_bounce_marked_counts_as_not_in(end):
+    serve = run(rally(hit("p1", 1), end=end, winner="B"))
+    s = stat(serve, "serve_in_pct", "p1")
+    assert (s.num, s.den) == (0, 1)
+    returned = run(rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), end=end, winner="A"))
+    s = stat(returned, "return_in_pct", "p3")
+    assert (s.num, s.den) == (0, 1)
+
+
+def test_an_unseen_bounce_before_the_last_shot_is_still_left_out():
+    """Only the shot that ended the rally is known to have failed."""
+    stats = run(
+        rally(
+            hit("p1", 1),
+            unseen_bounce(),
+            hit("p3", 2),
+            unseen_bounce(),
+            hit("p2", 3),
+            unseen_bounce(),
+            end="out",
+            winner="B",
+        )
+    )
+    assert stat(stats, "serve_in_pct", "p1").den == 0
+    assert stat(stats, "return_in_pct", "p3").den == 0
+
+
+def test_a_close_call_that_ended_the_rally_out_is_still_left_out():
+    stats = run(rally(hit("p1", 1), bounce(5, -0.05, close_call=True), end="out", winner="B"))
+    assert stat(stats, "serve_in_pct", "p1").den == 0
+
+
 def test_serve_volleyed_by_the_receiver_isnt_judged():
     stats = run(rally(hit("p1", 1), hit("p3", 2, volley=True), end="fault", winner="A"))
     s = stat(stats, "serve_in_pct", "p1")
@@ -233,6 +283,26 @@ def test_out_error_counts_the_rally_ending_shot_that_bounced_out():
     )
     assert stat(stats, "out_errors", "p2").value == 1
     assert stat(stats, "out_errors", "p3").value == 0
+
+
+def test_out_error_counts_a_shot_that_hit_a_wall_before_the_floor():
+    """The wall touch is marked as a bounce out of view, so it has no spot for the landing map."""
+    stats = run(
+        rally(
+            hit("p1", 1),
+            bounce(5, 8),
+            hit("p3", 2),
+            bounce(10, 40),
+            hit("p2", 3),
+            unseen_bounce(),
+            end="out",
+            winner="B",
+        )
+    )
+    assert stat(stats, "out_errors", "p2").value == 1
+    assert stat(stats, "out_errors", "p3").value == 0
+    p2 = stat(stats, "landing_map", "p2").value
+    assert p2 == LandingMap.model_validate({"serve": [], "return": [], "out_error": []})
 
 
 def test_serve_faults_are_counted_apart_from_net_and_out_errors():
