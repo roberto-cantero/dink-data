@@ -13,9 +13,11 @@ import numpy as np
 import pytest
 
 from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
-from dinkdata.contracts.common import PlayerId
-from dinkdata.contracts.events import Hit
+from dinkdata.contracts.common import PlayerId, load
+from dinkdata.contracts.events import Bounce, Hit
+from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.players import players_table, table_rows
+from dinkdata.contracts.tables import column
 from dinkdata.events.decode import MIN_P
 from dinkdata.events.inputs import HITTER_NAMES
 from dinkdata.events.names import LabelledHit, Names, match_names
@@ -477,6 +479,33 @@ def test_the_hitter_reads_nothing_from_a_group_that_is_left_out(tmp_path, inputs
     assert spotter.hitter is not None and spotter.hitter.n_features_in_ == len(read)
     rows = candidates(model, tmp_path, partners_near_the_ball("p3"))
     assert any(r.hitter is not None for r in rows)
+
+
+def test_the_floor_point_is_never_saved_as_the_balls_position(model, tmp_path):
+    """The trees read where the ball would be if it were on the floor, in feet. Every saved place
+    is the ball's pixel in the picture (docs/COURT.md)."""
+    played = four_player_rally(5000, "p1")
+    x, y = column(played.ball, "x"), column(played.ball, "y")
+    seen = column(played.ball, "visible")
+    size = (played.cam.image_size.width, played.cam.image_size.height)
+    view, wrists = CourtView(played.cam, size), Wrists(played.players)
+
+    found = load_spotter(model).spot(played.ball, view, wrists, [(0, len(played.ball))])
+
+    in_view = [c for c in found if seen[c.frame]]
+    assert {f for f, _ in played.truth.bounces if seen[f]} <= {
+        c.frame + k for c in in_view for k in range(-NEAR, NEAR + 1)
+    }
+    for c in in_view:
+        assert c.xy == pytest.approx((x[c.frame], y[c.frame]))
+
+    candidates(model, tmp_path, played)
+    log = load(EventLog, tmp_path / "run" / "events.json")
+    bounces = [e for r in log.games[0].rallies for e in r.events if isinstance(e, Bounce)]
+    saved = [b for b in bounces if seen[b.frame]]
+    assert saved
+    for bounce in saved:
+        assert bounce.image_xy == pytest.approx((x[bounce.frame], y[bounce.frame]))
 
 
 class NobodyHitIt:
