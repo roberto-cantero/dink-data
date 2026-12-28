@@ -109,6 +109,16 @@ def test_return_into_a_wall_counts_as_not_in(end):
     assert (s.num, s.den) == (0, 1)
 
 
+@pytest.mark.parametrize("end", ["out", "unreturned"])
+def test_a_last_shot_with_no_bounce_marked_counts_as_not_in(end):
+    serve = run(rally(hit("p1", 1), end=end, winner="B"))
+    s = stat(serve, "serve_in_pct", "p1")
+    assert (s.num, s.den) == (0, 1)
+    returned = run(rally(hit("p1", 1), bounce(5, 8), hit("p3", 2), end=end, winner="A"))
+    s = stat(returned, "return_in_pct", "p3")
+    assert (s.num, s.den) == (0, 1)
+
+
 def test_an_unseen_bounce_before_the_last_shot_is_still_left_out():
     """Only the shot that ended the rally is known to have failed."""
     stats = run(

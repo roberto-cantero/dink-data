@@ -71,8 +71,8 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
   the court.
 - A serve or return that is the rally's last shot in a rally that ended `net` counts as not in. In
   a rally that ended `out` or `unreturned` it counts as not in when its first bounce has no
-  `court_xy`, because it hit a wall first or landed out of view. Robby decided the wall case on 28
-  December 2026.
+  `court_xy`, because it hit a wall first or landed out of view. A shot with no bounce marked
+  counts the same way. Robby decided the wall case on 28 December 2026.
 - A return hit before the serve bounced counts as not in. The serve isn't judged.
 - When the third shot is hit before the return bounced, the return isn't judged.
 
