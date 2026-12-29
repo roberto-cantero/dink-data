@@ -5,6 +5,10 @@ the return as the serve and gives every shot to the wrong team. So the spotter a
 frames just before each start, and a clear serve there becomes the rally's start. The decoder takes
 the first likely hit as the serve, so that serve is then the rally's first event.
 
+A start that is already right stays: it doesn't move when a likelier serve comes just after it.
+The settings were picked on the 10 silver games, with each camera left out of its spotter's
+training (#322).
+
 The search goes back by time, never by a count of frames, and never into the rally before it, in
 this game or the last one. A game that starts with its first rally starts earlier with it, and so
 does its segment.
@@ -19,6 +23,7 @@ from dinkdata.contracts.common import team_of
 from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.games import Segment
 from dinkdata.events.candidate import Candidate
+from dinkdata.events.decode import MIN_P
 from dinkdata.events.trained import Span
 from dinkdata.events.wrists import PLAYER_IDS
 
@@ -27,9 +32,9 @@ from dinkdata.events.wrists import PLAYER_IDS
 class ServeSearch:
     """How far back to look, and what counts as a clear serve."""
 
-    look_back_s: float = 0.5
+    look_back_s: float = 1.0
     """Seconds before the rally's start. 0 leaves every start alone."""
-    min_p: float = 0.5
+    min_p: float = MIN_P
     """The least hit probability of a clear serve. Below the decoder's MIN_P the decoder could
     skip the serve that moved the start."""
 
@@ -82,15 +87,22 @@ def _clear_serve(
     rally: Rally, candidates: Sequence[Candidate], first: int, search: ServeSearch
 ) -> Candidate | None:
     """The likeliest clear serve from frame `first` up to the rally's start, or the later of two
-    that are as likely."""
-    found = [
+    that are as likely. None when a likelier one comes as soon after the start, because the start
+    is then already at the serve or before it."""
+    last_t = rally.start_t + search.look_back_s
+    hits = [
         c
         for c in candidates
-        if first <= c.frame < rally.start_frame
+        if first <= c.frame <= rally.end_frame
+        and c.t <= last_t
         and c.p_hit >= search.min_p
         and _by_serving_team(c, rally)
     ]
-    return max(found, key=lambda c: (c.p_hit, c.frame), default=None)
+    before = [c for c in hits if c.frame < rally.start_frame]
+    serve = max(before, key=lambda c: (c.p_hit, c.frame), default=None)
+    if serve is None or any(c.p_hit > serve.p_hit for c in hits):
+        return None
+    return serve
 
 
 def _by_serving_team(c: Candidate, rally: Rally) -> bool:

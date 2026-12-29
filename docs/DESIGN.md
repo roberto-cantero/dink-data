@@ -921,7 +921,8 @@ Before the decoder runs, the events stage looks for the serve just before each r
 return as the serve. The spotter also judges the frames just before the start, by time and never
 inside the rally before it. A clear serve there is a likely hit that the serving team is at least as
 likely to have made as the other team, or that nobody in view made. The rally's start moves to the
-likeliest one, which the decoder then takes as the first hit. When it is the game's first rally,
+likeliest one, which the decoder then takes as the first hit. It stays when a likelier serve comes
+just after it. When it is the game's first rally,
 the game and its segment start there too. `ServeSearch` in `dinkdata.events.early_serve` holds how
 far back it looks and how likely the hit must be, picked on the silver games. A clip never runs into
 the next rally's start, so an earlier start can shorten the clip before it.

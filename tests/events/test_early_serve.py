@@ -122,6 +122,20 @@ def test_the_likeliest_of_two_clear_serves_wins():
         assert starts(move_starts(log, found, TIMES, SEARCH)) == [100, strong]
 
 
+@pytest.mark.parametrize(
+    ("after", "start"),
+    [
+        (hit(305, p=0.8), 300),
+        (hit(305, p=0.6), 290),
+        (hit(330, p=0.8), 290),  # more than half a second after the start
+        (hit(305, p=0.8, team="B"), 290),
+    ],
+)
+def test_a_likelier_serve_just_after_the_start_keeps_the_start(after, start):
+    log = log_of((100, 200), (300, 400))
+    assert starts(move_starts(log, [hit(290, p=0.7), after], TIMES, SEARCH)) == [100, start]
+
+
 def test_a_hit_by_nobody_in_view_can_still_be_the_serve():
     """The camera often cuts off the server."""
     log = log_of((100, 200), (300, 400))
