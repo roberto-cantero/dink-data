@@ -533,6 +533,20 @@ def test_a_rally_split_in_rally_gold_isnt_accepted_on_any_reopening():
         assert [r.reviewed for r in saved.games[0].rallies] == [False, False]
 
 
+def test_a_neighbour_a_rally_runs_into_doesnt_undo_the_labellers_winner(basis):
+    """The labeller moved the first rally's end past where rally gold starts the second, whose
+    winner is B, and changed the first rally's winner to B."""
+    marks = settled(basis)
+    marks.rallies[0].end_frame, marks.rallies[1].start_frame = nearest(0.9), nearest(1.0)
+    marks.rallies[0].winner = "B"
+    marks.rallies[0].confirmed = ["end", "winner"]
+    saved = events.to_log(marks, basis, CROPS)
+    assert [r.reviewed for r in saved.games[0].rallies] == [False, True]
+
+    back = events.merge(basis, saved, gold_versions=[basis])
+    assert (back.rallies[0].winner, back.rallies[0].confirmed) == ("B", ["end", "winner"])
+
+
 def test_a_reviewed_replay_that_stops_being_one_needs_a_winner():
     """A replay has no winner, so nobody has picked one yet."""
     replay = Basis(gold(winner=None, replay=True), FOOTAGE)

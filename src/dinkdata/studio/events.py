@@ -347,11 +347,11 @@ def merge(
         rallies = version.suggested().rallies
         matched = _match(saved_rallies, version)
         for i, s in enumerate(saved_rallies):
-            # Rally gold may have split one rally since, so every rally it overlaps counts.
+            # Rally gold may have split one rally since, so the match isn't the only one.
             ever_suggested[i] += [
                 r
                 for j, r in enumerate(rallies)
-                if matched.get(i) == j or _overlap(s, r.id, version) > 0
+                if matched.get(i) == j or _mostly_overlaps(s, r.id, version)
             ]
     matched = _match(saved_rallies, basis)
     for i, j in matched.items():
@@ -371,6 +371,16 @@ def _overlap(saved: Rally, rally_id: str, basis: Basis) -> float:
     assert g is not None
     times = basis.footage.times
     return times[min(saved.end_frame, g.end)] - times[max(saved.start_frame, g.start)]
+
+
+def _mostly_overlaps(saved: Rally, rally_id: str, basis: Basis) -> bool:
+    """Whether they share more than half of the shorter one, as two halves of a split rally do
+    with the whole. A neighbour that the saved rally only runs into shares less."""
+    g = basis.rally(rally_id)
+    assert g is not None
+    times = basis.footage.times
+    shorter = min(times[saved.end_frame] - times[saved.start_frame], times[g.end] - times[g.start])
+    return _overlap(saved, rally_id, basis) > shorter / 2
 
 
 def _match(saved_rallies: Sequence[Rally], basis: Basis) -> dict[int, int]:
