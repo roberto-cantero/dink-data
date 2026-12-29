@@ -26,12 +26,13 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The decoder leaves many end reasons null. The rule spotter, which read a bounce just in front of a player as a hit, is deleted (#284) | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
-| K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
+| K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Fixed (#332) |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
 | K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
+| K25 | Studio | A gold rally saved unfinished can reopen as reviewed after its rally gold is corrected, with the old winner, start or end | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -643,7 +644,12 @@ Three more limits of the spotter and the greedy decoder, v0, to follow up after 
   and the missing winner counts as settled, so the rally shows as reviewed and the next save
   writes that. The page does warn that the winner differs from rally gold. Found in the review of
   #275, which leaves gold as it was.
-- Fix: none yet. Count a missing winner as settled only when the file says the rally is reviewed.
+- Silver had the same problem with the start and end. Set a rally's end reason, accept neither its
+  start nor its end, and save. A newer draft that moves both made them count as settled.
+- Fix: fixed in #332 for #290. A missing winner counts as settled only when the file says the rally
+  is reviewed. In silver, a start or end that any of Claude's drafts has doesn't count as the
+  labeller's change. If the labeller moves a start or end to the exact frame of another draft and
+  saves before the rally is reviewed, they have to accept it again.
 
 ## K20 · The studio's rally labels are late by the time of the first picture
 
@@ -749,6 +755,20 @@ Three more limits of the spotter and the greedy decoder, v0, to follow up after 
   #282, because training matched names by who serves. Training now matches the hitter of each hit
   by the wrist nearest the ball (#283), so it no longer reads the servers.
 - Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
+
+## K25 · A corrected rally gold can make an unfinished gold rally reopen as reviewed
+
+- Where: `merge` and `_from_saved` in `src/dinkdata/studio/events.py`
+- What: events mode compares a saved gold rally only with the latest rally gold. So a start, end or
+  winner the labeller never settled counts as settled once a newer rally gold changes it. Settle a
+  rally's start and end, set its end reason, leave its winner and save. The file rightly says the
+  rally isn't reviewed. Correct the winner in rally mode and reopen. The rally shows as reviewed,
+  and the next save writes that with the old winner. The page warns that the winner differs from
+  rally gold. It gives no warning when the newer rally gold moved only the start or end.
+- What else: a reviewed replay that rally gold later stops calling a replay reopens as reviewed with
+  no winner. Both were reproduced on made-up data in the review of #332.
+- Fix: none yet. The studio could compare with every version of the rally gold, as it does with
+  every silver draft since #332.
 
 ## Entry format
 
