@@ -273,9 +273,8 @@ uv run dink events compare --run <silver_run>
 
 It prints a Markdown table with the hit, bounce and net F1 and the hitter accuracy on each camera
 left out. The number in brackets is how many labelled marks each score rests on. The first rows are
-the rule spotter. Then comes the ball's motion alone, and each group of inputs as it joins: `track`,
-`conf`, `court` and `players`. It reads the same files as training, needs games from at least 2
-cameras and writes nothing.
+the ball's motion alone. Then each group of inputs joins: `track`, `conf`, `court` and `players`. It
+reads the same files as training, needs games from at least 2 cameras and writes nothing.
 
 Upload a trained model with the command that training prints. `dink run` uses the version in
 `DEFAULT_SPOTTER` (`src/dinkdata/events/__init__.py`), now `v1`, and stops when its model is
@@ -285,24 +284,20 @@ missing. So copy it from R2 once on each machine:
 uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/spotter/v1
 ```
 
-```bash
-uv run dink run <video_id> --run-id <run_id> --spotter rules
-```
-
-- The second command is only for the rule spotter, which needs no model. `--spotter v2` would use
-  another trained version.
+- `--spotter v2` would use another trained version.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
-  events again with the default version, and that includes a run from before #283, which used the
-  rules. `event_spotter.txt` in the run's folder names the trained version that made the events. The
-  rules write no such file.
+  events again with the default version, and that includes a run whose events are from the
+  deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
+  events. The rule spotter wrote no such file.
 - `dink run` stops when the model is missing or was made with another scikit-learn version, because
   scikit-learn doesn't support reading a model from another version. Train a new version then.
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
 - Without `players.parquet` the trained spotter names no hitter, and without a calibration it has no
   `court` inputs. It runs either way. Without players it finds about as much on the silver cameras left
   out of training (hit F1 0.850), but it missed the serve on made-up rallies.
-- On 3 dev games `v1` raised hit F1 from 0.273 to 0.516 and bounce F1 from 0.275 to 0.542 (#283).
-  That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats to players.
+- On 3 dev games `v1` raised hit F1 from the rules' 0.273 to 0.516 and bounce F1 from 0.275 to
+  0.542 (#283). That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats
+  to players.
 
 ## The pod template
 
