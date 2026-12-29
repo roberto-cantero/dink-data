@@ -69,9 +69,11 @@ def test_a_late_start_makes_the_first_hit_the_return():
 
 
 def test_a_start_after_the_serves_bounce_adds_the_serve_and_its_bounce():
-    decoded = decode_viterbi(late(70), OPENING, scene())
+    """The fourth shot settles it. Without one, the third shot reads as the serve (#325)."""
+    fourth = [bounce(135, (12, 10)), hit(145, 4, (12, 6))]
+    decoded = decode_viterbi(late(70), [*OPENING, *fourth], scene())
 
-    assert shots(decoded) == [(70, "p1", 1), (75, "p3", 2), (115, "p1", 3)]
+    assert shots(decoded) == [(70, "p1", 1), (75, "p3", 2), (115, "p1", 3), (145, "p4", 4)]
     assert inserted(decoded) == ["hit", "bounce"]
 
 
