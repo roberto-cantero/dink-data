@@ -17,13 +17,13 @@ may lower its confidence and set its winner from the ball. Highlights runs last,
 cut the final rallies.
 
 Before the first stage that runs, `check_model` stops the run if the ball stage will run without
-its model, or the events stage without a trained spotter it can load. Then `check_camera` compares
+its model, or the events stage without a spotter it can load. Then `check_camera` compares
 the calibration with the video's paint. It reports a camera that moved, or that it can't tell
 about, and never stops the run.
 
-The events stage uses the rule spotter unless the run names a trained one. Then it also writes
-`event_spotter.txt` with that version, and a run with the rules removes it. A run that goes on with
-another spotter spots the events again.
+The events stage uses a trained spotter, `DEFAULT_SPOTTER` unless the run names another, and writes
+`event_spotter.txt` with its version. A run that goes on with another version spots the events
+again. So does a run whose events are from the deleted rule spotter, which wrote no such file.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -64,7 +64,6 @@ from dinkdata.court.calibration import (
 from dinkdata.court.moved import check_lines
 from dinkdata.data.folder import FolderStore
 from dinkdata.events import DEFAULT_SPOTTER
-from dinkdata.events import RULES as RULE_SPOTTER
 from dinkdata.events import trained as spotters
 from dinkdata.events.stage import CANDIDATES_FILE, run_events
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
@@ -120,9 +119,9 @@ class RunContext:
     ball_model: Path
     """That tracker's file. `check_model` says when it is missing."""
     spotter: str
-    """The version of the trained event spotter, or `rules`."""
-    spotter_model: Path | None
-    """That spotter's file, or None for the rules. `check_model` says when it can't be used."""
+    """The version of the trained event spotter."""
+    spotter_model: Path
+    """That spotter's file. `check_model` says when it can't be used."""
 
     @property
     def bucket_prefix(self) -> str:
@@ -172,20 +171,15 @@ def _rallies(ctx: RunContext) -> None:
     )
 
 
-def _spotter_name(spotter: str) -> str:
-    return "rule spotter" if spotter == RULE_SPOTTER else f"trained spotter {spotter}"
+def _spotter_name(spotter: str | None) -> str:
+    return "rule spotter" if spotter is None else f"trained spotter {spotter}"
 
 
 def _events(ctx: RunContext) -> None:
-    name = ctx.out / SPOTTER_FILE
-    if ctx.spotter_model is None:
-        run_events(ctx.out, ctx.frames, ctx.camera, log=ctx.log)
-        name.unlink(missing_ok=True)
-        return
     ctx.log(f"events: using the {_spotter_name(ctx.spotter)}")
     spotter = spotters.load_spotter(ctx.spotter_model)
     run_events(ctx.out, ctx.frames, ctx.camera, spotter=spotter, log=ctx.log)
-    name.write_text(f"{ctx.spotter}\n")
+    (ctx.out / SPOTTER_FILE).write_text(f"{ctx.spotter}\n")
 
 
 def _stats(ctx: RunContext) -> None:
@@ -249,10 +243,11 @@ def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
         )
 
 
-def _events_from(ctx: RunContext) -> str:
-    """The spotter that made candidates.parquet. The rules leave no name."""
+def _events_from(ctx: RunContext) -> str | None:
+    """The spotter that made candidates.parquet. None for the deleted rule spotter (#284), which
+    left no name."""
     path = ctx.out / SPOTTER_FILE
-    return path.read_text().strip() if path.exists() else RULE_SPOTTER
+    return path.read_text().strip() if path.exists() else None
 
 
 def _same_spotter(ctx: RunContext) -> bool:
@@ -388,14 +383,10 @@ def _ball_model(folder: Path, tracker: str) -> Path:
     return folder / MODELS / tracker / MODEL_FILE
 
 
-def _spotter_model(folder: Path, spotter: str) -> Path | None:
-    """Where the trained spotter's file is in the local bucket folder. None for the rules."""
-    if spotter == RULE_SPOTTER:
-        return None
+def _spotter_model(folder: Path, spotter: str) -> Path:
+    """Where the trained spotter's file is in the local bucket folder."""
     if not re.fullmatch(spotters.VERSION, spotter):
-        raise RunInputError(
-            f"the spotter must be rules or a trained version such as v1, not {spotter!r}"
-        )
+        raise RunInputError(f"the spotter must be a trained version such as v1, not {spotter!r}")
     return folder / spotters.MODELS / spotter / spotters.MODEL_FILE
 
 
@@ -408,7 +399,7 @@ def check_model(ctx: RunContext, will_run: Sequence[str]) -> None:
             f"  uv run --env-file .env rclone copy r2:dinkdata/{MODELS}/{ctx.ball_tracker} "
             f"{shlex.quote(str(ctx.ball_model.parent))}"
         )
-    if "events" in will_run and ctx.spotter_model is not None:
+    if "events" in will_run:
         try:
             spotters.check_spotter(ctx.spotter_model)
         except spotters.MissingSpotterError as error:
@@ -447,8 +438,8 @@ def open_run(
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
-    in `folder`. `ball_tracker` is a trained version and `spotter` one or `rules`. `check_model`
-    looks for their models."""
+    in `folder`. `ball_tracker` and `spotter` are trained versions. `check_model` looks for
+    their models."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:

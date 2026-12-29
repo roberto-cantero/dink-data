@@ -102,8 +102,19 @@ Start a pod from the saved `dinkdata` template, id `w9rs32bv7m`:
 
 ```bash
 runpodctl pod create --name dinkdata-<handle> --template-id w9rs32bv7m \
+  --image ghcr.io/roberto-cantero/dink-data:sha-<commit> \
   --cloud-type COMMUNITY --gpu-id "NVIDIA GeForce RTX 4090"
 ```
+
+- Pass `--image` with a `sha-<commit>` tag, where `<commit>` is the first 7 characters of a commit
+  on `main`, so you know which commit the pod runs. The template alone starts `main`, which moves
+  with every build. Until 28 December 2026 it started the old tag `pr-69`. Only an image built on
+  `main` gets a `sha-<commit>` tag, after a push that changes the image or a manual run. This prints
+  the 7 characters of the newest one:
+
+  ```bash
+  gh run list --workflow image.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha[:7]'
+  ```
 
 - `--cloud-type COMMUNITY` matters, because `runpodctl` picks Secure Cloud by default. Use
   `SECURE` when no community GPU is free.
@@ -210,9 +221,10 @@ that version. Don't tune rallies on such a run.
 ## Training the event spotter
 
 `dink events train` trains the event spotter of DESIGN 6.7 on silver labels. It needs no GPU: a
-fit on 40,000 made-up frames, about 10 games of labels, took 6 s on a Mac. It reads local files only: the catalog, the
-calibrations, `labels/silver-events/`, and each game's `ball.parquet` in the run that `--run`
-names. Copy them once:
+fit on 40,000 made-up frames, about 10 games of labels, took 14 s on a busy Mac.
+It reads local files only: the catalog, the calibrations, `labels/silver-events/`, and each game's
+`ball.parquet` and `players.parquet` in the run that `--run` names, so the rallies stage doesn't
+have to run first. Copy them once:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/catalog data/r2/catalog
@@ -237,34 +249,56 @@ uv run dink events train --version v1 --run <silver_run>
 ```
 
 - The version is a new name, such as `v1`. A finished version is never replaced.
-- It reads the latest labels of each game and only the rallies marked as reviewed. It stops at a
-  game that isn't in the train split, before it opens that game's labels.
+- It reads the latest labels of each game and only the rallies marked as reviewed. The 10 frames
+  before each labelled serve count as "nothing", so it learns not to find a hit there (K21). It
+  stops at a game that isn't in the train split, before it opens that game's labels.
 - It writes `data/r2/models/spotter/<version>/`: `model.pkl` for `dink run`, and `training.json`
-  with the settings, the seed, each game's label file, camera and ball tracker, the commit and the
-  scikit-learn version. The same labels, ball tracks, settings and seed give the same model.
+  with the settings, the seed, each game's label file, camera, ball tracker and matched hits, the
+  commit and the scikit-learn version. The same labels, run files, settings and seed give the same
+  model.
+- A run can name the players differently from the labels, and the player tracker can swap two
+  partners. Training matches the hitter of each labelled hit on its own. For each game it prints how
+  many hitters it matched, how many of those are nearest the ball, and how many times partners
+  swapped. A hit without a match teaches that it is a hit, but not who hit it.
 - `--seed` seeds the random choices. The other settings are in `SpotterConfig`
-  (`src/dinkdata/events/train.py`), and nobody has tuned them yet (#283).
+  (`src/dinkdata/events/train.py`). #283 picked them on the 10 silver games, one camera left out at
+  a time. To pick them again when the labels grow, run `scripts/spotter_settings.py`, which has its
+  command at the top. Use silver only, never dev.
 
-Upload the model with the command it prints. To use a version made on another machine, copy it
-from R2, then name it in the run:
+To see which inputs help, leave out each camera in turn:
+
+```bash
+uv run dink events compare --run <silver_run>
+```
+
+It prints a Markdown table with the hit, bounce and net F1 and the hitter accuracy on each camera
+left out. The number in brackets is how many labelled marks each score rests on. The first rows are
+the ball's motion alone. Then each group of inputs joins: `track`, `conf`, `court` and `players`. It
+reads the same files as training, needs games from at least 2 cameras and writes nothing.
+
+Upload a trained model with the command that training prints. `dink run` uses the version in
+`DEFAULT_SPOTTER` (`src/dinkdata/events/__init__.py`), now `v1`, and stops when its model is
+missing. So copy it from R2 once on each machine:
 
 ```bash
 uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/spotter/v1
 ```
 
-```bash
-uv run dink run <video_id> --run-id <run_id> --spotter v1
-```
-
-- Without `--spotter`, or with `--spotter rules`, `dink run` uses the rule spotter.
+- `--spotter v2` would use another trained version.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
-  events again with the rules. `event_spotter.txt` in the run's folder names the trained version
-  that made the events. The rules write no such file.
+  events again with the default version, and that includes a run whose events are from the
+  deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
+  events. The rule spotter wrote no such file.
 - `dink run` stops when the model is missing or was made with another scikit-learn version, because
   scikit-learn doesn't support reading a model from another version. Train a new version then.
 - Loading `model.pkl` can run code that is hidden in it. Only use a model that one of us trained.
-- The trained spotter sees only the ball's motion so far and names no hitters, so every hit but the
-  serve has no player (#282). Don't use such a run for player stats or reels.
+- Without `players.parquet` the trained spotter names no hitter, and without a calibration it has no
+  `court` inputs. It runs either way. Without players it finds about as much on the silver cameras left
+  out of training (hit F1 0.850), but it missed the serve on made-up rallies.
+- On 3 dev games `v1` raised hit F1 from the rules' 0.273 to 0.516 and bounce F1 from 0.275 to
+  0.542 (#283). That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats
+  to players. The report hides winners and the return stats itself (`docs/STATS.md`, Held back from
+  the report). It still shows the others when they ship.
 
 ## The pod template
 

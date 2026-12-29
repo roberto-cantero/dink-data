@@ -5,13 +5,12 @@ players.parquet. It writes every candidate to candidates.parquet, then decodes e
 writes events.json again with its events and end reason. Each rally keeps its start, end and
 `conf` from the rallies stage, so running this stage again gives the same file.
 
-The rule spotter finds the candidates (`spot`), or a trained one when the run names it
-(`trained`), which judges only the frames of the rallies.
+A trained spotter finds the candidates (`trained`) and judges only the frames of the rallies.
 
 Without players.parquet every hitter is null, with a lower `conf`. Without a camera nothing
-maps to the floor, so every bounce has a null `court_xy` and `in`, nothing is at the net, and
-`out`, `double_bounce` and `unreturned` can't be told. Both files are validated as they are
-written.
+maps to the floor, so every bounce has a null `court_xy` and `in`, and `out`, `double_bounce` and
+`unreturned` can't be told. The spotter can still see a net touch in the ball's motion. Both files
+are validated as they are written.
 """
 
 from collections.abc import Callable
@@ -27,9 +26,9 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.players import read_players
 from dinkdata.contracts.tables import column
 from dinkdata.court.floor import VideoSize
+from dinkdata.events.candidate import candidates_table
 from dinkdata.events.decode import Decoder, Scene, decode_greedy
 from dinkdata.events.place import map_bounces
-from dinkdata.events.spot import candidates_table, spot
 from dinkdata.events.trained import TrainedSpotter
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import Wrists
@@ -43,16 +42,16 @@ def run_events(
     frames: pa.Table,
     camera: CameraCalibration | None,
     *,
+    spotter: TrainedSpotter,
     video_size: VideoSize | None = None,
     decoder: Decoder = decode_greedy,
-    spotter: TrainedSpotter | None = None,
     log: Callable[[str], None] = print,
 ) -> EventLog:
     """Write `out`/candidates.parquet and fill `out`/events.json. Returns the new game log.
 
     `video_size` is needed without a camera, to size the ball from the video's height. With a
     camera it must be the calibration's size, so the decoder and `map_bounces` place every
-    bounce with the same numbers. Without a `spotter` the rules find the candidates."""
+    bounce with the same numbers."""
     if camera is not None:
         calibrated = (camera.image_size.width, camera.image_size.height)
         if video_size not in (None, calibrated):
@@ -69,11 +68,8 @@ def run_events(
     wrists = Wrists(read_players(players_path)) if players_path.exists() else None
     view = CourtView(camera, video_size)
 
-    if spotter is None:
-        candidates = spot(ball, view, wrists)
-    else:
-        spans = [(r.start_frame, r.end_frame) for g in rallies.games for r in g.rallies]
-        candidates = spotter.spot(ball, view, spans)
+    spans = [(r.start_frame, r.end_frame) for g in rallies.games for r in g.rallies]
+    candidates = spotter.spot(ball, view, wrists, spans)
     CANDIDATES.write(candidates_table(candidates), out / CANDIDATES_FILE)
 
     times = column(frames, "t")
@@ -99,8 +95,8 @@ def run_events(
     notes = []
     if wrists is None:
         notes.append("no players.parquet, so hitters are null")
-    elif spotter is not None:
-        notes.append("the trained spotter names no hitters yet, so all but the server are null")
+    elif spotter.hitter is None:
+        notes.append("this spotter was trained without the players, so it names only the server")
     if camera is None:
         notes.append("no camera, so bounces aren't placed")
     log(

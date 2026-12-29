@@ -597,7 +597,7 @@ start and end in milliseconds. A last window shorter than 1 minute joins the one
 This is the best recipe in the 2025 benchmark, and fixed cameras suit it. The WASB comparison
 and self-training wait until v1 stops improving. On low cameras the far ball is tiny, which
 the crop, larger inputs and more labels address. At a hit the ball is often hidden, so the
-event spotter also uses wrist keypoints and heat map peaks.
+event spotter also uses wrist keypoints.
 
 The first trained tracker (#219) follows steps 1 to 3 with 8 frames in a window, and `peaks` holds
 the best 3 peaks of each heat map. On 36 of the 38 dev clips, taking each frame's strongest peak
@@ -748,8 +748,8 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
    trades partners. Colour profiles carry ids across games and end switches. Each player is
    enrolled from their clearest sighting in the first rallies, and a box cut by the frame edge is
-   never used. Keeping partners apart matters most, so each serve checks the server against both
-   stored profiles.
+   never used. Keeping partners apart matters most, so the servers of a game are then named
+   again, all together (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
@@ -760,9 +760,13 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    named the server at 58 of 58 serves. On a camera whose near baseline corners fall outside
    the frame, the near server was missing at 17 of 61 serves and named right at 37 of the
    other 44, while the far team stayed at 66 of 66. So the framing, not the far team's size,
-   is the risk. M2 gives a serve an unknown identity instead of a guess when the server has
-   no id, when the formation names them in under half of its frames, or when their colours fit
-   their partner's profile better than their own. A cut-off
+   is the risk. So M2 names all the servers of a game together (#264). Each serve that shows both
+   partners of a team, serving or receiving, gives the difference between their colours, and the
+   names are the ones that make those differences agree best over the game. When a serve's
+   colours clearly fit one name, they decide, even against the serving rules (ADR 0019). When
+   they don't, the serve is a tie. The server of a tie is known only when the serves next to it
+   are clear and the serving rules pick the name the colours lean to. Every other tie gets an
+   unknown identity instead of a guess, and so does a serve whose team isn't sure. A cut-off
    server isn't unknown for that alone: on dev, near servers behind the baseline were cut off
    at about 60% of serves on every framing, and those serves were named right at 169 of 171
    (#189). The serve keeps the team's best guess in `server` with a `serve.conf` below 0.5,
@@ -793,10 +797,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    server is always unknown, because naming the player on that side was right only about half the
    time. A game where no serve has a ball after it (step 8) gets none, and nothing is added
    before a game's first found serve or after its last. The limits are tuned on dev. Internally
-   it also notes whether each team stands on its starting sides, which hints at score parity.
-   Players who lose track of the score and teams that stack both make that hint wrong, so it only
-   breaks a tie when the appearance check can't tell partners apart, and it never goes into a
-   file.
+   it also replays the side-out rules over a tie and the serves next to it, once with each
+   partner as the server. Players who lose track of the score and teams that stack both make the
+   rules a weak hint, so they only break a tie that the colours can't settle (step 6), and the
+   replay's score never goes into a file.
 8. Rules based on serve formations and their rhythm label segments as `game`, `warmup`,
    `drill` or `idle`. The rhythm is the time from a serve to the next formation. It counts the
    formations that step 7 drops, or quick serve practice would look like a game. After the
@@ -835,31 +839,50 @@ players outside the frame at the serve and partners swapping ids. The appearance
 
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
-1. The spotter proposes candidates and aims to miss fewer than 1% of real events. Version 0
-   proposes a frame where the ball's path changes. In the run `dev-v7-222`, 76% of the 575 gold
-   hits on the 4 full-event dev games have a candidate within 2 frames, and 86% of the 422
-   bounces. The M3 gate asks for a hit F1 of 0.956, which a model that judges only those can't
-   reach. From version 1, the spotter judges every frame of a rally, and the frames where an
-   event is likely become the candidates.
+1. The spotter proposes candidates and aims to miss fewer than 1% of real events. It judges every
+   frame of a rally, and the frames where an event is likely become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
-   wrist speed, the side of the net, and heat map strength.
-3. Version 0 uses rules, so a change of direction near a swinging wrist is a hit. Version 1
-   uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
+   wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
+   (step 7).
+3. Version 1 uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
    output is the probability of a hit, bounce, net event or nothing, and for hits the
-   probability of each player.
+   probability of each player. Every candidate goes to `candidates.parquet`.
 4. Only silver labels train it. In M3, Claude drafts about 14 rallies in a row from each of 10
    training games and Robby reviews every rally (ADR 0022). Beta corrections add more later. Gold
    games never train.
-5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
-   10 frames, perspective bends the path of a ball near the camera by more than a ball width.
-   A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
-   The tracker often loses the ball at a hit (K14), so where the curves of two flights meet within a
-   gap is a candidate too, and so is a flight's open end. A bounce can only push the ball up,
-   so an upward kick reads as a bounce. A wrist within about 3 ft of the ball raises the hit
-   probability and picks the hitter. A ball that stops inside the picture of the net is a net
-   event. Lengths are in ball widths and times come from frame timestamps. Every candidate goes
-   to `candidates.parquet`.
+5. Version 0 (#156) used rules, and #284 deleted it. It fitted a curve to the ball's path on each
+   side of a frame, and a frame where the two disagreed was a candidate. An upward kick read as a
+   bounce, a wrist within about 3 ft of the ball as a hit, and a ball that stopped in the picture
+   of the net as a net event. In the run `dev-v7-222`, 76% of the 575 gold hits on the 4
+   full-event dev games had a candidate within 2 frames, and 86% of the 422 bounces. The M3 gate
+   asks for a hit F1 of 0.956, which no model that judges only those can reach. On the 3 dev games
+   of step 7, version 0 scored a hit F1 of 0.273 and a bounce F1 of 0.275. Inside the labelled
+   rally times, before the decoder, it scored 0.537 and 0.614, and 0.650 and 0.723 on the 3
+   diagonal silver cameras (#283).
+6. Version 1 (#276, #282) takes its inputs from up to five groups: the ball's motion, whether the
+   tracker saw the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if
+   it were on the floor, and the players' wrists. That floor point, and its side of the net, are
+   only the ball's own at a bounce, so the trees weigh them with the rest and nothing reads them
+   as a position. Players come in order of their distance to the ball, never by name. A second set
+   of trees then gives each player seen beside a candidate the probability that they hit it.
+   Players who weren't seen share what is left. A run can name the players differently from the
+   labels, and the player tracker can swap two partners in the middle of a game. So training
+   matches the hitter of each labelled hit on its own, by the wrist nearest the ball there and by
+   where a box jumps from one partner to the other. A hit whose hitter isn't clear teaches only
+   that it is a hit. The frames of a labelled rally teach, and so do the 10 before its serve, as
+   "nothing" (K21). `dink events compare` shows what each group adds on cameras left out of
+   training.
+7. Version 1 is the default of `dink run` since #283 (`dinkdata.events.DEFAULT_SPOTTER`). It
+   learns from 721 hits and 490 bounces in 10 silver games. Its settings were picked by leaving
+   out one silver camera at a time and posted on the ticket before dev was scored. It uses the
+   motion, court and player groups, because `track` and `conf` added nothing beyond chance. On the
+   3 dev games with event gold that #283 was allowed to read, on the same players, ball and
+   rallies, hit F1 went from 0.273 to 0.516 and bounce F1 from 0.275 to 0.542. No diagonal game
+   was among them. The only check on that setup is the diagonal silver cameras left out of
+   training. Inside the labelled rally times, before the decoder, the spotter alone scores 0.856
+   for hits and 0.887 for bounces on the same dev games. So most of what is missing to the M3 gate
+   is lost to the run's rally times and the decoder.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 
@@ -881,8 +904,9 @@ hit, and no event after the deciding one is kept. The rally keeps the rallies st
 The labelling rule ends a rally at the deciding event, but v0 guesses that event badly. Moving
 the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
 (#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
-null. Without a camera bounces have no `court_xy` or `in`, and the end reason is null. v0 never
-writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder interface.
+null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
+v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder
+interface.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each
@@ -986,14 +1010,16 @@ requires that no opponent returned the ball, and a serve into an area the camera
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
 phones, with a section per game, a card per player and inline SVG landing maps. The file holds
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
-reason in plain words, and never its value. When a count can't ship for one player because rallies
-were left out of it, the report hides it for all 4 players of that game, because the gap could
-show which team won. Percentages and depths show shares to the nearest 10% and
-never how many shots they count, because a team's serve total can show which team lost. Serve
-faults stay in `stats.json` and off the page, because with serve in % they give that total. The
-landing map shades court zones by their share of the player's serves, and of their returns, and
-draws a mark only for an out error, and only when the table shows the out error count. K12 has
-what the rounding still gives away. The report shows no score and no rule deviations.
+reason in plain words, and never its value. The report also hides winners, the return stats and the
+map's returns for everyone until they are accurate enough (`docs/STATS.md`, Held back from the
+report). When a count can't ship for one player because rallies were left out of it, the report
+hides it for all 4 players of that game, because the gap could show which team won. Percentages and
+depths show shares to the nearest 10% and never how many shots they count, because a team's serve
+total can show which team lost. Serve faults stay in `stats.json` and off the page, because with
+serve in % they give that total. The landing map shades court zones by their share of the player's
+serves, and of their returns, and draws a mark only for an out error, and only when the table shows
+the out error count. K12 has what the rounding still gives away. The report shows no score and no
+rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",

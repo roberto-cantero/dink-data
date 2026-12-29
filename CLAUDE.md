@@ -46,9 +46,9 @@ Rows marked _planned_ don't exist yet. If you couldn't run something, say so.
 | Make a 2-second clip folder for a CVAT ball task | `uv run dink ball clip <video_id> --start <frame> --split <split>` |
 | Convert a CVAT ball export to `ball_labels` | `uv run dink ball convert <clip_folder> <export.zip> --labeller <handle>` |
 | Train the ball tracker on the train clips, on a GPU pod (`docs/OPERATIONS.md`) | `uv run dink ball train --version v2` |
-| Run with another ball tracker or event spotter than the default, from `data/r2/models/` | `uv run dink run <video_id> --run-id <run_id> --ball-tracker v1 --spotter v1` |
+| Run with another ball tracker or event spotter than the default. Trained versions come from `data/r2/models/` | `uv run dink run <video_id> --run-id <run_id> --ball-tracker v1 --spotter v2` |
 | Build the design PDF to read it locally. Git ignores it and the `Design PDF` workflow builds it, so a PR never needs this | `make design-pdf` |
-| Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`; catalog, calibrations and the ball tracker's model in `data/r2`) | `uv run dink run <video_id> --run-id <run_id>` |
+| Run the built stages on a recording into `data/r2/runs/` (video and frames in `data/videos`; catalog, calibrations and the models of the ball tracker and event spotter in `data/r2`) | `uv run dink run <video_id> --run-id <run_id>` |
 | Accuracy eval on a local copy of the bucket in `data/r2`. Add `--r2` to read R2, which needs `uv run --env-file .env` | `uv run dink eval --run <run_id> --split dev` |
 | Before and after table of two scored runs, for an accuracy PR | `uv run dink eval --run <new> --against <old>` |
 | Agreement of two labellers on one video, for the events gate | `uv run dink eval agreement <video_id> --labellers <a> <b>` |
@@ -79,8 +79,9 @@ the other owner agrees in a comment on the ticket or the PR.
 - **Time.** Use frame timestamps. Never compute time as `frame / 30`, because PickleCam videos
   drop frames. A pre-commit check catches it.
 - **Court.** Positions are in feet (`docs/COURT.md`). The court mapping is only valid for
-  points on the floor, such as feet and bounces, never a ball in the air. No hardcoded pixel
-  thresholds.
+  points on the floor, such as feet and bounces, never a ball in the air. One exception: the
+  trained event spotter may read where the ball would be if it were on the floor, as a hint and
+  never as its place. No hardcoded pixel thresholds.
 - **Score.** Never show players the score or a number derived from it (final score, games
   won, points scored, rallies won, rule deviations). Players often mis-score, so nothing may
   depend on the score being right (ADR 0019). An internal score is weak evidence at most.

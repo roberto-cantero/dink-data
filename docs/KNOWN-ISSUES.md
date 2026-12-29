@@ -13,9 +13,9 @@ The prototype's problems are summarised in ADR 0001.
 | K3 | Data | Two people running `dink ingest` at the same time can lose catalog and id-map rows | Medium | Fixed (#86) |
 | K4 | Studio | One labeller saving on two Macs while R2 is down can leave a version that never uploads | Low | Open |
 | K5 | Court | About 1 in 20 low down-the-line fits with points on every court line takes 5 to 10 s | Low | Open |
-| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 50% within 0.5 s (17 tuning cameras, #263) | High | Open |
+| K6 | Players | With serve times from the ball, the serve detector puts 87% of gold serves within 3 s but only 61% within 0.5 s (17 tuning cameras, #304) | High | Open |
 | K7 | Players | A missed first serve can leave the two partners of a team swapped | High | Open |
-| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 16% of 853 gold rallies on dev have both ends within 0.5 s | Medium | Open |
+| K8 | Players | Serve-rule rally ends run about 20 s past the gold end, and with the ball rule only 22% of 775 gold rallies on the tuning cameras have both ends within 0.5 s (#304) | Medium | Open |
 | K9 | Court | The lens model can't fit one camera, so its near baseline is off by up to about 30 px | Low | Open |
 | K10 | Stats | A game with no detected events ships error counts, and sometimes winners, as 0 | High | Fixed (#177) |
 | K11 | Stats | Counts by unknown hitters show which team won in `stats.json`, though not in the report | Low | Open |
@@ -23,12 +23,15 @@ The prototype's problems are summarised in ADR 0001.
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The tracker misses the ball at many hits, and can take a head for the ball | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
-| K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
+| K16 | Events | The decoder leaves many end reasons null. The rule spotter, which read a bounce just in front of a player as a hit, is deleted (#284) | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
-| K18 | Eval | Gold serve times are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
+| K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
-| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio fixed, saved labels open |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
+| K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
+| K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
+| K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -194,13 +197,34 @@ The prototype's problems are summarised in ADR 0001.
   89.9% near and from 95.8% to 93.2% far. Without names both stay where they were, and Marti
   accepted more unknown servers: 31.3% to 39.2% near and 10.5% to 16.2% far. With corners cut the
   near share is 45.4%, over the 40% ceiling, and with all corners in frame it is 27.6% near and
-  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%.
+  25.2% far, over the 20% and 25% ceilings. Near was already over at 21.5%. #264 brought all four
+  back under their ceilings (K7).
 - What #263 leaves: 98 of the 775 gold serves are still missed. A game's first and last serves are
   never added, because the ball only fills gaps between found serves. The false serves it adds are
   balls sent over the net between rallies. Asking for more play after the trip removes some of
   them, but loses more right winners than it saves. A low camera's sight lines can't tell a low
   ball in mid-court from one at the baseline, so there some trips start further in than they read.
   Such a trip can add a false serve or mark a right winner as doubtful.
+- Timing on the corrected labels (#304): the shares within 0.5 s above were measured on labels that
+  were late (K20), and so were the tuned times. On the 17 tuning cameras with corrected labels, the
+  serve now goes 0.7 s before the ball's last sighting near the server, not 0.3 s (`HIT_LEAD_S`).
+  With each camera left out in turn, serves found within 0.5 s went from 388 to 467 of 775 (50.1% to
+  60.3%): 47.2% to 55.1% on low cameras, 46.5% to 60.9% on high ones and 66.4% to 74.4% on diagonal
+  ones. Within 3 s it stayed at 87%. `SERVE_LEAD_S` kept 2.25 s on all 17 picks.
+- Not used (#265): dropping false serves by a second sign. On the 17 tuning cameras with corrected
+  labels, after #263, #264 and #304, 143 of the 818 serves in gold games are false, 120 from
+  formations and 23 from the ball. Removing all of them would take settled winners from 391 to 404 of
+  548. No ball crossing the net near a formation is a weak sign: the strictest test marks 82 false
+  serves and 90 real ones. Tests that also asked for a short ball path, or for the same formation
+  again next, were tried with each camera left out in turn. Serves correct went from 82.5% to 84.0%,
+  but serves found went from 675 to 669 of 775 and settled winners from 391 to 386, with high cameras
+  losing 2.2 points. So the rules stay as they were.
+- Two rules for a later try (#265). Of two formations less than 7 s apart, keep the one the ball
+  crosses the net after, where today the later one always stays. Left out, settled winners go from
+  391 to 396 and serves found from 675 to 679, but it removes almost no false serves. Together with
+  dropping a formation that has no crossing and comes again with the same half and side, settled
+  winners reach 399 and serves correct 84.2%. That pair was chosen after seeing the results, so it
+  needs new cameras to check it. Both gains are small enough to be chance.
 
 ## K7 · A false or missed first serve swaps ids
 
@@ -218,7 +242,7 @@ The prototype's problems are summarised in ADR 0001.
 - #189: the eval now pairs run ids with gold people per game before scoring partner identity,
   so a swap that lasts a whole game, as here, no longer counts as an error. Each person keeps
   their own photo, stats and reel. A switch in the middle of a game still counts. A server
-  whose colours fit their partner's profile better than their own is now unknown
+  whose colours fit their partner's profile better than their own became unknown
   (`serve.conf` below 0.5) instead of named wrong. On 23 dev videos, with 573 detected serves
   paired with gold serves within 3 s, named servers are right at 120 of 120 far and 107 of
   111 near serves with all four corners in frame, and at 118 of 126 far and 123 of 125 near
@@ -227,9 +251,19 @@ The prototype's problems are summarised in ADR 0001.
 - #201: a run can still name the two teams the other way round for a whole recording. The eval now
   allows one team swap per recording in the serve-state, rally-winner, hitter, stat and coverage
   rows. Swapped partners still count as wrong there.
-- What is left: the far team on cameras that cut the corners is at 93.7%, below the 95%
-  target, with 8 errors in 3 games. Serve times are off by up to a few seconds (K6), and with
-  a 1.5 s pairing the same cell is at 89 of 90, so part of it is the pairing.
+- After #189 the far team on cameras that cut the corners was at 93.7%, below the 95%
+  target, with 8 errors in 3 games. Serve times were off by up to a few seconds (K6), and with
+  a 1.5 s pairing the same cell was at 89 of 90, so part of it was the pairing.
+- #264: `players/server_names.py` names the servers of a game together, from the colours of every
+  serve (DESIGN 6.6 step 6). On the 17 tuning cameras and the start times corrected on 28 December
+  2026, with each camera left out in turn, unknown servers went from 36.1% to 20.3% near and from
+  15.9% to 7.2% far. Named servers are right at 251 of 263 near (94.8% to 95.4%) and 308 of 320
+  far (95.9% to 96.2%). With all corners in frame 16.4% near and 7.6% far are unknown, and with
+  corners cut 22.4% and 7.1%, all under the ceilings.
+- What is left after #264: most unknown servers on those cameras are serves that only the ball
+  shows, 36 of the 64 near ones and 22 of the 24 far ones. Of the 26 wrong names, 17 are at serves
+  with a wrong team or side. Low cameras have the most of both: 25.7% of their near servers are
+  unknown, and named ones are right at 92.7% of 110.
 - On test (#224) that same pair is the only one that passes, at 99.0% of 313 serves. With the
   corners cut, near servers are right at 92.3% of 195. With all corners in frame, near servers are
   right at 92.7% of 165 and far ones at 90.6% of 202. Those three get no serve stats until a later
@@ -331,6 +365,47 @@ The prototype's problems are summarised in ADR 0001.
   them. On the 3 tuning games with full-event gold, which aren't the 3 low games of #242, 17 of 385
   gold hits and 30 of 288 gold bounces come after it, in 21 of 95 rallies. 17 more gold rallies
   weren't counted, because they overlap no run rally or several.
+- Timing on the corrected labels (#304): the counts of early ends above were measured on late labels
+  (K20), which made ends look earlier than they are. On corrected labels, of the 676 gold rallies on
+  the 17 tuning cameras whose serve is found, 91 (13.5%) end over 0.5 s early and 339 (50.1%) over
+  0.5 s late. `BALL_GAP_S`, `REST_S` and `REST_LAG_S` were tried again and kept their values. A rest
+  of 1.6 s with a lag of 0.2 s would put 291 of 775 ends within 0.5 s instead of 246, but it cuts
+  whole clips from 92.8% to 90.1%. With the new `HIT_LEAD_S`, both ends are within 0.5 s for 171 of
+  775 rallies (22.1%), up from 143 (18.5%).
+- Two fixes for reels on low cameras (#257) were tried and left out. On the 10 low tuning games and
+  the corrected labels, 203 of 231 clips (87.9%) hold the whole rally. The 28 others come from 11
+  rallies. The rest rule causes 10 of them, a false serve formation that cuts the rally 6, the ball
+  gap 5, a missed next serve that joins two rallies 4, and a clip that starts too late 3. Settings
+  were picked with each of the 17 cameras left out in turn, and reels were picked again each time.
+- Going on after a ball gap (#311): a gap over 1.5 s didn't end the rally when the ball was seen
+  again within 2 to 3 s and then crossed the net within 0.5 to 2 s, 20 settings in all. On all 17
+  cameras the best one, 2.25 s and 1.5 s, saves both rallies that the gap cut. Left out, the pick
+  changes with the camera and low cameras lose.
+- Longer clips after a rest (#312): a clip whose rally the rest rule ended ran 0.25 to 1.5 s longer.
+  On all 17 cameras the best setting, 1.25 s, leaves no low clip that a rest cuts short. But longer
+  clips fill the 90 s of a reel sooner, so whole clips drop out and others come in. Left out, low and
+  high cameras lose.
+
+  | 17 tuning cameras | Today | Ball gap, left out | Longer clips, left out |
+  |---|---|---|---|
+  | Clips with the whole rally, low | 203 of 231 (87.9%) | 197 of 230 (85.7%) | 190 of 217 (87.6%) |
+  | The same, high | 171 of 175 (97.7%) | 171 of 175 (97.7%) | 163 of 170 (95.9%) |
+  | The same, diagonal | 122 of 123 (99.2%) | 119 of 120 (99.2%) | 111 of 112 (99.1%) |
+  | The same, all | 496 of 529 (93.8%) | 487 of 525 (92.8%) | 464 of 499 (93.0%) |
+
+  | Today to left out | Low | High | Diagonal | All |
+  |---|---|---|---|---|
+  | Ball gap (#311): rallies ending over 0.5 s early | 50 to 46 of 315 | 29 to 28 of 245 | 12 to 10 of 115 | 91 to 84 of 675 |
+  | Ball gap: settled winners right, no change | 174 of 267 | 146 of 188 | 71 of 93 | 391 of 548 |
+  | Ball gap: median dead time in a clip | 4.4 to 4.6 s | 4.6 to 4.7 s | 4.5 to 4.8 s | 4.5 to 4.7 s |
+  | Longer clips (#312): median dead time in a clip | 4.4 to 5.3 s | 4.6 to 4.9 s | 4.5 to 5.4 s | 4.5 to 5.3 s |
+  | Longer clips: mean clips in a reel | 6.7 to 6.5 | 6.3 to 6.1 | 6.2 to 5.6 | 6.5 to 6.2 |
+  | Longer clips: mean seconds in a reel | 81.5 to 82.1 | 86.8 to 87.6 | 85.0 to 84.6 | 83.8 to 84.2 |
+
+- A check made after seeing that result (#312): with today's clips kept and only made longer, low
+  cameras reach 208 of 231 (90.0%) left out and the other setups stay the same. The median dead time
+  is then 5.6 s and the longest reel 97.4 s, over the 90 s of DESIGN 3.3. The 5 clips gained come
+  from 2 games.
 - On test (#224), 78.4% of 916 clips hold the whole rally (95% interval 69.4% to 86.2%): 81.6% on low
   cameras, 70.1% on high ones and 81.9% on diagonal ones. Each setup's whole interval is below 95%.
   Serves within 3 s of gold are also rarer than on dev, 73.8% against 82.4% (K6).
@@ -470,34 +545,35 @@ The prototype's problems are summarised in ADR 0001.
   keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
   first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
-## K16 · The rule decoder confuses a bounce in front of a player with a hit
+## K16 · The decoder leaves many end reasons null
 
-- Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
-- What: the spotter sees only the picture. A ball that bounces just in front of a player, along
-  the camera's line of sight, passes the player's wrist in the picture, and a hit from a player
-  near the camera also pushes the ball up the picture as a bounce does. In the synthetic tests a
-  far player standing over a serve's second bounce turned that bounce into a return. The grammar
-  catches it after the serve and the return, which must bounce, but not later in the rally.
-  The decoder writes an end reason only when the ball shows it: a net touch, a bounce on the
-  hitter's half, an out bounce or a second bounce, each needing a camera. A ball lost after the
-  last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end null
-  are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
+- Where: `src/dinkdata/events/decode.py`
+- What: the decoder writes an end reason only when the ball shows it: a net touch, a bounce on the
+  hitter's half, an out bounce or a second bounce. All but the net touch need a camera. A ball lost
+  after the last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end
+  null are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
   ships for no one (K10). Without players.parquet each team's half comes from where the serve
   landed, as the stats read it, so a serve that bounces on the server's own side can't be told
   from one on the receivers' half.
-- Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
+- What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
+  player, along the camera's line of sight, it passed the player's wrist in the picture, and the
+  rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor
+  too. On 3 dev games, inside the labelled rally times, the rules found hits with a precision of
+  0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829 (#283). The rules are
+  deleted (#284).
+- Fix: in M3, Viterbi for the decoder. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Three more limits of v0, to follow up after #156:
+Three more limits of the spotter and the greedy decoder, v0, to follow up after #156:
 
-- Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
-  lands at frame 34, where the run with players finds it at frame 27.
+- Without players.parquet the trained spotter misses the serve on the synthetic rallies, so the
+  decoder puts one at the rally's start with a `conf` of 0.1.
 - A drop serve bounces near the server's wrist before the serve. That bounce may be taken as the
   serve and the real serve as the return. No test covers it.
-- v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
-  the two dev games no stat ships, because more than 15% of rallies are left out of each count
-  (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
+- v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. With the
+  rule spotter no stat shipped on two dev games, because more than 15% of rallies were left out of
+  each count (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
 
 ## K17 · The nightly backup fails on unchanged files
 
@@ -527,6 +603,8 @@ Three more limits of v0, to follow up after #156:
 - Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
   40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
   game is on a held-out camera, so it wasn't opened.
+- What is left: the tuning games and the test games are right since 28 December 2026. The held-out
+  dev games aren't corrected (K20).
 
 ## K19 · A gold rally can reopen as reviewed without a winner
 
@@ -559,22 +637,39 @@ Three more limits of v0, to follow up after #156:
   more than 0.5 s early on the 775 tuning rallies go from 24.0% to 12.8%. Serves found within 0.5 s
   stay at 45.9%, but go from 42.4% to 62.4% on diagonal cameras and from 48.3% to 41.7% on high
   ones. Serves found within 3 s and winner accuracy move by 0.3 points or less. The timing constants
-  were tuned on late gold, so they need another look on the corrected tuning gold
-  (#304).
+  were tuned on late gold. #304 tried them again on the corrected tuning gold and changed one,
+  `HIT_LEAD_S` (K6, K8).
 - Fix: the session now sends the video's first timestamp, and the pages read and set the time through
   `VideoClock` (`static/clock.js`), which adds or subtracts it. The reel page does the same.
 - Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked
   by hand have a new version with the first timestamp taken off. The other 3 of those test games
   start at 0. The old versions are kept.
-- What is left: the 13 test games that started from Claude's drafts keep their times, because they
-  failed the agreed check, and 111 of their 892 marks are probably still late (`docs/EVAL.md`,
-  Gates). The 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks late by
-  the first timestamp. Don't edit such a file by hand before it is corrected, because one version
-  would then mix both clocks. Rally mode warns about this when it opens a saved file of a video that
-  starts late. A label file doesn't say which clock made it, so list the files to correct before
-  anyone labels with the fixed studio. The note on time at the top of
+- Set again on 28 December 2026 (#302): the 13 test games that started from Claude's drafts failed
+  the agreed check, so Marti set every time in them again in the fixed studio (`docs/EVAL.md`,
+  Gates). The old versions are kept.
+- What is left: the 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks
+  late by the first timestamp. Don't edit such a file by hand before it is corrected, because one
+  version would then mix both clocks. Rally mode warns about this when it opens a saved file of a
+  video that starts late. A label file doesn't say which clock made it, so list the files to correct
+  before anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
+
+## K21 · The trained spotter can find a hit just before the serve
+
+- Where: `src/dinkdata/events/train.py`, `_mark`
+- What: a labelled rally starts at the serve, and training takes no frame outside a rally as "nothing"
+  (#276). So nothing teaches the frames just before a serve, and a run's rally often starts earlier.
+  On 24 made-up rallies that start 10 frames early, a spotter of the ball's motion alone found a
+  false hit before every serve. With all the inputs of #282 it found none. Trained on
+  poorer rallies, where only two players hit, it still found one 5 frames before a serve. A server
+  who holds the ball has a wrist beside it, so real games could be worse. The decoder takes the first
+  likely hit as the serve.
+- Fix: fixed in #291. Robby decided that the 10 frames before a labelled serve teach "nothing", which
+  changes a rule of #276. It removed all 24 on the made-up rallies. The bounce of a drop serve can be
+  among those frames, and finding it would be wrong too, because it isn't an event of the rally.
+  `dink events compare` counts what is found in those 10 frames as false. Real games will show
+  whether 10 is enough, because a server can hold the ball for longer.
 
 ## K22 · A serve or return that failed doesn't always count as not in
 
@@ -595,6 +690,36 @@ Three more limits of v0, to follow up after #156:
   would fix both for labels, where neither happens on dev. The rule decoder gives that end reason
   far too often (K16), so on 27 dev games the run's serves in would go from 25 of 59 to 17 of 77.
   On the 4 with event gold, 117 of 140 were in. Fix it once end reasons can be trusted.
+
+## K23 · The pose model runs on the CPU on GPU pods
+
+- Where: `RTMPose._load` in `src/dinkdata/players/models.py`, and `onnxruntime` in `pyproject.toml`
+- What: the code asks for `CUDAExecutionProvider`, but the project installs the CPU build of
+  onnxruntime. On a pod it offers only `AzureExecutionProvider` and `CPUExecutionProvider`, so the
+  pose model runs on the CPU without a warning, and the GPU is idle most of the time. `run.json` still
+  records the whole players stage as `cuda`, so the GPU time rows of `dink eval` count this time.
+- What else: onnxruntime picks its thread count from the host's cores, not the pod's share. On an RTX
+  A4000 pod with 6.8 cores on an 80-core host, one picture of 6 people took about 330 ms, and about
+  110 ms with 7 threads (#277, commit `69f20d2`).
+- How slow: a camera with 10 to 17 people near the court took about 0.3 s a picture or more, against
+  about 0.15 s with 4 people. The players stage of that 22-minute recording took 72 minutes with 8
+  threads. Check that a long, crowded game fits in the pod's 4-hour timer.
+- Fix: none yet. #300 has the options: set the thread count from the pod's CPU share, install the GPU
+  build of onnxruntime, or both. `OMP_NUM_THREADS` and `taskset` don't help. In #277 a launcher
+  outside the repo set `intra_op_num_threads`, and that did.
+
+## K24 · The run can name the server's partner as the server
+
+- Where: `split_server` in `src/dinkdata/players/serve_check.py`
+- What: it takes the serving partner who stands farther out on the serving side. A team that stacks
+  has both partners on that side, and the one farther out can be the partner. On the high game of
+  the silver set, 5 of the 12 servers the run named in the 14 labelled rallies are wrong, with a
+  `conf` from 0.72 to 1.0. In each of the 5 the team is right and the partners are swapped. The
+  other three silver games have none wrong in 30.
+- What it touches: serve stats by player. It also swapped two players in the first real table of
+  #282, because training matched names by who serves. Training now matches the hitter of each hit
+  by the wrist nearest the ball (#283), so it no longer reads the servers.
+- Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
 
 ## Entry format
 

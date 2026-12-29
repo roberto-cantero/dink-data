@@ -202,7 +202,8 @@ _Avoid_: event log, match log
 A number for one player or team in one game, such as serve in %.
 
 **Shipped**:
-A stat that passed its confidence checks and appears in the report.
+A stat that passed its confidence checks. It appears in the report unless the report holds it back
+(`docs/STATS.md`, Held back from the report).
 _Avoid_: published
 
 **Coverage**:
