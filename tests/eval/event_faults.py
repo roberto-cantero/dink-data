@@ -2,8 +2,8 @@
 
 Each video's gold is one game of two rallies: 6 hits, 4 bounces and 2 net events. The run of V1
 misses a hit, has one hit 3 frames late and one wrong hitter, moves a bounce 2 ft and flags it
-as a close call, calls another bounce out, and finds a second game of 6 events that gold
-doesn't cover. The run of V2 only moves a bounce 1 ft.
+as a close call, calls another bounce out, gives one rally a wrong end reason, and finds a second
+game of 6 events that gold doesn't cover. The run of V2 only moves a bounce 1 ft.
 
 V1 also has a third game, where gold has one rally that nobody has labelled. The run finds its 6
 events, and no row counts them.
@@ -32,6 +32,8 @@ def add_event_faults(bucket: Bucket) -> None:
     }
     three_games = game_log([RALLY, RALLY], [RALLY], [RALLY])
     run_v1 = edited(three_games, called | v1, drop=["e1"])
+    second = run_v1.games[0].rallies[1]
+    run_v1.games[0].rallies[1] = second.model_copy(update={"end_reason": "net"})
     run_v2 = edited(truth, called | {"e2": {"court_xy": [5, 9], "in": True}})
     gold = reviewed(studio_gold(truth, CameraCalibration.model_validate(example("camera"))))
     unlabelled = three_games.games[2]
@@ -65,6 +67,8 @@ EVENT_TABLE = """\
 | events | net_recall | 1 (1 to 1), n=4 | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |
 | events | net_f1 | 1 (1 to 1), n=4 | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |
 | events | outside_gold_games | 6 (0 to 12), n=2 | 6 (6 to 6), n=1 | 0 (0 to 0), n=1 |
+| events | end_reason_given | 1 (1 to 1), n=4 | 1 (1 to 1), n=2 | 1 (1 to 1), n=2 |
+| events | end_reason_accuracy | 0.75 (0.5 to 1), n=4 | 0.5 (0.5 to 0.5), n=2 | 1 (1 to 1), n=2 |
 | attribution | hitter_accuracy | 0.9 (0.75 to 1), n=10 \
 | 0.75 (0.75 to 0.75), n=4 | 1 (1 to 1), n=6 |
 | bounces | position_error_ft | 0.375 (0.25 to 0.5), n=8 | 0.5 (0.5 to 0.5), n=4 \
@@ -83,6 +87,8 @@ _VALUES: list[tuple[str, str, tuple[float, float, float], float, float, int, int
         for metric in ("precision", "recall", "f1")
     ),
     ("events", "outside_gold_games", (6, 0, 12), 6, 0, 1, 1),
+    ("events", "end_reason_given", (1, 1, 1), 1, 1, 2, 2),
+    ("events", "end_reason_accuracy", (3 / 4, 1 / 2, 1), 1 / 2, 1, 2, 2),
     ("attribution", "hitter_accuracy", (9 / 10, 3 / 4, 1), 3 / 4, 1, 4, 6),
     ("bounces", "position_error_ft", (3 / 8, 1 / 4, 1 / 2), 1 / 2, 1 / 4, 4, 4),
     ("bounces", "in_out_accuracy", (7 / 8, 3 / 4, 1), 3 / 4, 1, 4, 4),
