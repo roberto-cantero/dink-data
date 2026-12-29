@@ -1010,14 +1010,16 @@ requires that no opponent returned the ball, and a serve into an area the camera
 left out. The report is one static HTML file built from a Jinja2 template, laid out for
 phones, with a section per game, a card per player and inline SVG landing maps. The file holds
 the player photos, so it opens anywhere. A stat that didn't ship shows "Not measured" and its
-reason in plain words, and never its value. When a count can't ship for one player because rallies
-were left out of it, the report hides it for all 4 players of that game, because the gap could
-show which team won. Percentages and depths show shares to the nearest 10% and
-never how many shots they count, because a team's serve total can show which team lost. Serve
-faults stay in `stats.json` and off the page, because with serve in % they give that total. The
-landing map shades court zones by their share of the player's serves, and of their returns, and
-draws a mark only for an out error, and only when the table shows the out error count. K12 has
-what the rounding still gives away. The report shows no score and no rule deviations.
+reason in plain words, and never its value. The report also hides winners, the return stats and the
+map's returns for everyone until they are accurate enough (`docs/STATS.md`, Held back from the
+report). When a count can't ship for one player because rallies were left out of it, the report
+hides it for all 4 players of that game, because the gap could show which team won. Percentages and
+depths show shares to the nearest 10% and never how many shots they count, because a team's serve
+total can show which team lost. Serve faults stay in `stats.json` and off the page, because with
+serve in % they give that total. The landing map shades court zones by their share of the player's
+serves, and of their returns, and draws a mark only for an out error, and only when the table shows
+the out error count. K12 has what the rounding still gives away. The report shows no score and no
+rule deviations.
 
 ```json
 {"video_id": "v_9c1e…", "game_id": "g1",
