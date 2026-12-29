@@ -753,7 +753,8 @@ Three more limits of the spotter and the greedy decoder, v0, to follow up after 
   labeller changes a value to one that another version has and saves before the rally is reviewed,
   they have to accept it again.
 - What is left: the file doesn't say whose rally gold it was built on. So a saved file reopened on
-  another labeller's rally gold, with `--rallies-from`, is compared only with that labeller's.
+  another labeller's rally gold, with `--rallies-from`, is compared only with that labeller's. And a
+  rally the labeller moved more than 2 s away from an old version isn't compared with that version.
 
 ## Entry format
 

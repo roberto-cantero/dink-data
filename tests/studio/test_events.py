@@ -504,6 +504,35 @@ def test_a_rally_is_compared_with_the_same_rally_in_a_renumbered_rally_gold(basi
     assert back.rallies[1].confirmed == ["start", "end"]
 
 
+def test_a_rally_split_in_rally_gold_isnt_accepted_on_any_reopening():
+    """The labeller moved the start and end of one long rally to its second half and left the
+    winner. Rally gold then splits it, and both halves come from the same old rally."""
+    whole = {"t": 0.2, "end_t": 1.5, "server": "p1", "side": "right", "winner": "A"}
+    second = {"t": 1.05, "end_t": 1.5, "server": "p1", "side": "left", "winner": "B"}
+    game = {"start_t": 0.1, "end_t": 1.85, "finished": False, "target": 11}
+    old, newer = (
+        Basis(
+            rally.to_labels(
+                rally.Marks.model_validate({"games": [game], "rallies": rallies}),
+                VIDEO_ID,
+                "marti",
+            ),
+            FOOTAGE,
+        )
+        for rallies in ([whole], [whole | {"end_t": 0.95}, second])
+    )
+    marks = settled(old)
+    marks.rallies[0].start_frame, marks.rallies[0].end_frame = nearest(1.0), nearest(1.6)
+    marks.rallies[0].confirmed = ["start", "end"]
+    saved = events.to_log(marks, old, CROPS)
+
+    for _ in range(2):
+        back = events.merge(newer, saved, gold_versions=[old, newer])
+        assert (back.rallies[1].winner, back.rallies[1].confirmed) == ("A", ["start", "end"])
+        saved = events.to_log(back, newer, CROPS)
+        assert [r.reviewed for r in saved.games[0].rallies] == [False, False]
+
+
 def test_a_reviewed_replay_that_stops_being_one_needs_a_winner():
     """A replay has no winner, so nobody has picked one yet."""
     replay = Basis(gold(winner=None, replay=True), FOOTAGE)
