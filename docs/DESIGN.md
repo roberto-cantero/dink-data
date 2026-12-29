@@ -920,10 +920,10 @@ It is built (#324) in `dinkdata.events.viterbi` and off by default. `dink run --
 uses it. Its settings are hand-set first guesses until #325 picks them on silver and compares both
 decoders on dev. It adds a missing serve, a missing hit, and the missing bounce of a serve or a
 return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is
-less than 60% likely stays null, and then the ball names no winner. It never writes `fault` or
-`unexplained`: a ball that hits a player, a replay and players who stop on a wrong call all end
-null. It doesn't tell a kitchen volley from another volley. `read_rally` offers the ball's winner
-with its confidence, and nothing writes it before #272.
+less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
+never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
+wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
+the ball's winner with its confidence, and nothing writes it before #272.
 
 The output is a clean event list, the end reason, and the winner implied by the ball with its
 confidence. This stage doesn't choose between that winner and the serves' winner. It calls

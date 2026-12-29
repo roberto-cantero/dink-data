@@ -13,7 +13,7 @@ from dinkdata.contracts.game_log import Rally
 from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import INSERTED_CONF, Scene
 from dinkdata.events.view import CourtView
-from dinkdata.events.viterbi import decode_viterbi, read_rally
+from dinkdata.events.viterbi import WEIGHTS, decode_viterbi, read_rally
 from tests.events.test_decode import END, SIZE, START, TIMES, at, bounce, hit, rally, scene
 
 SERVE = hit(35, 1, (14, 44))
@@ -181,6 +181,28 @@ def test_an_end_on_the_line_has_no_reason_and_no_winner():
 
     assert reading.rally.events[-1].frame == 145
     assert reading.rally.end_reason is None and reading.winner is None
+
+
+def test_a_sure_end_with_either_team_hitting_last_names_no_winner():
+    """The ball surely ends in the net, but the shot before may be the added return or p1's, and
+    nobody was seen at the ball."""
+    unclear = replace(hit(140, 1, (10, 22)), hitter=None, p_hit=0.4)
+    winners = []
+    for p_hit in np.linspace(0.15, 0.9, 16):
+        last = replace(unclear, p_hit=float(p_hit))
+        winners.append(read_rally(rally(), [*OPENING, last, net(155, 0.95)], scene()).winner)
+
+    assert None in winners, "somewhere between, neither team is likely enough"
+    assert all(won.conf >= WEIGHTS.sure for won in winners if won is not None)
+
+
+def test_no_hit_is_added_where_nobody_had_time_for_one():
+    """The serve was before the rally's start. Its bounce and a false one are 4 frames apart, and
+    the false one is on the servers' half, as a return's would be."""
+    false = replace(bounce(69, (8, 36)), p_bounce=0.95)
+    decoded = decode_viterbi(late(50), [bounce(65, (6, 8)), false], scene())
+
+    assert [e.shot_index for e in decoded.events if isinstance(e, Hit)] == [1]
 
 
 def test_a_later_event_shows_that_a_weak_one_was_wrong():

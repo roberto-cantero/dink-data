@@ -21,7 +21,8 @@ rare, for an event the spotter missed and for where a rally stops. Nothing here 
   are tried and the bounces decide.
 
 Beside the best way, the same pass adds up every way. That gives how likely each end reason and each
-winner is. An end reason below `Weights.sure` stays null, and then the ball names no winner.
+winner is. An end reason below `Weights.sure` stays null, and the ball names a winner only when
+both are sure.
 `read_rally` returns the ball's winner for `pick_winner` to weigh (#272), and nothing writes it yet.
 """
 
@@ -133,7 +134,7 @@ class Reading:
     rally: Rally
     """The rally with its events and end reason. Its winner is still the serves'."""
     winner: BallWinner | None
-    """None when it isn't sure how the rally ended."""
+    """None when it isn't sure how the rally ended, or who hit last."""
 
 
 Phase = Literal["before", "air", "net", "in", "unplaced", "dead"]
@@ -202,7 +203,8 @@ def read_rally(
     if reason is not None:
         team = _winner(rally, place)
         won = _share(ways, lambda p: p.reason is not None and _winner(rally, p) == team)
-        winner = BallWinner(team, won)
+        if won >= weights.sure:
+            winner = BallWinner(team, won)
 
     placed = _place(rally, _events(rally, way.last, scene), scene)
     done = placed.model_copy(update={"end_reason": reason}).model_dump(by_alias=True)
@@ -317,7 +319,8 @@ def _moves(
             yield _Move(replace(now, phase="air", shot=1), cost, ("hit",))
         return
 
-    gap = c.t - place.t if place.served or place.shot > 1 else math.inf
+    added_serve = not place.served and place.shot == 1 and place.phase == "air"
+    gap = math.inf if added_serve else c.t - place.t
     if c.p_hit >= w.least:
         for before, shot, cost in _before_hit(place, gap, w):
             hit = _take(c.p_hit, w) + _by(c, rally, _next(shot), w)
