@@ -20,6 +20,19 @@ from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
 
 ROOT = Path(__file__).parents[2]
+HELD_BACK = build.NOT_ACCURATE_YET
+
+
+@pytest.fixture(autouse=True)
+def nothing_held_back(monkeypatch):
+    """The page as it will be once every stat is accurate enough to show. Most tests check that."""
+    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset())
+
+
+@pytest.fixture
+def held_back(monkeypatch, nothing_held_back):
+    """The page as players get it now."""
+    monkeypatch.setattr(build, "NOT_ACCURATE_YET", HELD_BACK)
 
 
 def quiet(_: str) -> None:
@@ -89,55 +102,98 @@ def returns_and_an_out_error() -> EventLog:
     )  # fmt: skip
 
 
-def test_return_stats_are_held_back_for_all_4_players(tmp_path):
-    """On dev, 0 of 6 shipped return percentages and 1 of 6 return depths were right (#315)."""
-    log = returns_and_an_out_error()
+def every_stat() -> EventLog:
+    """Every stat ships in game 1, and none does in game 2, which has no events. In game 1, p1
+    serves 3 in, hits one shot out and one winner. p3 returns one in and nets one."""
+    serve = (hit("p1", 1), bounce(5, 3))
+    return game_log(
+        [
+            rally(*serve, hit("p3", 2), bounce(15, 41), hit("p1", 3), bounce(22, 8), end="out",
+                  winner="B"),
+            rally(*serve, hit("p3", 2), end="net"),
+            rally(*serve, end="double_bounce"),
+        ],
+        [rally()],
+    )  # fmt: skip
+
+
+def held_back_with(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset(names))
+
+
+@pytest.mark.usefixtures("held_back")
+def test_every_stat_is_held_back_for_all_4_players(tmp_path):
+    """No stat has met the shipping rules on test yet (#316, #319)."""
+    log = every_stat()
     stats = compute_stats(log, "r1")
-    shipped = {s.stat: s.value for s in stats.stats if s.subject == "p3" and s.shipped}
-    assert shipped["return_in_pct"] == 1
-    assert shipped["return_depth"] == Depth(deep=1, medium=0, short=0)
+    assert {s.stat for s in stats.stats if s.shipped} >= set(build.LABELS)
     page = tree(html_of(tmp_path, log, stats))
-    for player in (1, 2, 3, 4):
-        shown = table(card(page, player))
-        assert (shown["Returns in"], shown["Return depth"]) == (NOT_ACCURATE, NOT_ACCURATE)
+    for game in (1, 2):
+        for player in (1, 2, 3, 4):
+            mine = card(page, player, game)
+            assert table(mine) == dict.fromkeys(build.LABELS.values(), NOT_ACCURATE)
+            assert courts(mine) == {}
+    assert SCORE_WORDS.search(text(page)) is None
 
 
-def test_winners_are_held_back_for_all_4_players(tmp_path):
-    """On dev, 7 of 8 shipped counts were within 1, under the 90% target (#315)."""
-    log = game_log([rally(hit("p1", 1), bounce(5, 8), end="double_bounce")])
-    stats = compute_stats(log, "r1")
-    assert [s.value for s in stats.stats if s.stat == "winners" and s.shipped] == [1, 0, 0, 0]
-    page = tree(html_of(tmp_path, log, stats))
-    assert {table(card(page, n))["Winners"] for n in (1, 2, 3, 4)} == {NOT_ACCURATE}
-
-
-def test_the_map_leaves_returns_out_and_keeps_the_rest(tmp_path):
-    page = tree(html_of(tmp_path, returns_and_an_out_error()))
-    assert list(courts(card(page, 1))) == ["Serves", "Out errors"]
-    assert courts(card(page, 3)) == {}
-    assert table(card(page, 3))["Landing map"] == NOT_ACCURATE
-
-
-@pytest.fixture
-def nothing_held_back(monkeypatch):
-    """The page as it will be once every stat is accurate enough to show."""
-    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset())
-
-
-@pytest.mark.usefixtures("nothing_held_back")
-def test_return_stats_show_again_once_they_arent_held_back(tmp_path):
-    p3 = card(tree(html_of(tmp_path, returns_and_an_out_error())), 3)
-    assert table(p3)["Returns in"] == "100%"
+def test_every_stat_shows_again_once_none_is_held_back(tmp_path):
+    page = tree(html_of(tmp_path, every_stat()))
+    p1, p3 = card(page, 1), card(page, 3)
+    assert table(p1) == {
+        "Serves in": "100%",
+        "Serve depth": "100% deep, 0% medium, 0% short",
+        "Returns in": "Not measured We saw no return we could judge.",
+        "Return depth": "Not measured We saw no return we could judge.",
+        "Winners": "1",
+        "Net errors": "0",
+        "Out errors": "1",
+    }
+    assert list(courts(p1)) == ["Serves", "Out errors"]
+    # The return into the net counts as not in.
+    assert (table(p3)["Returns in"], table(p3)["Net errors"]) == ("50%", "1")
     assert table(p3)["Return depth"] == "100% deep, 0% medium, 0% short"
-    assert list(courts(p3)) == ["Returns"]
     assert shading(courts(p3)["Returns"]) == {(10, 39, 10, 5): "share4"}
 
 
-@pytest.mark.parametrize("held", ["return_in_pct", "return_depth"])
-def test_the_returns_court_waits_for_both_return_stats(tmp_path, monkeypatch, held):
-    """The court shades the returns that landed in and the ones that landed out."""
-    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset({held}))
-    assert courts(card(tree(html_of(tmp_path, returns_and_an_out_error())), 3)) == {}
+@pytest.mark.parametrize("name", sorted(HELD_BACK))
+def test_a_stat_is_held_back_or_shown_on_its_own(tmp_path, monkeypatch, name):
+    held_back_with(monkeypatch, name)
+    page = tree(html_of(tmp_path, every_stat()))
+    for player in (1, 2, 3, 4):
+        shown = table(card(page, player))
+        assert [label for label, cell in shown.items() if cell == NOT_ACCURATE and
+                label != "Landing map"] == [build.LABELS[name]]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "p1_courts", "p3_courts"),
+    [
+        ("serve_in_pct", ["Out errors"], ["Returns"]),
+        ("serve_depth", ["Out errors"], ["Returns"]),
+        ("return_in_pct", ["Serves", "Out errors"], []),
+        ("return_depth", ["Serves", "Out errors"], []),
+        ("out_errors", ["Serves"], ["Returns"]),
+        ("net_errors", ["Serves", "Out errors"], ["Returns"]),
+        ("winners", ["Serves", "Out errors"], ["Returns"]),
+    ],
+)
+def test_a_court_waits_for_every_stat_of_its_shots(
+    tmp_path, monkeypatch, name, p1_courts, p3_courts
+):
+    """The serve and return courts shade the shots that landed in and the ones that landed out."""
+    held_back_with(monkeypatch, name)
+    page = tree(html_of(tmp_path, every_stat()))
+    assert list(courts(card(page, 1))) == p1_courts
+    assert list(courts(card(page, 3))) == p3_courts
+    if not p3_courts:
+        assert table(card(page, 3))["Landing map"] == NOT_ACCURATE
+
+
+def test_the_rounding_note_shows_only_with_a_percentage(tmp_path, monkeypatch):
+    note = "Percentages are rounded to the nearest 10%."
+    assert note in text(tree(html_of(tmp_path, every_stat())))
+    held_back_with(monkeypatch, *(HELD_BACK - {"net_errors"}))  # a count, with no percentage
+    assert note not in text(tree(html_of(tmp_path, every_stat())))
 
 
 SCORE_WORDS = re.compile(
@@ -161,7 +217,6 @@ def stats_reasons() -> set[str]:
     return {name for cell in cells for name in re.findall(r"`(\w+)`", cell)}
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
     log = game_log([rally(winner=None)])  # no rally for the guard to hide a count for
     stats = compute_stats(log, "r1")
@@ -181,7 +236,6 @@ def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
     assert len(set(shown.values())) == len(reasons) + 1
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_a_stat_that_didnt_ship_shows_its_reason_and_never_its_value(tmp_path):
     """An unknown hitter's winners leave p1 with a count of 1 that doesn't ship."""
     winner = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
@@ -337,7 +391,6 @@ def rich_games(winner: Team) -> list[list[dict]]:
     return [[served] * 5 + [wide], [wide, served]]
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_the_page_has_no_score_or_anything_derived_from_it(tmp_path):
     """The words aren't there, and changing who won rallies changes nothing on the page."""
     ours = html_of(tmp_path, game_log(*rich_games("A")))
@@ -364,7 +417,6 @@ def net_by_nobody_known(winner: Team) -> dict:
     return rally(hit("p1", 1), bounce(5, 3), hit(None, 2), end="net", winner=winner)
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 @pytest.mark.parametrize("point", [no_hits, nobody_known, net_by_nobody_known])
 def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
     """The stats leave these rallies out for one team only (K10), and the page must not."""
@@ -436,7 +488,6 @@ def outnumbered_by_close_calls(winner: Team) -> list[dict]:
     return rallies
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_an_unknown_hitter_hides_a_count_even_when_another_reason_is_more_common(tmp_path):
     """A stat names only its most common reason, so the page can't go by it (K11)."""
     ours = tree(html_of(tmp_path, game_log(outnumbered_by_close_calls("A"))))
@@ -467,7 +518,6 @@ def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
     return more
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
     """Partners' serve counts add up to about the rallies their team served. Only the serving
     team scores, so a low total can show which team lost."""
@@ -486,7 +536,6 @@ def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path)
         assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
     """Whole percentages would show 87% with 54%, 31% and 15%, which only 13 of 15 gives for up to
     20 serves. Rounded to the nearest 10%, it looks the same as 6 of 7 (K12)."""
@@ -510,7 +559,6 @@ def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
     assert "Percentages are rounded to the nearest 10%." in text(tree(many))
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
     """The contract allows one, though `compute_stats` never makes it."""
     log = game_log([rally()])
@@ -523,7 +571,6 @@ def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
     assert shown["Return depth"] == "Not measured None of the returns we saw landed in."
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     won = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
     page = tree(html_of(tmp_path, game_log([no_hits("A")], [won])))
@@ -531,7 +578,6 @@ def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     assert table(card(page, 1, game=2))["Winners"] == "1"
 
 
-@pytest.mark.usefixtures("nothing_held_back")
 def test_a_game_with_no_events_doesnt_show_who_won(tmp_path):
     """Every run is like this until the events stage exists (K10)."""
     ours = html_of(tmp_path, game_log([rally(winner="A")] * 3))

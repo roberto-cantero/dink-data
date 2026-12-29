@@ -206,21 +206,25 @@ count's reason is the most common one among the game's rallies left out of that 
 
 ### Held back from the report
 
-The report hides these stats for all 4 players of every game, even when they ship, because they
-don't meet the shipping rules above yet. They show "Not measured" and "We can't measure this
-accurately enough yet."
+The report hides these stats for all 4 players of every game, even when they ship, because none has
+met the shipping rules above on test yet. That is every stat on the page. They show "Not measured"
+and "We can't measure this accurately enough yet."
 
 | Stat | On 3 dev games (#315) |
 |---|---|
+| Serve in %, serve depth, net errors and out errors | Never shipped, so nobody knows how accurate they are |
 | Return in % | 0 of 6 player-games within 1 of gold, mean error 4.33 |
 | Return depth | 1 of 6 player-games within 1 of gold, mean error 2.17 |
-| The landing map's returns | Drawn from the same returns, so hidden while either stat above is |
 | Winners | 7 of 8 player-games within 1 of gold (87.5%), no better than the median-count baseline |
+
+The landing map follows them. It draws the serves when both serve stats show, the returns when both
+return stats show, and the out errors when their count shows. While all three are hidden, the map
+shows the same message for everyone.
 
 - `stats.json` keeps the values, so `dink eval` still measures them.
 - The list is `NOT_ACCURATE_YET` in `src/dinkdata/report/build.py`. A stat comes off it in a PR
-  whose `dink eval` table shows that it meets those rules on test. Winners must also beat the
-  baseline.
+  whose `dink eval` table shows that it meets those rules on test. Winners, net errors and
+  out errors must also beat the baseline.
 
 ## Later stats
 

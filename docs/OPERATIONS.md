@@ -297,8 +297,7 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
   out of training (hit F1 0.850), but it missed the serve on made-up rallies.
 - On 3 dev games `v1` raised hit F1 from the rules' 0.273 to 0.516 and bounce F1 from 0.275 to
   0.542 (#283). That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats
-  to players. The report hides winners and the return stats itself (`docs/STATS.md`, Held back from
-  the report). It still shows the others when they ship.
+  to players. The report hides them all itself (`docs/STATS.md`, Held back from the report).
 
 ## The pod template
 

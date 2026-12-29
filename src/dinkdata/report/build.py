@@ -11,7 +11,7 @@ inside the file, so it opens anywhere.
 from base64 import b64encode
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -49,10 +49,27 @@ LABELS: dict[StatName, str] = {
 serve total (see `_row`).
 """
 
-NOT_ACCURATE_YET: frozenset[StatName] = frozenset({"return_in_pct", "return_depth", "winners"})
-"""Stats the page hides for every player, whatever stats.json says, because they missed the
-accuracy target on dev (#316). The map's Returns court shows only when neither return stat is here.
-docs/STATS.md says what takes a stat off this list."""
+NOT_ACCURATE_YET: frozenset[StatName] = frozenset(
+    {
+        "serve_in_pct",
+        "serve_depth",
+        "return_in_pct",
+        "return_depth",
+        "winners",
+        "net_errors",
+        "out_errors",
+    }
+)
+"""Stats the page hides for every player, whatever stats.json says, because they haven't met the
+shipping rules on test (#316, #319). docs/STATS.md says what takes a stat off this list."""
+
+COURT_STATS: dict[str, frozenset[StatName]] = {
+    "serve": frozenset({"serve_in_pct", "serve_depth"}),
+    "return": frozenset({"return_in_pct", "return_depth"}),
+    "out_error": frozenset({"out_errors"}),
+}
+"""The stats measured from the same shots as each court of the landing map. The page draws a court
+only when none of its stats is in `NOT_ACCURATE_YET`."""
 
 REASONS = {
     "no_rallies": "We found no rallies in this game.",
@@ -156,7 +173,7 @@ def render_report(
     images = {p: "data:image/jpeg;base64," + b64encode(b).decode() for p, b in photos.items()}
 
     held = _held_back(stats)
-    returns = NOT_ACCURATE_YET.isdisjoint({"return_in_pct", "return_depth"})
+    drawn = {kind for kind, names in COURT_STATS.items() if NOT_ACCURATE_YET.isdisjoint(names)}
 
     def card(game: Game, player: PlayerId, label: str) -> Card:
         try:
@@ -169,14 +186,17 @@ def render_report(
         }
         no_count = hidden["out_errors"] or mine["out_errors"].reason
         points = mine["landing_map"]
-        courts = _landing_map(points, returns=returns, out_errors=no_count is None)
+        courts = _landing_map(points, drawn if no_count is None else drawn - {"out_error"})
         if courts:
             del mine["landing_map"]
+        elif not drawn:  # the same for all 4 players, whether or not their map shipped
+            hidden["landing_map"] = "not_accurate_yet"
         elif points.shipped and isinstance(points.value, LandingMap):
-            # Its only bounces are the returns and out errors left out.
-            if points.value.return_:
+            # Its only bounces are on courts left out.
+            bounced = {kind for kind, found in _bounces(points.value).items() if found}
+            if bounced - drawn:
                 hidden["landing_map"] = "not_accurate_yet"
-            elif points.value.out_error:
+            elif bounced:
                 hidden["landing_map"] = no_count
         rows = [_row(s, hidden[name]) for name, s in mine.items()]
         return Card(label, images.get(player), rows, courts)
@@ -189,6 +209,9 @@ def render_report(
         )
         for number, game in enumerate(log.games, start=1)
     ]
+    percentages = any(
+        row.value and "%" in row.value for s in sections for c in s.cards for row in c.rows
+    )
     environment = Environment(
         loader=FileSystemLoader(Path(__file__).parent),
         autoescape=True,
@@ -198,7 +221,7 @@ def render_report(
     )
     recorded = None if recorded_on is None else f"{recorded_on.day} {recorded_on:%B %Y}"
     return environment.get_template(TEMPLATE).render(
-        games=sections, recorded_on=recorded, court=zones
+        games=sections, recorded_on=recorded, court=zones, percentages=percentages
     )
 
 
@@ -256,25 +279,27 @@ def _share(part: int, total: int) -> str:
     return f"{(20 * part + total) // (2 * total) * 10}%"
 
 
-def _landing_map(stat: Stat, *, returns: bool, out_errors: bool) -> list[CourtMap]:
-    """The player's landing map, a court for each kind of shot. Empty when it didn't ship or has
-    no points.
+def _bounces(points: LandingMap) -> dict[str, list[zones.Point]]:
+    """The map's bounces by the kind of court they go on."""
+    return {"serve": points.serve, "return": points.return_, "out_error": points.out_error}
+
+
+def _landing_map(stat: Stat, kinds: Set[str]) -> list[CourtMap]:
+    """The player's landing map, a court for each kind of shot in `kinds`. Empty when it didn't
+    ship or has no points on those courts.
 
     Serves and returns are shaded by share, because their marks could be counted (see `_row`).
-    `returns` says whether to draw the returns.
-    Out errors are marks, drawn only when the table shows their count, which `out_errors` says.
+    Out errors are marks, so the caller asks for them only when the table shows their count.
     """
     points = stat.value
     if not stat.shipped or not isinstance(points, LandingMap):
         return []
     courts = [
         CourtMap("serve", "Serves", _view_box([]), _shades(points.serve), []),
-        CourtMap(
-            "return", "Returns", _view_box([]), _shades(points.return_ if returns else []), []
-        ),
+        CourtMap("return", "Returns", _view_box([]), _shades(points.return_), []),
         CourtMap("out_error", "Out errors", _view_box(points.out_error), {}, points.out_error),
     ]
-    return [c for c in courts if c.shades or (c.marks and out_errors)]
+    return [c for c in courts if c.kind in kinds and (c.shades or c.marks)]
 
 
 def _view_box(points: Sequence[zones.Point]) -> str:
