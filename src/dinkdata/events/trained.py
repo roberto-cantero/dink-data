@@ -1,4 +1,4 @@
-"""The trained spotter: boosted trees that judge every frame of a rally (DESIGN 6.7).
+"""The trained spotter: boosted trees that judge the frames it is given (DESIGN 6.7).
 
 The model gives each frame the probability of a hit, a bounce, a net touch and nothing, from the
 inputs in `dinkdata.events.inputs`. The frames beside an event look much like the event, so a run

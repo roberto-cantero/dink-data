@@ -198,7 +198,8 @@ The input is one PickleCam recording, identified by an opaque `video_id`, with i
 For each recording, DinkData writes these files.
 
 - `events.json`, the game log. It stays internal, because its rally winners and servers
-  would let anyone rebuild the score.
+  would let anyone rebuild the score. So does `rallies_stage.json`, the copy that the rallies
+  stage keeps (section 5).
 - `stats.json`, every stat for every player, with a confidence and a shipped flag. It stays
   internal too, and the report shows its shipped stats once they are accurate enough
   (6.11).
@@ -447,18 +448,21 @@ therefore be built and tested alone, using the saved outputs of earlier stages.
 stats, report, highlights into `runs/{run_id}/{video_id}/` in the local copy of the bucket, the
 layout `dink eval` reads. The calibration comes from the same folder, through the lookup `dink
 eval` uses, and a camera with no calibration stops the run. The rallies stage writes
-`events.json` with games, rallies, serves and winners and no events. The events stage fills in
-events and end reasons, and keeps each rally's start and end (#214). From M3 it also writes the
-winner, its source and the `conf` that `pick_winner` gives each rally (6.9). Highlights runs
-last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
-resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
-earlier one, because it may read what changed. `run.json` in the video's folder replaces the
-earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
-finished, and those times give the order the stages last finished in. A stage that fails is
-recorded as failed with its error type, so it runs again. Files copied in from another run
-aren't made again. Their stages are recorded as skipped, so their seconds aren't counted twice.
-A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files,
-never R2.
+`events.json` with games, rallies, serves and winners and no events, and the same game log to
+`rallies_stage.json`. No other stage writes that copy, and running the rallies stage again
+replaces it. The events stage reads the rallies from the copy, so running it twice gives the same
+files. It writes `events.json` again with events and end reasons. It may move a rally's start back
+to a clear serve (6.8, #322), and keeps its end (#214). A run from before the copy was kept makes
+its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. From M3
+the events stage also writes the winner, its source and the `conf` that `pick_winner` gives each
+rally (6.9). Highlights runs last, so the reels cut the final rallies. A stage whose files exist is
+skipped, so a stopped run resumes, unless `--stages` names it or an earlier stage has run since, in
+this command or an earlier one, because it may read what changed. `run.json` in the video's folder
+replaces the earlier `.stages/` counters. It records each stage's status, device, seconds and the
+time it finished, and those times give the order the stages last finished in. A stage that fails is
+recorded as failed with its error type, so it runs again. Files copied in from another run aren't
+made again. Their stages are recorded as skipped, so their seconds aren't counted twice. A stage not
+built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -825,9 +829,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    view, so on dev this end is more often late than early: 35% of 708 rallies end over 0.5 s late
    and 28% over 0.5 s early. On the 5 dev cameras held out of tuning, all high ones, it is the other
    way round, with 23% late and 36% early (#223). This end is the one the game log keeps. The events
-   stage doesn't move it, and looks for events only up to it (section 6.8, #214). The floor is the
-   ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on
-   dev, and the eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+   stage doesn't move it, and looks for events only up to it (section 6.8, #214). It may move the
+   start back to a clear serve just before it (section 6.8, #322). The floor is the ball stage's
+   `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on dev, and the
+   eval table reports both end rules (`dink run --rally-end ball` or `serve`).
 10. A rally's winner comes from the next serve (section 6.9), so a missed serve gives a doubtful
     one. The next serve looks missed when it comes more than 12 s after the rally's end and the
     ball went over the net from the back of the court at least twice in between (#263). The winner
@@ -841,7 +846,8 @@ players outside the frame at the serve and partners swapping ids. The appearance
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
 1. The spotter proposes candidates and aims to miss fewer than 1% of real events. It judges every
-   frame of a rally, and the frames where an event is likely become the candidates.
+   frame of a rally and of the search before it (6.8), and the frames where an event is likely
+   become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
@@ -908,6 +914,21 @@ the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to
 null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
 v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3 if it wins on dev, behind the
 same decoder interface.
+
+Before the decoder runs, the events stage looks for the serve just before each rally's start (#322),
+because many run rallies start a little after the real serve and the decoder then takes the return
+as the serve. The spotter also judges the frames just before the start, by time and never inside the
+rally before it. A clear serve there is a likely hit that the serving team is at least as likely to
+have made as the other team, or that nobody in view made. The rally's start moves to the likeliest
+one, which the decoder then takes as the first hit. It stays when the serving team has a likelier
+hit just after it. When it is the game's first rally, the game and its segment start there too. It
+looks back 1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
+`dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
+that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
+from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
+0.678 and 0.680. On the 3 full-event dev games that this was allowed to read, scored once, hit F1
+went from 0.516 to 0.658 and bounce F1 from 0.542 to 0.685. No diagonal game was among them. A clip
+never runs into the next rally's start, so an earlier start can shorten the clip before it.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each
@@ -982,8 +1003,9 @@ players often lose track of side-out scoring.
      weak ball at 0.2 they give 0.72. A ball at 0.95 that wins against a rally at 0.3 counts as
      0.3, so it gives 0.21. A ball at 0 that loses to the serves is the one exception, and leaves
      `conf` as it was. A ball at 0 that decides puts it at 0.
-   - The events stage keeps the serves' original answer. A second run that picked from its own
-     output could lower `conf` twice or change the winner.
+   - The serves' original answer stays in `rallies_stage.json`, and the events stage reads it from
+     there. A second run that picked from its own output could lower `conf` twice or change the
+     winner.
 4. **Games.** A game boundary comes from a break in play: the players stop, walk, swap ends or
    reset their formation for a first serve from the right. The replay's guess at a game end
    is only a hint. A game has an id, a start, an end and its rallies, and no target, winner or
@@ -1115,6 +1137,7 @@ personal data.
 | `players.parquet` | One row per frame per track: `frame`, `t`, `player_id`, `track_id`, `team`, `box`, 17 `keypoints`, `foot_court`, `estimated_foot`, `conf`, `foot_conf`. Tracks that aren't players have a null `player_id` |
 | `candidates.parquet` | For each candidate, `frame`, `t`, `conf`, the hit, bounce and net probabilities, and the hitter probabilities for p1 to p4 |
 | `events.json` | The game log, shown below |
+| `rallies_stage.json` | The game log as the rallies stage wrote it, in the same format, with no events. Internal, like `events.json` |
 | `stats.json` | For each game, subject (player or team) and stat: value, num, den, conf, shipped and reason. Depth stats hold bucket counts and the landing map holds court points |
 | `run.json` | One run of one video: run id, video id, code commit, Docker image tag and start time, and for each stage its status (`ok`, `skipped` or `failed`), finish time, device type and name, seconds and error type |
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
@@ -1187,7 +1210,7 @@ labels/gold-rallies/{video_id}/{labeller}/v{n}.json
 labels/ball/{video_id}/{labeller}/v{n}.parquet, labels/feet/{video_id}/{labeller}/v{n}.parquet
 labels/silver/{video_id}/{run_id}/patch.json and events.json
 labels/silver-events/{video_id}/{labeller}/v{n}.json, labels/silver-drafts/{video_id}/claude/v{n}.json
-runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, candidates, events, stats, report, highlights
+runs/{run_id}/{video_id}/  run.json, backgrounds, ball, ball_tracker.txt, players, rallies_stage, candidates, events, stats, report, highlights
 models/{name}/{version}/   checkpoint, config, eval results
 eval/{run_id}.csv, eval/agreement/{video_id}.csv
 ```

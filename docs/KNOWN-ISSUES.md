@@ -225,6 +225,12 @@ The prototype's problems are summarised in ADR 0001.
   dropping a formation that has no crossing and comes again with the same half and side, settled
   winners reach 399 and serves correct 84.2%. That pair was chosen after seeing the results, so it
   needs new cameras to check it. Both gains are small enough to be chance.
+- Starts moved to the serve (#322): the events stage now moves a rally's start back to a clear serve
+  in the 1.0 s before it (DESIGN 6.8). On the 10 silver games, serves with a run rally that starts
+  within 0.5 s went from 95 to 104 of 140, and within 3 s they stayed at 126. About 55 of the 65
+  moved starts land within 2 frames of the serve. On the 3 full-event dev games, serves found
+  within 0.5 s went from 60.7% to 68.8% of 112. A start that is too early, or more than 1.0 s too
+  late, stays as it was.
 
 ## K7 · A false or missed first serve swaps ids
 

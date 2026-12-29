@@ -328,9 +328,11 @@ def rally_log(times: np.ndarray, start: int, end: int, *, server: str = "p1") ->
 
 
 def write_run(folder: Path, played: Played, *, players: bool = True) -> Path:
-    """The run folder the events stage reads: events.json, ball.parquet and players.parquet."""
+    """The run folder the events stage reads: the rallies stage's game log and its copy,
+    ball.parquet and players.parquet."""
     folder.mkdir(parents=True, exist_ok=True)
     dump(played.log, folder / "events.json")
+    dump(played.log, folder / "rallies_stage.json")
     BALL.write(played.ball, folder / "ball.parquet")
     if players:
         write_players(played.players, folder / "players.parquet")

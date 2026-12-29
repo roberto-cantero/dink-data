@@ -10,7 +10,7 @@ import pytest
 
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.candidates import CANDIDATES
-from dinkdata.contracts.common import load
+from dinkdata.contracts.common import dump, load
 from dinkdata.contracts.events import Bounce, Hit, Net
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.tables import column
@@ -103,6 +103,38 @@ def test_the_rally_keeps_its_end_and_no_event_after_the_deciding_one(tmp_path, s
     assert (rally.end_frame, rally.end_t) == (before.end_frame, before.end_t)
 
 
+def late(served: Played, frames: int) -> Played:
+    """The same rally, in a run that starts it and its game `frames` after the real serve."""
+    start = served.truth.hits[0][0] + frames
+    t = float(served.frames.column("t")[start].as_py())
+    log = served.log.model_copy(deep=True)
+    for part in (log.games[0], log.games[0].rallies[0]):
+        part.start_frame, part.start_t = start, t
+    return Played(served.frames, served.ball, served.players, log, served.truth, served.cam)
+
+
+def test_a_rally_that_starts_after_the_serve_moves_its_start_to_it(tmp_path, played, spotter):
+    log = stage(tmp_path, late(played, 8), spotter)
+    rally = log.games[0].rallies[0]
+    hits = [e for e in rally.events if isinstance(e, Hit)]
+
+    assert [h.player for h in hits] == [p for _, p in played.truth.hits]
+    assert abs(hits[0].frame - played.truth.hits[0][0]) <= NEAR
+    assert (rally.start_frame, rally.start_t) == (hits[0].frame, hits[0].t)
+    assert log.games[0].start_frame == rally.start_frame
+    assert rally.end_reason == "net"
+
+
+def test_a_second_run_of_a_moved_rally_writes_the_same_files(tmp_path, played, spotter):
+    stage(tmp_path, late(played, 8), spotter)
+    names = ("events.json", "candidates.parquet", "rallies_stage.json")
+    once = [(tmp_path / "run" / n).read_bytes() for n in names]
+
+    run_events(tmp_path / "run", played.frames, played.cam, spotter=spotter, log=quiet)
+
+    assert [(tmp_path / "run" / n).read_bytes() for n in names] == once
+
+
 def test_running_the_stage_twice_writes_the_same_file(tmp_path, played, spotter):
     stage(tmp_path, played, spotter)
     once = (tmp_path / "run" / "events.json").read_bytes()
@@ -110,6 +142,34 @@ def test_running_the_stage_twice_writes_the_same_file(tmp_path, played, spotter)
     run_events(tmp_path / "run", played.frames, played.cam, spotter=spotter, log=print)
 
     assert (tmp_path / "run" / "events.json").read_bytes() == once
+
+
+def test_the_rallies_come_from_the_copy_and_the_copy_stays_as_it_was(tmp_path, played, spotter):
+    folder = write_run(tmp_path / "run", played)
+    copy = (folder / "rallies_stage.json").read_bytes()
+    changed = played.log.model_copy(deep=True)
+    changed.games[0].rallies[0] = (
+        changed.games[0].rallies[0].model_copy(update={"winner_team": "A", "conf": 0.1})
+    )
+    dump(changed, folder / "events.json")
+
+    run_events(folder, played.frames, played.cam, spotter=spotter, log=quiet)
+
+    rally = load(EventLog, folder / "events.json").games[0].rallies[0]
+    assert (rally.winner_team, rally.conf) == ("B", 0.8)
+    assert (folder / "rallies_stage.json").read_bytes() == copy
+
+
+def test_a_run_without_the_copy_is_refused_and_keeps_its_files(tmp_path, played, spotter):
+    folder = write_run(tmp_path / "run", played)
+    (folder / "rallies_stage.json").unlink()
+    before = (folder / "events.json").read_bytes()
+
+    with pytest.raises(FileNotFoundError, match="rallies_stage.json is missing.*rallies stage"):
+        run_events(folder, played.frames, played.cam, spotter=spotter, log=quiet)
+
+    assert (folder / "events.json").read_bytes() == before
+    assert not (folder / "candidates.parquet").exists()
 
 
 def test_a_new_ball_track_is_decoded_as_if_the_stage_had_not_run_before(tmp_path, played, spotter):

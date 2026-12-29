@@ -145,8 +145,7 @@ def decode_greedy(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -
     reason, deciding = _end(placed, scene)
     if deciding is not None:
         # The one place to move the rally's end to `deciding`, once a dev table shows that its
-        # end is better than the rallies stage's (#214). The stage reads back its own
-        # events.json, so a second run would then decode inside the moved end.
+        # end is better than the rallies stage's (#214).
         kept = [e for e in placed.events if e.frame <= deciding.frame]
         placed = placed.model_copy(update={"events": kept})
     return Rally.model_validate(
