@@ -5,7 +5,7 @@ those rallies where the run gives an end reason, and the other the share of the 
 are right. Only finished full-event gold names an end reason.
 
 `unexplained` means that nobody can tell. A rally that gold calls `unexplained` can't be judged, so
-neither row counts it, and a run that says it gives no end reason.
+neither row counts it. A run that says `unexplained` gives no end reason.
 
 `dinkdata.events.compare` counts silver games with the same `count_end_reasons`.
 """
