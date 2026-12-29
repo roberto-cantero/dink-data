@@ -76,7 +76,6 @@ def test_shipped_stats_show_their_values(tmp_path):
     assert p1["Serves in"] == "70%"
     assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
     assert (p1["Out errors"], p1["Net errors"]) == ("1", "0")
-    assert p1["Winners"] == "1"
 
 
 NOT_ACCURATE = "Not measured We can't measure this accurately enough yet."
@@ -101,6 +100,15 @@ def test_return_stats_are_held_back_for_all_4_players(tmp_path):
     for player in (1, 2, 3, 4):
         shown = table(card(page, player))
         assert (shown["Returns in"], shown["Return depth"]) == (NOT_ACCURATE, NOT_ACCURATE)
+
+
+def test_winners_are_held_back_for_all_4_players(tmp_path):
+    """On dev, 7 of 8 shipped counts were within 1, under the 90% target (#315)."""
+    log = game_log([rally(hit("p1", 1), bounce(5, 8), end="double_bounce")])
+    stats = compute_stats(log, "r1")
+    assert [s.value for s in stats.stats if s.stat == "winners" and s.shipped] == [1, 0, 0, 0]
+    page = tree(html_of(tmp_path, log, stats))
+    assert {table(card(page, n))["Winners"] for n in (1, 2, 3, 4)} == {NOT_ACCURATE}
 
 
 def test_the_map_leaves_returns_out_and_keeps_the_rest(tmp_path):
@@ -153,6 +161,7 @@ def stats_reasons() -> set[str]:
     return {name for cell in cells for name in re.findall(r"`(\w+)`", cell)}
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
     log = game_log([rally(winner=None)])  # no rally for the guard to hide a count for
     stats = compute_stats(log, "r1")
@@ -172,6 +181,7 @@ def test_every_reason_in_the_stats_doc_has_its_own_plain_words(tmp_path):
     assert len(set(shown.values())) == len(reasons) + 1
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_a_stat_that_didnt_ship_shows_its_reason_and_never_its_value(tmp_path):
     """An unknown hitter's winners leave p1 with a count of 1 that doesn't ship."""
     winner = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
@@ -327,6 +337,7 @@ def rich_games(winner: Team) -> list[list[dict]]:
     return [[served] * 5 + [wide], [wide, served]]
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_the_page_has_no_score_or_anything_derived_from_it(tmp_path):
     """The words aren't there, and changing who won rallies changes nothing on the page."""
     ours = html_of(tmp_path, game_log(*rich_games("A")))
@@ -353,6 +364,7 @@ def net_by_nobody_known(winner: Team) -> dict:
     return rally(hit("p1", 1), bounce(5, 3), hit(None, 2), end="net", winner=winner)
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 @pytest.mark.parametrize("point", [no_hits, nobody_known, net_by_nobody_known])
 def test_a_game_one_team_won_outright_doesnt_show_which_team(tmp_path, point):
     """The stats leave these rallies out for one team only (K10), and the page must not."""
@@ -424,6 +436,7 @@ def outnumbered_by_close_calls(winner: Team) -> list[dict]:
     return rallies
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_an_unknown_hitter_hides_a_count_even_when_another_reason_is_more_common(tmp_path):
     """A stat names only its most common reason, so the page can't go by it (K11)."""
     ours = tree(html_of(tmp_path, game_log(outnumbered_by_close_calls("A"))))
@@ -510,6 +523,7 @@ def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
     assert shown["Return depth"] == "Not measured None of the returns we saw landed in."
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     won = rally(hit("p1", 1), bounce(5, 8), end="double_bounce")
     page = tree(html_of(tmp_path, game_log([no_hits("A")], [won])))
@@ -517,6 +531,7 @@ def test_a_count_held_back_in_one_game_still_shows_in_another(tmp_path):
     assert table(card(page, 1, game=2))["Winners"] == "1"
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_a_game_with_no_events_doesnt_show_who_won(tmp_path):
     """Every run is like this until the events stage exists (K10)."""
     ours = html_of(tmp_path, game_log([rally(winner="A")] * 3))

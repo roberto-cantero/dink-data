@@ -49,9 +49,9 @@ LABELS: dict[StatName, str] = {
 serve total (see `_row`).
 """
 
-NOT_ACCURATE_YET: frozenset[StatName] = frozenset({"return_in_pct", "return_depth"})
-"""Stats the page hides for every player, whatever stats.json says, because they were too often
-wrong on dev (#316). The map's Returns court shows only when neither return stat is here.
+NOT_ACCURATE_YET: frozenset[StatName] = frozenset({"return_in_pct", "return_depth", "winners"})
+"""Stats the page hides for every player, whatever stats.json says, because they missed the
+accuracy target on dev (#316). The map's Returns court shows only when neither return stat is here.
 docs/STATS.md says what takes a stat off this list."""
 
 REASONS = {
