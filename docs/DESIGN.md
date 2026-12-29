@@ -923,8 +923,12 @@ inside the rally before it. A clear serve there is a likely hit that the serving
 likely to have made as the other team, or that nobody in view made. The rally's start moves to the
 likeliest one, which the decoder then takes as the first hit. It stays when a likelier serve comes
 just after it. When it is the game's first rally,
-the game and its segment start there too. `ServeSearch` in `dinkdata.events.early_serve` holds how
-far back it looks and how likely the hit must be, picked on the silver games. A clip never runs into
+the game and its segment start there too. It looks back
+1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
+`dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
+that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
+from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
+0.678 and 0.680. A clip never runs into
 the next rally's start, so an earlier start can shorten the clip before it.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
