@@ -119,13 +119,12 @@ def run_rallies(
     log: Log = print,
 ) -> EventLog:
     """Write `out`/events.json and its copy `out`/rallies_stage.json from `out`/players.parquet, and
-    return the game log. With an
-    `out`/ball.parquet, serve times come from the ball (`serve_time`) and serves with no ball after
-    them are dropped (`rallies.mark_no_ball`), under both end rules. Serves in games that no
-    formation shows are added from the ball (`ball_serves`). With
-    `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where
-    the next serve formation starts. With `video`, the servers of a game are named together from
-    their colours (`server_names`). Without it, they keep the names of their tracks."""
+    return the game log. With an `out`/ball.parquet, serve times come from the ball (`serve_time`)
+    and serves with no ball after them are dropped (`rallies.mark_no_ball`), under both end rules.
+    Serves in games that no formation shows are added from the ball (`ball_serves`). With
+    `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where the
+    next serve formation starts. With `video`, the servers of a game are named together from their
+    colours (`server_names`). Without it, they keep the names of their tracks."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
     ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None

@@ -6,15 +6,13 @@ frames just before each start, and a clear serve there becomes the rally's start
 the first likely hit as the serve, so that serve is then the rally's first event.
 
 A start doesn't move when the serving team has a likelier hit just after it, because the rally then
-already holds its serve.
-The settings were picked on the 10 silver games, with each camera left out of its spotter's
-training (#322).
+already holds its serve. The settings were picked on the 10 silver games, with each camera left out
+of its spotter's training (#322).
 
 The search goes back by time, never by a count of frames. It never enters the rally before it, in
 this game or the last one, and leaves MERGE_FRAMES free after it, so the two never share a
-candidate. A rally whose start stays keeps the candidates of its own frames, as if nobody had
-looked before it. A game that starts with its first rally starts earlier with it, and so
-does its segment.
+candidate. A rally whose start stays keeps the candidates of its own frames, as if nobody had looked
+before it. A game that starts with its first rally starts earlier with it, and so does its segment.
 """
 
 from collections.abc import Callable, Mapping, Sequence

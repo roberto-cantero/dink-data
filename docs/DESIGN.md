@@ -455,16 +455,14 @@ files. It writes `events.json` again with events and end reasons. It may move a 
 to a clear serve (6.8, #322), and keeps its end (#214). A run from before the copy was kept makes
 its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. From M3
 the events stage also writes the winner, its source and the `conf` that `pick_winner` gives each
-rally (6.9). Highlights runs
-last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run
-resumes, unless `--stages` names it or an earlier stage has run since, in this command or an
-earlier one, because it may read what changed. `run.json` in the video's folder replaces the
-earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
-finished, and those times give the order the stages last finished in. A stage that fails is
-recorded as failed with its error type, so it runs again. Files copied in from another run
-aren't made again. Their stages are recorded as skipped, so their seconds aren't counted twice.
-A stage not built yet is skipped with a note. The prototype's `dink run` reads only local files,
-never R2.
+rally (6.9). Highlights runs last, so the reels cut the final rallies. A stage whose files exist is
+skipped, so a stopped run resumes, unless `--stages` names it or an earlier stage has run since, in
+this command or an earlier one, because it may read what changed. `run.json` in the video's folder
+replaces the earlier `.stages/` counters. It records each stage's status, device, seconds and the
+time it finished, and those times give the order the stages last finished in. A stage that fails is
+recorded as failed with its error type, so it runs again. Files copied in from another run aren't
+made again. Their stages are recorded as skipped, so their seconds aren't counted twice. A stage not
+built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
@@ -832,9 +830,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    and 28% over 0.5 s early. On the 5 dev cameras held out of tuning, all high ones, it is the other
    way round, with 23% late and 36% early (#223). This end is the one the game log keeps. The events
    stage doesn't move it, and looks for events only up to it (section 6.8, #214). It may move the
-   start back to a clear serve just before it (section 6.8, #322). The floor is the
-   ball stage's `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on
-   dev, and the eval table reports both end rules (`dink run --rally-end ball` or `serve`).
+   start back to a clear serve just before it (section 6.8, #322). The floor is the ball stage's
+   `REAL_DETECTION_CONF` (section 6.5). The gap (#188) and the rest rule are tuned on dev, and the
+   eval table reports both end rules (`dink run --rally-end ball` or `serve`).
 10. A rally's winner comes from the next serve (section 6.9), so a missed serve gives a doubtful
     one. The next serve looks missed when it comes more than 12 s after the rally's end and the
     ball went over the net from the back of the court at least twice in between (#263). The winner
