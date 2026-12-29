@@ -214,15 +214,17 @@ The prototype's problems are summarised in ADR 0001.
 - The right flight (#328): serves were timed at the first ball flight that leaves the server's box,
   often a bounce before the serve or a ball sent back between rallies. Now the serve is the last
   flight over the net, and of such flights less than 4 s apart the first one is the serve
-  (`serve_time.SAME_RALLY_S`). On the 17 tuning cameras, with #331, missed rallies (no found serve
-  within 3 s of the gold one) went from 100 to 84 of 775: 64 to 56 of 379 on low cameras, 26 to 21
-  of 271 on high ones and 10 to 7 of 125 on diagonal ones. False rallies (no gold serve within 3 s)
-  went from 144 to 126, serves within 0.5 s from 513 to 536, and settled winners from 390 to 403 of
-  548. Whole-rally clips went from 93.5% to 93.8%. None of these got worse on any camera setup.
-  Before the events stage moves the starts, the new times put 493 serves within 0.5 s, and 492 with
-  each camera left out in turn. The rule was made after a look at the same games, so a new game may
-  gain less. On the 10 silver games, which didn't tune it, 1 of the 15 missed rallies is found and
-  1 of the 27 extra ones is gone. That check covers the rallies stage only.
+  (`serve_time.SAME_RALLY_S`). On the 17 tuning cameras, with #331 and the Viterbi decoder (#325),
+  missed rallies (no found serve within 3 s of the gold one) went from 100 to 84 of 775: 64 to 56 of
+  379 on low cameras, 26 to 21 of 271 on high ones and 10 to 7 of 125 on diagonal ones. False
+  rallies (no gold serve within 3 s) went from 144 to 126, serves within 0.5 s from 513 to 536, and
+  settled winners from 390 to 403 of 548. Whole-rally clips went from 93.5% to 93.8%. None of these
+  got worse on any camera setup. End reasons barely moved. On the 3 games with full event labels the
+  run gave 44 of 101 before and 45 of 102 after, and 33 and 34 of those were right. Before the
+  events stage moves the starts, the new times put 493 serves within 0.5 s, and 492 with each camera
+  left out in turn. The rule was made after a look at the same games, so a new game may gain less.
+  On the 10 silver games, which didn't tune it, 1 of the 15 missed rallies is found and 1 of the 27
+  extra ones is gone.
 - What #328 leaves: of the 363 right serves timed by the ball, 25 have a second flight. 14 kept their
   time, 8 moved closer to the serve and 3 further from it. Of the 3, one stays within 0.5 s, one moved
   onto the next real serve, and one is now timed at the server's next shot, 4.7 s late, because that
