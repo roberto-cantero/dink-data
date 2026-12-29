@@ -7,7 +7,7 @@ there, or passes over it. So a later event can show that an earlier one was wron
 decoder can't do.
 
 A way's score adds up logarithms of probabilities: the spotter's for each candidate, whose wrist
-was at the ball, where a bounce landed, and the hand-set ones in `Weights` for what is legal but
+was at the ball, where a bounce landed, and the settings in `Weights` for what is legal but
 rare, for an event the spotter missed and for where a rally stops. Nothing here is trained.
 
 - An event the rules need and no candidate showed is added at INSERTED_CONF: the serve, a hit
@@ -67,14 +67,15 @@ from dinkdata.stats.compute import other_team
 
 @dataclass(frozen=True)
 class Weights:
-    """The hand-set settings, as probabilities unless a name says otherwise. They are first
-    guesses. #325 picks them on the silver games."""
+    """The settings, as probabilities unless a name says otherwise. They were hand-set, and then
+    each was tried at other values on the 10 silver games (#325). Only `dead_keep` and
+    `missed_bounce` moved, because no other change helped enough."""
 
     accept: float = 0.25
     """A candidate this likely is as good taken as passed over, when nothing else speaks."""
     least: float = 0.15
     """The rules never make an event of a kind the spotter found less likely than this."""
-    dead_keep: float = 0.5
+    dead_keep: float = 0.9
     """What passing over a sure candidate costs before the serve and after the end, where balls
     also bounce and get hit."""
     serve_seen: float = 0.7
@@ -83,7 +84,7 @@ class Weights:
     serve_late_s: float = 3.0
     """Seconds after the rally's start at which a serve is 1/e as likely as at the start."""
     missed_hit: float = 0.1
-    missed_bounce: float = 0.15
+    missed_bounce: float = 0.05
     volley: float = 0.5
     """A shot after the return is hit out of the air."""
     volleyed_early: float = 0.02

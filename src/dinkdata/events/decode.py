@@ -4,7 +4,8 @@ It walks the rally's candidates in time order and takes each one whose probabili
 the grammar allows next, passes MIN_P. The serve is a hit near the rally's start by the known
 server. The serve and the return must bounce before the next hit, so a hit there brings a
 low-confidence bounce with it. Later hits may be volleys. A second bounce, or a bounce on the
-hitter's own half, ends the rally. M3 replaces this with Viterbi behind the same `Decoder`.
+hitter's own half, ends the rally. In M3 `viterbi` replaced it as the default, behind the same
+`Decoder` (#325).
 
 The end reason comes from what follows the last hit (docs/LABELLING.md, End reasons), and no
 event after the one that decides it is kept. The rally keeps the rallies stage's end, because v0

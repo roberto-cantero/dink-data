@@ -29,11 +29,12 @@ from dinkdata.contracts.players import read_players
 from dinkdata.contracts.tables import column
 from dinkdata.court.floor import VideoSize
 from dinkdata.events.candidate import Candidate, candidates_table
-from dinkdata.events.decode import Decoder, Scene, decode_greedy
+from dinkdata.events.decode import Decoder, Scene
 from dinkdata.events.early_serve import SEARCH, ServeSearch, start_at_serves
 from dinkdata.events.place import map_bounces
 from dinkdata.events.trained import Span, TrainedSpotter
 from dinkdata.events.view import CourtView
+from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.events.wrists import Wrists
 from dinkdata.players.stage import BALL_FILE, EVENTS_FILE, PLAYERS_FILE, RALLIES_FILE
 
@@ -47,7 +48,7 @@ def run_events(
     *,
     spotter: TrainedSpotter,
     video_size: VideoSize | None = None,
-    decoder: Decoder = decode_greedy,
+    decoder: Decoder = decode_viterbi,
     search: ServeSearch = SEARCH,
     log: Callable[[str], None] = print,
 ) -> EventLog:

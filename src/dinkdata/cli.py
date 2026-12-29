@@ -631,8 +631,8 @@ def run_pipeline(
     decoder: Annotated[
         str,
         typer.Option(
-            help="The rally decoder. greedy: takes one candidate at a time. viterbi: weighs the "
-            "whole rally at once, and isn't measured on dev yet."
+            help="The rally decoder. viterbi: weighs the whole rally at once. greedy: the older "
+            "one, which takes one candidate at a time."
         ),
     ] = DEFAULT_DECODER,
 ) -> None:

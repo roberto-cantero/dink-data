@@ -212,6 +212,25 @@ def test_a_runs_end_reasons_are_scored_on_silver_by_camera_setup(tmp_path):
     ]
 
 
+@pytest.mark.parametrize(("late_s", "paired"), [(2.9, 1), (3.1, 0)])
+def test_a_run_rally_more_than_3_s_from_the_serve_isnt_counted(tmp_path, late_s, paired):
+    """The run has only the last rally, so no other one can pair with its serve."""
+    bucket = SilverBucket(tmp_path)
+    recorded = four_player_game(0)
+    silver = ended(recorded.silver_for(video_id(0)), "net", "net", "net", "net")
+    bucket.game(video_id(0), recorded)
+    bucket.silver(silver)
+    [game] = read_games(tmp_path, RUN_ID, players=True, log=quiet)
+    run = ended(recorded.log, "net", "net", "net", "net")
+    serve_t = silver.games[0].rallies[-1].start_t
+    last = run.games[0].rallies[-1].model_copy(update={"start_t": serve_t + late_s})
+    only = run.games[0].model_copy(update={"rallies": [last]})
+
+    score = count_silver_end_reasons(game, run.model_copy(update={"games": [only]}))
+
+    assert (score.paired, score.right) == (paired, paired)
+
+
 def test_a_setup_without_an_end_reason_says_so():
     lines = end_reason_table([("dtl_low", EndReasons(paired=2, unexplained=0, given=0, right=0))])
     assert lines.splitlines()[-1] == "| dtl_low | 0 (0 to 0), n=2 | none, n=0 | 0 |"
