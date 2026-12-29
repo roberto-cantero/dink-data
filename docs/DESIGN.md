@@ -820,13 +820,12 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    net. A flight goes over the net when a trip from the server's half (step 7) starts within 0.5 s
    of it. Of flights over the net less than 4 s apart, the first one counts, because the later ones
    are shots of the same rally. When none is seen to go over the net, the last flight counts, and
-   when no flight leaves the server, the formation's own time (#188, #328). From M2
-   the rule-based end is the earlier of
-   two moments. One is the last ball detection before a gap of 1.5 s with no ball. The other is
-   0.6 s after the ball comes to rest, which means that every detection in the next 1.8 s stays
-   within 0.11 picture heights, up, down and sideways (#223). Both count only rows that are
-   visible, not interpolated, and above a confidence floor, because the tracker sometimes takes a
-   head or a paddle for the ball (K14). The end never passes the start of the next serve
+   when no flight leaves the server, the formation's own time (#188, #328). From M2 the rule-based
+   end is the earlier of two moments. One is the last ball detection before a gap of 1.5 s with no
+   ball. The other is 0.6 s after the ball comes to rest, which means that every detection in the
+   next 1.8 s stays within 0.11 picture heights, up, down and sideways (#223). Both count only rows
+   that are visible, not interpolated, and above a confidence floor, because the tracker sometimes
+   takes a head or a paddle for the ball (K14). The end never passes the start of the next serve
    formation, in its game or the next one. Without `ball.parquet`, or when neither moment comes,
    the rally runs to the next formation. No rally runs longer than 60 s, so a game's last rally
    ends in the break. Gold ends a rally at the deciding moment and the ball often rolls on in
