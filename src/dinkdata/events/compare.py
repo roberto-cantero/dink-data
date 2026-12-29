@@ -3,8 +3,7 @@
 It trains on the silver games of every camera but one, looks for the events of the camera left out,
 and does that for each camera. It starts from the ball's motion alone and adds the other groups of
 inputs one at a time, in the order of `GROUPS`, so each step's row is the "before" of the next. The
-rule spotter comes first, on the same rallies, because the steps before the players name no hitter
-to compare with.
+steps before the players name no hitter.
 
 It scores the spotter alone. The rally decoder ends a rally at the first event it gets wrong, which
 would hide what the inputs do. So every candidate that is likely enough for the decoder counts as
@@ -26,15 +25,14 @@ from pathlib import Path
 from dinkdata.contracts.common import PlayerId
 from dinkdata.contracts.events import Bounce, Event, Hit, Net
 from dinkdata.eval.events import TYPES, match_events
+from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import MIN_P
 from dinkdata.events.inputs import GROUPS
-from dinkdata.events.spot import Candidate, spot
 from dinkdata.events.train import SilverGame, SpotterConfig, SpotterTrainError, fit, read_games
 from dinkdata.events.wrists import PLAYER_IDS
 
-RULES = "rules"
-STEPS: tuple[str, ...] = (RULES, *GROUPS)
-"""The rule spotter, then each group as it joins the ones before it."""
+STEPS: tuple[str, ...] = tuple(GROUPS)
+"""Each group as it joins the ones before it."""
 ALL = "all"
 
 
@@ -88,16 +86,13 @@ def compare(
     if len(cameras) < 2:
         raise SpotterTrainError("leaving a camera out needs games from at least 2 cameras")
     rows = []
-    for n, step in enumerate(STEPS):
+    for n, step in enumerate(STEPS, 1):
         whole = Score()
         for camera in cameras:
             left_out = [game for game in games if game.camera_id == camera]
-            if step == RULES:
-                found = [spot(game.ball, game.view, game.wrists) for game in left_out]
-            else:
-                others = [game for game in games if game.camera_id != camera]
-                spotter = fit(others, config.model_copy(update={"inputs": list(GROUPS)[:n]}))
-                found = [spotter.judge(g.ball, g.inputs, g.spans) for g in left_out]
+            others = [game for game in games if game.camera_id != camera]
+            spotter = fit(others, config.model_copy(update={"inputs": list(GROUPS)[:n]}))
+            found = [spotter.judge(g.ball, g.inputs, g.spans) for g in left_out]
             score = Score()
             for game, candidates in zip(left_out, found, strict=True):
                 score.add(score_game(game, candidates))
@@ -129,7 +124,7 @@ def table(rows: Sequence[Row]) -> str:
 
 
 def _label(step: str) -> str:
-    return step if step in (RULES, STEPS[1]) else f"+ {step}"
+    return step if step == STEPS[0] else f"+ {step}"
 
 
 def score_game(game: SilverGame, candidates: Sequence[Candidate]) -> Score:

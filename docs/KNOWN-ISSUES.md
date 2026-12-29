@@ -23,7 +23,7 @@ The prototype's problems are summarised in ADR 0001.
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The tracker misses the ball at many hits, and can take a head for the ball | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
-| K16 | Events | The rule spotter reads a bounce just in front of a player as a hit, and the decoder leaves most end reasons null | High | Open |
+| K16 | Events | The decoder leaves many end reasons null. The rule spotter, which read a bounce just in front of a player as a hit, is deleted (#284) | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
@@ -372,6 +372,40 @@ The prototype's problems are summarised in ADR 0001.
   of 1.6 s with a lag of 0.2 s would put 291 of 775 ends within 0.5 s instead of 246, but it cuts
   whole clips from 92.8% to 90.1%. With the new `HIT_LEAD_S`, both ends are within 0.5 s for 171 of
   775 rallies (22.1%), up from 143 (18.5%).
+- Two fixes for reels on low cameras (#257) were tried and left out. On the 10 low tuning games and
+  the corrected labels, 203 of 231 clips (87.9%) hold the whole rally. The 28 others come from 11
+  rallies. The rest rule causes 10 of them, a false serve formation that cuts the rally 6, the ball
+  gap 5, a missed next serve that joins two rallies 4, and a clip that starts too late 3. Settings
+  were picked with each of the 17 cameras left out in turn, and reels were picked again each time.
+- Going on after a ball gap (#311): a gap over 1.5 s didn't end the rally when the ball was seen
+  again within 2 to 3 s and then crossed the net within 0.5 to 2 s, 20 settings in all. On all 17
+  cameras the best one, 2.25 s and 1.5 s, saves both rallies that the gap cut. Left out, the pick
+  changes with the camera and low cameras lose.
+- Longer clips after a rest (#312): a clip whose rally the rest rule ended ran 0.25 to 1.5 s longer.
+  On all 17 cameras the best setting, 1.25 s, leaves no low clip that a rest cuts short. But longer
+  clips fill the 90 s of a reel sooner, so whole clips drop out and others come in. Left out, low and
+  high cameras lose.
+
+  | 17 tuning cameras | Today | Ball gap, left out | Longer clips, left out |
+  |---|---|---|---|
+  | Clips with the whole rally, low | 203 of 231 (87.9%) | 197 of 230 (85.7%) | 190 of 217 (87.6%) |
+  | The same, high | 171 of 175 (97.7%) | 171 of 175 (97.7%) | 163 of 170 (95.9%) |
+  | The same, diagonal | 122 of 123 (99.2%) | 119 of 120 (99.2%) | 111 of 112 (99.1%) |
+  | The same, all | 496 of 529 (93.8%) | 487 of 525 (92.8%) | 464 of 499 (93.0%) |
+
+  | Today to left out | Low | High | Diagonal | All |
+  |---|---|---|---|---|
+  | Ball gap (#311): rallies ending over 0.5 s early | 50 to 46 of 315 | 29 to 28 of 245 | 12 to 10 of 115 | 91 to 84 of 675 |
+  | Ball gap: settled winners right, no change | 174 of 267 | 146 of 188 | 71 of 93 | 391 of 548 |
+  | Ball gap: median dead time in a clip | 4.4 to 4.6 s | 4.6 to 4.7 s | 4.5 to 4.8 s | 4.5 to 4.7 s |
+  | Longer clips (#312): median dead time in a clip | 4.4 to 5.3 s | 4.6 to 4.9 s | 4.5 to 5.4 s | 4.5 to 5.3 s |
+  | Longer clips: mean clips in a reel | 6.7 to 6.5 | 6.3 to 6.1 | 6.2 to 5.6 | 6.5 to 6.2 |
+  | Longer clips: mean seconds in a reel | 81.5 to 82.1 | 86.8 to 87.6 | 85.0 to 84.6 | 83.8 to 84.2 |
+
+- A check made after seeing that result (#312): with today's clips kept and only made longer, low
+  cameras reach 208 of 231 (90.0%) left out and the other setups stay the same. The median dead time
+  is then 5.6 s and the longest reel 97.4 s, over the 90 s of DESIGN 3.3. The 5 clips gained come
+  from 2 games.
 - On test (#224), 78.4% of 916 clips hold the whole rally (95% interval 69.4% to 86.2%): 81.6% on low
   cameras, 70.1% on high ones and 81.9% on diagonal ones. Each setup's whole interval is below 95%.
   Serves within 3 s of gold are also rarer than on dev, 73.8% against 82.4% (K6).
@@ -511,39 +545,35 @@ The prototype's problems are summarised in ADR 0001.
   keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
   first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
-## K16 · The rule spotter confuses a bounce in front of a player with a hit
+## K16 · The decoder leaves many end reasons null
 
-- Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
-- What: the spotter sees only the picture. A ball that bounces just in front of a player, along
-  the camera's line of sight, passes the player's wrist in the picture, and a hit from a player
-  near the camera also pushes the ball up the picture as a bounce does. In the synthetic tests a
-  far player standing over a serve's second bounce turned that bounce into a return. The grammar
-  catches it after the serve and the return, which must bounce, but not later in the rally.
-  The decoder writes an end reason only when the ball shows it: a net touch, a bounce on the
-  hitter's half, an out bounce or a second bounce, each needing a camera. A ball lost after the
-  last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end null
-  are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
+- Where: `src/dinkdata/events/decode.py`
+- What: the decoder writes an end reason only when the ball shows it: a net touch, a bounce on the
+  hitter's half, an out bounce or a second bounce. All but the net touch need a camera. A ball lost
+  after the last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end
+  null are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
   ships for no one (K10). Without players.parquet each team's half comes from where the serve
   landed, as the stats read it, so a serve that bounces on the server's own side can't be told
   from one on the receivers' half.
-- What #283 changed: `dink run` now uses the trained spotter, which reads the wrists and where the
-  ball would be on the floor. On 3 dev games, inside the labelled rally times, the rules find hits
-  with a precision of 0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829.
-  Through the whole run, hit F1 went from 0.273 to 0.516. The first problem stays in the rules,
-  which `--spotter rules` still runs. The decoder is the same, so the missing end reasons are open.
+- What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
+  player, along the camera's line of sight, it passed the player's wrist in the picture, and the
+  rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor
+  too. On 3 dev games, inside the labelled rally times, the rules found hits with a precision of
+  0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829 (#283). The rules are
+  deleted (#284).
 - Fix: in M3, Viterbi for the decoder. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Three more limits of v0, the rule spotter and the greedy decoder, to follow up after #156:
+Three more limits of the spotter and the greedy decoder, v0, to follow up after #156:
 
-- Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
-  lands at frame 34, where the run with players finds it at frame 27.
+- Without players.parquet the trained spotter misses the serve on the synthetic rallies, so the
+  decoder puts one at the rally's start with a `conf` of 0.1.
 - A drop serve bounces near the server's wrist before the serve. That bounce may be taken as the
   serve and the real serve as the return. No test covers it.
-- v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. On
-  the two dev games no stat ships, because more than 15% of rallies are left out of each count
-  (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
+- v0's event `conf` isn't calibrated, so an error count it gets wrong can pass 0.5 and ship. With the
+  rule spotter no stat shipped on two dev games, because more than 15% of rallies were left out of
+  each count (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
 
 ## K17 · The nightly backup fails on unchanged files
 

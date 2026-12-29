@@ -609,27 +609,40 @@ def spotter_run(synthetic_clip, tmp_path, monkeypatch, spotter_model):
 
 
 def test_the_spotter_option_picks_the_spotter_and_changing_it_spots_again(spotter_run):
-    _, out, run = spotter_run
+    folder, out, run = spotter_run
     skipped = "events: candidates.parquet, events.json already there, skipped"
     name = out / "event_spotter.txt"
-
-    code, output = run("--spotter", "rules")
-    assert code == 0 and "events: running" in output and "events: using" not in output
-    by_rules = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
-    assert not name.exists(), "a run with the rules writes the files it always wrote"
-    assert skipped in run("--spotter", "rules")[1]
+    models = folder / "models" / "spotter"
+    shutil.copytree(models / "v1", models / "v2")
 
     code, output = run()
     assert code == 0 and "events: using the trained spotter v1" in output, "v1 is the default"
     assert name.read_text() == "v1\n"
-    assert (out / "candidates.parquet").read_bytes() != by_rules[0]
+    by_v1 = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
     assert skipped in run()[1] and skipped in run("--spotter", "v1")[1]
 
-    code, output = run("--spotter", "rules")
-    assert code == 0 and "events: running" in output
-    assert not name.exists()
+    code, output = run("--spotter", "v2")
+    assert code == 0 and "events: using the trained spotter v2" in output
+    assert name.read_text() == "v2\n"
+    assert skipped in run("--spotter", "v2")[1]
+
+    code, output = run()
+    assert code == 0 and "events: using the trained spotter v1" in output
+    assert name.read_text() == "v1\n"
     again = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
-    assert again == by_rules
+    assert again == by_v1
+
+
+def test_a_run_from_the_deleted_rule_spotter_spots_the_events_again(spotter_run):
+    """The rules wrote candidates.parquet and events.json, and no event_spotter.txt."""
+    _, out, run = spotter_run
+    assert run()[0] == 0
+    (out / "event_spotter.txt").unlink()
+
+    code, output = run()
+
+    assert code == 0 and "events: using the trained spotter v1" in output
+    assert (out / "event_spotter.txt").read_text() == "v1\n"
 
 
 def test_a_missing_spotter_stops_dink_run_and_says_how_to_get_it(spotter_run):
@@ -639,7 +652,6 @@ def test_a_missing_spotter_stops_dink_run_and_says_how_to_get_it(spotter_run):
     assert code == 1
     assert "rclone copy r2:dinkdata/models/spotter/v1 " in output
     assert "events: running" not in output and not (out / "candidates.parquet").exists()
-    assert run("--spotter", "rules")[0] == 0, "the rules need no model"
 
 
 def test_a_spotter_from_another_scikit_learn_stops_dink_run_and_says_what_to_do(spotter_run):
@@ -653,20 +665,20 @@ def test_a_spotter_from_another_scikit_learn_stops_dink_run_and_says_what_to_do(
 
 
 def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
-    _, _, run = spotter_run
+    _, out, run = spotter_run
     later = Stage("later", "Marti", (), lambda ctx: None)
     monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
     message = "events.json is from the {}, not the {}. Add events to --stages"
-    assert run("--stages", "events", "--spotter", "rules")[0] == 0
-    assert message.format("rule spotter", "trained spotter v1") in run("--stages", "later")[1]
     assert run("--stages", "events")[0] == 0
-    kept = run("--stages", "later", "--spotter", "rules")[1]
-    assert message.format("trained spotter v1", "rule spotter") in kept
+    kept = run("--stages", "later", "--spotter", "v2")[1]
+    assert message.format("trained spotter v1", "trained spotter v2") in kept
     assert "events.json is from" not in run("--stages", "later")[1]
+    (out / "event_spotter.txt").unlink()
+    assert message.format("rule spotter", "trained spotter v1") in run("--stages", "later")[1]
 
 
-@pytest.mark.parametrize("name", ["../v1", "trees"])
-def test_a_spotter_name_that_isnt_rules_or_a_version_is_refused(synthetic_clip, tmp_path, name):
+@pytest.mark.parametrize("name", ["../v1", "trees", "rules"])
+def test_a_spotter_name_that_isnt_a_version_is_refused(synthetic_clip, tmp_path, name):
     paths = write_inputs(tmp_path, synthetic_clip)
-    with pytest.raises(RunInputError, match="must be rules or a trained version such as v1"):
+    with pytest.raises(RunInputError, match="must be a trained version such as v1, not"):
         opened(paths, spotter=name)

@@ -39,10 +39,10 @@ from typing import Literal
 import numpy as np
 import pyarrow as pa
 
+from dinkdata.ball import REAL_DETECTION_CONF
 from dinkdata.ball.flights import MEET
 from dinkdata.contracts.tables import column
 from dinkdata.court.zones import NET_Y, WIDTH
-from dinkdata.events.spot import KICK_S, MIN_SIDE_POINTS, sure_rows
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import PLAYER_IDS, Wrists
 
@@ -52,8 +52,13 @@ _Curve = tuple[np.ndarray, np.ndarray]
 REACH = 10
 """Frames looked at on each side of the one judged (DESIGN 6.7)."""
 SIDE_POINTS = 6
-"""Each side's curve uses up to this many sure rows, the nearest ones. It is as many as the rule
-spotter uses, which counts the frame itself and SIDE_FRAMES more."""
+"""Each side's curve uses up to this many sure rows, the nearest ones. A ball near the
+camera bends with perspective, and over 10 frames a quadratic misses that bend by more than a ball
+width. Over 5 it misses by a fraction."""
+MIN_SIDE_POINTS = 3
+"""Fewer points than this on a side give no velocity worth comparing."""
+KICK_S = 0.1
+"""A kick is how far apart the two sides' curves get this long after the frame."""
 AROUND = (-2, -1, 1, 2)
 """The neighbours whose kick and miss a frame also sees, to tell the event from the frames beside
 it."""
@@ -143,6 +148,15 @@ class FrameInputs:
     """(N, len(INPUT_NAMES))."""
     hitter: np.ndarray
     """(N, 4, len(HITTER_NAMES)): p1 to p4 as the run names them."""
+
+
+def sure_rows(ball: pa.Table) -> np.ndarray:
+    """Which rows of a ball.parquet table are real detections (`REAL_DETECTION_CONF`)."""
+    return (
+        column(ball, "visible")
+        & ~column(ball, "interpolated")
+        & (column(ball, "conf") >= REAL_DETECTION_CONF)
+    )
 
 
 def frame_inputs(ball: pa.Table, view: CourtView, wrists: Wrists | None) -> FrameInputs:

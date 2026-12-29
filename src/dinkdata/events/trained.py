@@ -29,6 +29,7 @@ import numpy as np
 import pyarrow as pa
 
 from dinkdata.contracts.tables import column
+from dinkdata.events.candidate import MERGE_FRAMES, Candidate, merge
 from dinkdata.events.inputs import (
     HITTER_NAMES,
     INPUT_NAMES,
@@ -37,7 +38,6 @@ from dinkdata.events.inputs import (
     hitter_names,
     input_names,
 )
-from dinkdata.events.spot import MERGE_FRAMES, Candidate, merge
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import Wrists
 
