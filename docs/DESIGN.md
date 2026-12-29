@@ -912,8 +912,8 @@ The labelling rule ends a rally at the deciding event, but v0 guesses that event
 the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
 (#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
 null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
-v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3 if it wins on dev, behind the
-same decoder interface.
+v0 never writes `fault` or `unexplained`. Viterbi replaced it as the default in M3 (#325), behind
+the same decoder interface. `dink run --decoder greedy` still uses v0.
 
 Before the decoder runs, the events stage looks for the serve just before each rally's start (#322),
 because many run rallies start a little after the real serve and the decoder then takes the return
@@ -937,9 +937,23 @@ low-confidence hit. Some legal but unusual sequences are allowed with a penalty,
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
 
-It is built (#324) in `dinkdata.events.viterbi` and off by default. `dink run --decoder viterbi`
-uses it. Its settings are hand-set first guesses until #325 picks them on silver and compares both
-decoders on dev. It adds a missing serve, a missing hit, and the missing bounce of a serve or a
+It is built in `dinkdata.events.viterbi` (#324) and is the default (#325). Its settings started as
+guesses. The 10 silver games then moved two of 22: ignoring a likely event before the serve or after
+the end costs less, and adding a missed bounce costs more. With the settings picked again without
+each camera and scored on it, hit F1 is 0.790 and bounce F1 0.771, against 0.700 and 0.702 for v0. The
+guesses score 0.785 and 0.768, so nearly all of the gain is the decoder's and not the settings'. On
+the 3 full-event dev games, scored once for each decoder with the same candidates and rallies, hit F1
+went from 0.658 to 0.759 and bounce F1 from 0.685 to 0.778, both past v0's interval and better on the
+low and the high cameras. No diagonal game was among them. Their only check is silver, with 0.872 and
+0.856 against 0.796 and 0.791.
+
+The new decoder gives an end reason less often on dev, for 44% of the matched rallies against 61%, and
+is right more often when it does, 75% against 45%. On one of the 3 games it leaves 7 of 33 rallies out
+of the winners count, where v0 left out 4. That passes the 15% limit, so no player there gets the
+winners stat any more. When a run starts after the serve's bounce and the rally ends on the third
+shot, that shot reads as the serve.
+
+It adds a missing serve, a missing hit, and the missing bounce of a serve or a
 return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is
 less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
 never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
