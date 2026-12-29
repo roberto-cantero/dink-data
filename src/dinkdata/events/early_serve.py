@@ -81,7 +81,8 @@ def _rallies(log: EventLog) -> list[Rally]:
 def _clear_serve(
     rally: Rally, candidates: Sequence[Candidate], first: int, search: ServeSearch
 ) -> Candidate | None:
-    """The last clear serve from frame `first` up to the rally's start."""
+    """The likeliest clear serve from frame `first` up to the rally's start, or the later of two
+    that are as likely."""
     found = [
         c
         for c in candidates
@@ -89,7 +90,7 @@ def _clear_serve(
         and c.p_hit >= search.min_p
         and _by_serving_team(c, rally)
     ]
-    return found[-1] if found else None
+    return max(found, key=lambda c: (c.p_hit, c.frame), default=None)
 
 
 def _by_serving_team(c: Candidate, rally: Rally) -> bool:

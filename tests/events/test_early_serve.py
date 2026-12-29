@@ -114,6 +114,14 @@ def test_no_clear_serve_leaves_the_start(candidate):
     assert move_starts(log, [candidate], TIMES, SEARCH) == log
 
 
+def test_the_likeliest_of_two_clear_serves_wins():
+    """A server who bounces the ball first has a wrist beside it (K21)."""
+    log = log_of((100, 200), (300, 400))
+    for weak, strong in ((288, 296), (296, 288)):
+        found = sorted([hit(weak, p=0.6), hit(strong, p=0.8)], key=lambda c: c.frame)
+        assert starts(move_starts(log, found, TIMES, SEARCH)) == [100, strong]
+
+
 def test_a_hit_by_nobody_in_view_can_still_be_the_serve():
     """The camera often cuts off the server."""
     log = log_of((100, 200), (300, 400))
