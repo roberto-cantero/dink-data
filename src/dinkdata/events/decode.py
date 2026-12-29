@@ -37,7 +37,7 @@ from dinkdata.court.zones import (
     in_court,
     in_service_court,
 )
-from dinkdata.events.spot import Candidate
+from dinkdata.events.candidate import Candidate
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import PLAYER_IDS
 from dinkdata.stats.compute import other_team

@@ -7,8 +7,8 @@ import numpy as np
 from dinkdata.contracts.events import Bounce, Hit
 from dinkdata.contracts.game_log import Rally
 from dinkdata.court.floor import court_to_image
+from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import INSERTED_CONF, Scene, decode_greedy
-from dinkdata.events.spot import Candidate
 from dinkdata.events.view import CourtView
 from dinkdata.stats.compute import judge_serve
 from tests.events.rallies import camera, frame_times, rally_log

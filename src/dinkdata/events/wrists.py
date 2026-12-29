@@ -1,8 +1,8 @@
 """What the events stage reads from players.parquet: wrists near the ball, and each team's half.
 
 Players are sampled about every 0.1 s, so a wrist at a candidate's time is interpolated between
-the two samples around it. How near counts as a touch scales with the player's height in the
-picture, so it needs no pixel threshold. A team's half comes from its players' feet on the
+the two samples around it. Distances are in feet, from the player's height in the picture, so
+nothing needs a pixel threshold. A team's half comes from its players' feet on the
 floor during the rally, because teams change ends between games.
 """
 
@@ -100,24 +100,6 @@ class Wrists:
             foot_y = np.array([np.nan if feet[i] is None else feet[i][1] for i in idx])
             box_foot = np.column_stack([(boxes[k, 0] + boxes[k, 2]) / 2, boxes[k, 3]])
             self._tracks[p] = _Track(times[k], wrists, PLAYER_FT / height, foot_y, box_foot)
-
-    def closeness(self, t: float, xy: np.ndarray) -> np.ndarray:
-        """How close each of p1 to p4 has a wrist to the ball at `xy` at time `t`, from 1 at the
-        wrist to 0 well past REACH_FT. 0 for a player with no sample near `t`."""
-        out = np.zeros(4)
-        xy = np.asarray(xy, dtype=float).reshape(2)
-        if not np.isfinite(xy).all():
-            return out
-        for n, p in enumerate(PLAYER_IDS):
-            track = self._tracks.get(p)
-            if track is None:
-                continue
-            near = _at(track, np.array([t]))
-            distance = np.nanmin(np.linalg.norm(near.wrists[0] - xy, axis=1), initial=np.inf)
-            feet_per_px = float(near.feet_per_px[0])
-            if np.isfinite(distance):
-                out[n] = float(np.exp(-((distance * feet_per_px / REACH_FT) ** 2)))
-        return out
 
     def beside(self, times: np.ndarray, xy: np.ndarray) -> "BesideBall":
         """Each player's nearer wrist to the ball at `xy`, (N, 2), at each of `times`."""

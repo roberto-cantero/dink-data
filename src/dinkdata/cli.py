@@ -624,8 +624,8 @@ def run_pipeline(
     spotter: Annotated[
         str,
         typer.Option(
-            help="rules, or the version of a trained event spotter, such as v1, read from "
-            "models/spotter/ in --folder."
+            help="The version of the event spotter, such as v1, read from models/spotter/ in "
+            "--folder."
         ),
     ] = DEFAULT_SPOTTER,
 ) -> None:
