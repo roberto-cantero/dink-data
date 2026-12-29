@@ -425,8 +425,8 @@ def check_rallies(ctx: RunContext, will_run: Sequence[str]) -> None:
         if not copy.exists():
             raise RunInputError(
                 f"{copy} is missing, because this run is from before the rallies stage kept it. "
-                f"Run dink run {ctx.video_id} --run-id {ctx.run_id} without --stages. It makes "
-                "the rallies again, and every stage after them"
+                "Make the rallies again with --stages rallies,events,stats,report,highlights, and "
+                "repeat the options the run was made with, such as --rally-end"
             )
 
 

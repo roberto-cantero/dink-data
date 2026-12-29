@@ -6,8 +6,8 @@ import pytest
 
 from dinkdata.contracts.common import Team
 from dinkdata.contracts.game_log import EventLog
-from dinkdata.events.candidate import Candidate
-from dinkdata.events.early_serve import ServeSearch, move_starts, search_spans
+from dinkdata.events.candidate import Candidate, merge
+from dinkdata.events.early_serve import ServeSearch, start_at_serves
 from tests.events.rallies import frame_times, rally_log
 
 TIMES = frame_times(20.0)
@@ -54,6 +54,27 @@ def hit(frame: int, p: float = 0.9, team: Team | None = "A") -> Candidate:
     return Candidate(frame, float(TIMES[frame]), p, 0.0, 0.0, hitter, None)
 
 
+def spotter(candidates: list[Candidate], asked: list | None = None):
+    """A spotter that sees `candidates` in the frames it is given, and merges close ones."""
+
+    def spot(spans):
+        if asked is not None:
+            asked.append(list(spans))
+        return merge([c for c in candidates if any(a <= c.frame <= b for a, b in spans)])
+
+    return spot
+
+
+def move(log: EventLog, candidates: list[Candidate]) -> EventLog:
+    return start_at_serves(log, spotter(candidates), TIMES, SEARCH)[0]
+
+
+def judged(log: EventLog, times=TIMES) -> list:
+    asked: list = []
+    start_at_serves(log, spotter([], asked), times, SEARCH)
+    return asked[-1]
+
+
 def starts(log: EventLog) -> list[int]:
     return [r.start_frame for g in log.games for r in g.rallies]
 
@@ -61,7 +82,7 @@ def starts(log: EventLog) -> list[int]:
 def test_a_clear_serve_just_before_the_start_becomes_the_start():
     log = log_of((100, 200), (300, 400))
 
-    moved = move_starts(log, [hit(290), hit(330)], TIMES, SEARCH)
+    moved = move(log, [hit(290), hit(330)])
 
     assert starts(moved) == [100, 290]
     rally = moved.games[0].rallies[1]
@@ -79,7 +100,7 @@ def test_the_search_goes_back_by_time_and_not_by_frames():
     log["games"][0]["end_t"] = float(gap[400])
     log["segments"][0]["end_t"] = float(gap[400])
 
-    spans = search_spans(EventLog.model_validate(log), gap, SEARCH)
+    spans = judged(EventLog.model_validate(log), gap)
 
     assert gap[300] - gap[289] > 0.5 and spans[1] == (290, 400)
 
@@ -87,16 +108,36 @@ def test_the_search_goes_back_by_time_and_not_by_frames():
 def test_the_search_never_enters_the_rally_before():
     log = log_of((100, 295), (300, 400))
 
-    assert search_spans(log, TIMES, SEARCH) == [(85, 295), (296, 400)]
-    assert starts(move_starts(log, [hit(295)], TIMES, SEARCH)) == [100, 300]
-    assert starts(move_starts(log, [hit(296)], TIMES, SEARCH)) == [100, 296]
+    assert judged(log) == [(85, 295), (298, 400)]
+    assert starts(move(log, [hit(297)])) == [100, 300]
+    assert starts(move(log, [hit(298)])) == [100, 298]
+
+
+def test_a_hit_right_after_a_rally_never_takes_the_place_of_its_last_event():
+    """The spotter keeps one candidate of two within 2 frames."""
+    log = log_of((100, 295), (300, 400))
+    last, strong = hit(295, p=0.5), hit(296, p=0.9)
+    assert start_at_serves(log, spotter([last, strong]), TIMES, SEARCH) == (log, [last])
+
+
+def test_a_refused_hit_just_before_the_start_leaves_the_rallys_own_candidates():
+    log = log_of((100, 200), (300, 400))
+    refused, serve = hit(299, p=0.9, team="B"), hit(300, p=0.8)
+    assert start_at_serves(log, spotter([refused, serve]), TIMES, SEARCH) == (log, [serve])
+
+
+def test_a_moved_rally_has_the_candidates_from_before_its_old_start():
+    log = log_of((100, 200), (300, 400))
+    seen = [hit(290), replace(hit(296), p_hit=0.0, p_bounce=0.9), hit(330, team="B")]
+    moved, candidates = start_at_serves(log, spotter(seen), TIMES, SEARCH)
+    assert starts(moved) == [100, 290] and candidates == seen
 
 
 def test_the_search_never_enters_the_last_rally_of_the_game_before():
     log = log_of((100, 295), (300, 400), games=2)
 
-    assert search_spans(log, TIMES, SEARCH)[1] == (296, 400)
-    moved = move_starts(log, [hit(295)], TIMES, SEARCH)
+    assert judged(log)[1] == (298, 400)
+    moved = move(log, [hit(295)])
     assert starts(moved) == [100, 300]
 
 
@@ -111,7 +152,7 @@ def test_the_search_never_enters_the_last_rally_of_the_game_before():
 )
 def test_no_clear_serve_leaves_the_start(candidate):
     log = log_of((100, 200), (300, 400))
-    assert move_starts(log, [candidate], TIMES, SEARCH) == log
+    assert move(log, [candidate]) == log
 
 
 def test_the_likeliest_of_two_clear_serves_wins():
@@ -119,7 +160,7 @@ def test_the_likeliest_of_two_clear_serves_wins():
     log = log_of((100, 200), (300, 400))
     for weak, strong in ((288, 296), (296, 288)):
         found = sorted([hit(weak, p=0.6), hit(strong, p=0.8)], key=lambda c: c.frame)
-        assert starts(move_starts(log, found, TIMES, SEARCH)) == [100, strong]
+        assert starts(move(log, found)) == [100, strong]
 
 
 @pytest.mark.parametrize(
@@ -133,17 +174,17 @@ def test_the_likeliest_of_two_clear_serves_wins():
 )
 def test_a_likelier_serve_just_after_the_start_keeps_the_start(after, start):
     log = log_of((100, 200), (300, 400))
-    assert starts(move_starts(log, [hit(290, p=0.7), after], TIMES, SEARCH)) == [100, start]
+    assert starts(move(log, [hit(290, p=0.7), after])) == [100, start]
 
 
 def test_a_hit_by_nobody_in_view_can_still_be_the_serve():
     """The camera often cuts off the server."""
     log = log_of((100, 200), (300, 400))
-    assert starts(move_starts(log, [hit(290, team=None)], TIMES, SEARCH)) == [100, 290]
+    assert starts(move(log, [hit(290, team=None)])) == [100, 290]
 
 
 def test_the_first_video_frames_are_the_earliest_search():
-    assert search_spans(log_of((5, 200)), TIMES, SEARCH) == [(0, 200)]
+    assert judged(log_of((5, 200))) == [(0, 200)]
 
 
 def test_the_games_start_and_its_segment_move_with_its_first_rally():
@@ -153,7 +194,7 @@ def test_the_games_start_and_its_segment_move_with_its_first_rally():
     ]
     log = log_of((300, 400), segments=segments)
 
-    moved = move_starts(log, [hit(290)], TIMES, SEARCH)
+    moved = move(log, [hit(290)])
 
     (game,) = moved.games
     assert (game.start_frame, game.start_t) == (290, TIMES[290])
@@ -167,12 +208,12 @@ def test_a_segment_that_the_moved_game_covers_is_dropped():
         {"type": "warmup", "conf": 0.6} | span(289, 299),
         {"type": "game", "conf": 0.8} | span(300, 400),
     ]
-    moved = move_starts(log_of((300, 400), segments=segments), [hit(290)], TIMES, SEARCH)
+    moved = move(log_of((300, 400), segments=segments), [hit(290)])
 
     assert [(s.type, s.start_frame) for s in moved.segments] == [("game", 290)]
 
 
 def test_a_later_rallys_move_leaves_the_game_and_segments():
     log = log_of((100, 200), (300, 400))
-    moved = move_starts(log, [hit(290)], TIMES, SEARCH)
+    moved = move(log, [hit(290)])
     assert moved.games[0].start_frame == 100 and moved.segments == log.segments

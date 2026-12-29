@@ -664,7 +664,7 @@ def test_an_old_run_without_the_copy_stops_at_the_events_stage_and_says_what_to_
     code, output = run("--stages", "events")
 
     assert code == 1 and "events: running" not in output
-    assert f"dink run {VIDEO_ID} --run-id r1 without --stages" in output
+    assert "--stages rallies,events,stats,report,highlights" in output
     assert (out / "events.json").read_bytes() == before
     assert not (out / "candidates.parquet").exists()
 

@@ -848,7 +848,7 @@ players outside the frame at the serve and partners swapping ids. The appearance
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
 1. The spotter proposes candidates and aims to miss fewer than 1% of real events. It judges every
-   frame of a rally, and the frames where an event is likely become the candidates.
+   frame of a rally and of the search before it (6.8), and the frames where an event is likely become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
@@ -921,8 +921,8 @@ Before the decoder runs, the events stage looks for the serve just before each r
 return as the serve. The spotter also judges the frames just before the start, by time and never
 inside the rally before it. A clear serve there is a likely hit that the serving team is at least as
 likely to have made as the other team, or that nobody in view made. The rally's start moves to the
-likeliest one, which the decoder then takes as the first hit. It stays when a likelier serve comes
-just after it. When it is the game's first rally,
+likeliest one, which the decoder then takes as the first hit. It stays when the serving
+team has a likelier hit just after it. When it is the game's first rally,
 the game and its segment start there too. It looks back
 1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
