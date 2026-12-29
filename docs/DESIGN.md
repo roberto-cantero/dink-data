@@ -928,7 +928,8 @@ the game and its segment start there too. It looks back
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
 that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
 from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
-0.678 and 0.680. A clip never runs into
+0.678 and 0.680. On the 3 full-event dev games that this was allowed to read, scored once, hit F1
+went from 0.516 to 0.658 and bounce F1 from 0.542 to 0.685. No diagonal game was among them. A clip never runs into
 the next rally's start, so an earlier start can shorten the clip before it.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
