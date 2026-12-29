@@ -15,6 +15,9 @@ found before the serve is a false one (K21). A run's rally can start earlier sti
 spotter finds there doesn't show here.
 
 Only silver labels of train games are read, as in training, and nothing is written.
+
+`score_end_reasons` and `end_reason_table` are for picking the decoder's settings on the same silver
+games. They count as the end-reason rows of `dink eval` do, which never reads silver.
 """
 
 from collections import Counter
@@ -22,9 +25,15 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dinkdata.contracts.common import PlayerId
+from dinkdata.contracts.catalog import SETUPS
+from dinkdata.contracts.common import CameraSetup, PlayerId
 from dinkdata.contracts.events import Bounce, Event, Hit, Net
+from dinkdata.contracts.game_log import EventLog
+from dinkdata.eval.bootstrap import estimate
+from dinkdata.eval.end_reasons import EndReasons, count_end_reasons
 from dinkdata.eval.events import TYPES, match_events
+from dinkdata.eval.match import MAX_SERVE_GAP_S, match_starts
+from dinkdata.eval.report import number
 from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import MIN_P
 from dinkdata.events.inputs import GROUPS
@@ -145,6 +154,41 @@ def score_game(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
                 score.named += event.player is not None
                 score.right += event.player == names.run_id[label.id]
     return score
+
+
+def score_end_reasons(game: SilverGame, run: EventLog) -> EndReasons:
+    """Count the end reasons of `run`, a game log of the same video, against the reviewed silver
+    rallies. They pair by serve within 3 s, as in the end-reason rows of `dink eval`."""
+    labelled = [rally for rally, _ in game.rallies]
+    found = [rally for g in run.games for rally in g.rallies]
+    return count_end_reasons(match_starts(labelled, found, MAX_SERVE_GAP_S))
+
+
+def end_reason_table(games: Sequence[tuple[CameraSetup, EndReasons]]) -> str:
+    """Each game's camera setup and counts as a Markdown table, for all games and by setup. The
+    intervals resample whole games, as in `dink eval`."""
+
+    def share(parts: Sequence[tuple[int, int]]) -> str:
+        measured = [(num, den) for num, den in parts if den]
+        if not measured:
+            return "none"
+        value, lo, hi = estimate(
+            measured, lambda some: sum(num for num, _ in some) / sum(den for _, den in some)
+        )
+        n = sum(den for _, den in measured)
+        return f"{number(value)} ({number(lo)} to {number(hi)}), n={n}"
+
+    lines = [
+        "| Setup | End reason given | End reason right | Left out as unexplained |",
+        "|---|---|---|---|",
+    ]
+    for setup in ("all", *SETUPS):
+        some = [ends for s, ends in games if setup in ("all", s)]
+        if some:
+            given = share([(e.given, e.known) for e in some])
+            right = share([(e.right, e.given) for e in some])
+            lines.append(f"| {setup} | {given} | {right} | {sum(e.unexplained for e in some)} |")
+    return "\n".join(lines)
 
 
 def _event(c: Candidate) -> Event | None:

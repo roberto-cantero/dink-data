@@ -112,6 +112,7 @@ the rows that judge a server or a winner, and to leave the gold and the gate tar
 | Partner identity and unknown server rows, with their framing rows | Serve within 3 seconds |
 | Rally-winner rows. `settled_share` counts gold rallies only and needs no pairing | Serve within 3 seconds |
 | The recording's one team choice. Hitter accuracy and the stat, baseline and coverage rows use the choice but pair no rallies | Serve within 3 seconds |
+| End-reason rows, on finished full-event gold only | Serve within 3 seconds |
 | Serve-detection rows | Serve within 3 seconds, and again within 0.5 seconds |
 | Highlights rows, with the winner and ace clip rows | A clip's run rally goes to a gold game as in the rally rows, then to the gold rally it overlaps. The winner and ace clip rows pair player ids by the serves within 3 seconds |
 | Game-boundary rows | None. Games pair by overlap |
@@ -185,6 +186,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
+| End reasons | The share of rallies where the run gives an end reason, and the share of the given ones that match gold, over rallies whose serve is within 3 seconds of gold. Rallies that gold calls `unexplained` are left out |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
 | Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
@@ -280,6 +282,28 @@ labelled as one with no events, so it leaves the whole game out until its labels
   game without rally gold is in neither row. This is the only use of rule deviations.
 - Every other row is a share of judged rallies, with `n` the rallies judged. No row counts
   rallies won, points, games won or rule deviations (ADR 0019).
+
+## End-reason rows
+
+- These two `events` rows show how often the run gives an end reason, and how often it is right.
+  The ball's winner follows from the end reason and the last hitter's team, so a wrong end reason
+  can give a wrong winner. They have no gate.
+- They use the rallies paired by serve (see Rally pairing), replays included, in games with finished
+  full-event gold. Rally gold has no end reasons.
+- A gold end reason of `unexplained` means the video doesn't show why the rally ended. Nobody can
+  then say whether the run is right, so both rows leave the rally out, whatever the run says. The
+  notes say how many rallies that is.
+- A run end reason of `unexplained` counts as none, the same as `null`, as in the stats.
+- `end_reason_given` is the share of the other paired rallies where the run gives an end reason. `n`
+  is those rallies.
+- `end_reason_accuracy` is the share of the given end reasons that are the same as gold's. `n` is the
+  rallies with a given one. Read both rows together, because a run can raise its accuracy by giving
+  fewer end reasons.
+- A rally the run missed is in neither row, and so is every rally of a video with no `events.json`.
+  `serves_found_within_3s` shows how many serves the run found.
+- `dink eval` never reads silver. To pick decoder settings on the silver games,
+  `score_end_reasons` and `end_reason_table` in `src/dinkdata/events/compare.py` give the same two
+  shares, by camera setup.
 
 ## Game-boundary rows
 
