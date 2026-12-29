@@ -299,8 +299,11 @@ def test_a_replay_has_no_winner():
     basis = Basis(rally.to_labels(marks, VIDEO_ID, "marti"), FOOTAGE)
     marks_ = settled(basis)
     assert marks_.rallies[0].winner is None
-    saved = events.to_log(marks_, basis, CROPS).games[0].rallies
+    log = events.to_log(marks_, basis, CROPS)
+    saved = log.games[0].rallies
     assert [(r.winner_team, r.reviewed) for r in saved] == [(None, True), ("B", True)]
+    reopened = events.review(events.merge(basis, log), basis)
+    assert [r.reviewed for r in reopened.rallies] == [True, True]
     marks_.rallies[0].winner = "A"
     with pytest.raises(IncompleteMarks, match="replay"):
         events.to_log(marks_, basis, CROPS)
@@ -387,6 +390,37 @@ def test_a_saved_file_comes_back_with_its_edits(basis):
     assert first.end_reason == "unexplained"
     assert [(e.type, e.frame, e.player) for e in first.events] == [("hit", s, "p1")]
     assert second.confirmed == [] and second.end_reason is None
+
+
+def test_a_gold_rally_saved_without_its_winner_reopens_unreviewed(basis):
+    """The file keeps only `reviewed`, so a missing winner must not pass for the labeller's
+    change (K19)."""
+    marks = settled(basis)
+    first = marks.rallies[0]
+    assert first.start_frame is not None and first.end_frame is not None
+    first.start_frame -= 1
+    first.end_frame += 1
+    first.winner = None
+    first.confirmed = ["start", "end"]
+    saved = events.to_log(marks, basis, CROPS)
+    assert [r.reviewed for r in saved.games[0].rallies] == [False, True]
+
+    back = events.merge(basis, saved)
+    assert back.rallies[0].confirmed == ["start", "end"]
+    view = events.review(back, basis).rallies[0]
+    assert not view.reviewed
+    assert [i.what for i in view.uncertain] == ["winner"]
+    again = events.to_log(back, basis, CROPS)
+    assert [r.reviewed for r in again.games[0].rallies] == [False, True]
+
+
+def test_a_changed_winner_stays_accepted_in_an_unreviewed_rally(basis):
+    marks = settled(basis)
+    marks.rallies[0].winner = "B"
+    marks.rallies[0].confirmed = ["winner"]
+    back = events.merge(basis, events.to_log(marks, basis, CROPS))
+    assert back.rallies[0].winner == "B"
+    assert back.rallies[0].confirmed == ["winner"]
 
 
 def test_merge_follows_rally_gold_when_it_gains_a_rally(basis):
