@@ -54,7 +54,8 @@ KINDS = ("nothing", "hit", "bounce", "net")
 """What a frame can hold. The model's classes are positions in this list."""
 LEAST_P = 0.05
 """A frame is a candidate when a hit, a bounce or a net touch is at least this likely. The
-decoder wants 0.25, and a missed event can't come back later, so this keeps weaker ones too."""
+decoders want 0.25 or 0.15, and a missed event can't come back later, so this keeps weaker ones
+too."""
 
 RETRAIN = "Train a new version with dink events train"
 

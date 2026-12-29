@@ -571,23 +571,25 @@ The prototype's problems are summarised in ADR 0001.
 
 ## K16 · The decoder leaves many end reasons null
 
-- Where: `src/dinkdata/events/decode.py`
+- Where: `src/dinkdata/events/viterbi.py`, and `decode.py` for the greedy decoder, v0
 - What: the decoder writes an end reason only when the ball shows it: a net touch, a bounce on the
   hitter's half, an out bounce or a second bounce. All but the net touch need a camera. A ball lost
-  after the last hit leaves it null, and v0 never writes `fault` or `unexplained`. Rallies that end
-  null are left out of the error counts for all 4 players, and past 15% of a game's rallies a count
-  ships for no one (K10). Without players.parquet each team's half comes from where the serve
-  landed, as the stats read it, so a serve that bounces on the server's own side can't be told
-  from one on the receivers' half.
+  after the last hit leaves it null, and neither decoder writes `fault` or `unexplained`. The Viterbi
+  decoder, the default since #325, also leaves it null when it is less than 60% likely. On 3 dev games
+  it gives one for 44% of the matched rallies, and v0 for 61%. It is right for 75% of those it gives,
+  and v0 for 45%. Rallies that end null are left out of the error counts for all 4 players, and past
+  15% of a game's rallies a count ships for no one (K10). In v0, without players.parquet, each
+  team's half comes from where the serve landed, as the stats read it, so a serve that bounces on
+  the server's own side can't be told from one on the receivers' half.
 - What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
   player, along the camera's line of sight, it passed the player's wrist in the picture, and the
   rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor
   too. On 3 dev games, inside the labelled rally times, the rules found hits with a precision of
   0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829 (#283). The rules are
   deleted (#284).
-- Fix: in M3, Viterbi for the decoder. A 3D check could also help: a bounce's kick fits
-  a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
-  up reversed.
+- Fix: better rally times and a better spotter would show more rally ends. A 3D check could also
+  help: a bounce's kick fits a floor contact at the bounce's floor point, with the speed along the
+  floor kept and the speed up reversed.
 
 Three more limits of the spotter and the greedy decoder, v0, to follow up after #156:
 
@@ -711,8 +713,9 @@ Three more limits of the spotter and the greedy decoder, v0, to follow up after 
   Robby decided the wall case on 28 December 2026.
 - What is left: a serve that landed on the server's own side can still count as in, and so can a
   return on the returner's own side after a serve whose bounce wasn't seen. Trusting `unreturned`
-  would fix both for labels, where neither happens on dev. The rule decoder gives that end reason
-  far too often (K16), so on 27 dev games the run's serves in would go from 25 of 59 to 17 of 77.
+  would fix both for labels, where neither happens on dev. The greedy decoder, v0, gave that end
+  reason far too often (K16), so with it on 27 dev games the run's serves in would
+  go from 25 of 59 to 17 of 77.
   On the 4 with event gold, 117 of 140 were in. Fix it once end reasons can be trusted.
 
 ## K23 · The pose model runs on the CPU on GPU pods

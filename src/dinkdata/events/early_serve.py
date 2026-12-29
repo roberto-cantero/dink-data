@@ -36,8 +36,8 @@ class ServeSearch:
     look_back_s: float = 1.0
     """Seconds before the rally's start. 0 leaves every start alone."""
     min_p: float = MIN_P
-    """The least hit probability of a clear serve. Below the decoder's MIN_P the decoder could
-    skip the serve that moved the start."""
+    """The least hit probability of a clear serve. It was picked with the greedy decoder,
+    which could skip a serve below its MIN_P after the start had moved to it."""
 
 
 SEARCH = ServeSearch()

@@ -29,9 +29,9 @@ The events stage uses a trained spotter, `DEFAULT_SPOTTER` unless the run names 
 `event_spotter.txt` with its version. A run that goes on with another version spots the events
 again. So does a run whose events are from the deleted rule spotter, which wrote no such file.
 
-A rally decoder turns the candidates into events, `DEFAULT_DECODER` unless the run names another.
-Only another one writes its name, in `rally_decoder.txt`, so a run with the default writes the same
-files as before there was a choice. A run that goes on with another decoder makes the events again.
+A rally decoder turns the candidates into events, `DEFAULT_DECODER` unless the run names another,
+and its name goes in `rally_decoder.txt`. A run that goes on with another decoder makes the events
+again. So does an old run without that file, whose events are from the greedy decoder (#325).
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -100,7 +100,9 @@ still be read."""
 TRACKER_FILE = "ball_tracker.txt"
 SPOTTER_FILE = "event_spotter.txt"
 DECODER_FILE = "rally_decoder.txt"
-"""Only there when the events are from another decoder than the default."""
+"""The name of the decoder that made the events."""
+UNNAMED_DECODER = "greedy"
+"""The decoder of a run without that file. Until #325 it was the default, which wrote no name."""
 DECODERS: dict[str, Decoder] = {"greedy": decode_greedy, "viterbi": decode_viterbi}
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
 """Set in the Docker image (docs/OPERATIONS.md)."""
@@ -194,16 +196,11 @@ def _spotter_name(spotter: str | None) -> str:
 def _events(ctx: RunContext) -> None:
     ctx.log(f"events: using the {_spotter_name(ctx.spotter)}")
     spotter = spotters.load_spotter(ctx.spotter_model)
-    name = ctx.out / DECODER_FILE
-    if ctx.decoder != DEFAULT_DECODER:
-        ctx.log(f"events: using the {ctx.decoder} decoder")
+    ctx.log(f"events: using the {ctx.decoder} decoder")
     decoder = DECODERS[ctx.decoder]
     run_events(ctx.out, ctx.frames, ctx.camera, spotter=spotter, decoder=decoder, log=ctx.log)
     (ctx.out / SPOTTER_FILE).write_text(f"{ctx.spotter}\n")
-    if ctx.decoder == DEFAULT_DECODER:
-        name.unlink(missing_ok=True)
-    else:
-        name.write_text(f"{ctx.decoder}\n")
+    (ctx.out / DECODER_FILE).write_text(f"{ctx.decoder}\n")
 
 
 def _stats(ctx: RunContext) -> None:
@@ -281,7 +278,7 @@ def _same_spotter(ctx: RunContext) -> bool:
 def _decoder_from(ctx: RunContext) -> str:
     """The decoder that made the events."""
     path = ctx.out / DECODER_FILE
-    return path.read_text().strip() if path.exists() else DEFAULT_DECODER
+    return path.read_text().strip() if path.exists() else UNNAMED_DECODER
 
 
 def _same_events(ctx: RunContext) -> bool:

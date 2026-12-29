@@ -69,9 +69,11 @@ def test_a_late_start_makes_the_first_hit_the_return():
 
 
 def test_a_start_after_the_serves_bounce_adds_the_serve_and_its_bounce():
-    decoded = decode_viterbi(late(70), OPENING, scene())
+    """The fourth shot settles it. Without one, the third shot reads as the serve (#325)."""
+    fourth = [bounce(135, (12, 10)), hit(145, 4, (12, 6))]
+    decoded = decode_viterbi(late(70), [*OPENING, *fourth], scene())
 
-    assert shots(decoded) == [(70, "p1", 1), (75, "p3", 2), (115, "p1", 3)]
+    assert shots(decoded) == [(70, "p1", 1), (75, "p3", 2), (115, "p1", 3), (145, "p4", 4)]
     assert inserted(decoded) == ["hit", "bounce"]
 
 
@@ -181,6 +183,20 @@ def test_an_end_on_the_line_has_no_reason_and_no_winner():
 
     assert reading.rally.events[-1].frame == 145
     assert reading.rally.end_reason is None and reading.winner is None
+
+
+def test_an_end_reason_below_the_sure_setting_stays_null():
+    """The last bounce is 3 inches past the baseline, so `out` is likeliest without being sure. The
+    ball's winner is at least as likely as the end reason, so a limit just above it refuses both."""
+    played = [*OPENING, bounce(145, (12, -0.25))]
+    likeliest = read_rally(rally(), played, scene(), replace(WEIGHTS, sure=0.0))
+    assert likeliest.rally.end_reason == "out" and likeliest.winner is not None
+
+    above = replace(WEIGHTS, sure=likeliest.winner.conf + 0.01)
+    unsure = read_rally(rally(), played, scene(), above)
+
+    assert unsure.rally.end_reason is None and unsure.winner is None
+    assert unsure.rally.events == likeliest.rally.events, "only the end is left open"
 
 
 def test_a_sure_end_with_either_team_hitting_last_names_no_winner():
