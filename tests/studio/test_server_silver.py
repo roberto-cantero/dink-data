@@ -317,6 +317,52 @@ def test_a_newer_draft_replaces_the_rallies_nobody_touched_and_no_others(silver,
     assert again["review"]["orphans"] == []
 
 
+def write_draft_that_moves_the_first_rally(labels) -> None:
+    newer = draft()
+    newer["games"][0]["rallies"][0] |= {"start_frame": 4, "end_frame": 14}
+    write_draft(labels, timed(newer, TIMES), version=2)
+
+
+def test_a_start_and_end_moved_by_a_newer_draft_arent_accepted(silver, labels):
+    """The labeller set only the end reason, so the rally isn't reviewed (K19)."""
+    client = silver()
+    marks = client.get("/api/session").json()["marks"]
+    marks["rallies"][0]["end_reason"] = "net"
+    client.post("/api/save", json=marks)
+    write_draft_that_moves_the_first_rally(labels)
+
+    client = silver()
+    session = client.get("/api/session").json()
+    first = session["marks"]["rallies"][0]
+    assert (first["start_frame"], first["end_frame"], first["confirmed"]) == (5, 13, [])
+    view = session["review"]["rallies"][0]
+    assert not view["reviewed"]
+    assert [i["what"] for i in view["uncertain"]] == ["start", "end"]
+    path = client.post("/api/save", json=session["marks"]).json()["path"]
+    assert not load(EventLog, labels / path).games[0].rallies[0].reviewed
+
+
+def test_a_start_the_labeller_moved_stays_accepted_after_a_newer_draft(silver, labels):
+    client = silver()
+    marks = client.get("/api/session").json()["marks"]
+    marks["rallies"][0] |= {"start_frame": 3, "confirmed": ["start"], "end_reason": "net"}
+    client.post("/api/save", json=marks)
+    write_draft_that_moves_the_first_rally(labels)
+
+    session = silver().get("/api/session").json()
+    first = session["marks"]["rallies"][0]
+    assert (first["start_frame"], first["confirmed"]) == (3, ["start"])
+    assert not session["review"]["rallies"][0]["reviewed"]
+
+
+def test_a_reviewed_silver_rally_stays_reviewed_after_a_newer_draft(silver, labels):
+    client = silver()
+    client.post("/api/save", json=accepted(client.get("/api/session").json()))
+    write_draft_that_moves_the_first_rally(labels)
+    views = silver().get("/api/session").json()["review"]["rallies"]
+    assert [v["reviewed"] for v in views] == [True, True]
+
+
 def test_a_rally_gone_from_a_newer_draft_waits_for_the_labeller(silver, labels):
     client = silver()
     client.post("/api/save", json=accepted(client.get("/api/session").json()))
