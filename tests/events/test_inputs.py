@@ -71,6 +71,21 @@ def test_a_bounce_is_on_its_side_of_the_net_and_at_its_place(played):
         )
 
 
+def test_a_ball_is_at_the_net_only_in_the_picture_of_the_net_and_only_with_a_camera(played):
+    found = inputs(played)
+    at_net = named(found, "at_net")
+    size = (played.cam.image_size.width, played.cam.image_size.height)
+    stopped = played.truth.net
+    assert stopped is not None
+    last_seen = max(np.flatnonzero(np.isfinite(found.xy[: stopped + 1]).all(axis=1)))
+    pixel = found.xy[last_seen]
+
+    assert at_net[last_seen] == 1
+    assert all(at_net[frame] == 0 for frame, _ in played.truth.bounces)
+    assert CourtView(played.cam, size).at_net(pixel).tolist() == [True]
+    assert CourtView(None, size).at_net(pixel).tolist() == [False]
+
+
 def test_the_track_group_tells_seen_from_filled_and_lost(played):
     """The ball is seen up to frame 60, filled in at 61 and 62, then lost for 3 frames."""
     times = column(played.ball, "t")

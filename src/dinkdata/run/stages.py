@@ -84,8 +84,8 @@ from dinkdata.video.median import median_picture, sample_frames
 
 BACKGROUNDS = "backgrounds"
 RULES = "rules"
-"""The name old runs give the rule-based tracker, which is deleted (#222), and the name here for the
-deleted rule spotter (#284). Their files can still be read."""
+"""The name old runs give the rule-based tracker, which is deleted (#222). Their ball.parquet can
+still be read."""
 TRACKER_FILE = "ball_tracker.txt"
 SPOTTER_FILE = "event_spotter.txt"
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
@@ -171,8 +171,8 @@ def _rallies(ctx: RunContext) -> None:
     )
 
 
-def _spotter_name(spotter: str) -> str:
-    return "rule spotter" if spotter == RULES else f"trained spotter {spotter}"
+def _spotter_name(spotter: str | None) -> str:
+    return "rule spotter" if spotter is None else f"trained spotter {spotter}"
 
 
 def _events(ctx: RunContext) -> None:
@@ -243,10 +243,11 @@ def check_tracker(ctx: RunContext, only: Sequence[str] | None) -> None:
         )
 
 
-def _events_from(ctx: RunContext) -> str:
-    """The spotter that made candidates.parquet. The deleted rule spotter left no name."""
+def _events_from(ctx: RunContext) -> str | None:
+    """The spotter that made candidates.parquet. None for the deleted rule spotter (#284), which
+    left no name."""
     path = ctx.out / SPOTTER_FILE
-    return path.read_text().strip() if path.exists() else RULES
+    return path.read_text().strip() if path.exists() else None
 
 
 def _same_spotter(ctx: RunContext) -> bool:

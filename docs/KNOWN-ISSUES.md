@@ -531,7 +531,7 @@ The prototype's problems are summarised in ADR 0001.
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Three more limits of v0, the greedy decoder, to follow up after #156:
+Three more limits of the spotter and the greedy decoder, v0, to follow up after #156:
 
 - Without players.parquet the trained spotter misses the serve on the synthetic rallies, so the
   decoder puts one at the rally's start with a `conf` of 0.1.
