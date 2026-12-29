@@ -18,6 +18,7 @@ from dinkdata.events.candidate import Candidate
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, train
 from dinkdata.events.trained import TrainedSpotter, load_spotter
+from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.events.wrists import PLAYER_IDS, Wrists
 from dinkdata.highlights.select import select_rallies
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, Played, Shot, play, write_run
@@ -224,6 +225,39 @@ def test_an_unreturned_serve_bounces_twice(tmp_path, spotter):
     assert rally.end_reason == "double_bounce"
     assert rally.events[-1] is bounces[1]
     assert abs(bounces[1].frame - ace.truth.bounces[1][0]) <= NEAR
+
+
+@pytest.mark.parametrize(
+    ("shots", "seconds", "reason"),
+    [
+        (SERVE_RETURN_THIRD_NET, 4.0, "net"),
+        ([Shot("p1", 0.0, (14.0, 9.0), 1.1)], 2.5, "out"),
+        ([Shot("p1", 0.0, (6.0, 12.0), 1.1)], 2.5, "double_bounce"),
+    ],
+    ids=["third shot in the net", "serve in the wrong box", "ace"],
+)
+def test_the_viterbi_decoder_reads_made_up_rallies_and_a_second_run_agrees(
+    tmp_path, spotter, shots, seconds, reason
+):
+    real = play(shots, seconds=seconds)
+    folder = write_run(tmp_path / "run", real)
+
+    def run() -> bytes:
+        run_events(
+            folder, real.frames, real.cam, spotter=spotter, decoder=decode_viterbi, log=quiet
+        )
+        return (folder / "events.json").read_bytes()
+
+    once = run()
+    rally = load(EventLog, folder / "events.json").games[0].rallies[0]
+    hits = [e for e in rally.events if isinstance(e, Hit)]
+
+    assert [h.player for h in hits] == [p for _, p in real.truth.hits]
+    assert all(abs(h.frame - f) <= NEAR for h, (f, _) in zip(hits, real.truth.hits, strict=True))
+    assert rally.end_reason == reason
+    before = real.log.games[0].rallies[0]
+    assert (rally.winner_team, rally.winner_source) == (before.winner_team, before.winner_source)
+    assert run() == once
 
 
 def test_a_video_size_other_than_the_calibrations_is_refused(tmp_path, played, spotter):
