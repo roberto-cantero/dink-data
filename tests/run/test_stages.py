@@ -21,6 +21,9 @@ from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
 from dinkdata.contracts.stats import Stats
 from dinkdata.events import DEFAULT_SPOTTER
+from dinkdata.events.decode import decode_greedy
+from dinkdata.events.stage import run_events
+from dinkdata.events.trained import load_spotter
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
 from dinkdata.run.pipeline import Stage, StageError, run_stages
@@ -699,6 +702,58 @@ def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
     assert "events.json is from" not in run("--stages", "later")[1]
     (out / "event_spotter.txt").unlink()
     assert message.format("rule spotter", "trained spotter v1") in run("--stages", "later")[1]
+
+
+def test_a_run_without_the_decoder_option_writes_what_the_greedy_decoder_wrote(
+    spotter_run, tmp_path
+):
+    """The same files, byte for byte, as the events stage gives with `decode_greedy`."""
+    folder, out, run = spotter_run
+    alone = tmp_path / "alone"
+    shutil.copytree(out, alone)
+    ctx = open_run(
+        VIDEO_ID, "r1", folder=folder, videos=folder.parent / "videos", camera_id=None,
+        render=False, use_ball=True, log=quiet,
+    )  # fmt: skip
+    trained = load_spotter(ctx.spotter_model)
+    run_events(alone, ctx.frames, ctx.camera, spotter=trained, decoder=decode_greedy, log=quiet)
+
+    code, output = run()
+
+    assert code == 0 and "greedy" not in output and "viterbi" not in output
+    for name in ("candidates.parquet", "events.json"):
+        assert (out / name).read_bytes() == (alone / name).read_bytes()
+    new = {p.name for p in out.iterdir()} - {p.name for p in alone.iterdir()}
+    assert new == {"event_spotter.txt", "run.json"}
+
+
+def test_the_decoder_option_picks_the_decoder_and_changing_it_decodes_again(
+    spotter_run, monkeypatch
+):
+    _, out, run = spotter_run
+    skipped = "events: candidates.parquet, events.json already there, skipped"
+    name = out / "rally_decoder.txt"
+    assert run()[0] == 0
+    greedy = (out / "events.json").read_bytes()
+
+    code, output = run("--decoder", "viterbi")
+    assert code == 0 and "events: using the viterbi decoder" in output
+    assert name.read_text() == "viterbi\n"
+    assert skipped in run("--decoder", "viterbi")[1]
+
+    later = Stage("later", "Marti", (), lambda ctx: None)
+    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
+    kept = run("--stages", "later")[1]
+    assert "events.json is from the viterbi decoder, not the greedy decoder. Add events" in kept
+
+    assert skipped not in run()[1]
+    assert not name.exists() and (out / "events.json").read_bytes() == greedy
+
+
+def test_a_decoder_that_doesnt_exist_is_refused(synthetic_clip, tmp_path):
+    paths = write_inputs(tmp_path, synthetic_clip)
+    with pytest.raises(RunInputError, match="must be greedy or viterbi, not 'beam'"):
+        opened(paths, decoder="beam")
 
 
 @pytest.mark.parametrize("name", ["../v1", "trees", "rules"])

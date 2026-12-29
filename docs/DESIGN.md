@@ -912,8 +912,8 @@ The labelling rule ends a rally at the deciding event, but v0 guesses that event
 the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
 (#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
 null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
-v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder
-interface.
+v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3 if it wins on dev, behind the
+same decoder interface.
 
 Before the decoder runs, the events stage looks for the serve just before each rally's start (#322),
 because many run rallies start a little after the real serve and the decoder then takes the return
@@ -936,6 +936,15 @@ choice. When the rules require an event the spotter missed, the decoder can inse
 low-confidence hit. Some legal but unusual sequences are allowed with a penalty, so the decoder
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
+
+It is built (#324) in `dinkdata.events.viterbi` and off by default. `dink run --decoder viterbi`
+uses it. Its settings are hand-set first guesses until #325 picks them on silver and compares both
+decoders on dev. It adds a missing serve, a missing hit, and the missing bounce of a serve or a
+return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is
+less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
+never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
+wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
+the ball's winner with its confidence, and nothing writes it before #272.
 
 The output is a clean event list, the end reason, and the winner implied by the ball with its
 confidence. This stage doesn't choose between that winner and the serves' winner. It calls

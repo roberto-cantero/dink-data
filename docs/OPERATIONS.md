@@ -285,6 +285,9 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
 ```
 
 - `--spotter v2` would use another trained version.
+- `--decoder viterbi` makes the events with the new rally decoder, which isn't measured on dev yet.
+  The default is `greedy`. The run's folder then has a `rally_decoder.txt`, and a run with the
+  default has none. Pass the same `--decoder` every time you run that run id again.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
