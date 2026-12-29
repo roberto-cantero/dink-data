@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Annotated, cast
 import typer
 
 from dinkdata.ball import DEFAULT_TRACKER
-from dinkdata.events import DEFAULT_SPOTTER
+from dinkdata.events import DEFAULT_DECODER, DEFAULT_SPOTTER
 from dinkdata.run.commit import git_commit
 
 if TYPE_CHECKING:
@@ -628,6 +628,13 @@ def run_pipeline(
             "--folder."
         ),
     ] = DEFAULT_SPOTTER,
+    decoder: Annotated[
+        str,
+        typer.Option(
+            help="The rally decoder. greedy: takes one candidate at a time. viterbi: weighs the "
+            "whole rally at once, and isn't measured on dev yet."
+        ),
+    ] = DEFAULT_DECODER,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -667,6 +674,7 @@ def run_pipeline(
             log=typer.echo,
             ball_tracker=ball_tracker,
             spotter=spotter,
+            decoder=decoder,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)

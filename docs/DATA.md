@@ -127,7 +127,8 @@ names its camera, which needs no catalog. `dink eval` already has the catalog ro
 offline. `dink run` reads its catalog, calibrations, ball tracker and trained event spotter too, and
 writes its runs there. It stops when it has to track the ball or spot the events and the model is
 missing. `docs/OPERATIONS.md` has the commands that copy them. `event_spotter.txt` beside a
-run's other files has the version of the spotter that made its events.
+run's other files has the version of the spotter that made its events, and `rally_decoder.txt` names
+the rally decoder when it isn't the default.
 
 For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
 reference crops, and the run to score:
