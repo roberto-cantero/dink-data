@@ -132,7 +132,8 @@ def run_rallies(
     if use_ball and ball is not None:
         ball_t, rest_t = ball.t, ball_at_rest(ball, camera.image_size.height)
     times = frames.column("t").to_numpy()
-    calls = serve_calls(table, ball)
+    flights = find_flights(ball, camera) if ball is not None else []
+    calls = serve_calls(table, ball, flights)
     if video is None:
         log("rallies: no video, so servers keep the names of their tracks")
     else:
@@ -140,9 +141,7 @@ def run_rallies(
     calls = mark_no_ball(calls, ball)
     runs = label_runs(calls)
     from_ball = 0
-    flights = None
     if ball is not None:
-        flights = find_flights(ball, camera)
         found = len(game_calls(runs))
         runs = [
             replace(r, calls=add_ball_serves(r.calls, flights, ball, table))

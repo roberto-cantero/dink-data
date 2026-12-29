@@ -110,8 +110,8 @@ The prototype's problems are summarised in ADR 0001.
   the serve (10th to 90th percentile), so no `SERVE_LEAD_S` puts most serves within 0.5 s. That
   needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are
   no longer an unbiased report, so the test split is the held-out check.
-- Serve times from the ball (#188): `serve_time.py` times each serve at the first ball flight
-  that leaves the server's box during the formation, and keeps the formation's time when no
+- Serve times from the ball (#188): `serve_time.py` timed each serve at the first ball flight
+  that leaves the server's box during the formation, and kept the formation's time when no
   flight does. Tuned on the same 14 cameras and checked on the same 5. On the 23 dev videos the
   share of gold serves with a detected serve within 0.5 s went from 29% to 39%: 23% to 30% on
   low down-the-line cameras, 29% to 42% on high ones and 42% to 48% on diagonal ones. Within
@@ -211,6 +211,24 @@ The prototype's problems are summarised in ADR 0001.
   With each camera left out in turn, serves found within 0.5 s went from 388 to 467 of 775 (50.1% to
   60.3%): 47.2% to 55.1% on low cameras, 46.5% to 60.9% on high ones and 66.4% to 74.4% on diagonal
   ones. Within 3 s it stayed at 87%. `SERVE_LEAD_S` kept 2.25 s on all 17 picks.
+- The right flight (#328): serves were timed at the first ball flight that leaves the server's box,
+  often a bounce before the serve or a ball sent back between rallies. Now the serve is the last
+  flight over the net, and of such flights less than 4 s apart the first one is the serve
+  (`serve_time.SAME_RALLY_S`). On the 17 tuning cameras, with #331, missed serves went from 100 to
+  84 of 775: 64 to 56 of 379 on low cameras, 26 to 21 of 271 on high ones and 10 to 7 of 125 on
+  diagonal ones. False serves went from 144 to 126, serves within 0.5 s from 513 to 536, and settled
+  winners from 390 to 403 of 548. Whole-rally clips went from 93.5% to 93.8%. None of
+  these rows fell on any camera setup.
+  Before the events stage moves the starts, the new times put 493 serves within 0.5 s, and 492 with
+  each camera left out in turn. The rule was made after a look at the same games, so a new game may
+  gain less. On the 10 silver games, which didn't tune it, 1 of the 15 missed rallies is found and
+  1 of the 27 extra ones is gone. That check covers the rallies stage only.
+- What #328 leaves: of the 363 right serves timed by the ball, 25 have a second flight. 14 kept their
+  time, 8 moved closer to the serve and 3 further from it. Of the 3, one stays within 0.5 s, one moved
+  onto the next real serve, and one is now timed at the server's next shot, 4.7 s late, because that
+  shot came more than 4 s after the serve. Three cases stay wrong. When the serve's own
+  trip over the net isn't seen, a later shot of the server can time it. When none is seen over the
+  net, a bounce or a toss can. And a ball sent back less than 4 s before the serve is taken for it.
 - Not used (#265): dropping false serves by a second sign. On the 17 tuning cameras with corrected
   labels, after #263, #264 and #304, 143 of the 818 serves in gold games are false, 120 from
   formations and 23 from the ball. Removing all of them would take settled winners from 391 to 404 of
