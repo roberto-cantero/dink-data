@@ -92,6 +92,20 @@ def test_players_then_rallies_write_valid_files_with_one_serve(synthetic_clip, f
     assert log.segments[0].type == "game"
 
 
+def test_running_the_rallies_stage_again_replaces_the_copy(synthetic_clip, frames, tmp_path):
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    copy = out / "rallies_stage.json"
+    first = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=quiet)
+    assert load(EventLog, copy) == first
+
+    second = run_rallies("v_0123456789abcdee", frames, CAMERA, 30.0, out, log=quiet)
+
+    assert load(EventLog, copy) == second != first
+    assert copy.read_bytes() == (out / "events.json").read_bytes()
+
+
 def test_rallies_read_the_formations_colours_from_the_video(synthetic_clip, frames, tmp_path):
     out = tmp_path / "run"
     run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,

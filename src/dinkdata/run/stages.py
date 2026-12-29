@@ -5,16 +5,20 @@
 | players | Marti | players.parquet, crops/ |
 | background | Robby | backgrounds/ |
 | ball | Robby | ball.parquet, ball_tracker.txt |
-| rallies | Marti | events.json with games, rallies, serves and winners, and no events |
+| rallies | Marti | rallies_stage.json and events.json, both with rallies, winners and no events |
 | events | Robby | candidates.parquet, and events.json again with events and end reasons |
 | stats | Robby | stats.json |
 | report | Robby | report.html |
 | highlights | Marti | highlights.json, reels/ |
 
 A stage not built yet has `run=None`. Robby's stages fill their slots with functions that take
-the same `RunContext`. The events stage keeps each rally's start and end (#214), and from M3
-may lower its confidence and set its winner from the ball. Highlights runs last, so the reels
-cut the final rallies.
+the same `RunContext`. The events stage reads the rallies from rallies_stage.json, which it never
+changes. It may move a rally's start to a clear serve just before it (#322), and keeps the end
+(#214). From M3 it may lower a rally's confidence and set its winner from the ball. Highlights runs
+last, so the reels cut the final rallies.
+
+A run from before rallies_stage.json was kept makes its rallies again. When `--stages` leaves the
+rallies stage out, `check_rallies` stops such a run before the events stage.
 
 Before the first stage that runs, `check_model` stops the run if the ball stage will run without
 its model, or the events stage without a spotter it can load. Then `check_camera` compares
@@ -71,6 +75,7 @@ from dinkdata.players.stage import (
     BALL_FILE,
     EVENTS_FILE,
     PLAYERS_FILE,
+    RALLIES_FILE,
     Log,
     run_players,
     run_rallies,
@@ -281,7 +286,7 @@ STAGES: list[Stage[RunContext]] = [
     Stage("players", "Marti", (PLAYERS_FILE,), _players, uses_gpu=True),
     Stage("background", "Robby", (BACKGROUNDS,), _background),
     Stage("ball", "Robby", (BALL_FILE,), _ball, complete=_same_tracker, uses_gpu=True),
-    Stage("rallies", "Marti", (EVENTS_FILE,), _rallies),
+    Stage("rallies", "Marti", (RALLIES_FILE, EVENTS_FILE), _rallies),
     Stage("events", "Robby", (CANDIDATES_FILE, EVENTS_FILE), _events, complete=_same_spotter),
     Stage("stats", "Robby", (STATS_FILE,), _stats),
     Stage("report", "Robby", (REPORT_FILE,), _report),
@@ -410,6 +415,19 @@ def check_model(ctx: RunContext, will_run: Sequence[str]) -> None:
             ) from None
         except spotters.SpotterModelError as error:
             raise RunInputError(str(error)) from None
+
+
+def check_rallies(ctx: RunContext, will_run: Sequence[str]) -> None:
+    """Stop when the events stage will run on a run from before rallies_stage.json was kept, and
+    the rallies stage won't write it first."""
+    if "events" in will_run and "rallies" not in will_run:
+        copy = ctx.out / RALLIES_FILE
+        if not copy.exists():
+            raise RunInputError(
+                f"{copy} is missing, because this run is from before the rallies stage kept it. "
+                f"Run dink run {ctx.video_id} --run-id {ctx.run_id} without --stages. It makes "
+                "the rallies again, and every stage after them"
+            )
 
 
 def run_info(ctx: RunContext) -> RunInfo:

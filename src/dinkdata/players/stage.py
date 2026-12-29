@@ -4,9 +4,11 @@
 players.parquet and a photo crop per player. `run_rallies` reads players.parquet back, finds the
 serves again from the same foot points, and writes the first events.json: game mode segments,
 and games and rallies from the serves in game segments, with no events yet. The events stage
-fills those in later. To name the servers of a game together (`dinkdata.players.server_names`),
-`run_rallies` reads the frames of each serve's formation from the video again, because
-players.parquet keeps no colour.
+fills those in later. It reads them from rallies_stage.json, a copy of that first events.json that
+no other stage writes, so the serves' own answers stay in the run. Like events.json the copy stays
+internal, because it can rebuild the score. To name the servers of a game together
+(`dinkdata.players.server_names`), `run_rallies` reads the frames of each serve's formation from
+the video again, because players.parquet keeps no colour.
 
 Both validate what they write against its contract. The models load on first use, never at
 import, and pick their device themselves.
@@ -50,6 +52,8 @@ from dinkdata.video.reader import VideoReader
 
 PLAYERS_FILE = "players.parquet"
 EVENTS_FILE = "events.json"
+RALLIES_FILE = "rallies_stage.json"
+"""The game log as the rallies stage wrote it. Only that stage writes this file."""
 CROPS = "crops"
 PLAYER_IDS: tuple[PlayerId, ...] = get_args(PlayerId)
 BALL_FILE = "ball.parquet"
@@ -114,7 +118,8 @@ def run_rallies(
     use_ball: bool = True,
     log: Log = print,
 ) -> EventLog:
-    """Write `out`/events.json from `out`/players.parquet, and return the game log. With an
+    """Write `out`/events.json and its copy `out`/rallies_stage.json from `out`/players.parquet, and
+    return the game log. With an
     `out`/ball.parquet, serve times come from the ball (`serve_time`) and serves with no ball after
     them are dropped (`rallies.mark_no_ball`), under both end rules. Serves in games that no
     formation shows are added from the ball (`ball_serves`). With
@@ -189,7 +194,8 @@ def run_rallies(
     errors = check_log_frames(game_log, frames)
     if errors:
         raise ValueError("events.json doesn't match frames.parquet: " + "; ".join(errors))
-    dump(game_log, out / EVENTS_FILE)
+    for name in (RALLIES_FILE, EVENTS_FILE):
+        dump(game_log, out / name)
     return game_log
 
 

@@ -644,6 +644,7 @@ def run_pipeline(
         check_camera,
         check_kept_events,
         check_model,
+        check_rallies,
         check_tracker,
         default_run_id,
         open_run,
@@ -674,6 +675,7 @@ def run_pipeline(
 
         def check(will_run: list[str]) -> None:
             check_model(ctx, will_run)
+            check_rallies(ctx, will_run)
             if flag := check_camera(ctx):
                 flags.append(flag)
 

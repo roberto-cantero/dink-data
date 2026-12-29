@@ -257,6 +257,17 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(
     assert len(BALL.read(ctx.out / "ball.parquet")) == ctx.frames.num_rows
     assert list((ctx.out / "backgrounds").iterdir())
 
+    # A run from before the copy was kept makes it on its own, with the stages after it.
+    copy = ctx.out / "rallies_stage.json"
+    kept = copy.read_bytes()
+    copy.unlink()
+    lines.clear()
+    run_stages(STAGES, ctx, out=ctx.out, info=run_info(ctx), log=lines.append)
+    assert "rallies: running" in lines and "events: running" in lines
+    assert "ball: running" not in lines
+    assert copy.read_bytes() == kept
+    assert load(EventLog, ctx.out / "events.json") == log
+
 
 def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_path, spotter_model):
     from typer.testing import CliRunner
@@ -643,6 +654,19 @@ def test_a_run_from_the_deleted_rule_spotter_spots_the_events_again(spotter_run)
 
     assert code == 0 and "events: using the trained spotter v1" in output
     assert (out / "event_spotter.txt").read_text() == "v1\n"
+
+
+def test_an_old_run_without_the_copy_stops_at_the_events_stage_and_says_what_to_do(spotter_run):
+    _, out, run = spotter_run
+    (out / "rallies_stage.json").unlink()
+    before = (out / "events.json").read_bytes()
+
+    code, output = run("--stages", "events")
+
+    assert code == 1 and "events: running" not in output
+    assert f"dink run {VIDEO_ID} --run-id r1 without --stages" in output
+    assert (out / "events.json").read_bytes() == before
+    assert not (out / "candidates.parquet").exists()
 
 
 def test_a_missing_spotter_stops_dink_run_and_says_how_to_get_it(spotter_run):

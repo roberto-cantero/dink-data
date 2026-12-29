@@ -1,11 +1,13 @@
 """The events stage of `dink run` (DESIGN 5, 6.7 and 6.8). Owner: Robby.
 
-`run_events` reads the rallies stage's events.json, ball.parquet and, when it is there,
-players.parquet. It writes every candidate to candidates.parquet, then decodes each rally and
-writes events.json again with its events and end reason. Each rally keeps its start, end and
-`conf` from the rallies stage, so running this stage again gives the same file.
+`run_events` reads the rallies stage's own copy of its game log, ball.parquet and, when it is
+there, players.parquet. It writes every candidate to candidates.parquet, then decodes each rally
+and writes events.json with its events and end reason. It never reads events.json or changes the
+copy, so running this stage again gives the same files.
 
-A trained spotter finds the candidates (`trained`) and judges only the frames of the rallies.
+A trained spotter finds the candidates (`trained`). It judges the frames of the rallies and a few
+before each start. A clear serve there becomes the rally's start (`early_serve`). Each rally keeps
+its end and `conf` from the rallies stage.
 
 Without players.parquet every hitter is null, with a lower `conf`. Without a camera nothing
 maps to the floor, so every bounce has a null `court_xy` and `in`, and `out`, `double_bounce` and
@@ -28,11 +30,12 @@ from dinkdata.contracts.tables import column
 from dinkdata.court.floor import VideoSize
 from dinkdata.events.candidate import candidates_table
 from dinkdata.events.decode import Decoder, Scene, decode_greedy
+from dinkdata.events.early_serve import SEARCH, ServeSearch, move_starts, search_spans
 from dinkdata.events.place import map_bounces
 from dinkdata.events.trained import TrainedSpotter
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import Wrists
-from dinkdata.players.stage import BALL_FILE, EVENTS_FILE, PLAYERS_FILE
+from dinkdata.players.stage import BALL_FILE, EVENTS_FILE, PLAYERS_FILE, RALLIES_FILE
 
 CANDIDATES_FILE = "candidates.parquet"
 
@@ -45,9 +48,10 @@ def run_events(
     spotter: TrainedSpotter,
     video_size: VideoSize | None = None,
     decoder: Decoder = decode_greedy,
+    search: ServeSearch = SEARCH,
     log: Callable[[str], None] = print,
 ) -> EventLog:
-    """Write `out`/candidates.parquet and fill `out`/events.json. Returns the new game log.
+    """Write `out`/candidates.parquet and `out`/events.json. Returns the new game log.
 
     `video_size` is needed without a camera, to size the ball from the video's height. With a
     camera it must be the calibration's size, so the decoder and `map_bounces` place every
@@ -62,17 +66,25 @@ def run_events(
         video_size = calibrated
     elif video_size is None:
         raise ValueError("without a camera, pass the video's size")
-    rallies = load(EventLog, out / EVENTS_FILE)
+    copy = out / RALLIES_FILE
+    if not copy.exists():
+        raise FileNotFoundError(f"{copy} is missing. Run the rallies stage again to write it")
+    rallies = load(EventLog, copy)
     ball = BALL.read(out / BALL_FILE)
     players_path = out / PLAYERS_FILE
     wrists = Wrists(read_players(players_path)) if players_path.exists() else None
     view = CourtView(camera, video_size)
 
-    spans = [(r.start_frame, r.end_frame) for g in rallies.games for r in g.rallies]
-    candidates = spotter.spot(ball, view, wrists, spans)
+    times = column(frames, "t")
+    candidates = spotter.spot(ball, view, wrists, search_spans(rallies, times, search))
     CANDIDATES.write(candidates_table(candidates), out / CANDIDATES_FILE)
 
-    times = column(frames, "t")
+    found = [r.start_frame for g in rallies.games for r in g.rallies]
+    rallies = move_starts(rallies, candidates, times, search)
+    moved = sum(
+        r.start_frame != start
+        for r, start in zip((r for g in rallies.games for r in g.rallies), found, strict=True)
+    )
     games = []
     for game in rallies.games:
         decoded = []
@@ -101,6 +113,6 @@ def run_events(
         notes.append("no camera, so bounces aren't placed")
     log(
         f"events: {len(candidates)} candidates, {events} events in {count} rallies, "
-        f"{ended} with an end reason" + "".join(f"; {n}" for n in notes)
+        f"{ended} with an end reason, {moved} started earlier" + "".join(f"; {n}" for n in notes)
     )
     return log_out
