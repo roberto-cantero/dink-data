@@ -20,6 +20,7 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
 from dinkdata.contracts.stats import Stats
+from dinkdata.events import DEFAULT_SPOTTER
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
 from dinkdata.run.pipeline import Stage, StageError, run_stages
@@ -76,6 +77,23 @@ def tiny_model(paths: dict, version: str) -> None:
     folder = paths["folder"] / "models" / "ball" / version
     folder.mkdir(parents=True)
     save_network(folder / "model.pt", HeatMapNet(config), config)
+
+
+@pytest.fixture(scope="module")
+def spotter_model(tmp_path_factory) -> Path:
+    """The folder of a trained spotter that saw too little to find much."""
+    from dinkdata.events.train import SpotterConfig, train
+    from tests.events.silver import RUN_ID, silver_bucket
+
+    folder = tmp_path_factory.mktemp("spotter")
+    silver_bucket(folder, 2)
+    return train(folder, "v1", SpotterConfig(run=RUN_ID, rounds=3), log=quiet).parent
+
+
+def add_spotter(paths: dict, model: Path) -> dict:
+    """Put the trained spotter in the bucket as the default version."""
+    shutil.copytree(model, paths["folder"] / "models" / "spotter" / DEFAULT_SPOTTER)
+    return paths
 
 
 def fit_camera(paths: dict) -> dict:
@@ -214,9 +232,11 @@ def test_the_default_run_id_is_the_date_and_a_commit_or_local():
     assert len(run_id) > len("20261209-")
 
 
-def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_clip, tmp_path):
+def test_the_stage_list_writes_the_game_log_and_reels_after_players(
+    synthetic_clip, tmp_path, spotter_model
+):
     """The real players stage needs RF-DETR, so this writes players.parquet with fakes first."""
-    ctx = opened(fit_camera(write_inputs(tmp_path, synthetic_clip)))
+    ctx = opened(fit_camera(add_spotter(write_inputs(tmp_path, synthetic_clip), spotter_model)))
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
     lines: list[str] = []
@@ -238,12 +258,12 @@ def test_the_stage_list_writes_the_game_log_and_reels_after_players(synthetic_cl
     assert list((ctx.out / "backgrounds").iterdir())
 
 
-def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_path):
+def test_dink_run_writes_the_run_and_resumes_from_players(synthetic_clip, tmp_path, spotter_model):
     from typer.testing import CliRunner
 
     from dinkdata.cli import app
 
-    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
+    paths = fit_camera(add_spotter(write_inputs(tmp_path, synthetic_clip), spotter_model))
     out = paths["folder"] / "runs" / "r1" / VIDEO_ID
     frames = FRAMES.read(paths["videos"] / f"{VIDEO_ID}.frames.parquet")
     video = paths["videos"] / f"{VIDEO_ID}.mp4"
@@ -397,8 +417,10 @@ def test_dink_run_says_what_is_missing_and_fails(tmp_path):
 
 
 @needs_ffmpeg
-def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_clip, tmp_path):
-    ctx = opened(fit_camera(write_inputs(tmp_path, synthetic_clip)))
+def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(
+    synthetic_clip, tmp_path, spotter_model
+):
+    ctx = opened(fit_camera(add_spotter(write_inputs(tmp_path, synthetic_clip), spotter_model)))
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
     run_stages(STAGES, ctx, out=ctx.out, info=run_info(ctx), log=quiet)
@@ -410,9 +432,11 @@ def test_a_rendering_run_writes_the_reels_a_no_render_run_left_out(synthetic_cli
 
 
 @needs_ffmpeg
-def test_reels_copied_from_another_run_are_made_again_under_this_run(synthetic_clip, tmp_path):
+def test_reels_copied_from_another_run_are_made_again_under_this_run(
+    synthetic_clip, tmp_path, spotter_model
+):
     """highlights.json holds bucket paths, so a copied one points at the old run's reels."""
-    paths = fit_camera(write_inputs(tmp_path, synthetic_clip))
+    paths = fit_camera(add_spotter(write_inputs(tmp_path, synthetic_clip), spotter_model))
     ctx = opened(paths, render=True)
     run_players(ctx.video, ctx.frames, CAMERA, ctx.out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
@@ -558,17 +582,6 @@ def test_dink_run_says_whose_ball_it_keeps_and_warns_about_another(synthetic_cli
     assert tracker.read_text() == "rules\n", "a run without the ball stage keeps the old ball"
 
 
-@pytest.fixture(scope="module")
-def spotter_model(tmp_path_factory) -> Path:
-    """The folder of a trained spotter that saw too little to find much."""
-    from dinkdata.events.train import SpotterConfig, train
-    from tests.events.silver import RUN_ID, silver_bucket
-
-    folder = tmp_path_factory.mktemp("spotter")
-    silver_bucket(folder, 2)
-    return train(folder, "v1", SpotterConfig(run=RUN_ID, rounds=3), log=quiet).parent
-
-
 @pytest.fixture
 def spotter_run(synthetic_clip, tmp_path, monkeypatch, spotter_model):
     """`dink run` with only the events stage, on a made-up rally, with spotter v1 in the bucket.
@@ -583,7 +596,7 @@ def spotter_run(synthetic_clip, tmp_path, monkeypatch, spotter_model):
     FRAMES.write(played.frames, paths["videos"] / f"{VIDEO_ID}.frames.parquet")
     camera = paths["folder"] / "cameras" / CAMERA_ID / "v1" / "camera.json"
     camera.write_text(played.cam.model_dump_json(by_alias=True))
-    shutil.copytree(spotter_model, paths["folder"] / "models" / "spotter" / "v1")
+    add_spotter(paths, spotter_model)
     out = write_run(paths["folder"] / "runs" / "r1" / VIDEO_ID, played)
     monkeypatch.setattr(stages, "STAGES", [s for s in STAGES if s.name == "events"])
 
@@ -600,17 +613,17 @@ def test_the_spotter_option_picks_the_spotter_and_changing_it_spots_again(spotte
     skipped = "events: candidates.parquet, events.json already there, skipped"
     name = out / "event_spotter.txt"
 
-    code, output = run()
+    code, output = run("--spotter", "rules")
     assert code == 0 and "events: running" in output and "events: using" not in output
     by_rules = (out / "candidates.parquet").read_bytes(), (out / "events.json").read_bytes()
     assert not name.exists(), "a run with the rules writes the files it always wrote"
-    assert skipped in run()[1]
+    assert skipped in run("--spotter", "rules")[1]
 
-    code, output = run("--spotter", "v1")
-    assert code == 0 and "events: using the trained spotter v1" in output
+    code, output = run()
+    assert code == 0 and "events: using the trained spotter v1" in output, "v1 is the default"
     assert name.read_text() == "v1\n"
     assert (out / "candidates.parquet").read_bytes() != by_rules[0]
-    assert skipped in run("--spotter", "v1")[1]
+    assert skipped in run()[1] and skipped in run("--spotter", "v1")[1]
 
     code, output = run("--spotter", "rules")
     assert code == 0 and "events: running" in output
@@ -622,11 +635,11 @@ def test_the_spotter_option_picks_the_spotter_and_changing_it_spots_again(spotte
 def test_a_missing_spotter_stops_dink_run_and_says_how_to_get_it(spotter_run):
     folder, out, run = spotter_run
     shutil.rmtree(folder / "models" / "spotter")
-    code, output = run("--spotter", "v1")
+    code, output = run()
     assert code == 1
     assert "rclone copy r2:dinkdata/models/spotter/v1 " in output
     assert "events: running" not in output and not (out / "candidates.parquet").exists()
-    assert run()[0] == 0, "the rules need no model"
+    assert run("--spotter", "rules")[0] == 0, "the rules need no model"
 
 
 def test_a_spotter_from_another_scikit_learn_stops_dink_run_and_says_what_to_do(spotter_run):
@@ -644,15 +657,12 @@ def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
     later = Stage("later", "Marti", (), lambda ctx: None)
     monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
     message = "events.json is from the {}, not the {}. Add events to --stages"
+    assert run("--stages", "events", "--spotter", "rules")[0] == 0
+    assert message.format("rule spotter", "trained spotter v1") in run("--stages", "later")[1]
     assert run("--stages", "events")[0] == 0
-    assert (
-        message.format("rule spotter", "trained spotter v1")
-        in run("--stages", "later", "--spotter", "v1")[1]
-    )
-    assert run("--stages", "events", "--spotter", "v1")[0] == 0
-    kept = run("--stages", "later")[1]
+    kept = run("--stages", "later", "--spotter", "rules")[1]
     assert message.format("trained spotter v1", "rule spotter") in kept
-    assert "events.json is from" not in run("--stages", "later", "--spotter", "v1")[1]
+    assert "events.json is from" not in run("--stages", "later")[1]
 
 
 @pytest.mark.parametrize("name", ["../v1", "trees"])

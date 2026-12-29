@@ -23,13 +23,15 @@ The prototype's problems are summarised in ADR 0001.
 | K13 | Stats | The landing map marks an out error on an unreviewed close call that the out error count leaves out | Low | Fixed (#175) |
 | K14 | Ball | The tracker misses the ball at many hits, and can take a head for the ball | High | Open |
 | K15 | Eval | Test eval scores the agreement game against Marti's hand labels, not Robby's reviewed version | Medium | Fixed (#199) |
-| K16 | Events | The rule decoder reads a bounce just in front of a player as a hit, and leaves most end reasons null | High | Open |
+| K16 | Events | The rule spotter reads a bounce just in front of a player as a hit, and the decoder leaves most end reasons null | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
 | K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
-| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, the rest open |
+| K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
+| K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
+| K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -543,7 +545,7 @@ The prototype's problems are summarised in ADR 0001.
   keeps Marti's rally-level gold. Foot and named foot clicks have no owner and still take the
   first handle in alphabetical order. `--gold-labeller <kind>=<handle>` picks one kind.
 
-## K16 · The rule decoder confuses a bounce in front of a player with a hit
+## K16 · The rule spotter confuses a bounce in front of a player with a hit
 
 - Where: `src/dinkdata/events/spot.py`, `_candidate`, and `src/dinkdata/events/decode.py`
 - What: the spotter sees only the picture. A ball that bounces just in front of a player, along
@@ -558,11 +560,16 @@ The prototype's problems are summarised in ADR 0001.
   ships for no one (K10). Without players.parquet each team's half comes from where the serve
   landed, as the stats read it, so a serve that bounces on the server's own side can't be told
   from one on the receivers' half.
-- Fix: in M3, the learned spotter and Viterbi. A 3D check could also help: a bounce's kick fits
+- What #283 changed: `dink run` now uses the trained spotter, which reads the wrists and where the
+  ball would be on the floor. On 3 dev games, inside the labelled rally times, the rules find hits
+  with a precision of 0.424 and a recall of 0.733, and the trained spotter with 0.884 and 0.829.
+  Through the whole run, hit F1 went from 0.273 to 0.516. The first problem stays in the rules,
+  which `--spotter rules` still runs. The decoder is the same, so the missing end reasons are open.
+- Fix: in M3, Viterbi for the decoder. A 3D check could also help: a bounce's kick fits
   a floor contact at the bounce's floor point, with the speed along the floor kept and the speed
   up reversed.
 
-Three more limits of v0, to follow up after #156:
+Three more limits of v0, the rule spotter and the greedy decoder, to follow up after #156:
 
 - Without players.parquet the serve can land on a later candidate. On the synthetic rallies it
   lands at frame 34, where the run with players finds it at frame 27.
@@ -600,8 +607,8 @@ Three more limits of v0, to follow up after #156:
 - Cause: mostly the studio's clock (K20), found after #224 was settled. In 5 of the 6 games, 23 of
   40 serves are more than 0.5 s off, and none are once the video's start is taken off. The sixth
   game is on a held-out camera, so it wasn't opened.
-- What is left: the tuning games and the test games marked by hand are right since 28 December 2026.
-  The held-out dev games and the test games that started from drafts aren't corrected (K20).
+- What is left: the tuning games and the test games are right since 28 December 2026. The held-out
+  dev games aren't corrected (K20).
 
 ## K19 · A gold rally can reopen as reviewed without a winner
 
@@ -641,15 +648,32 @@ Three more limits of v0, to follow up after #156:
 - Corrected on 28 December 2026 (#224): 21 of the 22 tuning games and 21 of the 24 test games marked
   by hand have a new version with the first timestamp taken off. The other 3 of those test games
   start at 0. The old versions are kept.
-- What is left: the 13 test games that started from Claude's drafts keep their times, because they
-  failed the agreed check, and 111 of their 892 marks are probably still late (`docs/EVAL.md`,
-  Gates). The 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks late by
-  the first timestamp. Don't edit such a file by hand before it is corrected, because one version
-  would then mix both clocks. Rally mode warns about this when it opens a saved file of a video that
-  starts late. A label file doesn't say which clock made it, so list the files to correct before
-  anyone labels with the fixed studio. The note on time at the top of
+- Set again on 28 December 2026 (#302): the 13 test games that started from Claude's drafts failed
+  the agreed check, so Marti set every time in them again in the fixed studio (`docs/EVAL.md`,
+  Gates). The old versions are kept.
+- What is left: the 5 held-out dev cameras aren't corrected yet. The fixed studio shows late marks
+  late by the first timestamp. Don't edit such a file by hand before it is corrected, because one
+  version would then mix both clocks. Rally mode warns about this when it opens a saved file of a
+  video that starts late. A label file doesn't say which clock made it, so list the files to correct
+  before anyone labels with the fixed studio. The note on time at the top of
   `src/dinkdata/contracts/common.py` still says that `t` and `currentTime` are the same number, and
   changing it needs both owners.
+
+## K21 · The trained spotter can find a hit just before the serve
+
+- Where: `src/dinkdata/events/train.py`, `_mark`
+- What: a labelled rally starts at the serve, and training takes no frame outside a rally as "nothing"
+  (#276). So nothing teaches the frames just before a serve, and a run's rally often starts earlier.
+  On 24 made-up rallies that start 10 frames early, a spotter of the ball's motion alone found a
+  false hit before every serve. With all the inputs of #282 it found none. Trained on
+  poorer rallies, where only two players hit, it still found one 5 frames before a serve. A server
+  who holds the ball has a wrist beside it, so real games could be worse. The decoder takes the first
+  likely hit as the serve.
+- Fix: fixed in #291. Robby decided that the 10 frames before a labelled serve teach "nothing", which
+  changes a rule of #276. It removed all 24 on the made-up rallies. The bounce of a drop serve can be
+  among those frames, and finding it would be wrong too, because it isn't an event of the rally.
+  `dink events compare` counts what is found in those 10 frames as false. Real games will show
+  whether 10 is enough, because a server can hold the ball for longer.
 
 ## K22 · A serve or return that failed doesn't always count as not in
 
@@ -687,6 +711,19 @@ Three more limits of v0, to follow up after #156:
 - Fix: none yet. #300 has the options: set the thread count from the pod's CPU share, install the GPU
   build of onnxruntime, or both. `OMP_NUM_THREADS` and `taskset` don't help. In #277 a launcher
   outside the repo set `intra_op_num_threads`, and that did.
+
+## K24 · The run can name the server's partner as the server
+
+- Where: `split_server` in `src/dinkdata/players/serve_check.py`
+- What: it takes the serving partner who stands farther out on the serving side. A team that stacks
+  has both partners on that side, and the one farther out can be the partner. On the high game of
+  the silver set, 5 of the 12 servers the run named in the 14 labelled rallies are wrong, with a
+  `conf` from 0.72 to 1.0. In each of the 5 the team is right and the partners are swapped. The
+  other three silver games have none wrong in 30.
+- What it touches: serve stats by player. It also swapped two players in the first real table of
+  #282, because training matched names by who serves. Training now matches the hitter of each hit
+  by the wrist nearest the ball (#283), so it no longer reads the servers.
+- Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
 
 ## Entry format
 
