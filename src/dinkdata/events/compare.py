@@ -194,7 +194,7 @@ def end_reason_table(games: Sequence[tuple[CameraSetup, EndReasons]]) -> str:
 
 def _event(c: Candidate) -> Event | None:
     """The candidate as an event of its likeliest kind, or None when it is less likely than the
-    decoder asks for."""
+    greedy decoder asks for."""
     p, kind = max((c.p_hit, "hit"), (c.p_bounce, "bounce"), (c.p_net, "net"))
     if p < MIN_P:
         return None

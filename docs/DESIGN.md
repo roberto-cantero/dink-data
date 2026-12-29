@@ -922,7 +922,7 @@ rally before it. A clear serve there is a likely hit that the serving team is at
 have made as the other team, or that nobody in view made. The rally's start moves to the likeliest
 one, which the decoder then takes as the first hit. It stays when the serving team has a likelier
 hit just after it. When it is the game's first rally, the game and its segment start there too. It
-looks back 1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
+looks back 1.0 s and takes a hit of at least 0.25, v0's own limit (`ServeSearch` in
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
 that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
 from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
@@ -942,14 +942,15 @@ guesses. The 10 silver games then moved two of 22: ignoring a likely event befor
 the end costs less, and adding a missed bounce costs more. With the settings picked again without
 each camera and scored on it, hit F1 is 0.790 and bounce F1 0.771, against 0.700 and 0.702 for v0. The
 guesses score 0.785 and 0.768, so nearly all of the gain is the decoder's and not the settings'. On
-the 3 full-event dev games, scored once for each decoder with the same candidates and rallies, hit F1
-went from 0.658 to 0.759 and bounce F1 from 0.685 to 0.778, both past v0's interval and better on the
-low and the high cameras. No diagonal game was among them. Their only check is silver, with 0.872 and
-0.856 against 0.796 and 0.791.
+the 3 full-event dev games each decoder was scored once, with the same candidates and rallies. Hit F1
+went from v0's 0.658 to 0.759 and bounce F1 from 0.685 to 0.778. Both passed the top of v0's interval,
+and both rose on the low and the high cameras. No diagonal game was among them, so silver is the only
+check of those cameras. There, with the settings picked without each camera, hit F1 went from 0.796 to
+0.872 and bounce F1 from 0.791 to 0.856.
 
 The new decoder gives an end reason less often on dev, for 44% of the matched rallies against 61%, and
 is right more often when it does, 75% against 45%. On one of the 3 games it leaves 7 of 33 rallies out
-of the winners count, where v0 left out 4. That passes the 15% limit, so no player there gets the
+of the winners count, where v0 left out 4. That is over the 15% limit, so no player there gets the
 winners stat any more. When a run starts after the serve's bounce and the rally ends on the third
 shot, that shot reads as the serve.
 

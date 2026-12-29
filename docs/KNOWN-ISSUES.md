@@ -695,8 +695,9 @@ Three more limits of the spotter and the greedy decoder, v0, to follow up after 
   Robby decided the wall case on 28 December 2026.
 - What is left: a serve that landed on the server's own side can still count as in, and so can a
   return on the returner's own side after a serve whose bounce wasn't seen. Trusting `unreturned`
-  would fix both for labels, where neither happens on dev. The rule decoder gives that end reason
-  far too often (K16), so on 27 dev games the run's serves in would go from 25 of 59 to 17 of 77.
+  would fix both for labels, where neither happens on dev. The greedy decoder, v0, gave that end
+  reason far too often (K16), so with it on 27 dev games the run's serves in would
+  go from 25 of 59 to 17 of 77.
   On the 4 with event gold, 117 of 140 were in. Fix it once end reasons can be trusted.
 
 ## K23 · The pose model runs on the CPU on GPU pods

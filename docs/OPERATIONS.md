@@ -288,8 +288,8 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
 - `--decoder greedy` makes the events with the older rally decoder. The default is `viterbi` (#325).
   Pass the same `--decoder` every time you run that run id again. Without it, `dink run` makes the
   events again with the default. `rally_decoder.txt` in the run's folder names the decoder that made
-  the events. A run without that file is from before #325, when the default was `greedy`, so running it
-  again also makes its events again.
+  the events. A run without that file is from before #325 and counts as `greedy`. Running it again
+  makes its events again too, unless you pass `--decoder greedy`.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
@@ -301,7 +301,8 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
   `court` inputs. It runs either way. Without players it finds about as much on the silver cameras left
   out of training (hit F1 0.850), but it missed the serve on made-up rallies.
 - On 3 dev games `v1` raised hit F1 from the rules' 0.273 to 0.516 and bounce F1 from 0.275 to
-  0.542 (#283). That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats
+  0.542 (#283). The serve search (#322) and the `viterbi` decoder (#325) took them to 0.759 and 0.778.
+  That is still far below the M3 gate of `docs/EVAL.md`, so don't show its ball stats
   to players. The report hides them all itself (`docs/STATS.md`, Held back from the report).
 
 ## The pod template

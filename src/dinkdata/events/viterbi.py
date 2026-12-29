@@ -7,7 +7,7 @@ there, or passes over it. So a later event can show that an earlier one was wron
 decoder can't do.
 
 A way's score adds up logarithms of probabilities: the spotter's for each candidate, whose wrist
-was at the ball, where a bounce landed, and the hand-set ones in `Weights` for what is legal but
+was at the ball, where a bounce landed, and the settings in `Weights` for what is legal but
 rare, for an event the spotter missed and for where a rally stops. Nothing here is trained.
 
 - An event the rules need and no candidate showed is added at INSERTED_CONF: the serve, a hit
