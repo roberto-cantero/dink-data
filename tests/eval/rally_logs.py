@@ -88,6 +88,15 @@ def event_log(
     )
 
 
+def ended(log: EventLog, *reasons: str | None) -> EventLog:
+    """`log` with each rally's end reason, in time order."""
+    data = log.model_dump(mode="json", by_alias=True)
+    rallies = [r for g in data["games"] for r in g["rallies"]]
+    for rally, reason in zip(rallies, reasons, strict=True):
+        rally["end_reason"] = reason
+    return EventLog.model_validate(data)
+
+
 def rally_labels(video_id: str, *games: list[Spec], labeller: str = "marti") -> RallyLabels:
     """Rally gold of `games`, each spanning 1 s either side of its rallies. Every winner is
     unknown and every game was cut off, so any server fits the score."""

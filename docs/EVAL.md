@@ -164,10 +164,10 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A gold game is finished when it has rallies, and each one is reviewed, has an end reason and has
   at least one hit. A labeller who can't tell how a rally ended picks `unexplained`. Start, end and
   winner can be confirmed without marking any events, so the `reviewed` flag alone isn't enough.
-- The event, attribution, bounce, stat and coverage rows and the baseline leave an unfinished game
-  out. Run events inside it are dropped. They are neither false positives nor counted as outside
-  every gold game. Matching still comes first, so a run event that matches a finished game's gold
-  event counts even if it falls just inside an unfinished game.
+- The event, end-reason, attribution, bounce, stat and coverage rows and the baseline leave an
+  unfinished game out. Run events inside it are dropped. They are neither false positives nor
+  counted as outside every gold game. Matching still comes first, so a run event that matches a
+  finished game's gold event counts even if it falls just inside an unfinished game.
 - The rally, serve-state and rally-winner rows use the game's rally gold instead. Rally gold and
   ball labels have no `reviewed` flag, so this rule doesn't apply to them.
 - The notes list each unfinished game by its video id and game id. If no finished game is left, the
@@ -302,8 +302,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - A rally the run missed is in neither row, and so is every rally of a video with no `events.json`.
   `serves_found_within_3s` shows how many serves the run found.
 - `dink eval` never reads silver. To pick decoder settings on the silver games,
-  `score_end_reasons` and `end_reason_table` in `src/dinkdata/events/compare.py` give the same two
-  shares, by camera setup.
+  `count_silver_end_reasons` and `end_reason_table` in `src/dinkdata/events/compare.py` give the
+  same two shares, by camera setup.
 
 ## Game-boundary rows
 

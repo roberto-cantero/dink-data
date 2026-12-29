@@ -2,20 +2,11 @@
 
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.eval.end_reasons import end_reason_notes, score_end_reasons
-from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
+from tests.eval.rally_logs import at, ended, eval_set, event_log, rally_labels, video
 
 V1 = "v_5eed00000000e001"
 GIVEN, ACCURACY = "end_reason_given", "end_reason_accuracy"
 FOUR = [at(10, 18), at(20, 28), at(30, 38), at(40, 48)]
-
-
-def ended(log: EventLog, *reasons: str | None) -> EventLog:
-    """`log` with each rally's end reason, in time order."""
-    data = log.model_dump(mode="json", by_alias=True)
-    rallies = [r for g in data["games"] for r in g["rallies"]]
-    for rally, reason in zip(rallies, reasons, strict=True):
-        rally["end_reason"] = reason
-    return EventLog.model_validate(data)
 
 
 def table(rows):

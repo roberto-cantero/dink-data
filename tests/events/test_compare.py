@@ -17,12 +17,13 @@ from dinkdata.events.compare import (
     Row,
     Score,
     compare,
+    count_silver_end_reasons,
     end_reason_table,
-    score_end_reasons,
     score_game,
     table,
 )
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, read_games
+from tests.eval.rally_logs import ended
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
 from tests.events.silver import (
     RUN_ID,
@@ -193,13 +194,13 @@ def test_a_runs_end_reasons_are_scored_on_silver_by_camera_setup(tmp_path):
     `unexplained` counts nowhere. A run rally outside the labels doesn't count either."""
     bucket = SilverBucket(tmp_path)
     recorded = four_player_game(0)
-    silver = with_ends(recorded.silver_for(video_id(0)), "net", "out", "unexplained", "fault")
+    silver = ended(recorded.silver_for(video_id(0)), "net", "out", "unexplained", "fault")
     bucket.game(video_id(0), recorded)
     bucket.silver(silver)
     [game] = read_games(tmp_path, RUN_ID, players=True, log=quiet)
-    run = with_ends(recorded.log, "net", "net", "out", None)
+    run = ended(recorded.log, "net", "net", "out", None)
 
-    score = score_end_reasons(game, run)
+    score = count_silver_end_reasons(game, run)
 
     assert (score.paired, score.unexplained, score.known) == (4, 1, 3)
     assert (score.given, score.right) == (2, 1)
@@ -213,12 +214,15 @@ def test_a_runs_end_reasons_are_scored_on_silver_by_camera_setup(tmp_path):
 
 def test_a_setup_without_an_end_reason_says_so():
     lines = end_reason_table([("dtl_low", EndReasons(paired=2, unexplained=0, given=0, right=0))])
-    assert lines.splitlines()[-1] == "| dtl_low | 0 (0 to 0), n=2 | none | 0 |"
+    assert lines.splitlines()[-1] == "| dtl_low | 0 (0 to 0), n=2 | none, n=0 | 0 |"
 
 
-def with_ends(log: EventLog, *reasons: str | None) -> EventLog:
-    """`log` with each rally's end reason, in time order."""
-    data = log.model_dump(mode="json", by_alias=True)
-    for rally, reason in zip(data["games"][0]["rallies"], reasons, strict=True):
-        rally["end_reason"] = reason
-    return EventLog.model_validate(data)
+def test_a_reviewed_silver_rally_without_an_end_reason_is_refused(tmp_path):
+    bucket = SilverBucket(tmp_path)
+    recorded = four_player_game(0)
+    bucket.game(video_id(0), recorded)
+    bucket.silver(ended(recorded.silver_for(video_id(0)), "net", None, "out", "net"))
+    [game] = read_games(tmp_path, RUN_ID, players=True, log=quiet)
+
+    with pytest.raises(ValueError, match="has no end reason"):
+        count_silver_end_reasons(game, recorded.log)

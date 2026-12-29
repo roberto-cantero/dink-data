@@ -16,8 +16,9 @@ spotter finds there doesn't show here.
 
 Only silver labels of train games are read, as in training, and nothing is written.
 
-`score_end_reasons` and `end_reason_table` are for picking the decoder's settings on the same silver
-games. They count as the end-reason rows of `dink eval` do, which never reads silver.
+`count_silver_end_reasons` and `end_reason_table` score a decoder's end reasons on the same silver
+games, for picking its settings. They use the rules of the end-reason rows of `dink eval`, which
+never reads silver. They count every reviewed rally, also in a game that isn't reviewed to its end.
 """
 
 from collections import Counter
@@ -156,7 +157,7 @@ def score_game(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
     return score
 
 
-def score_end_reasons(game: SilverGame, run: EventLog) -> EndReasons:
+def count_silver_end_reasons(game: SilverGame, run: EventLog) -> EndReasons:
     """Count the end reasons of `run`, a game log of the same video, against the reviewed silver
     rallies. They pair by serve within 3 s, as in the end-reason rows of `dink eval`."""
     labelled = [rally for rally, _ in game.rallies]
@@ -171,7 +172,7 @@ def end_reason_table(games: Sequence[tuple[CameraSetup, EndReasons]]) -> str:
     def share(parts: Sequence[tuple[int, int]]) -> str:
         measured = [(num, den) for num, den in parts if den]
         if not measured:
-            return "none"
+            return "none, n=0"
         value, lo, hi = estimate(
             measured, lambda some: sum(num for num, _ in some) / sum(den for _, den in some)
         )

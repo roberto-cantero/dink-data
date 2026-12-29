@@ -7,7 +7,7 @@ are right. Only finished full-event gold names an end reason.
 `unexplained` means that nobody can tell. A rally that gold calls `unexplained` can't be judged, so
 neither row counts it, and a run that says it gives no end reason.
 
-`dink events compare`'s module counts silver games with the same `count_end_reasons`.
+`dinkdata.events.compare` counts silver games with the same `count_end_reasons`.
 """
 
 from collections.abc import Iterable
@@ -32,13 +32,13 @@ class EndReasons:
     """The counts of one game."""
 
     paired: int
-    """The rallies of the labels that pair with a run rally."""
+    """Labelled rallies that pair with a run rally."""
     unexplained: int
-    """The ones of `paired` that the labels call `unexplained`. No other count has them."""
+    """Paired rallies whose label is `unexplained`. `given` and `right` leave them out."""
     given: int
-    """The other ones where the run gives an end reason."""
+    """Paired rallies with a known label where the run gives an end reason."""
     right: int
-    """The ones of `given` with the labels' end reason."""
+    """Rallies in `given` where the run's end reason is the label's."""
 
     @property
     def known(self) -> int:
@@ -47,8 +47,11 @@ class EndReasons:
 
 
 def count_end_reasons(pairs: Iterable[tuple[Rally, Rally]]) -> EndReasons:
-    """The counts over (labelled, run) rallies. Every labelled one has an end reason."""
+    """The counts over (labelled, run) rallies. Raises ValueError for a labelled one without an end
+    reason, whose labels aren't finished."""
     ends = [(label.end_reason, run.end_reason) for label, run in pairs]
+    if any(label is None for label, _ in ends):
+        raise ValueError("a labelled rally has no end reason, so its labels aren't finished")
     known = [(label, run) for label, run in ends if label != "unexplained"]
     given = [(label, run) for label, run in known if run not in (None, "unexplained")]
     return EndReasons(
