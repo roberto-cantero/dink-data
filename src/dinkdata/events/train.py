@@ -130,8 +130,6 @@ class SilverGame:
     """What training.json says of the game."""
     camera_id: str
     ball: pa.Table
-    view: CourtView
-    wrists: Wrists | None
     inputs: FrameInputs
     kinds: np.ndarray
     """The kind of each row of `ball`, or UNKNOWN where nothing is taught."""
@@ -308,8 +306,6 @@ def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> 
         record=record,
         camera_id=camera.camera_id,
         ball=ball,
-        view=view,
-        wrists=wrists,
         inputs=inputs,
         kinds=kinds,
         hitters=hitters,

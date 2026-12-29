@@ -10,9 +10,9 @@ from dinkdata.cli import app
 from dinkdata.contracts.common import PlayerId, load
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.tables import column
-from dinkdata.events.compare import STEPS, Row, Score, compare, table
-from dinkdata.events.spot import Candidate
-from dinkdata.events.train import SpotterConfig, SpotterTrainError
+from dinkdata.events.candidate import Candidate
+from dinkdata.events.compare import STEPS, Row, Score, compare, score_game, table
+from dinkdata.events.train import SpotterConfig, SpotterTrainError, read_games
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
 from tests.events.silver import (
     RUN_ID,
@@ -62,7 +62,7 @@ def test_there_is_a_row_for_each_camera_and_all_of_them_at_each_step(scores):
 def test_the_spotter_is_scored_on_a_camera_it_hasnt_seen(scores):
     """Only one camera has net touches. With that one left out nothing teaches them, and a spotter
     that had seen it would find them."""
-    assert all(scores[step, NETS].f1("net") == 0 for step in STEPS if step != "rules")
+    assert all(scores[step, NETS].f1("net") == 0 for step in STEPS)
     assert scores["players", CAMERAS[0]].f1("net") is None
 
 
@@ -77,7 +77,7 @@ def test_all_inputs_find_the_events_and_name_the_hitters_of_a_new_camera(scores)
 
 
 def test_no_hitter_is_named_before_the_players_are_there(scores):
-    assert all(scores[step, "all"].hitter_accuracy is None for step in STEPS[1:-1])
+    assert all(scores[step, "all"].hitter_accuracy is None for step in STEPS[:-1])
 
 
 def test_all_cameras_together_count_every_event_once(scores, folder):
@@ -90,36 +90,34 @@ def test_all_cameras_together_count_every_event_once(scores, folder):
         assert scores[step, "all"].known <= labelled["hit"]
 
 
-def rules_that_find(folder: Path, monkeypatch, *before: int) -> Score:
-    """The rules' score on two games of one rally, when all they find is a hit this many frames
-    before the serve, for each of `before`."""
+def score_of(folder: Path, *before: int) -> Score:
+    """The score on a game of one rally, when all that is found is a hit this many frames before
+    the serve, for each of `before`."""
     bucket = SilverBucket(folder)
-    hits = []
-    for n in range(2):
-        game = record([four_player_rally(n, "p1")])
-        bucket.game(video_id(n), game, camera_id=CAMERAS[n])
-        bucket.silver(game.silver_for(video_id(n)))
-        times = column(game.ball, "t")
-        frames = [game.silver.games[0].rallies[0].start_frame - k for k in before]
-        hits.append([Candidate(f, float(times[f]), 0.9, 0.0, 0.0, None, None) for f in frames])
-    found = iter(hits)
-    monkeypatch.setattr("dinkdata.events.compare.spot", lambda ball, view, wrists: next(found))
-    rows = compare(folder, CONFIG, log=quiet)
-    return next(r.score for r in rows if r.camera == "all")
+    recorded = record([four_player_rally(0, "p1")])
+    bucket.game(video_id(0), recorded)
+    bucket.silver(recorded.silver_for(video_id(0)))
+    [game] = read_games(folder, RUN_ID, players=True, log=quiet)
+    times = column(game.ball, "t")
+    serve = recorded.silver.games[0].rallies[0].start_frame
+    frames = [serve - k for k in before]
+    return score_game(
+        game, [Candidate(f, float(times[f]), 0.9, 0.0, 0.0, None, None) for f in frames]
+    )
 
 
-def test_a_serve_found_2_frames_early_counts(tmp_path, monkeypatch):
+def test_a_serve_found_2_frames_early_counts(tmp_path):
     """Labels start a rally at its serve, and eval pairs events up to 2 frames apart."""
-    rules = rules_that_find(tmp_path, monkeypatch, 2)
+    score = score_of(tmp_path, 2)
 
-    assert (rules.found["hit"], rules.paired["hit"]) == (2, 2)
+    assert (score.found["hit"], score.paired["hit"]) == (1, 1)
 
 
-def test_a_hit_found_up_to_10_frames_before_the_serve_is_a_false_one(tmp_path, monkeypatch):
+def test_a_hit_found_up_to_10_frames_before_the_serve_is_a_false_one(tmp_path):
     """Further back the labels say nothing, so the one 12 frames before doesn't count."""
-    rules = rules_that_find(tmp_path, monkeypatch, 12, 9)
+    score = score_of(tmp_path, 12, 9)
 
-    assert (rules.found["hit"], rules.paired["hit"]) == (2, 0)
+    assert (score.found["hit"], score.paired["hit"]) == (1, 0)
 
 
 def test_each_number_in_the_table_says_how_many_marks_it_rests_on():

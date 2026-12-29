@@ -839,55 +839,50 @@ players outside the frame at the serve and partners swapping ids. The appearance
 
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
-1. The spotter proposes candidates and aims to miss fewer than 1% of real events. Version 0
-   proposes a frame where the ball's path changes. In the run `dev-v7-222`, 76% of the 575 gold
-   hits on the 4 full-event dev games have a candidate within 2 frames, and 86% of the 422
-   bounces. The M3 gate asks for a hit F1 of 0.956, which a model that judges only those can't
-   reach. From version 1, the spotter judges every frame of a rally, and the frames where an
-   event is likely become the candidates.
+1. The spotter proposes candidates and aims to miss fewer than 1% of real events. It judges every
+   frame of a rally, and the frames where an event is likely become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
    (step 7).
-3. Version 0 uses rules, so a change of direction near a swinging wrist is a hit. Version 1
-   uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
+3. Version 1 uses gradient-boosted trees, and version 2, if needed, a small temporal network. The
    output is the probability of a hit, bounce, net event or nothing, and for hits the
-   probability of each player.
+   probability of each player. Every candidate goes to `candidates.parquet`.
 4. Only silver labels train it. In M3, Claude drafts about 14 rallies in a row from each of 10
    training games and Robby reviews every rally (ADR 0022). Beta corrections add more later. Gold
    games never train.
-5. Version 0 (#156) compares quadratics fitted over 5 frames on each side of each frame. Over
-   10 frames, perspective bends the path of a ball near the camera by more than a ball width.
-   A candidate is a frame where the two curves move more than a ball width apart within 0.1 s.
-   The tracker often loses the ball at a hit (K14), so where the curves of two flights meet within a
-   gap is a candidate too, and so is a flight's open end. A bounce can only push the ball up,
-   so an upward kick reads as a bounce. A wrist within about 3 ft of the ball raises the hit
-   probability and picks the hitter. A ball that stops inside the picture of the net is a net
-   event. Lengths are in ball widths and times come from frame timestamps. Every candidate goes
-   to `candidates.parquet`.
-6. Version 1 (#276, #282) judges every frame of a rally instead of step 1's candidates. Its inputs
-   can come from five groups: the ball's motion, whether the tracker
-   saw the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if it were
-   on the floor, and the players' wrists. That floor point, and its side of the net, are only the
-   ball's own at a bounce, so the trees weigh them with the rest and nothing reads them as a
-   position. Players come in order of their distance to the ball, never by name. A second set of
-   trees then gives each player seen beside a candidate the probability that they hit it. Players
-   who weren't seen share what is left. A run can name the players differently from the labels, and
-   the player tracker can swap two partners in the middle of a game. So training matches the hitter
-   of each labelled hit on its own, by the wrist nearest the ball there and by where a box jumps from
-   one partner to the other. A hit whose hitter isn't clear teaches only that it is a hit.
-   The frames of a labelled rally teach, and so do the 10 before its serve, as "nothing" (K21).
-   `dink events compare` shows what each group adds on cameras left out of training.
-7. Version 1 is the default of `dink run` since #283 (`dinkdata.events.DEFAULT_SPOTTER`), and
-   `--spotter rules` still runs version 0. It learns from 721 hits and 490 bounces in 10 silver
-   games. Its settings were picked by leaving out one silver camera at a time and posted on the
-   ticket before dev was scored. It uses the motion, court and player groups, because `track` and
-   `conf` added nothing beyond chance. On the 3 dev games with event gold that #283 was allowed to
-   read, on the same players, ball and rallies, hit F1 went from 0.273 to 0.516 and bounce F1 from 0.275 to
-   0.542. No diagonal game was among them. The only check on that setup is the diagonal silver
-   cameras left out of training. Inside the labelled rally times, before the decoder, the spotter
-   alone scores 0.856 for hits and 0.887 for bounces on the same dev games. So most of what is
-   missing to the M3 gate is lost to the run's rally times and the decoder.
+5. Version 0 (#156) used rules, and #284 deleted it. It fitted a curve to the ball's path on each
+   side of a frame, and a frame where the two disagreed was a candidate. An upward kick read as a
+   bounce, a wrist within about 3 ft of the ball as a hit, and a ball that stopped in the picture
+   of the net as a net event. In the run `dev-v7-222`, 76% of the 575 gold hits on the 4
+   full-event dev games had a candidate within 2 frames, and 86% of the 422 bounces. The M3 gate
+   asks for a hit F1 of 0.956, which no model that judges only those can reach. On the 3 dev games
+   of step 7, version 0 scored a hit F1 of 0.273 and a bounce F1 of 0.275. Inside the labelled
+   rally times, before the decoder, it scored 0.537 and 0.614, and 0.650 and 0.723 on the 3
+   diagonal silver cameras (#283).
+6. Version 1 (#276, #282) takes its inputs from up to five groups: the ball's motion, whether the
+   tracker saw the ball, filled it in or lost it, the tracker's `conf`, where the ball would be if
+   it were on the floor, and the players' wrists. That floor point, and its side of the net, are
+   only the ball's own at a bounce, so the trees weigh them with the rest and nothing reads them
+   as a position. Players come in order of their distance to the ball, never by name. A second set
+   of trees then gives each player seen beside a candidate the probability that they hit it.
+   Players who weren't seen share what is left. A run can name the players differently from the
+   labels, and the player tracker can swap two partners in the middle of a game. So training
+   matches the hitter of each labelled hit on its own, by the wrist nearest the ball there and by
+   where a box jumps from one partner to the other. A hit whose hitter isn't clear teaches only
+   that it is a hit. The frames of a labelled rally teach, and so do the 10 before its serve, as
+   "nothing" (K21). `dink events compare` shows what each group adds on cameras left out of
+   training.
+7. Version 1 is the default of `dink run` since #283 (`dinkdata.events.DEFAULT_SPOTTER`). It
+   learns from 721 hits and 490 bounces in 10 silver games. Its settings were picked by leaving
+   out one silver camera at a time and posted on the ticket before dev was scored. It uses the
+   motion, court and player groups, because `track` and `conf` added nothing beyond chance. On the
+   3 dev games with event gold that #283 was allowed to read, on the same players, ball and
+   rallies, hit F1 went from 0.273 to 0.516 and bounce F1 from 0.275 to 0.542. No diagonal game
+   was among them. The only check on that setup is the diagonal silver cameras left out of
+   training. Inside the labelled rally times, before the decoder, the spotter alone scores 0.856
+   for hits and 0.887 for bounces on the same dev games. So most of what is missing to the M3 gate
+   is lost to the run's rally times and the decoder.
 
 ### 6.8 Rally grammar decoder (`dinkdata.events`, Robby)
 
@@ -909,8 +904,9 @@ hit, and no event after the deciding one is kept. The rally keeps the rallies st
 The labelling rule ends a rally at the deciding event, but v0 guesses that event badly. Moving
 the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
 (#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
-null. Without a camera bounces have no `court_xy` or `in`, and the end reason is null. v0 never
-writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder interface.
+null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
+v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder
+interface.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each
