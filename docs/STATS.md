@@ -204,6 +204,21 @@ count's reason is the most common one among the game's rallies left out of that 
 - Coverage is reported overall and per camera setup. The provisional overall floor is 70% of
   player-games. Each camera setup gets its own floor after M1.
 
+### Held back from the report
+
+The report hides these stats for all 4 players of every game, even when they ship, because they are
+too often wrong. They show "Not measured" and "We can't measure this accurately enough yet."
+
+| Stat | On 3 dev games (#315) |
+|---|---|
+| Return in % | 0 of 6 player-games within 1 of gold, mean error 4.33 |
+| Return depth | 1 of 6 player-games within 1 of gold, mean error 2.17 |
+| The landing map's returns | Drawn from the same returns, so hidden while either stat above is |
+
+- `stats.json` keeps the values, so `dink eval` still measures them.
+- The list is `NOT_ACCURATE_YET` in `src/dinkdata/report/build.py`. A stat comes off it in a PR
+  whose `dink eval` table shows that it meets the 90% rule above on test.
+
 ## Later stats
 
 In this order unless the beta says otherwise: dink success rate (a dink that lands in the

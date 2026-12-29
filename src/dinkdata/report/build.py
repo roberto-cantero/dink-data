@@ -2,9 +2,10 @@
 
 The page has a section per game and a card per player, with the player's photo, their stats and
 their landing map. A stat that didn't ship shows "Not measured" and a plain reason, and never its
-value. The page shows no score and no number derived from it (ADR 0019), so nothing here reads a
-rally's winner or counts rallies, and `_held_back` hides a count whose gaps would show which team
-won. The photos are inside the file, so it opens anywhere.
+value. A stat in `NOT_ACCURATE_YET` shows the same, even when it shipped. The page shows no score
+and no number derived from it (ADR 0019), so nothing here reads a rally's winner or counts
+rallies, and `_held_back` hides a count whose gaps would show which team won. The photos are
+inside the file, so it opens anywhere.
 """
 
 from base64 import b64encode
@@ -48,6 +49,11 @@ LABELS: dict[StatName, str] = {
 serve total (see `_row`).
 """
 
+NOT_ACCURATE_YET: frozenset[StatName] = frozenset({"return_in_pct", "return_depth"})
+"""Stats the page hides for every player, whatever stats.json says, because they were too often
+wrong on dev (#316). The map's Returns court shows only when neither return stat is here.
+docs/STATS.md says what takes a stat off this list."""
+
 REASONS = {
     "no_rallies": "We found no rallies in this game.",
     "no_serves": "We saw no serve we could judge.",
@@ -63,8 +69,10 @@ REASONS = {
     "events_missing": "We couldn't follow the shots in some rallies.",
     "end_unknown": "We couldn't see how some rallies ended.",
     "low_conf": "We weren't sure enough to show this.",
+    "not_accurate_yet": "We can't measure this accurately enough yet.",
 }
-"""The reasons in docs/STATS.md in plain words."""
+"""The reasons in docs/STATS.md in plain words. `not_accurate_yet` is the page's own, for
+`NOT_ACCURATE_YET`, and never in stats.json."""
 
 OTHER_REASON = "We couldn't measure this from the video."
 """For a reason the contract allows and docs/STATS.md doesn't list."""
@@ -148,20 +156,28 @@ def render_report(
     images = {p: "data:image/jpeg;base64," + b64encode(b).decode() for p, b in photos.items()}
 
     held = _held_back(stats)
+    returns = NOT_ACCURATE_YET.isdisjoint({"return_in_pct", "return_depth"})
 
     def card(game: Game, player: PlayerId, label: str) -> Card:
         try:
             mine = {name: by_key[game.id, player, name] for name in LABELS}
         except KeyError as error:
             raise ValueError(f"stats.json has no entry for {error}. Run stats again") from None
-        hidden = {name: held.get((game.id, name)) for name in LABELS}
+        hidden = {
+            name: "not_accurate_yet" if name in NOT_ACCURATE_YET else held.get((game.id, name))
+            for name in LABELS
+        }
         no_count = hidden["out_errors"] or mine["out_errors"].reason
         points = mine["landing_map"]
-        courts = _landing_map(points, out_errors=no_count is None)
+        courts = _landing_map(points, returns=returns, out_errors=no_count is None)
         if courts:
             del mine["landing_map"]
-        elif points.shipped and isinstance(points.value, LandingMap) and points.value.out_error:
-            hidden["landing_map"] = no_count  # its only bounces are the out errors left out
+        elif points.shipped and isinstance(points.value, LandingMap):
+            # Its only bounces are the returns and out errors left out.
+            if points.value.return_:
+                hidden["landing_map"] = "not_accurate_yet"
+            elif points.value.out_error:
+                hidden["landing_map"] = no_count
         rows = [_row(s, hidden[name]) for name, s in mine.items()]
         return Card(label, images.get(player), rows, courts)
 
@@ -240,11 +256,12 @@ def _share(part: int, total: int) -> str:
     return f"{(20 * part + total) // (2 * total) * 10}%"
 
 
-def _landing_map(stat: Stat, *, out_errors: bool) -> list[CourtMap]:
+def _landing_map(stat: Stat, *, returns: bool, out_errors: bool) -> list[CourtMap]:
     """The player's landing map, a court for each kind of shot. Empty when it didn't ship or has
     no points.
 
     Serves and returns are shaded by share, because their marks could be counted (see `_row`).
+    `returns` says whether to draw the returns.
     Out errors are marks, drawn only when the table shows their count, which `out_errors` says.
     """
     points = stat.value
@@ -252,7 +269,9 @@ def _landing_map(stat: Stat, *, out_errors: bool) -> list[CourtMap]:
         return []
     courts = [
         CourtMap("serve", "Serves", _view_box([]), _shades(points.serve), []),
-        CourtMap("return", "Returns", _view_box([]), _shades(points.return_), []),
+        CourtMap(
+            "return", "Returns", _view_box([]), _shades(points.return_ if returns else []), []
+        ),
         CourtMap("out_error", "Out errors", _view_box(points.out_error), {}, points.out_error),
     ]
     return [c for c in courts if c.shades or (c.marks and out_errors)]

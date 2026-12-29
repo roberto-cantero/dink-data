@@ -14,6 +14,7 @@ import pytest
 from dinkdata.contracts.common import Team, dump
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.stats import DEPTH_STATS, RATIO_STATS, Depth, LandingMap, Stats
+from dinkdata.report import build
 from dinkdata.report.stage import run_report
 from dinkdata.stats.compute import compute_stats
 from tests.stats.logs import bounce, game_log, hit, rally, unseen_bounce
@@ -61,7 +62,7 @@ def table(card: ET.Element) -> dict[str, str]:
 
 
 def test_shipped_stats_show_their_values(tmp_path):
-    """p1 serves 3 times: deep in, medium in and out wide. p3 returns one deep and wins one."""
+    """p1 serves 3 times: deep in, medium in and out wide."""
     log = game_log(
         [
             rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(5, 41), hit("p1", 3),
@@ -76,9 +77,59 @@ def test_shipped_stats_show_their_values(tmp_path):
     assert p1["Serve depth"] == "50% deep, 50% medium, 0% short"
     assert (p1["Out errors"], p1["Net errors"]) == ("1", "0")
     assert p1["Winners"] == "1"
-    p3 = table(card(page, 3))
-    assert p3["Returns in"] == "100%"
-    assert p3["Return depth"] == "100% deep, 0% medium, 0% short"
+
+
+NOT_ACCURATE = "Not measured We can't measure this accurately enough yet."
+
+
+def returns_and_an_out_error() -> EventLog:
+    """p3 returns one deep. p1 serves it and hits the third shot out."""
+    return game_log(
+        [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(15, 41), hit("p1", 3),
+               bounce(22, 8), end="out", winner="B")]
+    )  # fmt: skip
+
+
+def test_return_stats_are_held_back_for_all_4_players(tmp_path):
+    """On dev, 0 of 6 shipped return percentages and 1 of 6 return depths were right (#315)."""
+    log = returns_and_an_out_error()
+    stats = compute_stats(log, "r1")
+    shipped = {s.stat: s.value for s in stats.stats if s.subject == "p3" and s.shipped}
+    assert shipped["return_in_pct"] == 1
+    assert shipped["return_depth"] == Depth(deep=1, medium=0, short=0)
+    page = tree(html_of(tmp_path, log, stats))
+    for player in (1, 2, 3, 4):
+        shown = table(card(page, player))
+        assert (shown["Returns in"], shown["Return depth"]) == (NOT_ACCURATE, NOT_ACCURATE)
+
+
+def test_the_map_leaves_returns_out_and_keeps_the_rest(tmp_path):
+    page = tree(html_of(tmp_path, returns_and_an_out_error()))
+    assert list(courts(card(page, 1))) == ["Serves", "Out errors"]
+    assert courts(card(page, 3)) == {}
+    assert table(card(page, 3))["Landing map"] == NOT_ACCURATE
+
+
+@pytest.fixture
+def nothing_held_back(monkeypatch):
+    """The page as it will be once every stat is accurate enough to show."""
+    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset())
+
+
+@pytest.mark.usefixtures("nothing_held_back")
+def test_return_stats_show_again_once_they_arent_held_back(tmp_path):
+    p3 = card(tree(html_of(tmp_path, returns_and_an_out_error())), 3)
+    assert table(p3)["Returns in"] == "100%"
+    assert table(p3)["Return depth"] == "100% deep, 0% medium, 0% short"
+    assert list(courts(p3)) == ["Returns"]
+    assert shading(courts(p3)["Returns"]) == {(10, 39, 10, 5): "share4"}
+
+
+@pytest.mark.parametrize("held", ["return_in_pct", "return_depth"])
+def test_the_returns_court_waits_for_both_return_stats(tmp_path, monkeypatch, held):
+    """The court shades the returns that landed in and the ones that landed out."""
+    monkeypatch.setattr(build, "NOT_ACCURATE_YET", frozenset({held}))
+    assert courts(card(tree(html_of(tmp_path, returns_and_an_out_error())), 3)) == {}
 
 
 SCORE_WORDS = re.compile(
@@ -148,8 +199,8 @@ def shading(court: ET.Element) -> dict[tuple[float, ...], str]:
     }
 
 
-def test_the_landing_map_shades_zones_by_their_share_of_serves_and_returns(tmp_path):
-    """Of p1's 8 serves 5 land deep left, 2 medium left and 1 wide. p3 returns one deep."""
+def test_the_landing_map_shades_zones_by_their_share_of_serves(tmp_path):
+    """Of p1's 8 serves 5 land deep left, 2 medium left and 1 wide."""
     deep = rally(hit("p1", 1), bounce(5, 3))
     log = game_log(
         [rally(hit("p1", 1), bounce(5, 3), hit("p3", 2), bounce(15, 41)), *[deep] * 4,
@@ -164,9 +215,6 @@ def test_the_landing_map_shades_zones_by_their_share_of_serves_and_returns(tmp_p
         (0, 5, 10, 5): "share2",
         (-3, 5, 3, 5): "share2",
     }
-    theirs = courts(card(page, 3))
-    assert list(theirs) == ["Returns"]
-    assert shading(theirs["Returns"]) == {(10, 39, 10, 5): "share4"}
 
 
 @pytest.mark.parametrize(
@@ -406,6 +454,7 @@ def with_more_shots(stats: Stats, players: tuple[str, str]) -> Stats:
     return more
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path):
     """Partners' serve counts add up to about the rallies their team served. Only the serving
     team scores, so a low total can show which team lost."""
@@ -424,6 +473,7 @@ def test_the_page_doesnt_show_how_many_serves_and_returns_a_player_hit(tmp_path)
         assert shown["Serve depth"] == "100% deep, 0% medium, 0% short"
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
     """Whole percentages would show 87% with 54%, 31% and 15%, which only 13 of 15 gives for up to
     20 serves. Rounded to the nearest 10%, it looks the same as 6 of 7 (K12)."""
@@ -447,6 +497,7 @@ def test_different_totals_with_about_the_same_shares_look_the_same(tmp_path):
     assert "Percentages are rounded to the nearest 10%." in text(tree(many))
 
 
+@pytest.mark.usefixtures("nothing_held_back")
 def test_a_shipped_depth_with_no_shots_reads_as_not_measured(tmp_path):
     """The contract allows one, though `compute_stats` never makes it."""
     log = game_log([rally()])
