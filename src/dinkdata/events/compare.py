@@ -50,7 +50,7 @@ class Score:
     right: int = 0
     """The hits of `known` where it names the labelled one."""
     known: int = 0
-    """The paired hits whose labelled player is matched to one of the run's."""
+    """The paired hits whose labelled player is matched to one of the run's there."""
 
     def add(self, other: "Score") -> None:
         self.labelled += other.labelled
@@ -100,7 +100,7 @@ def compare(
                 found = [spotter.judge(g.ball, g.inputs, g.spans) for g in left_out]
             score = Score()
             for game, candidates in zip(left_out, found, strict=True):
-                score.add(_score(game, candidates))
+                score.add(score_game(game, candidates))
             rows.append(Row(step, camera, score))
             whole.add(score)
         rows.append(Row(step, ALL, whole))
@@ -132,7 +132,8 @@ def _label(step: str) -> str:
     return step if step in (RULES, STEPS[1]) else f"+ {step}"
 
 
-def _score(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
+def score_game(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
+    """Count what a spotter found in the labelled rallies of one game."""
     score = Score()
     for (rally, names), (first, last) in zip(game.rallies, game.spans, strict=True):
         inside = [c for c in candidates if first <= c.frame <= last]
@@ -144,10 +145,10 @@ def _score(game: SilverGame, candidates: Sequence[Candidate]) -> Score:
         for label, event in pairs:
             if not (isinstance(label, Hit) and isinstance(event, Hit)):
                 continue
-            if names is not None and label.player in names.run_id:
+            if names is not None and label.id in names.run_id:
                 score.known += 1
                 score.named += event.player is not None
-                score.right += event.player == names.run_id[label.player]
+                score.right += event.player == names.run_id[label.id]
     return score
 
 

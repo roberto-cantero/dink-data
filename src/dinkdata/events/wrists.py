@@ -29,6 +29,18 @@ MAX_SAMPLE_S = 0.15
 
 
 @dataclass(frozen=True)
+class Pair:
+    """Two partners in the pictures where the run saw both."""
+
+    t: np.ndarray
+    """(N,)"""
+    xy: np.ndarray
+    """(N, 2, 2): the middle of the bottom edge of each one's box, in pixels."""
+    height: np.ndarray
+    """(N,): their mean height in the picture, which gives a distance in `xy` its scale."""
+
+
+@dataclass(frozen=True)
 class _Track:
     t: np.ndarray
     wrists: np.ndarray
@@ -36,6 +48,8 @@ class _Track:
     feet_per_px: np.ndarray
     foot_y: np.ndarray
     """Court y of the foot point. NaN where it isn't on the floor mapping."""
+    box_foot: np.ndarray
+    """(N, 2): the middle of the box's bottom edge."""
 
 
 @dataclass(frozen=True)
@@ -84,7 +98,8 @@ class Wrists:
             wrists[keypoints[k][:, WRISTS, 2] <= 0] = np.nan
             height = boxes[k, 3] - boxes[k, 1]
             foot_y = np.array([np.nan if feet[i] is None else feet[i][1] for i in idx])
-            self._tracks[p] = _Track(times[k], wrists, PLAYER_FT / height, foot_y)
+            box_foot = np.column_stack([(boxes[k, 0] + boxes[k, 2]) / 2, boxes[k, 3]])
+            self._tracks[p] = _Track(times[k], wrists, PLAYER_FT / height, foot_y, box_foot)
 
     def closeness(self, t: float, xy: np.ndarray) -> np.ndarray:
         """How close each of p1 to p4 has a wrist to the ball at `xy` at time `t`, from 1 at the
@@ -119,6 +134,20 @@ class Wrists:
             speed[:, n] = np.take_along_axis(near.speed, nearer, axis=1)[:, 0] * near.feet_per_px
             foot_y[:, n] = near.foot_y
         return BesideBall(distance, speed, foot_y)
+
+    def pairs(self) -> dict[Team, Pair]:
+        """The partners of each team, where both were seen."""
+        found: dict[Team, Pair] = {}
+        teams: tuple[Team, Team] = ("A", "B")
+        for team in teams:
+            both = [self._tracks.get(p) for p in PLAYER_IDS if team_of(p) == team]
+            a, b = both
+            if a is None or b is None:
+                continue
+            t, i, j = np.intersect1d(a.t, b.t, return_indices=True)
+            height = PLAYER_FT * (1 / a.feet_per_px[i] + 1 / b.feet_per_px[j]) / 2
+            found[team] = Pair(t, np.stack([a.box_foot[i], b.box_foot[j]], axis=1), height)
+        return found
 
     def halves(self, start_t: float, end_t: float) -> dict[Team, Half] | None:
         """Each team's half from its players' median foot point during the rally. None when a
