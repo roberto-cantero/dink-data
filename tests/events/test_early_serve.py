@@ -213,6 +213,15 @@ def test_a_segment_that_the_moved_game_covers_is_dropped():
     assert [(s.type, s.start_frame) for s in moved.segments] == [("game", 290)]
 
 
+def test_a_game_segment_that_starts_before_its_game_stays():
+    segments = [{"type": "game", "conf": 0.8} | span(280, 400)]
+    log = log_of((300, 400), segments=segments)
+
+    moved = move(log, [hit(290)])
+
+    assert moved.games[0].start_frame == 290 and moved.segments == log.segments
+
+
 def test_a_later_rallys_move_leaves_the_game_and_segments():
     log = log_of((100, 200), (300, 400))
     moved = move(log, [hit(290)])

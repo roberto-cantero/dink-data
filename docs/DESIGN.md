@@ -848,7 +848,8 @@ players outside the frame at the serve and partners swapping ids. The appearance
 ### 6.7 Event spotter (`dinkdata.events`, Robby)
 
 1. The spotter proposes candidates and aims to miss fewer than 1% of real events. It judges every
-   frame of a rally and of the search before it (6.8), and the frames where an event is likely become the candidates.
+   frame of a rally and of the search before it (6.8), and the frames where an event is likely
+   become the candidates.
 2. For each frame it judges, it computes features over 10 frames on each side. These are ball
    motion, court position where a floor contact is plausible, each player's wrist distance and
    wrist speed, and the side of the net. The tracker's heat map strength was tried and left out
@@ -916,21 +917,20 @@ null. Without a camera bounces have no `court_xy` or `in`, and the end reason is
 v0 never writes `fault` or `unexplained`. Viterbi replaces it in M3, behind the same decoder
 interface.
 
-Before the decoder runs, the events stage looks for the serve just before each rally's start
-(#322), because many run rallies start a little after the real serve and the decoder then takes the
-return as the serve. The spotter also judges the frames just before the start, by time and never
-inside the rally before it. A clear serve there is a likely hit that the serving team is at least as
-likely to have made as the other team, or that nobody in view made. The rally's start moves to the
-likeliest one, which the decoder then takes as the first hit. It stays when the serving
-team has a likelier hit just after it. When it is the game's first rally,
-the game and its segment start there too. It looks back
-1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
+Before the decoder runs, the events stage looks for the serve just before each rally's start (#322),
+because many run rallies start a little after the real serve and the decoder then takes the return
+as the serve. The spotter also judges the frames just before the start, by time and never inside the
+rally before it. A clear serve there is a likely hit that the serving team is at least as likely to
+have made as the other team, or that nobody in view made. The rally's start moves to the likeliest
+one, which the decoder then takes as the first hit. It stays when the serving team has a likelier
+hit just after it. When it is the game's first rally, the game and its segment start there too. It
+looks back 1.0 s and takes a hit of at least 0.25, the decoder's own limit (`ServeSearch` in
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
 that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
 from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
 0.678 and 0.680. On the 3 full-event dev games that this was allowed to read, scored once, hit F1
-went from 0.516 to 0.658 and bounce F1 from 0.542 to 0.685. No diagonal game was among them. A clip never runs into
-the next rally's start, so an earlier start can shorten the clip before it.
+went from 0.516 to 0.658 and bounce F1 from 0.542 to 0.685. No diagonal game was among them. A clip
+never runs into the next rally's start, so an earlier start can shorten the clip before it.
 
 From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each

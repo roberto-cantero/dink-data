@@ -130,13 +130,14 @@ def _start_segment(
     segments: Sequence[Segment], old_start: int, rally: Rally, times: np.ndarray
 ) -> list[Segment]:
     """The segments once the game that started at `old_start` starts with `rally`. The segment
-    before it ends sooner, or goes when nothing of it is left."""
+    before it ends sooner, or goes when nothing of it is left. A game segment that already starts
+    before its game stays as it is."""
     start = rally.start_frame
     moved = []
     for s in segments:
         if s.type == "game" and s.start_frame == old_start:
             s = s.model_copy(update={"start_frame": start, "start_t": rally.start_t})
-        elif s.start_frame < old_start and s.end_frame >= start:
+        elif s.type != "game" and s.start_frame < old_start and s.end_frame >= start:
             if s.start_frame >= start - 1:
                 continue
             s = s.model_copy(update={"end_frame": start - 1, "end_t": float(times[start - 1])})
