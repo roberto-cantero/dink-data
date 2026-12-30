@@ -1,13 +1,12 @@
 """What a rally's decoder gets, and the events it makes (DESIGN 6.8).
 
-`Decoder` turns a rally's candidates into its events, and `Scene` is what it knows besides them.
-`viterbi` is the one decoder. The functions here turn its choices into events: who hit the ball,
-where a bounce landed, and whether it is a close call.
+`viterbi` is the decoder, and `Scene` is what it knows besides the candidates. The functions here
+turn its choices into events: who hit the ball, where a bounce landed, and whether it is a close
+call.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal
 
 import numpy as np
 
@@ -49,10 +48,6 @@ class Scene:
     """Each team's half from the players' feet. None without players.parquet or a camera."""
     players: bool
     """Whether players.parquet was read, so a hit can name its hitter."""
-
-
-class Decoder(Protocol):
-    def __call__(self, rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally: ...
 
 
 @dataclass

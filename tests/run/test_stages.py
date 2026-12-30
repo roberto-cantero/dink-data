@@ -23,7 +23,6 @@ from dinkdata.contracts.stats import Stats
 from dinkdata.events import DEFAULT_SPOTTER
 from dinkdata.events.stage import run_events
 from dinkdata.events.trained import load_spotter
-from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
 from dinkdata.run.pipeline import Stage, StageError, run_stages
@@ -705,7 +704,7 @@ def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
 
 
 def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
-    """The same files, byte for byte, as the events stage gives with `decode_viterbi`."""
+    """The same files, byte for byte, as `run_events` gives on its own."""
     folder, out, run = spotter_run
     alone = tmp_path / "alone"
     shutil.copytree(out, alone)
@@ -714,7 +713,7 @@ def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
         render=False, use_ball=True, log=quiet,
     )  # fmt: skip
     trained = load_spotter(ctx.spotter_model)
-    run_events(alone, ctx.frames, ctx.camera, spotter=trained, decoder=decode_viterbi, log=quiet)
+    run_events(alone, ctx.frames, ctx.camera, spotter=trained, log=quiet)
 
     code, output = run()
 

@@ -6,9 +6,8 @@ inputs one at a time, in the order of `GROUPS`, so each step's row is the "befor
 steps before the players name no hitter.
 
 It scores the spotter alone. The rally decoder ends a rally at the first event it gets wrong, which
-would hide what the inputs do. So every candidate of at least `MIN_P` counts as
-an event, of its likeliest kind and by its likeliest player. Events pair with the labels' as in
-`dink eval`.
+would hide what the inputs do. So every candidate of at least `MIN_P` counts as an event, of its
+likeliest kind and by its likeliest player. Events pair with the labels' as in `dink eval`.
 
 It looks at each labelled rally, the 10 frames before its serve and 2 frames after its end. An event
 found before the serve is a false one (K21). A run's rally can start earlier still, and what the

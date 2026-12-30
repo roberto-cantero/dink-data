@@ -598,10 +598,10 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   decoder puts one at the rally's start with a `conf` of 0.1.
 - A drop serve bounces near the server's wrist before the serve. That bounce may be taken as the
   serve and the real serve as the return. No test covers it.
-- An event's `conf` is the spotter's probability, not a measured share of events that are right. So
-  an error count that is wrong can pass 0.5 and ship. With the rule
-  spotter and the greedy decoder no stat shipped on two dev games, because more than 15% of rallies
-  were left out of each count (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
+- An event's `conf` comes from the spotter's probability, not from a measured share of events that
+  are right. So an error count that is wrong can pass 0.5 and ship. With the rule spotter and the
+  greedy decoder no stat shipped on two dev games, because more than 15% of rallies were left out of
+  each count (K10). Before that limit, 8 and 10 of 36 shipped with wrong counts.
 
 ## K17 · The nightly backup fails on unchanged files
 
@@ -696,8 +696,8 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   On 24 made-up rallies that start 10 frames early, a spotter of the ball's motion alone found a
   false hit before every serve. With all the inputs of #282 it found none. Trained on
   poorer rallies, where only two players hit, it still found one 5 frames before a serve. A server
-  who holds the ball has a wrist beside it, so real games could be worse. The decoder takes the first
-  likely hit as the serve.
+  who holds the ball has a wrist beside it, so real games could be worse. The decoder may take
+  that false hit as the serve.
 - Fix: fixed in #291. Robby decided that the 10 frames before a labelled serve teach "nothing", which
   changes a rule of #276. It removed all 24 on the made-up rallies. The bounce of a drop serve can be
   among those frames, and finding it would be wrong too, because it isn't an event of the rally.

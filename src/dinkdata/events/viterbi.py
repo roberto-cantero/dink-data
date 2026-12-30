@@ -185,8 +185,8 @@ class _Move:
 
 
 def decode_viterbi(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally:
-    """A `Decoder`: the rally with its events and end reason. The rest of the rally,
-    with its times, winner and `conf`, stays."""
+    """The rally with its events and end reason. The rest of the rally, with its times, winner and
+    `conf`, stays."""
     return read_rally(rally, candidates, scene).rally
 
 

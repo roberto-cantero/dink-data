@@ -316,6 +316,7 @@ def test_a_rally_that_cant_be_read_has_an_unsure_serve_and_no_end(candidates):
     assert isinstance(serve, Hit)
     assert (serve.frame, serve.player, serve.conf) == (START, "p1", INSERTED_CONF)
     assert reading.rally.end_reason is None and reading.winner is None
+    assert reading.rally.conf == rally().conf
 
 
 def test_candidates_outside_the_rally_are_ignored():

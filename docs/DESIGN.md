@@ -916,7 +916,7 @@ because many run rallies start a little after the real serve and the decoder the
 as the serve. The spotter also judges the frames just before the start, by time and never inside the
 rally before it. A clear serve there is a likely hit that the serving team is at least as likely to
 have made as the other team, or that nobody in view made. The rally's start moves to the likeliest
-one, which the decoder then takes as the first hit. It stays when the serving team has a likelier
+one, so the decoder has that hit to take as the serve. It stays when the serving team has a likelier
 hit just after it. When it is the game's first rally, the game and its segment start there too. It
 looks back 1.0 s and takes a hit of at least 0.25 (`ServeSearch` in
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
@@ -947,6 +947,13 @@ the 3 games it leaves 7 of 33 rallies out of the winners count. That is over the
 player there gets the winners stat. When a run starts after the serve's bounce and the rally ends on
 the third shot, that shot reads as the serve.
 
+Viterbi adds a missing serve, a missing hit, and the missing bounce of a serve or a
+return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is
+less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
+never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
+wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
+the ball's winner with its confidence, and nothing writes it before #272.
+
 The first decoder, v0 (#156), was greedy and is deleted (#326). It took the candidates in time
 order and accepted each one whose probability, for a kind the grammar allowed next, was at least 0.25.
 The serve was the first such hit within 3 s of the rally's start. It couldn't go back, so one wrong
@@ -955,26 +962,20 @@ and rallies (#325):
 
 | | Greedy | Viterbi |
 |---|---|---|
-| Hit F1, 10 silver games, each camera left out | 0.700 | 0.790 |
-| Bounce F1, 10 silver games, each camera left out | 0.702 | 0.771 |
-| Hit F1, silver diagonal cameras, left out | 0.796 | 0.872 |
-| Bounce F1, silver diagonal cameras, left out | 0.791 | 0.856 |
+| Hit F1, 10 silver games | 0.700 | 0.790 |
+| Bounce F1, 10 silver games | 0.702 | 0.771 |
+| Hit F1, 3 silver diagonal games | 0.796 | 0.872 |
+| Bounce F1, 3 silver diagonal games | 0.791 | 0.856 |
 | Hit F1, 3 dev games | 0.658 (0.634 to 0.693) | 0.759 (0.726 to 0.777) |
 | Bounce F1, 3 dev games | 0.685 (0.673 to 0.710) | 0.778 (0.743 to 0.795) |
 | End reason given, 3 dev games | 61% | 44% |
 | End reason right when given, 3 dev games | 45% | 75% |
 
+On silver, Viterbi's settings were picked again without each camera and scored on it.
 Both dev F1s rose on the low and the high cameras. The greedy decoder left 4 of 33 rallies out of the
 winners count where Viterbi leaves out 7. Its code is in git history before #326.
 
-It adds a missing serve, a missing hit, and the missing bounce of a serve or a
-return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is
-less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
-never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
-wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
-the ball's winner with its confidence, and nothing writes it before #272.
-
-The output is a clean event list, the end reason, and the winner implied by the ball with its
+The stage's output is a clean event list, the end reason, and the winner implied by the ball with its
 confidence. This stage doesn't choose between that winner and the serves' winner. It calls
 `pick_winner` (6.9, Marti) and writes the winner, the source and the rally's `conf` that come
 back. Out calls follow what the players did.

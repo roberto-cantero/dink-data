@@ -2,8 +2,8 @@
 
 The rallies stage often starts a rally a little after the real serve (K6). The decoder then takes
 the return as the serve and gives every shot to the wrong team. So the spotter also judges the
-frames just before each start, and a clear serve there becomes the rally's start. The decoder takes
-the first likely hit as the serve, so that serve is then the rally's first event.
+frames just before each start, and a clear serve there becomes the rally's start. The decoder then
+has that hit to take as the serve.
 
 A start doesn't move when the serving team has a likelier hit just after it, because the rally then
 already holds its serve. The settings were picked on the 10 silver games, with each camera left out
