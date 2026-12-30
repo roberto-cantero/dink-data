@@ -137,6 +137,13 @@ cd /opt/dinkdata && uv run pytest -m gpu -v
   bills for its disk.
 - For a different timer on one pod, pass `--env` with `DINK_STOP_AFTER_S` and every variable
   from the template below, because a pod's `--env` may replace the template's.
+- The pose model runs on the pod's CPU, so the players stage needs CPU cores as well as a GPU (K23 in
+  `docs/KNOWN-ISSUES.md`). It starts a thread for each core of the pod's CPU limit. This prints the
+  limit, or `None` when the pod has none:
+
+```bash
+cd /opt/dinkdata && uv run python -c "from dinkdata.players.models import cpu_limit; print(cpu_limit())"
+```
 
 ## Training the ball tracker
 
