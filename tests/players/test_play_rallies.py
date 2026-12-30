@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from dinkdata.players.ball_serves import PeopleByFrame
 from dinkdata.players.flights import Flight
 from dinkdata.players.game_mode import Run, mode_segments
 from dinkdata.players.play_inputs import HitsSeen
@@ -63,7 +64,7 @@ def test_a_flicker_is_no_stretch_unless_it_joins_one():
 
 def serves(calls, found, flights=(), table=None, hits=None):
     table = table if table is not None else players(50, NEAR_SERVES)
-    return play_serves(calls, found, list(flights), track(), table, hits)
+    return play_serves(calls, found, list(flights), track(), PeopleByFrame(table), hits)
 
 
 def one_game(calls):

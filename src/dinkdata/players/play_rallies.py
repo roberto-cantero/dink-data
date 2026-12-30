@@ -23,7 +23,6 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
-import pyarrow as pa
 
 from dinkdata.contracts.common import Team
 from dinkdata.contracts.games import KNOWN_SERVER_CONF
@@ -74,7 +73,7 @@ def play_serves(
     play: Sequence[Span],
     flights: Sequence[Flight],
     ball: BallSeen,
-    table: pa.Table,
+    people: PeopleByFrame,
     hits: HitsSeen | None = None,
 ) -> list[ServeCall]:
     """One game run's serves, in time order, as its stretches of play show them. A run whose serves
@@ -91,7 +90,6 @@ def play_serves(
             serves.append(replace(call, no_ball=True))
     serves.append(last)
 
-    people = PeopleByFrame(table)
     ends: dict[float, float] = {}
     taken = set(fits.values())
     previous_end = -np.inf

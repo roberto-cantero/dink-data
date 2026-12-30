@@ -32,12 +32,15 @@ from dinkdata.contracts.game_log import Camera, EventLog, Player, Video
 from dinkdata.contracts.players import read_players, write_players
 from dinkdata.court.floor import image_to_court
 from dinkdata.players.appearance import colour_feature
-from dinkdata.players.ball_serves import add_ball_serves
+from dinkdata.players.ball_serves import PeopleByFrame, add_ball_serves
 from dinkdata.players.extract import Detect, Pose, ToCourt, extract, players_table, sample_frames
 from dinkdata.players.flights import find_flights
 from dinkdata.players.game_mode import game_calls, label_runs, mode_segments
 from dinkdata.players.naming import name_players
 from dinkdata.players.photos import best_photos
+from dinkdata.players.play_inputs import HitsSeen, play_inputs
+from dinkdata.players.play_model import PlayModel
+from dinkdata.players.play_rallies import play_serves
 from dinkdata.players.rallies import (
     ServeCall,
     ball_at_rest,
@@ -116,6 +119,8 @@ def run_rallies(
     *,
     video: Path | None = None,
     use_ball: bool = True,
+    play: PlayModel | None = None,
+    hits: HitsSeen | None = None,
     log: Log = print,
 ) -> EventLog:
     """Write `out`/events.json and its copy `out`/rallies_stage.json from `out`/players.parquet, and
@@ -124,7 +129,11 @@ def run_rallies(
     Serves in games that no formation shows are added from the ball (`ball_serves`). With
     `use_ball` as well, rallies end at the ball (`rallies.rally_end`). Otherwise they end where the
     next serve formation starts. With `video`, the servers of a game are named together from their
-    colours (`server_names`). Without it, they keep the names of their tracks."""
+    colours (`server_names`). Without it, they keep the names of their tracks.
+
+    With `play`, the rally model, the rallies between a game's first and last serve come from play
+    itself (`play_rallies`), and `hits` are what the event spotter saw. `dink run` doesn't use the
+    model yet (#340)."""
     table = read_players(out / PLAYERS_FILE)
     ball_path = out / BALL_FILE
     ball = ball_seen(BALL.read(ball_path)) if ball_path.exists() else None
@@ -141,7 +150,18 @@ def run_rallies(
     calls = mark_no_ball(calls, ball)
     runs = label_runs(calls)
     from_ball = 0
-    if ball is not None:
+    if ball is not None and play is not None:
+        inputs = play_inputs(ball, camera, table, hits, windows=play.config.windows)
+        spans, people = play.play(inputs), PeopleByFrame(table)
+        found = {c.frame for c in game_calls(runs)}
+        runs = [
+            replace(r, calls=play_serves(r.calls, spans, flights, ball, people, hits))
+            if r.type == "game"
+            else r
+            for r in runs
+        ]
+        from_ball = sum(c.frame not in found for c in game_calls(runs))
+    elif ball is not None:
         found = len(game_calls(runs))
         runs = [
             replace(r, calls=add_ball_serves(r.calls, flights, ball, table))
