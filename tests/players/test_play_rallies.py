@@ -194,3 +194,12 @@ def test_a_rally_of_an_unknown_team_does_not_make_its_game_less_sure():
     calls = serves(AROUND, [ENDS[0], (50.0, 55.0), ENDS[1]])
     segments = mode_segments([Run("game", calls)], [one_game(calls)], CLOCK)
     assert [s.conf for s in segments if s.type == "game"] == [0.8]
+
+
+def test_two_rallies_never_start_at_the_same_serve():
+    """The trip is inside the first stretch, and also the serve of the second one's line-up."""
+    calls = [AROUND[0], call(54.0, "p1"), AROUND[1]]
+    calls[1] = replace(calls[1], frame=int(np.searchsorted(CLOCK, 54.0 - 1e-6)))
+    trip = replace(NEAR_FLIGHT, start_t=54.0, cross_t=54.5)
+    got = serves(calls, [ENDS[0], (50.0, 54.5), (56.0, 60.0), ENDS[1]], [trip])
+    assert [c.t for c in got] == [20.0, 54.0, 80.0]

@@ -16,7 +16,8 @@ already calls a game:
 
 The first and the last serve of the run stay as they are, and play is only read between them. Silver
 can't teach the model what warm-up looks like (`play_examples`), so it can't judge what comes before
-or after. `rallies.rally_end` still ends every rally.
+or after. A stretch whose first trip is already another line-up's serve adds nothing.
+`rallies.rally_end` still ends every rally.
 """
 
 from collections.abc import Sequence
@@ -100,7 +101,7 @@ def play_serves(
         serve = _serve(
             max(start - EARLY_S, after), (start, end), flights, hits, ball, people, calls
         )
-        if first.t < serve.t < last.t:
+        if first.t < serve.t < last.t and serve.frame not in {c.frame for c in serves}:
             serves.append(serve)
             ends[serve.t] = end
     serves.sort(key=lambda c: c.t)
