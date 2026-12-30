@@ -456,13 +456,14 @@ to a clear serve (6.8, #322), and keeps its end (#214). A run from before the co
 its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. Given a
 winner rule, the events stage also writes the winner, its source and the `conf` that `pick_winner`
 gives each rally (6.9). That is off until #272 picks the rule. Highlights runs last, so the reels
-cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it or an earlier stage has run since, in
-this command or an earlier one, because it may read what changed. `run.json` in the video's folder
-replaces the earlier `.stages/` counters. It records each stage's status, device, seconds and the
-time it finished, and those times give the order the stages last finished in. A stage that fails is
-recorded as failed with its error type, so it runs again. Files copied in from another run aren't
-made again. Their stages are recorded as skipped, so their seconds aren't counted twice. A stage not
-built yet is skipped with a note. The prototype's `dink run` reads only local files, never R2.
+cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
+`--stages` names it or an earlier stage has run since, in this command or an earlier one, because it
+may read what changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It
+records each stage's status, device, seconds and the time it finished, and those times give the
+order the stages last finished in. A stage that fails is recorded as failed with its error type, so
+it runs again. Files copied in from another run aren't made again. Their stages are recorded as
+skipped, so their seconds aren't counted twice. A stage not built yet is skipped with a note. The
+prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the
