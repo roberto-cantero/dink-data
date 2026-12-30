@@ -7,11 +7,15 @@ import pytest
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.rallies import RallyLabels
 from dinkdata.eval.rally_winners import score_rally_winners
+from dinkdata.eval.score import METRICS as DECLARED
 from tests.eval.rally_logs import at, eval_set, event_log, rally_labels, video
 
 V1, V2 = "v_5eed00000000e001", "v_5eed00000000e002"
 METRICS = [
     "accuracy",
+    "used_accuracy",
+    "used_share",
+    "used_accuracy_with_false_rallies",
     "settled_accuracy",
     "settled_share",
     "unsettled_accuracy",
@@ -30,6 +34,15 @@ def winners(log: EventLog, *calls: str | None) -> EventLog:
         rally["winner_team"] = winner
         rally["winner_source"] = None if winner is None else "ball"
         rally["replay"] = call == "replay"
+    return EventLog.model_validate(data)
+
+
+def sure(log: EventLog, *confs: float) -> EventLog:
+    """`log` with each rally's `conf`, in time order."""
+    data = log.model_dump(mode="json", by_alias=True)
+    rallies = [r for g in data["games"] for r in g["rallies"]]
+    for rally, conf in zip(rallies, confs, strict=True):
+        rally["conf"] = conf
     return EventLog.model_validate(data)
 
 
@@ -265,6 +278,108 @@ def test_the_settled_share_leaves_out_replays_and_unknown_winners():
     )
     got = scored(video(1, run=event_log(V2, [at(500, 508)]), events=gold))
     assert got["settled_share"] == (0.5, 2)
+
+
+def used(got):
+    """The three used-winner rows of a table, in order."""
+    return [got[m] for m in METRICS[1:4]]
+
+
+THREE = [at(10, 18, "p1"), at(20, 28, "p1"), at(30, 38, "p3")]
+
+
+def test_a_winner_is_used_only_above_a_conf_of_one_half():
+    gold = winners(event_log(V1, THREE), "A", "B", "B")
+    run = sure(winners(event_log(V1, THREE), "A", "A", "A"), 0.51, 0.5, 0.9)
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(0.5, 2), (pytest.approx(2 / 3), 3), (0.5, 2)]
+    assert got["accuracy"] == (pytest.approx(1 / 3), 3)
+
+
+def test_a_run_rally_with_no_winner_or_a_replay_has_no_used_winner():
+    gold = winners(event_log(V1, THREE), "A", "B", "B")
+    run = winners(event_log(V1, THREE), "A", None, "replay")
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(1, 1), (pytest.approx(1 / 3), 3), (1, 1)]
+    assert got["accuracy"] == (pytest.approx(1 / 3), 3)
+
+
+def test_a_missed_rally_lowers_only_the_used_share():
+    gold = winners(event_log(V1, THREE), "A", "B", "B")
+    run = winners(event_log(V1, [THREE[0], THREE[2]]), "A", "B")
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(1, 2), (pytest.approx(2 / 3), 3), (1, 2)]
+
+
+def test_a_used_winner_in_a_false_rally_is_wrong_only_in_the_row_with_false_rallies():
+    """The run has five false rallies in the gold game. Two have a used winner. The others have an
+    unsure winner, no winner, and a replay."""
+    gold = winners(event_log(V1, [at(10, 18, "p1"), at(80, 88, "p3")]), "A", "B")
+    false = [at(20, 22), at(30, 32), at(40, 42), at(50, 52), at(60, 62)]
+    run = winners(
+        event_log(V1, [at(10, 18, "p1"), *false, at(80, 88, "p3")]),
+        *("A", "A", "B", "A", None, "replay", "B"),
+    )
+    run = sure(run, 0.9, 0.9, 0.9, 0.5, 0.9, 0.9, 0.9)
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(1, 2), (1, 2), (0.5, 4)]
+
+
+@pytest.mark.parametrize("end", [36.5, 60.0])
+def test_a_false_rally_is_in_a_gold_game_by_its_start_whatever_its_end(end):
+    # The gold game spans 9 to 39 s. A rally from 36 to 60 s has its middle outside the game.
+    gold = winners(event_log(V1, [at(10, 18, "p1"), at(30, 38, "p3")]), "A", "B")
+    run = winners(
+        event_log(V1, [at(10, 18, "p1"), at(30, 32, "p3"), at(36, end)], [at(70, 78)]),
+        *("A", "B", "A", "A"),
+    )
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(1, 2), (1, 2), (pytest.approx(2 / 3), 3)]
+
+
+def test_a_gold_rally_with_no_known_winner_or_a_replay_is_in_no_used_row():
+    """Their run rallies pair with a real rally, so they aren't false either."""
+    gold = winners(event_log(V1, THREE), None, "replay", "B")
+    run = winners(event_log(V1, THREE), "A", "A", "B")
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(1, 1), (1, 1), (1, 1)]
+
+
+def test_used_winners_are_read_through_the_recordings_team_choice():
+    gold = winners(event_log(V1, THREE), "A", "B", "B")
+    swapped = [at(10, 18, "p3"), at(20, 28, "p3"), at(30, 38, "p1")]
+    run = winners(event_log(V1, swapped), "B", "A", "B")
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [(pytest.approx(2 / 3), 3), (1, 3), (pytest.approx(2 / 3), 3)]
+
+
+def test_a_gold_video_the_run_skipped_has_no_used_winner_in_any_rally():
+    gold = winners(event_log(V1, THREE), "A", "B", "B")
+    found = video(1, run=gold, events=gold)
+    skipped = video(2, events=gold, setup="diagonal")
+    rows = score_rally_winners(eval_set(found, skipped))
+    assert used(table(rows)) == [(1, 3), (0.5, 6), (1, 3)]
+    assert used(table(rows, "diagonal")) == [
+        "diagonal: no run rally matched to a gold rally with a known winner has a used winner",
+        (0, 3),
+        "diagonal: no run rally in the gold games has a used winner",
+    ]
+
+
+def test_with_only_false_rallies_every_used_winner_is_wrong():
+    gold = winners(event_log(V1, [at(10, 18, "p1"), at(30, 38, "p3")]), "A", "B")
+    run = winners(event_log(V1, [at(20, 28)]), "A")
+    got = scored(video(1, run=run, events=gold))
+    assert used(got) == [
+        "no run rally matched to a gold rally with a known winner has a used winner",
+        (0, 2),
+        (0, 1),
+    ]
+
+
+def test_used_accuracy_and_share_are_better_higher_and_the_false_rally_row_is_information():
+    directions = {m.name: m.better for m in DECLARED if m.stage == "rally_winners"}
+    assert [directions[m] for m in METRICS[:4]] == ["higher", "higher", "higher", "information"]
 
 
 def test_rows_are_given_per_setup_with_intervals_over_games():

@@ -9,7 +9,8 @@ counts even if it starts a moment before the gold game:
   rally is extra inside a scored gold game, and outside every gold game it is left out and counted
   in its own row. A gold video with no events.json in the run is all missed.
 - `serve_pairs`, for the rows that judge a rally's server or winner: the serves are within 3 s,
-  whatever the ends are. The recording's one team choice reads them too.
+  whatever the ends are. The recording's one team choice reads them too. An unpaired run rally
+  that starts inside a scored gold game is false (`false_rallies`).
 
 `rally_games` is the shared view for the rows over matched rallies, such as rally winners.
 """
@@ -77,6 +78,8 @@ class RallyGame:
     """Start and end both within 0.5 s, for the rally rows."""
     serve_pairs: list[RallyPair]
     """Serves within 3 s, for the rows that judge a rally's server or winner."""
+    false: list[Rally]
+    """The run rallies in no `serve_pairs` that start inside the game."""
     teams: TeamChoice
     """The recording's team choice, from its `serve_pairs`. It is the same for each game."""
 
@@ -129,6 +132,24 @@ def team_choices(eval_set: EvalSet) -> dict[str, TeamChoice]:
     return {v.video.video_id: v.teams for v in rally_videos(eval_set)}
 
 
+def false_rallies(
+    games: Sequence[Game | LabelGame], run: Sequence[Rally], serve_pairs: Sequence[RallyPair]
+) -> list[list[Rally]]:
+    """For each gold game, the run rallies without a pair that start inside it.
+
+    `serve_pairs` pairs the whole video's gold and run serves. A rally's end isn't read, so a
+    wrong end can't make a rally false. A rally counts in one game at most.
+    """
+    paired = {r.id for _, r in serve_pairs}
+    unpaired = [r for r in run if r.id not in paired]
+    false = []
+    for game in games:
+        span = TimeSpan(game.start_t, game.end_t)
+        inside, unpaired = split_by_spans(unpaired, [span], lambda r: (r.start_t, r.start_t))
+        false.append(inside)
+    return false
+
+
 def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
     """Pair over the whole video, then split the run rallies in no `rally_pairs` by gold game.
     "Unpaired" below means those.
@@ -150,8 +171,9 @@ def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
     teams = choose_teams(servers) if match_teams else AS_NAMED
     paired = {r.id for _, r in rally_pairs}
     unpaired = [r for r in run if r.id not in paired]
+    false = false_rallies([g for _, g in games], run, serve_pairs)
     scored = []
-    for source, game in games:
+    for (source, game), false_in_game in zip(games, false, strict=True):
         inside, unpaired = split_by_spans(unpaired, [TimeSpan(game.start_t, game.end_t)], times)
         in_game = _pairs_in(game, rally_pairs)
         scored.append(
@@ -162,6 +184,7 @@ def _rally_video(video: VideoInputs, match_teams: bool) -> RallyVideo:
                 run=[r for _, r in in_game] + inside,
                 rally_pairs=in_game,
                 serve_pairs=_pairs_in(game, serve_pairs),
+                false=false_in_game,
                 teams=teams,
             )
         )
