@@ -13,22 +13,28 @@ for each game, its label file, the camera left out and the games that taught its
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
+from dinkdata.contracts.tables import column
+from dinkdata.events.candidate import Candidate
 from dinkdata.events.train import (
+    SilverGame,
     SpotterConfig,
     SpotterTrainError,
     fit,
     read_games,
     without_each_camera,
 )
-from dinkdata.events.trained import sklearn_version
+from dinkdata.events.trained import Span, sklearn_version
 from dinkdata.run.commit import git_commit
 
 RECORD_FILE = "hits.json"
+LIKELY = 0.5
+"""A candidate counts as a likely hit in the printed summary from this `p_hit` on."""
 
 
 def write_left_out_hits(
@@ -49,7 +55,8 @@ def write_left_out_hits(
         for game in left_out:
             video_id = game.record["video_id"]
             hits = spotter.judge_hits(game.ball, game.inputs)
-            pq.write_table(hits, out / f"{video_id}.parquet")
+            path = out / f"{video_id}.parquet"
+            pq.write_table(hits, path)
             judged.append(
                 game.record
                 | {
@@ -57,7 +64,9 @@ def write_left_out_hits(
                     "trained_on": [other.record["video_id"] for other in others],
                 }
             )
-            log(f"{video_id}: {len(hits)} frames, by a spotter that never saw {camera}")
+            checks = summary(game, hits, spotter.judge(game.ball, game.inputs, [_whole(game)]))
+            size = path.stat().st_size / 1000
+            log(f"{video_id}, by a spotter that never saw {camera}: {checks}, {size:.0f} kB")
     record = {
         "config": config.model_dump(),
         "games": sorted(judged, key=lambda g: g["video_id"]),
@@ -69,3 +78,30 @@ def write_left_out_hits(
     part.write_text(json.dumps(record, indent=2) + "\n")
     part.replace(out / RECORD_FILE)
     log(f"wrote {out}")
+
+
+def summary(game: SilverGame, hits: pa.Table, candidates: Sequence[Candidate]) -> str:
+    """The numbers to check a game's hits by. Outside the labelled rallies is unknown play, so a
+    likely hit there isn't a mistake by itself."""
+    p, times = column(hits, "p_hit"), column(game.ball, "t")
+    rallies = [(rally.start_t, rally.end_t) for rally, _ in game.rallies]
+    likely = [c.t for c in candidates if c.p_hit >= LIKELY]
+    inside = sum(any(start <= t <= end for start, end in rallies) for t in likely)
+    inside_s = sum(end - start for start, end in rallies)
+    outside_s = float(times[-1] - times[0]) - inside_s
+
+    def rate(count: int, seconds: float) -> str:
+        minutes = seconds / 60
+        each = f"{count / minutes:.1f}" if minutes > 0 else "no"
+        return f"{each} likely hits a minute ({count} in {minutes:.1f} min)"
+
+    return (
+        f"{len(hits)} rows for {len(game.ball)} frames, p_hit {p.min():.3f} to {p.max():.3f}, "
+        f"{rate(inside, inside_s)} inside labelled rallies, "
+        f"{rate(len(likely) - inside, outside_s)} outside"
+    )
+
+
+def _whole(game: SilverGame) -> Span:
+    frames = column(game.ball, "frame")
+    return int(frames[0]), int(frames[-1])

@@ -5,13 +5,15 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
 from dinkdata.cli import app
 from dinkdata.contracts.tables import column
-from dinkdata.events.left_out import RECORD_FILE, write_left_out_hits
+from dinkdata.events.candidate import Candidate
+from dinkdata.events.left_out import RECORD_FILE, summary, write_left_out_hits
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, fit, read_games
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
 from tests.events.silver import RUN_ID, SilverBucket, four_player_game, record, video_id
@@ -83,6 +85,33 @@ def test_the_record_says_what_made_the_hits(out):
         [video_id(0), video_id(2)],
         [video_id(1)],
     ]
+
+
+def test_the_summary_counts_likely_hits_inside_and_outside_the_labelled_rallies(tmp_path):
+    bucket = SilverBucket(tmp_path)
+    game = four_player_game(0)
+    bucket.game(video_id(0), game)
+    bucket.silver(game.silver_for(video_id(0)))
+    [read] = read_games(tmp_path, RUN_ID, players=True, log=quiet)
+    times = column(read.ball, "t")
+    minutes = float(times[-1] - times[0]) / 60
+    rally = read.rallies[0][0]
+    inside = sum(r.end_t - r.start_t for r, _ in read.rallies) / 60
+    hits = pa.table({"p_hit": np.linspace(0.0, 0.9, len(times))})
+
+    def at(t: float, p_hit: float) -> Candidate:
+        return Candidate(0, t, p_hit, 0.0, 0.0, None, None)
+
+    before = float(times[0])
+    assert before < rally.start_t
+    found = [at(rally.start_t, 0.5), at(rally.end_t, 0.9), at(rally.end_t, 0.4), at(before, 0.6)]
+
+    assert summary(read, hits, found) == (
+        f"{len(times)} rows for {len(times)} frames, p_hit 0.000 to 0.900, "
+        f"{2 / inside:.1f} likely hits a minute (2 in {inside:.1f} min) inside labelled rallies, "
+        f"{1 / (minutes - inside):.1f} likely hits a minute (1 in {minutes - inside:.1f} min) "
+        "outside"
+    )
 
 
 def test_finished_hits_are_never_replaced(folder, out):
