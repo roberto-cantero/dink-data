@@ -10,8 +10,8 @@ before each start. A clear serve there becomes the rally's start (`early_serve`)
 its end from the rallies stage.
 
 Each rally also keeps the serves' winner and its `conf`, unless `run_events` gets a `WinnerRule`.
-Then `pick_winner` weighs the ball's winner against the serves' (DESIGN 6.9). It is off until #272
-picks a rule.
+Then `pick_winner` weighs the ball's winner against the serves' (DESIGN 6.9). `dink run` passes
+`WINNER_RULE`.
 
 Without players.parquet every hitter is null, with a lower `conf`. Without a camera nothing
 maps to the floor, so every bounce has a null `court_xy` and `in`, and `out`, `double_bounce` and

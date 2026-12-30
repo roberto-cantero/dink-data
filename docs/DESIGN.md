@@ -453,10 +453,11 @@ eval` uses, and a camera with no calibration stops the run. The rallies stage wr
 replaces it. The events stage reads the rallies from the copy, so running it twice gives the same
 files. It writes `events.json` again with events and end reasons. It may move a rally's start back
 to a clear serve (6.8, #322), and keeps its end (#214). A run from before the copy was kept makes
-its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. Given a
-winner rule, the events stage also writes the winner, its source and the `conf` that `pick_winner`
-gives each rally (6.9). That is off until #272 picks the rule. Highlights runs last, so the reels
-cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
+its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. The
+events stage also writes the winner, its source and the `conf` that `pick_winner` gives each rally
+with `WINNER_RULE` (6.9, #272). `winner_rule.txt` names that rule, and a run whose winners are from
+another rule, or from before there was one, makes its events again. Highlights runs last, so the
+reels cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
 `--stages` names it or an earlier stage has run since, in this command or an earlier one, because it
 may read what changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It
 records each stage's status, device, seconds and the time it finished, and those times give the
@@ -979,11 +980,10 @@ winners count where Viterbi leaves out 7. Its code is in git history before #326
 The stage's output is a clean event list, the end reason, and the winner implied by the ball with its
 confidence. This stage doesn't choose between that winner and the serves' winner. When `run_events`
 gets a `winner_rule`, it calls `pick_winner` (6.9, Marti) and writes the winner, the source and the
-rally's `conf` that come back. That is built, but `dink run` passes no rule until #272 picks one, so
-every rally keeps the serves' winner. Each pick reads the serves' answer and the next serve's time
-from `rallies_stage.json`. That is the time from before its start moved, so the longest clear gap
-means the same whatever the search for earlier serves does. The search moves a start by at most 1.0 s.
-Out calls follow what the players did.
+rally's `conf` that come back. `dink run` passes `WINNER_RULE` (#272). Each pick reads the serves'
+answer and the next serve's time from `rallies_stage.json`. That is the time from before its start
+moved, so the longest clear gap means the same whatever the search for earlier serves does. The
+search moves a start by at most 1.0 s. Out calls follow what the players did.
 
 ### 6.9 Serve sequence (`dinkdata.serves`, Marti)
 
@@ -1021,8 +1021,8 @@ players often lose track of side-out scoring.
      unknown.
    - If both have one and the next serve settles the rally, the ball decides when its confidence
      reaches a threshold, and the serves decide otherwise. A setting can let the serves go before
-     a sure ball on rallies they settle clearly. Dev numbers choose that setting, the threshold
-     and the longest gap below (#272).
+     a sure ball on rallies they settle clearly. `dink run` uses that setting, with a threshold
+     of 0.9 and a longest gap of 10 seconds. They were the best of 17 settings on dev (#272).
    - The serves settle a rally clearly when the other team or the same server serves next, both
      servers are known, the rally's `conf` is above 0.5, and the next serve comes soon after the
      rally ends. A long gap may hide a missed serve. All of this comes from the run, never from

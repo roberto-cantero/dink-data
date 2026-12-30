@@ -289,6 +289,10 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
   `viterbi`. A run without that file is from before #325 and counts as `greedy`, the decoder deleted in
   #326. Running a `greedy` run again makes its events again. When `--stages` leaves the events stage
   out, `dink run` keeps them and says so.
+- `winner_rule.txt` in the run's folder has the rule that picked each rally's winner from the serves
+  and the ball. A run without that file is from before #272 and has the serves' winners. Running it
+  again makes its events again, or says whose winners it keeps when `--stages` leaves the events
+  stage out.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
