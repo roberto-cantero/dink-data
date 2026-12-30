@@ -240,7 +240,8 @@ labelled as one with no events, so it leaves the whole game out until its labels
 - These three `serve_states` rows say how many real serves a run finds, and how many of its serves
   are real. The rally rows can't, because a rally whose serve is right but whose end is late still
   counts there as missed. No M2 gate reads them. The M3 rally goal reads the two rows at 3 seconds
-  (see M3 rally and winner goals), and `serves_found_within_0_5s` is information.
+  (see M3 rally and winner goals), so they are better when higher. `serves_found_within_0_5s` is
+  information.
 - A detected serve is the start of a run rally in the run's `events.json`. Gold serves are the
   starts of the gold rallies the rally rows use, replays included.
 - Serves pair by start time only (see Rally pairing).
@@ -261,13 +262,23 @@ labelled as one with no events, so it leaves the whole game out until its labels
 ## Rally-winner rows
 
 - The rows use the rallies paired by serve (see Rally pairing). Only gold rallies of a scored gold
-  game count, and a video with no `events.json` is left out.
+  game count. A video with no `events.json` is left out, except in the two rows that count every
+  gold rally, `used_share` and `settled_share`.
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
 - `accuracy` is the share of judged rallies whose run winner matches gold, after the recording's
   one team choice (see Team names). It leaves out the rallies the run missed. It is information
   beside the M3 winner gate, which reads used winners (see M3 rally and winner goals).
+- The three used-winner rows are for the M3 winner goals. M3 rally and winner goals defines a used
+  winner and a false rally.
+  - `used_accuracy` is the share of used winners that match gold, in judged rallies. `n` is those
+    used winners. The M3 rally-winner gate reads it.
+  - `used_share` is the share of real rallies with a used winner. `n` is every gold rally with a
+    known winner, missed ones included, so a gold video with no `events.json` counts as all missed.
+    Its 70% is a target, not a gate.
+  - `used_accuracy_with_false_rallies` is `used_accuracy` with the used winners in false rallies
+    counted as wrong. `n` is the first row's `n` plus those winners. It is information.
 - The next gold rally in the same game decides the group, whether or not the run matched it.
   `settled_accuracy` covers rallies where the other team or the same server serves next.
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
@@ -282,7 +293,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
   rallies by whether their game has a rule deviation in rally gold. Only rally gold records rule
   deviations, so a full-event gold game takes them from the rally gold games it overlaps, and a
   game without rally gold is in neither row. This is the only use of rule deviations.
-- Every other row is a share of judged rallies, with `n` the rallies judged. No row counts
+- The other rows are shares of judged rallies, with `n` the rallies judged. No row counts
   rallies won, points, games won or rule deviations (ADR 0019).
 
 ## End-reason rows
@@ -654,7 +665,8 @@ left out the rallies the run missed.
 - Every table shows both winner numbers by camera setup. Beside them, as information, it shows the
   share of used winners that are right when those in false rallies count as wrong, and the
   all-rallies number, which is `accuracy`.
-- `dink eval` has no rows yet for used winners. The rally goal can be read from the rows it has.
+- The `rally_winners` rows are `used_accuracy` for the gate, `used_share` for the target and
+  `used_accuracy_with_false_rallies` for the number with false rallies.
 
 Both owners review these limits once, after the rally model's first dev result and before the M3
 test read. Then the limits are fixed. The review compares the model with today's rules on the 28 dev
