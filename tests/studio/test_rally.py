@@ -144,3 +144,46 @@ def test_the_example_file_survives_loading_and_saving():
     assert [r.winner is None and not r.replay for r in marks.rallies].count(True) == 1
     assert marks.rallies[-1].winner is None
     assert to_labels(marks, saved.video_id, saved.labeller) == saved
+
+
+def for_serve_game(**fields) -> Marks:
+    """p1 hits the rally for serve, team B wins it, and p3 starts the scored game."""
+    return one_game(
+        rally(10, "p1", "right", winner="B", rally_for_serve=True, **fields),
+        rally(20, "p3", "right", winner="B"),
+        rally(30, "p3", "left", winner="B"),
+    )
+
+
+def test_the_score_starts_after_the_rally_for_serve():
+    result = review(for_serve_game())
+    assert [v.score_before for v in result.rallies] == ["0-0-2", "0-0-2", "1-0-2"]
+    assert not any(v.red or v.todo for v in result.rallies)
+    assert result.games[0].final_score == {"A": 0, "B": 2}
+
+
+def test_the_rally_for_serve_survives_saving_and_loading():
+    labels = to_labels(for_serve_game(), VIDEO_ID, "marti")
+    assert [r.rally_for_serve for r in labels.games[0].rallies] == [True, False, False]
+    assert labels.games[0].rallies[0].winner_team == "B"
+    assert to_labels(from_labels(labels), VIDEO_ID, "marti") == labels
+
+
+def test_only_a_games_first_rally_can_be_the_rally_for_serve():
+    marks = for_serve_game()
+    marks.rallies[1].rally_for_serve = True
+    assert "Only a game's first rally" in review(marks).rallies[1].todo[0]
+    with pytest.raises(IncompleteMarks, match="g1_r2: Only a game's first rally"):
+        to_labels(marks, VIDEO_ID, "marti")
+
+
+def test_the_rally_for_serve_takes_no_rule_deviation():
+    marks = for_serve_game(deviations=["wrong_side"])
+    assert "has no rule deviations" in review(marks).rallies[0].todo[0]
+    with pytest.raises(IncompleteMarks, match="g1_r1: The rally for serve has no rule"):
+        to_labels(marks, VIDEO_ID, "marti")
+
+
+def test_an_unfinished_rally_for_serve_still_needs_its_marks():
+    marks = one_game(RallyMark(t=10.0, rally_for_serve=True), rally(20, "p1", "right"))
+    assert len(review(marks).rallies[0].todo) == 3  # the server and side, the end, the winner

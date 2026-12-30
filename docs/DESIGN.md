@@ -754,10 +754,11 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    Team A is p1 and p2, and team B is p3 and p4. The convention holds within a recording. A run
    that misses the first serve can name the two teams the other way round, which no player sees,
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
-   trades partners. Colour profiles carry ids across games and end switches. Each player is
-   enrolled from their clearest sighting in the first rallies, and a box cut by the frame edge is
-   never used. Keeping partners apart matters most, so the servers of a game are then named
-   again, all together (step 6).
+   trades partners. The rally for serve counts, so its server is the first server (ADR 0023).
+   Colour profiles carry ids across games and end switches. Each player is enrolled from their
+   clearest sighting in the first rallies, and a box cut by the frame edge is never used. Keeping
+   partners apart matters most, so the servers of a game are then named again, all together
+   (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
@@ -960,6 +961,39 @@ never writes `fault` or `unexplained`: a ball that hits a player, a replay and p
 wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
 the ball's winner with its confidence, which is never below 0.6.
 
+A ball that hits a wall or lands out of view has no floor point, so the bounce alone doesn't show how
+the rally ended. With a `WallRule`, the decoder reads the ball's flight instead (#352,
+`dinkdata.events.flight`). The rule is off in `dink run` until dev has checked it (#355). It follows
+the labelling rules:
+
+| What the ball did | End reason |
+|---|---|
+| Crossed the net and hit a wall, fence or ledge before the floor | `out` |
+| Landed in and then hit a wall untouched | `double_bounce`, with the rule off too |
+| Never crossed the net and hit a wall on the hitter's side | `unreturned` |
+| Went out of view, and nothing shows which of these it was | null |
+
+It fits one flight in 3D to the ball's sure detections since the last hit. Each detection says only
+which line from the camera the ball was on, so no ball in the air is mapped to the floor. The fit gives
+the places where the ball can be at the touch. A place counts when it is near the floor, or at least
+3 ft outside the lines, where a wall can stand. A place in the air counts for 0.2 of one near the
+floor, because nobody knows where the walls are. Without that, a ball that was hardly seen reads as
+`out`. When fewer than 70% of the places say `out` or `unreturned`, the touch says nothing. The 60%
+limit then applies as for every other end reason.
+
+Its three settings were picked on the 10 silver games, and all three are at the edge of the values that
+were tried. Leaving out one camera at a time picks the same ones for 7 of the 10. Of the 140 endings
+there, each judged with the settings picked without its camera:
+
+| | Right | Wrong | Empty |
+|---|---|---|---|
+| Every event right | 104 to 115 | 0 to 2 | 36 to 23 |
+| Silver rally times | 56.7 to 58.7 | 13 | 70.3 to 68.3 |
+| The run's rally times | 47.3 to 48 | 15 | 64.7 to 64 |
+
+The last two rows are means of 3 spotters, and the run has no rally for 13 of the 140. The gain is
+small there because the spotter finds only 15 of the 34 last touches that the labels give no place.
+
 The first decoder, v0 (#156), was greedy and is deleted (#326). It took the candidates in time
 order and accepted each one whose probability, for a kind the grammar allowed next, was at least 0.25.
 The serve was the first such hit within 3 s of the rally's start. It couldn't go back, so one wrong
@@ -1069,8 +1103,9 @@ a few of these. DinkData treats this as normal, in three ways.
 3. **Gold labels record what was played.** The rally labeller replays the score and flags
    rallies where the serves break the rules, and the labeller marks each rule deviation in
    `rallies.json`. The labeller marks every rally's winner by hand, so the replay checks the
-   winner instead of choosing it. The rally-level gold set therefore shows how often players
-   get the score wrong, and that number never reaches a player.
+   winner instead of choosing it. The score starts after a rally for serve, which the labeller
+   marks (ADR 0023). The rally-level gold set therefore shows how often players get the score
+   wrong, and that number never reaches a player.
 
 ### 6.11 Stats and report (`dinkdata.stats`, `dinkdata.report`, Robby)
 
@@ -1179,7 +1214,7 @@ personal data.
 | `stats.json` | For each game, subject (player or team) and stat: value, num, den, conf, shipped and reason. Depth stats hold bucket counts and the landing map holds court points |
 | `run.json` | One run of one video: run id, video id, code commit, Docker image tag and start time, and for each stage its status (`ok`, `skipped` or `failed`), finish time, device type and name, seconds and error type |
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
-| `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
+| `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played, any rule deviation, and whether it is the rally for serve. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
 | `foot_labels.parquet` | Foot clicks, up to 4 rows per frame, one per player and with no player id: `frame`, `t`, `x`, `y`, `status` (`visible`, `hidden` or `out_of_frame`), `split`. A visible row's click is the floor point midway between the feet, in pixels |
 | `named_foot_labels.parquet` | Named foot clicks, the gold for the reel marker: the `foot_labels` columns plus `player_id`, p1 to p4, at most one row per player per frame. They name no run, so they never go stale |

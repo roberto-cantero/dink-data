@@ -200,6 +200,7 @@ happen to land near the paint.
 | Ball bounce position | Yes | The ball touches the floor |
 | Ball in flight | No | The ball is above the floor, so the projection lands in the wrong place. The trained event spotter may read where the ball would be if it were on the floor, as a hint and never as its place. No stat, landing map or saved position may use that point (DESIGN 6.7) |
 | Ball height or speed | No | Needs a 3D estimate, which v1 doesn't have |
+| Which side of the net a ball hit a wall on | Not with the floor mapping | An option of the rally decoder fits a flight in 3D to the lines from the camera through the ball. It gives an end reason and never a position (DESIGN 6.8) |
 
 ## Zones
 
