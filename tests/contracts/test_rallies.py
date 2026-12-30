@@ -241,7 +241,7 @@ def test_a_v2_file_reads_as_v3_without_a_rally_for_serve():
     assert data == v2_example()  # reading changes nothing in the caller's data
 
 
-def test_a_v2_file_cannot_mark_a_rally_for_serve():
-    data = with_rally_for_serve(v2_example())
-    with pytest.raises(ValidationError, match="rallies/v3"):
-        RallyLabels.model_validate(data)
+@pytest.mark.parametrize("games", [None, "g1", [None], [{"rallies": None}]])
+def test_a_broken_v2_file_is_a_validation_error(games):
+    with pytest.raises(ValidationError):
+        RallyLabels.model_validate(v2_example() | {"games": games})

@@ -756,8 +756,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
    trades partners. The rally for serve counts, so its server is the first server (ADR 0023).
    Colour profiles carry ids across games and end switches. Each player is enrolled from their
-   clearest sighting in the first rallies, and a box cut by the frame edge is never used. Keeping partners apart matters most,
-   so the servers of a game are then named again, all together (step 6).
+   clearest sighting in the first rallies, and a box cut by the frame edge is never used. Keeping
+   partners apart matters most, so the servers of a game are then named again, all together
+   (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
@@ -1069,8 +1070,9 @@ a few of these. DinkData treats this as normal, in three ways.
 3. **Gold labels record what was played.** The rally labeller replays the score and flags
    rallies where the serves break the rules, and the labeller marks each rule deviation in
    `rallies.json`. The labeller marks every rally's winner by hand, so the replay checks the
-   winner instead of choosing it. The rally-level gold set therefore shows how often players
-   get the score wrong, and that number never reaches a player.
+   winner instead of choosing it. The score starts after a rally for serve, which the labeller
+   marks (ADR 0023). The rally-level gold set therefore shows how often players get the score
+   wrong, and that number never reaches a player.
 
 ### 6.11 Stats and report (`dinkdata.stats`, `dinkdata.report`, Robby)
 

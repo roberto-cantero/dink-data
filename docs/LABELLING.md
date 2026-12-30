@@ -37,9 +37,9 @@ counts as the game's first rally everywhere, test labels included.
   rally. The server is the player who hits first. Don't mark it as a replay.
 - In a new label file, name the players from this rally. Its server is p1 if this is the
   recording's first game.
-- Mark it as the rally for serve. Only a game's first rally can have this mark. The score check
-  then starts at `0-0-2` with the rally after it, so it never asks for a rule deviation because of
-  this rally.
+- Press F to mark it as the rally for serve. Only a game's first rally can have this mark. The
+  score check then starts at `0-0-2` with the rally after it, so it never asks for a rule
+  deviation because of this rally.
 - Warm-up and practice before the game still don't count.
 
 When you add a missing rally for serve to an older file, check the player names too. If p1 doesn't
@@ -67,7 +67,7 @@ uv run dink studio --rallies <video_id> --labeller <your handle>
    the timeline, so you can tell partners apart later. Crops are saved next to your
    labels and uploaded with them to R2, never to the repo.
 3. Play the game. At each serve press S, the server (1 to 4) and the side they stand on
-   (L or R).
+   (L or R). Press F on a rally for serve.
 4. When the ball is dead, press E, then A or B for the team that won the rally, or P for a
    replay. Every rally needs a winner, except a last rally the recording cuts off. Players often break the serving rules, so the page
    never decides a winner from the next serve. It only checks yours against it.

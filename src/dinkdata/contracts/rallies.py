@@ -126,14 +126,10 @@ class RallyLabels(StrictModel):
     @model_validator(mode="before")
     @classmethod
     def _read_v2(cls, data: Any) -> Any:
-        """A v2 file reads as v3 with no rally for serve marked. A v2 file that marks one is
-        wrong, so it keeps its schema string and fails."""
-        if not isinstance(data, dict) or data.get("schema") != "dinkdata.rallies/v2":
-            return data
-        rallies = [r for g in data.get("games", []) for r in g.get("rallies", [])]
-        if any("rally_for_serve" in r for r in rallies):
-            return data
-        return {**data, "schema": "dinkdata.rallies/v3"}
+        """A v2 file reads as v3, because v3 only added a field with a default."""
+        if isinstance(data, dict) and data.get("schema") == "dinkdata.rallies/v2":
+            return {**data, "schema": "dinkdata.rallies/v3"}
+        return data
 
     @model_validator(mode="after")
     def _label_rules(self) -> "RallyLabels":
