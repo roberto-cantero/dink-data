@@ -47,6 +47,10 @@ FLOOR_FT = 1.0
 """A ball this near the floor can be touching it."""
 WALL_FT = 3.0
 """Walls, fences and ledges stand at least this far outside the lines."""
+AIR = 0.2
+"""What a place in the air counts beside one near the floor. A ball within FLOOR_FT of the floor is
+2 ft or less from touching it, but a wall can stand anywhere in about 10 ft. Without this, a ball
+that was hardly seen reads as `out`, because there is more room in the air outside the lines."""
 START = np.array([CENTRE_X, 15.0, 3.0])
 START_SD = np.array([8.0, 9.0, 2.0])
 """Where a ball is hit: across the court, from the net on the hitter's half, and above the floor."""
@@ -60,7 +64,7 @@ _DRAWS = np.random.default_rng(0).standard_normal((1000, 3))
 @dataclass(frozen=True)
 class WallRule:
     """The settings of reading an end from the ball's flight. They were picked on the 10 silver
-    games, and leaving out any one camera picks the same ones (#352)."""
+    games. Leaving out one camera at a time picks the same ones for 7 of the 10 (#352)."""
 
     ball_widths: float = 2.0
     """How far off a detection usually is, in widths of a ball at the middle of the court."""
@@ -117,10 +121,10 @@ class Flights:
         inside = past & (x >= x0) & (x <= x1) & (y >= y0) & (y <= y1)
         beyond = np.maximum.reduce([-x, x - WIDTH, -y, y - LENGTH])
         real = (height >= -FLOOR_FT) & ((height <= FLOOR_FT) | (beyond >= WALL_FT))
-        count = int(real.sum())
-        if count < LEAST_REAL * len(real):
+        if real.mean() < LEAST_REAL:
             return None
-        own, landed = float((real & ~past).sum() / count), float((real & inside).sum() / count)
+        weight = np.where(height <= FLOOR_FT, 1.0, AIR) * real
+        own, landed = (float(weight[at].sum() / weight.sum()) for at in (~past, inside))
         touch = Touch(own, 1.0 - own - landed, landed)
         return touch if max(touch.own, touch.outside) >= self._rule.clear else None
 

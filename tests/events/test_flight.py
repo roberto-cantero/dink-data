@@ -149,10 +149,51 @@ def test_a_touch_that_nothing_explains_leaves_the_end_empty(played, start, a, en
 
 
 @pytest.mark.parametrize(
+    ("end", "b", "reason"),
+    [
+        (68, (4, -12, 5), "out"),
+        (65, (16, 8, 0), "out"),
+        (52, (32, 36, 5), "unreturned"),
+        (65, (6, 8, 0), None),
+    ],
+    ids=[
+        "far wall",
+        "wrong box, out of view",
+        "side wall before the net",
+        "right box, out of view",
+    ],
+)
+def test_a_serve_is_judged_by_its_own_box(end, b, reason):
+    reading = read([OPENING[0], touch(end)], ball(35, (14, 44, 2.5), end, b))
+
+    assert reading.rally.end_reason == reason
+
+
+def test_a_wall_after_a_bounce_the_spotter_missed_is_not_called_out():
+    """The ball landed in at frame 143 and then hit the far wall, so it was no `out`. One flight
+    can't pass through both, so the end stays empty."""
+    down = ball(115, (8, 42, 2.5), 143, (12, 5, 0)).to_pylist()
+    up = ball(141, (12, 5, 0), 158, (13, -13, 3)).to_pylist()
+    track = BALL.table([BallRow(**row) for row in [*down[:143], *up[143:]]])
+
+    assert read([*NEAR_HITS, touch(158)], track).rally.end_reason is None
+
+
+@pytest.mark.parametrize(
     ("played", "start", "a", "end", "b", "winner"), [*WALL_AFTER_THE_NET, *WALL_BEFORE_THE_NET]
 )
 def test_with_the_option_off_a_wall_leaves_the_end_empty(played, start, a, end, b, winner):
     reading = read([*played, touch(end)], ball(start, a, end, b), on=False)
+
+    assert reading.rally.end_reason is None and reading.winner is None
+
+
+@pytest.mark.parametrize("lands", [(12, 41, 0), (17, 32, 0), (6, 42, 0)])
+@pytest.mark.parametrize("seen", [5, 10, 15])
+def test_a_ball_that_landed_in_and_was_seen_only_briefly_is_not_called_out(lands, seen):
+    """There is more room in the air outside the lines than near the floor inside them. That alone
+    must not turn a flight hardly seen into an `out`."""
+    reading = read([*FAR_HITS, touch(175)], ball(145, (12, 6, 2.5), 175, lands, seen))
 
     assert reading.rally.end_reason is None and reading.winner is None
 

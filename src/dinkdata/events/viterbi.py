@@ -16,6 +16,8 @@ rare, for an event the spotter missed and for where a rally stops. Nothing here 
   on after a ball that looked out. A ball that hits a player, a replay and players who stop on a
   wrong call all look the same here: the events stop with the ball in play, so the rally ends with
   no reason. A kitchen volley reads as any volley, because no candidate says where the feet were.
+- A touch with no place on the floor, such as one on a wall, leaves the end open. With
+  `Scene.flights`, the ball's flight can show that it was `out` or `unreturned` (#352).
 - Which half each team plays on comes from the players' feet. When it isn't known, both ways round
   are tried and the bounces decide.
 

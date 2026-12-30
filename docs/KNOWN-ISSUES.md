@@ -584,10 +584,10 @@ The prototype's problems are summarised in ADR 0001.
   game's rallies a count ships for no one (K10).
 - Walls: a last touch on a wall or out of view also leaves it null. A rule that reads the ball's
   flight is built and is off until dev has checked it (#352, #355). On the 10 silver games with every
-  event right it takes the right end reasons from 104 to 120 of 140, with 1 wrong. With the spotter's
-  events and the silver rally times it adds 3, because the spotter finds only 15 of the 34 last touches
-  without a click. A wall touch whose pixel does map to the floor still gets a floor point, and the rule doesn't look at
-  those.
+  event right, it takes the right end reasons from 104 to 115 of 140, with 2 wrong. With the spotter's
+  events and the silver rally times it adds 2, because the spotter finds only 15 of the 34 last
+  touches without a click. A wall touch whose pixel does map to the floor still gets a floor point,
+  and the rule doesn't look at those.
 - What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
   player, along the camera's line of sight, it passed the player's wrist in the picture, and the
   rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor

@@ -975,17 +975,20 @@ the labelling rules:
 It fits one flight in 3D to the ball's sure detections since the last hit. Each detection says only
 which line from the camera the ball was on, so no ball in the air is mapped to the floor. The fit gives
 the places where the ball can be at the touch. A place counts when it is near the floor, or at least
-3 ft outside the lines, where a wall can stand. When fewer than 70% of the places say `out` or
-`unreturned`, the touch says nothing. The 60% limit then applies as for every other end reason.
+3 ft outside the lines, where a wall can stand. A place in the air counts for 0.2 of one near the
+floor, because nobody knows where the walls are. Without that, a ball that was hardly seen reads as
+`out`. When fewer than 70% of the places say `out` or `unreturned`, the touch says nothing. The 60%
+limit then applies as for every other end reason.
 
-Its three settings were picked on the 10 silver games. Leaving out any one camera picks the same ones,
-but all three are at the edge of the values that were tried. Of the 140 endings there:
+Its three settings were picked on the 10 silver games, and all three are at the edge of the values that
+were tried. Leaving out one camera at a time picks the same ones for 7 of the 10. Of the 140 endings
+there, each judged with the settings picked without its camera:
 
 | | Right | Wrong | Empty |
 |---|---|---|---|
-| Every event right | 104 to 120 | 0 to 1 | 36 to 19 |
-| Silver rally times | 56.7 to 59.7 | 13 | 70.3 to 67.3 |
-| The run's rally times | 47.3 to 49 | 15 | 64.7 to 63 |
+| Every event right | 104 to 115 | 0 to 2 | 36 to 23 |
+| Silver rally times | 56.7 to 58.7 | 13 | 70.3 to 68.3 |
+| The run's rally times | 47.3 to 48 | 15 | 64.7 to 64 |
 
 The last two rows are means of 3 spotters, and the run has no rally for 13 of the 140. The gain is
 small there because the spotter finds only 15 of the 34 last touches that the labels give no place.
