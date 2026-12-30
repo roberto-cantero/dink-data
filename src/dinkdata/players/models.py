@@ -5,6 +5,7 @@ embedding. Each loads on its first call, never at import. Weights download on fi
 `cache_dir()`, outside the repo.
 """
 
+import math
 import os
 import urllib.request
 import zipfile
@@ -51,6 +52,23 @@ def cache_dir() -> Path:
     """Where downloaded weights live: `$DINKDATA_MODELS`, or ~/.cache/dinkdata/models."""
     env = os.environ.get("DINKDATA_MODELS")
     return Path(env) if env else Path.home() / ".cache" / "dinkdata" / "models"
+
+
+def cpu_limit(root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The container's CPU limit in whole cores, rounded up, or None when nothing limits it.
+
+    A rented pod gets a share of its host's cores, such as 6.8 of 80, and `os.cpu_count()` gives
+    the 80. Linux writes the share as a quota of CPU time per period, in one file under cgroup v2
+    and in two under v1. A Mac has neither."""
+    for names in (("cpu.max",), ("cpu/cpu.cfs_quota_us", "cpu/cpu.cfs_period_us")):
+        try:
+            text = " ".join((root / name).read_text() for name in names)
+            quota, period = (int(part) for part in text.split())
+        except (OSError, ValueError):  # no such file, or v2's "max" for no limit
+            continue
+        if quota > 0 and period > 0:  # v1 writes -1 for no limit
+            return math.ceil(quota / period)
+    return None
 
 
 def clip_region(region: Sequence[float], width: int, height: int) -> tuple[int, int, int, int]:
@@ -137,8 +155,11 @@ class RTMPose:
 
         available = onnxruntime.get_available_providers()
         providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
+        options = onnxruntime.SessionOptions()
+        # 0 is onnxruntime's default. On a pod it starts a thread for each core of the host (K23).
+        options.intra_op_num_threads = cpu_limit() or 0
         return onnxruntime.InferenceSession(
-            str(_download_rtmpose(cache_dir())), providers=providers
+            str(_download_rtmpose(cache_dir())), sess_options=options, providers=providers
         )
 
     def __call__(self, image: np.ndarray, boxes: np.ndarray) -> np.ndarray:
