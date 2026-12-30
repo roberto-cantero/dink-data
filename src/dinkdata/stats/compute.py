@@ -3,8 +3,11 @@
 `compute_stats` reads an `EventLog` and returns `Stats`: every v1 stat for every player in
 every game. It reads no video and runs no model. Each stat collects items of evidence.
 
-- A counted item adds to the stat. Its confidence is the lowest of the rally's `conf` and the
-  confidences of the events it used.
+- A counted item adds to the stat. Its confidence is the lowest of the confidences of the events
+  it used and one more. For an error or a winner that is the rally's `conf`. For a serve it is
+  `serve.conf`, and for a return the higher of the two. The rally's `conf` also holds the doubt
+  about who won, which says nothing about where a serve or a return landed (#272). A serve or
+  return that only the end reason calls not in takes the rally's `conf` too.
 - A left-out item might belong to the stat but couldn't be judged, such as a serve whose
   bounce the camera didn't see or an error by an unknown hitter. It carries a reason. A serve
   whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
@@ -271,20 +274,22 @@ def judge_serve(rally: Rally) -> Item | None:
     """Whether the serve's first bounce was in the diagonal service court.
 
     None when the receiver hit the serve before it bounced, so there was nothing to judge. When
-    the server is unknown, the item is left out for both players of the serving team.
+    the server is unknown, the item is left out for both players of the serving team. The rally's
+    `conf` counts only when the end reason alone says the serve wasn't in, because it also holds
+    the doubt about who won.
     """
     server = rally.serve.server
     unknown = _server_unknown(rally)
     players = team(team_of(server)) if unknown else (server,)
     serve = shot(rally, 1)
     if serve is None:
-        return Item(players, rally.conf, left_out="events_missing")
-    conf = min(rally.conf, rally.serve.conf, serve.conf)
+        return Item(players, rally.serve.conf, left_out="events_missing")
+    conf = min(rally.serve.conf, serve.conf)
     item = _judge_landing(
         rally, serve, players, conf, lambda p: in_service_court(p, rally.serve.side)
     )
     if _failed(rally, serve):
-        item = replace(item or Item(players, conf), left_out=None, landed_in=False)
+        item = _not_in(item or Item(players, conf), rally)
     if item is not None and unknown:
         item = replace(item, left_out="low_attribution_conf")
     return item
@@ -299,14 +304,20 @@ def judge_return(rally: Rally) -> Item | None:
 
     A return hit before the serve bounced is a fault, so it counts as not in. None when the
     rally has no return, or the servers hit the return before it bounced.
+
+    A return needs the serving team, not which partner served. `serve.conf` and the rally's `conf`
+    are both at most as sure as the team is, so the higher one counts. Doubt about who won lowers
+    only the rally's. When the end reason alone says the return wasn't in, the rally's `conf`
+    counts too.
     """
     receiving = team(other_team(team_of(rally.serve.server)))
+    team_conf = max(rally.conf, rally.serve.conf)
     ret = shot(rally, 2)
     if ret is None:
-        return None if hits(rally) else Item(receiving, rally.conf, left_out="events_missing")
+        return None if hits(rally) else Item(receiving, team_conf, left_out="events_missing")
     returner = ret.player or rally.serve.receiver
     players = (returner,) if returner is not None else receiving
-    conf = min(rally.conf, ret.conf)
+    conf = min(team_conf, ret.conf)
     receivers = receivers_half(rally)
     servers = None if receivers is None else other_half(receivers)
 
@@ -314,7 +325,9 @@ def judge_return(rally: Rally) -> Item | None:
         return in_court(p) and (servers is None or half(p) == servers)
 
     item = _judge_landing(rally, ret, players, conf, landed_in)
-    if ret.volley or _failed(rally, ret):
+    if _failed(rally, ret):
+        item = _not_in(item or Item(players, conf), rally)
+    elif ret.volley:
         item = replace(item or Item(players, conf), left_out=None, landed_in=False)
     if item is not None and returner is None:
         item = replace(item, left_out="low_attribution_conf")
@@ -420,6 +433,11 @@ def _failed(rally: Rally, hit: Hit) -> bool:
         landing = first_bounce(rally, hit)
         return landing is None or landing.court_xy is None
     return rally.end_reason == "net"
+
+
+def _not_in(item: Item, rally: Rally) -> Item:
+    """The item as not in because of the end reason, so it takes the doubt in the rally's `conf`."""
+    return replace(item, conf=min(item.conf, rally.conf), left_out=None, landed_in=False)
 
 
 def _judge_landing(

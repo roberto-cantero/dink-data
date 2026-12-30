@@ -362,14 +362,14 @@ def test_only_events_and_end_reason_change_and_a_second_pass_agrees():
 
 def test_a_weak_event_leaves_the_rally_conf_alone():
     """Rally `conf` is the boundary and winner confidence (#187, decision 5). Each event keeps
-    its own `conf`, and the stats take the lowest of the rally's and the events an item used."""
+    its own `conf`. A serve in the stats takes `serve.conf` and its events' (#272)."""
     doubtful = rally().model_copy(update={"conf": 0.7})
     decoded = decode_viterbi(doubtful, [*OPENING[:4], replace(THIRD, p_hit=0.3)], scene())
 
     assert decoded.events[-1].conf == pytest.approx(0.3)
     assert decoded.conf == 0.7
     item = judge_serve(decoded)
-    assert item is not None and item.conf == 0.7
+    assert item is not None and item.conf == decoded.serve.conf == 0.8
 
 
 def _weak(rng: np.random.Generator) -> tuple[float, float, float]:

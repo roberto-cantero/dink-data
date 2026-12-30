@@ -844,7 +844,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
     ball went over the net from the back of the court at least twice in between (#263). The winner
     stays in the game log and the rally's `conf` drops to 0.4 at most. The rally then earns no
     `serve_won` clip, but a long or last rally can still be in a reel, because only its winner is
-    in doubt. Stats still count it, with that confidence.
+    in doubt. The events stage can raise that confidence again when the ball names the same winner
+    (section 6.9). Stats still count the rally. Its error or winner takes the rally's confidence.
+    Its serve and return don't, except a shot that only the end reason calls not in and a return
+    whose server is unknown (`docs/STATS.md`, Confidence and shipping).
 
 The main risks are occlusion near the net, spectators near the court, end switches, near
 players outside the frame at the serve and partners swapping ids. The appearance check catches swaps, with the parity hint as a tiebreak.

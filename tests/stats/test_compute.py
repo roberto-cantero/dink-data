@@ -553,11 +553,76 @@ def test_every_player_gets_every_stat_in_every_game():
 def test_confidence_is_the_mean_weakest_link_times_the_share_judged():
     stats = run(
         rally(hit("p1", 1, conf=0.8), bounce(5, 8, conf=0.7)),
-        rally(hit("p1", 1), bounce(5, 8), conf=0.6),
+        rally(hit("p1", 1), bounce(5, 8), serve_conf=0.6),
         rally(hit("p1", 1), unseen_bounce()),
     )
     s = stat(stats, "serve_in_pct", "p1")
     assert s.conf == pytest.approx((0.7 + 0.6) / 2 * 2 / 3, abs=1e-3)
+
+
+SERVE_AND_RETURN = ("serve_in_pct", "serve_depth", "return_in_pct", "return_depth")
+ENDINGS = {
+    "winners": (bounce(5, 6), bounce(5, 2), "double_bounce", "A"),
+    "net_errors": (net(), "net", "B"),
+    "out_errors": (bounce(21, 4), "out", "B"),
+}
+"""How p1's third shot ends the rally, for each count it can belong to, and who won."""
+
+
+def third_shot(count: str, **fields) -> dict:
+    """p1 serves in, p3 returns in, and p1's third shot ends the rally as `count` says."""
+    *events, end, winner = ENDINGS[count]
+    opening = (hit("p1", 1), bounce(5, 8), hit("p3", 2), bounce(10, 40), hit("p1", 3))
+    return rally(*opening, *events, end=end, winner=winner, **fields)
+
+
+@pytest.mark.parametrize("count", list(ENDINGS))
+def test_doubt_about_the_winner_lowers_only_the_count_from_the_rallys_end(count):
+    """The rally's `conf` drops when the ball and the serves name different winners (#272)."""
+    sure = run(third_shot(count))
+    doubted = run(third_shot(count, conf=0.2))
+
+    for name, player in zip(SERVE_AND_RETURN, ("p1", "p1", "p3", "p3"), strict=True):
+        s = stat(doubted, name, player)
+        assert s == stat(sure, name, player)
+        assert s.shipped and s.conf == pytest.approx(0.9)
+    s = stat(doubted, count, "p1")
+    assert (s.value, s.shipped, s.reason) == (1, False, "low_conf")
+    assert s.conf == pytest.approx(0.2)
+
+
+def test_doubt_about_the_winner_lowers_a_serve_fault():
+    s = stat(run(rally(hit("p1", 1), net(), end="net", winner="B", conf=0.2)), "serve_faults", "p1")
+    assert (s.value, s.shipped) == (1, False) and s.conf == pytest.approx(0.2)
+
+
+def test_doubt_about_the_winner_lowers_only_the_out_errors_on_the_landing_map():
+    stats = run(third_shot("out_errors", conf=0.2))
+    assert stat(stats, "landing_map", "p1").conf == pytest.approx((0.9 + 0.2) / 2)
+    assert stat(stats, "landing_map", "p3").conf == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize(
+    ("events", "name", "player"),
+    [
+        ((hit("p1", 1), net()), "serve_in_pct", "p1"),
+        ((hit("p1", 1), bounce(5, 8), hit("p3", 2), net()), "return_in_pct", "p3"),
+    ],
+)
+def test_a_shot_that_only_the_end_reason_calls_not_in_keeps_the_doubt(events, name, player):
+    """The end reason is what the doubt is about, so the same error isn't sure in one stat and
+    doubted in another."""
+    s = stat(run(rally(*events, end="net", conf=0.2)), name, player)
+    assert (s.num, s.den, s.shipped) == (0, 1, False)
+    assert s.conf == pytest.approx(0.2)
+
+
+def test_a_return_with_an_unknown_server_keeps_the_rallys_confidence():
+    """Only the serving team matters for a return, and the rally's `conf` covers the team. So not
+    knowing which partner served doesn't lower it."""
+    s = stat(run(third_shot("winners", conf=0.7, serve_conf=0.25)), "return_in_pct", "p3")
+    assert (s.num, s.den, s.shipped) == (1, 1, True)
+    assert s.conf == pytest.approx(0.7)
 
 
 def test_a_count_of_zero_takes_the_games_mean_rally_confidence():
