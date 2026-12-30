@@ -142,6 +142,24 @@ def test_a_player_out_of_view_is_an_input_like_any_other():
     assert at(got, "far_seen_after_1s", 30) == 2
 
 
+def test_a_sampled_frame_with_nobody_in_it_counts_as_no_players():
+    """players.parquet has no row for such a frame, so only the recording's clock shows it."""
+
+    def leaves(x: float, y: float):
+        return lambda t: (x, y) if t < 30 or t > 40 else None
+
+    got = inputs(table=people(leaves(5, 40), leaves(15, 40)))
+    assert at(got, "near_seen_before_1s", 29) == 2
+    assert at(got, "near_seen_after_1s", 35) == 0
+    assert at(got, "near_seen_after_1s", 29.5) == pytest.approx(1, abs=0.2)
+    assert np.isnan(at(got, "near_back_ft_after_1s", 35))
+    assert at(got, "near_back_ft_after_1s", 29.5) == pytest.approx(18)
+
+
+def test_a_recording_with_nobody_in_it_has_no_players_at_any_moment():
+    assert at(inputs(), "far_seen_before_3s", 50) == 0
+
+
 def test_a_running_player_is_faster_than_a_standing_one():
     runs = people(lambda t: (5.0, 40 - 8 * (t - 30) if 30 <= t <= 31 else 40.0), standing(15, 10))
     got = inputs(table=runs)
