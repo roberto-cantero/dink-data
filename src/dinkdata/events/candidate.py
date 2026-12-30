@@ -9,6 +9,10 @@ from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 
 MERGE_FRAMES = 2
 """Candidates this close are one event, the frames eval pairs within (docs/EVAL.md)."""
+MIN_P = 0.25
+"""The least probability of a clear hit, bounce or net touch. The search for the serve before a
+rally's start and `dink events compare` count nothing below it. The rally decoder has its own
+limits (`Weights` in `dinkdata.events.viterbi`)."""
 
 
 @dataclass(frozen=True)

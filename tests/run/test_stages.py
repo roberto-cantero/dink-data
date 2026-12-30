@@ -23,7 +23,6 @@ from dinkdata.contracts.stats import Stats
 from dinkdata.events import DEFAULT_SPOTTER
 from dinkdata.events.stage import run_events
 from dinkdata.events.trained import load_spotter
-from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.players.stage import run_players
 from dinkdata.run import stages
 from dinkdata.run.pipeline import Stage, StageError, run_stages
@@ -704,10 +703,8 @@ def test_dink_run_says_whose_events_it_keeps(spotter_run, monkeypatch):
     assert message.format("rule spotter", "trained spotter v1") in run("--stages", "later")[1]
 
 
-def test_a_run_without_the_decoder_option_writes_what_the_viterbi_decoder_wrote(
-    spotter_run, tmp_path
-):
-    """The same files, byte for byte, as the events stage gives with `decode_viterbi`."""
+def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
+    """The same files, byte for byte, as `run_events` gives on its own."""
     folder, out, run = spotter_run
     alone = tmp_path / "alone"
     shutil.copytree(out, alone)
@@ -716,7 +713,7 @@ def test_a_run_without_the_decoder_option_writes_what_the_viterbi_decoder_wrote(
         render=False, use_ball=True, log=quiet,
     )  # fmt: skip
     trained = load_spotter(ctx.spotter_model)
-    run_events(alone, ctx.frames, ctx.camera, spotter=trained, decoder=decode_viterbi, log=quiet)
+    run_events(alone, ctx.frames, ctx.camera, spotter=trained, log=quiet)
 
     code, output = run()
 
@@ -727,63 +724,44 @@ def test_a_run_without_the_decoder_option_writes_what_the_viterbi_decoder_wrote(
     assert new == {"event_spotter.txt", "rally_decoder.txt", "run.json"}
 
 
-def test_the_decoder_option_picks_the_decoder_and_changing_it_decodes_again(
-    spotter_run, monkeypatch
-):
+@pytest.fixture(params=["greedy\n", None], ids=["named", "from before #325"])
+def old_greedy_run(request, spotter_run):
+    """A run whose events are from the deleted greedy decoder. Its rally_decoder.txt says so, or is
+    missing. Its events.json is another file than the decoder writes now, which is returned too."""
     _, out, run = spotter_run
-    skipped = "events: candidates.parquet, events.json already there, skipped"
-    name = out / "rally_decoder.txt"
     assert run()[0] == 0
-    assert name.read_text() == "viterbi\n"
-    viterbi = (out / "events.json").read_bytes()
-
-    code, output = run("--decoder", "greedy")
-    assert code == 0 and "events: using the greedy decoder" in output
-    assert name.read_text() == "greedy\n"
-    assert skipped in run("--decoder", "greedy")[1]
-
-    later = Stage("later", "Marti", (), lambda ctx: None)
-    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
-    kept = run("--stages", "later")[1]
-    assert "events.json is from the greedy decoder, not the viterbi decoder. Add events" in kept
-
-    assert skipped not in run()[1]
-    assert name.read_text() == "viterbi\n" and (out / "events.json").read_bytes() == viterbi
+    now = (out / "events.json").read_bytes()
+    shutil.copy(out / "rallies_stage.json", out / "events.json")
+    assert (out / "events.json").read_bytes() != now
+    name = out / "rally_decoder.txt"
+    name.unlink() if request.param is None else name.write_text(request.param)
+    return out, run, now
 
 
-@pytest.fixture
-def old_greedy_run(spotter_run):
-    """A run from before #325, when a greedy run left no rally_decoder.txt."""
-    _, out, run = spotter_run
-    assert run("--decoder", "greedy")[0] == 0
-    (out / "rally_decoder.txt").unlink()
-    return out, run
-
-
-def test_an_old_run_without_a_decoder_name_makes_its_events_again(old_greedy_run):
-    out, run = old_greedy_run
+def test_an_old_greedy_run_makes_its_events_again(old_greedy_run):
+    out, run, now = old_greedy_run
 
     code, output = run()
 
     assert code == 0 and "events: using the viterbi decoder" in output
+    assert (out / "events.json").read_bytes() == now
     assert (out / "rally_decoder.txt").read_text() == "viterbi\n"
+    assert "events: candidates.parquet, events.json already there, skipped" in run()[1]
 
 
-def test_an_old_greedy_run_asked_for_greedy_keeps_its_events(old_greedy_run):
-    out, run = old_greedy_run
-    before = (out / "events.json").read_bytes()
+def test_an_old_greedy_run_without_the_events_stage_says_whose_events_it_keeps(
+    old_greedy_run, monkeypatch
+):
+    out, run, _ = old_greedy_run
+    later = Stage("later", "Marti", (), lambda ctx: None)
+    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
+    before = {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"}
 
-    code, output = run("--decoder", "greedy")
+    code, output = run("--stages", "later")
 
     assert code == 0
-    assert "events: candidates.parquet, events.json already there, skipped" in output
-    assert (out / "events.json").read_bytes() == before
-
-
-def test_a_decoder_that_doesnt_exist_is_refused(synthetic_clip, tmp_path):
-    paths = write_inputs(tmp_path, synthetic_clip)
-    with pytest.raises(RunInputError, match="must be greedy or viterbi, not 'beam'"):
-        opened(paths, decoder="beam")
+    assert "events.json is from the greedy decoder, not the viterbi decoder. Add events" in output
+    assert {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"} == before
 
 
 @pytest.mark.parametrize("name", ["../v1", "trees", "rules"])

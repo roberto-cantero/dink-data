@@ -29,7 +29,7 @@ from dinkdata.contracts.players import read_players
 from dinkdata.contracts.tables import column
 from dinkdata.court.floor import VideoSize
 from dinkdata.events.candidate import Candidate, candidates_table
-from dinkdata.events.decode import Decoder, Scene
+from dinkdata.events.decode import Scene
 from dinkdata.events.early_serve import SEARCH, ServeSearch, start_at_serves
 from dinkdata.events.place import map_bounces
 from dinkdata.events.trained import Span, TrainedSpotter
@@ -48,7 +48,6 @@ def run_events(
     *,
     spotter: TrainedSpotter,
     video_size: VideoSize | None = None,
-    decoder: Decoder = decode_viterbi,
     search: ServeSearch = SEARCH,
     log: Callable[[str], None] = print,
 ) -> EventLog:
@@ -97,7 +96,7 @@ def run_events(
             if wrists is not None and camera is not None:
                 halves = wrists.halves(rally.start_t, rally.end_t)
             scene = Scene(view, times, halves, players=wrists is not None)
-            decoded.append(decoder(rally, candidates, scene))
+            decoded.append(decode_viterbi(rally, candidates, scene))
         games.append(game.model_copy(update={"rallies": decoded}))
     log_out = rallies.model_copy(update={"games": games})
     if camera is not None:

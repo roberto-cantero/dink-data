@@ -18,7 +18,6 @@ from dinkdata.events.candidate import Candidate
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, train
 from dinkdata.events.trained import TrainedSpotter, load_spotter
-from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.events.wrists import PLAYER_IDS, Wrists
 from dinkdata.highlights.select import select_rallies
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, Played, Shot, play, write_run
@@ -303,9 +302,7 @@ def test_the_viterbi_decoder_reads_made_up_rallies_and_a_second_run_agrees(
     folder = write_run(tmp_path / "run", real)
 
     def run() -> bytes:
-        run_events(
-            folder, real.frames, real.cam, spotter=spotter, decoder=decode_viterbi, log=quiet
-        )
+        run_events(folder, real.frames, real.cam, spotter=spotter, log=quiet)
         return (folder / "events.json").read_bytes()
 
     once = run()

@@ -1,10 +1,9 @@
-"""Rally grammar decoder v1: it weighs a whole rally's candidates at once (DESIGN 6.8, #321).
+"""Rally grammar decoder: it weighs a whole rally's candidates at once (DESIGN 6.8, #321).
 
 Viterbi goes through the candidates in time order and keeps, for every place the rally can be in,
 the best way to get there. A place is who hit last, on which shot, and what the ball did since. At
 each candidate the rally either takes it as a hit, a bounce or a net touch that the rules allow
-there, or passes over it. So a later event can show that an earlier one was wrong, which the greedy
-decoder can't do.
+there, or passes over it. So a later event can show that an earlier one was wrong.
 
 A way's score adds up logarithms of probabilities: the spotter's for each candidate, whose wrist
 was at the ball, where a bounce landed, and the settings in `Weights` for what is legal but
@@ -186,7 +185,8 @@ class _Move:
 
 
 def decode_viterbi(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally:
-    """A `Decoder`: the rally with its events and end reason. Its start, end and winner stay."""
+    """The rally with its events and end reason. The rest of the rally, with its times, winner and
+    `conf`, stays."""
     return read_rally(rally, candidates, scene).rally
 
 

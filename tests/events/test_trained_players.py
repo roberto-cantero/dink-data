@@ -18,7 +18,7 @@ from dinkdata.contracts.events import Bounce, Hit
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.players import players_table, table_rows
 from dinkdata.contracts.tables import column
-from dinkdata.events.decode import MIN_P
+from dinkdata.events.candidate import MIN_P
 from dinkdata.events.inputs import GROUPS, HITTER_NAMES
 from dinkdata.events.names import LabelledHit, Names, match_names
 from dinkdata.events.stage import run_events

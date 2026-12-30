@@ -29,9 +29,9 @@ The events stage uses a trained spotter, `DEFAULT_SPOTTER` unless the run names 
 `event_spotter.txt` with its version. A run that goes on with another version spots the events
 again. So does a run whose events are from the deleted rule spotter, which wrote no such file.
 
-A rally decoder turns the candidates into events, `DEFAULT_DECODER` unless the run names another,
-and its name goes in `rally_decoder.txt`. A run that goes on with another decoder makes the events
-again. So does an old run without that file, whose events are from the greedy decoder (#325).
+The rally decoder turns the candidates into events, and its name, `DECODER`, goes in
+`rally_decoder.txt`. A run whose events are from the deleted greedy decoder (#326) makes them again.
+Its file says `greedy`, or is missing in a run from before #325.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -71,11 +71,9 @@ from dinkdata.court.calibration import (
 )
 from dinkdata.court.moved import check_lines
 from dinkdata.data.folder import FolderStore
-from dinkdata.events import DEFAULT_DECODER, DEFAULT_SPOTTER
+from dinkdata.events import DECODER, DEFAULT_SPOTTER
 from dinkdata.events import trained as spotters
-from dinkdata.events.decode import Decoder, decode_greedy
 from dinkdata.events.stage import CANDIDATES_FILE, run_events
-from dinkdata.events.viterbi import decode_viterbi
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
     BALL_FILE,
@@ -102,8 +100,7 @@ SPOTTER_FILE = "event_spotter.txt"
 DECODER_FILE = "rally_decoder.txt"
 """The name of the decoder that made the events."""
 UNNAMED_DECODER = "greedy"
-"""The decoder of a run without that file. Until #325 it was the default, which wrote no name."""
-DECODERS: dict[str, Decoder] = {"greedy": decode_greedy, "viterbi": decode_viterbi}
+"""The decoder of a run without that file. It is deleted (#326), and until #325 it wrote no name."""
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
 """Set in the Docker image (docs/OPERATIONS.md)."""
 
@@ -138,8 +135,6 @@ class RunContext:
     """The version of the trained event spotter."""
     spotter_model: Path
     """That spotter's file. `check_model` says when it can't be used."""
-    decoder: str
-    """The rally decoder, one of `DECODERS`."""
 
     @property
     def bucket_prefix(self) -> str:
@@ -196,11 +191,10 @@ def _spotter_name(spotter: str | None) -> str:
 def _events(ctx: RunContext) -> None:
     ctx.log(f"events: using the {_spotter_name(ctx.spotter)}")
     spotter = spotters.load_spotter(ctx.spotter_model)
-    ctx.log(f"events: using the {ctx.decoder} decoder")
-    decoder = DECODERS[ctx.decoder]
-    run_events(ctx.out, ctx.frames, ctx.camera, spotter=spotter, decoder=decoder, log=ctx.log)
+    ctx.log(f"events: using the {DECODER} decoder")
+    run_events(ctx.out, ctx.frames, ctx.camera, spotter=spotter, log=ctx.log)
     (ctx.out / SPOTTER_FILE).write_text(f"{ctx.spotter}\n")
-    (ctx.out / DECODER_FILE).write_text(f"{ctx.decoder}\n")
+    (ctx.out / DECODER_FILE).write_text(f"{DECODER}\n")
 
 
 def _stats(ctx: RunContext) -> None:
@@ -282,21 +276,21 @@ def _decoder_from(ctx: RunContext) -> str:
 
 
 def _same_events(ctx: RunContext) -> bool:
-    return _same_spotter(ctx) and _decoder_from(ctx) == ctx.decoder
+    return _same_spotter(ctx) and _decoder_from(ctx) == DECODER
 
 
 def check_kept_events(ctx: RunContext, only: Sequence[str] | None) -> None:
-    """Say when `only` leaves out the events stage and the events are from another spotter or
-    decoder than the one this run asks for."""
+    """Say when `only` leaves out the events stage and the events are from another spotter than
+    the one this run asks for, or from the deleted decoder."""
     keeps = only is not None and "events" not in only and (ctx.out / CANDIDATES_FILE).exists()
     if keeps and not _same_spotter(ctx):
         ctx.log(
             f"events.json is from the {_spotter_name(_events_from(ctx))}, not the "
             f"{_spotter_name(ctx.spotter)}. Add events to --stages to spot the events again"
         )
-    if keeps and _decoder_from(ctx) != ctx.decoder:
+    if keeps and _decoder_from(ctx) != DECODER:
         ctx.log(
-            f"events.json is from the {_decoder_from(ctx)} decoder, not the {ctx.decoder} "
+            f"events.json is from the {_decoder_from(ctx)} decoder, not the {DECODER} "
             "decoder. Add events to --stages to make the events again"
         )
 
@@ -484,12 +478,11 @@ def open_run(
     log: Log,
     ball_tracker: str = DEFAULT_TRACKER,
     spotter: str = DEFAULT_SPOTTER,
-    decoder: str = DEFAULT_DECODER,
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
     in `folder`. `ball_tracker` and `spotter` are trained versions. `check_model` looks for
-    their models. `decoder` is one of `DECODERS`."""
+    their models."""
     try:
         TypeAdapter(RunId).validate_python(run_id)
     except ValidationError:
@@ -503,8 +496,6 @@ def open_run(
             raise RunInputError(f"{path} is missing. Copy it from R2 as docs/DATA.md says")
     model = _ball_model(folder, ball_tracker)
     spotter_model = _spotter_model(folder, spotter)
-    if decoder not in DECODERS:
-        raise RunInputError(f"the decoder must be {' or '.join(DECODERS)}, not {decoder!r}")
     row = catalog_row(folder, video_id)
     camera = _calibration(folder, video_id, camera_id, row)
     recorded = row.uploaded_at.date() if row and row.uploaded_at else None
@@ -525,5 +516,4 @@ def open_run(
         ball_model=model,
         spotter=spotter,
         spotter_model=spotter_model,
-        decoder=decoder,
     )

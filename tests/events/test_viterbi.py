@@ -1,4 +1,4 @@
-"""The Viterbi decoder on hand-written rallies, through the same interface as the greedy one.
+"""The Viterbi decoder on hand-written rallies.
 
 p1 and p2 play at the near end and p3 and p4 at the far end, and p1 serves from the right.
 """
@@ -10,11 +10,43 @@ import pytest
 
 from dinkdata.contracts.events import Bounce, Hit
 from dinkdata.contracts.game_log import Rally
+from dinkdata.court.floor import court_to_image
 from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import INSERTED_CONF, Scene
 from dinkdata.events.view import CourtView
 from dinkdata.events.viterbi import WEIGHTS, decode_viterbi, read_rally
-from tests.events.test_decode import END, SIZE, START, TIMES, at, bounce, hit, rally, scene
+from dinkdata.stats.compute import judge_serve
+from tests.events.rallies import camera, frame_times, rally_log
+
+CAM = camera()
+SIZE = (CAM.image_size.width, CAM.image_size.height)
+TIMES = frame_times(8.0)
+START, END = 30, 200
+HALVES = {"A": "near", "B": "far"}
+
+
+def rally() -> Rally:
+    return rally_log(TIMES, START, END).games[0].rallies[0]
+
+
+def scene(*, players: bool = True) -> Scene:
+    return Scene(CourtView(CAM, SIZE), TIMES, HALVES if players else None, players)  # type: ignore[arg-type]
+
+
+def at(x: float, y: float, height: float = 0.0) -> tuple[float, float]:
+    px = court_to_image(CAM, np.array([[x, y, height]]), video_size=SIZE)[0]
+    return float(px[0]), float(px[1])
+
+
+def hit(frame: int, player: int, where: tuple[float, float]) -> Candidate:
+    hitter = [0.0, 0.0, 0.0, 0.0]
+    hitter[player - 1] = 1.0
+    return Candidate(frame, float(TIMES[frame]), 0.8, 0.0, 0.0, tuple(hitter), at(*where, 2.5))  # type: ignore[arg-type]
+
+
+def bounce(frame: int, where: tuple[float, float]) -> Candidate:
+    return Candidate(frame, float(TIMES[frame]), 0.0, 0.8, 0.0, None, at(*where))
+
 
 SERVE = hit(35, 1, (14, 44))
 SERVE_LANDS = bounce(65, (6, 8))
@@ -108,7 +140,8 @@ def test_a_missing_serve_bounce_is_added():
     assert kinds(decoded) == ["hit", "bounce", "hit", "bounce", "hit"]
     landing = decoded.events[1]
     assert isinstance(landing, Bounce) and landing.conf == INSERTED_CONF
-    assert 35 < landing.frame < 75 and landing.court_xy is None
+    assert 35 < landing.frame < 75
+    assert landing.image_xy is None and landing.court_xy is None
 
 
 def test_a_volleyed_return_needs_no_bounce():
@@ -121,6 +154,18 @@ def test_a_volleyed_return_needs_no_bounce():
     assert not inserted(decoded)
     third = next(e for e in decoded.events if e.frame == 87)
     assert isinstance(third, Hit) and third.volley
+
+
+def test_a_later_hit_before_a_bounce_is_a_volley():
+    decoded = decode_viterbi(rally(), [*OPENING, hit(140, 4, (12, 16))], scene())
+    hits = [e for e in decoded.events if isinstance(e, Hit)]
+
+    assert [(h.player, h.volley) for h in hits] == [
+        ("p1", False),
+        ("p3", False),
+        ("p1", False),
+        ("p4", True),
+    ]
 
 
 def test_a_net_cord_that_goes_over_plays_on():
@@ -150,6 +195,33 @@ def test_each_end_reason_and_the_balls_winner(end, reason, deciding, winner):
     assert reading.rally.events[-1].frame == deciding
     assert reading.winner is not None
     assert reading.winner.team == winner and 0.5 < reading.winner.conf <= 1
+
+
+def test_a_net_touch_then_a_bounce_nobody_could_place_reads_as_the_net():
+    """A ball that goes over after the net is rare, so without play going on `net` is likelier."""
+    unplaced = replace(bounce(145, (9, 25)), xy=None)
+    reading = read_rally(rally(), [*OPENING, net(130), unplaced], scene())
+
+    assert reading.rally.events[-1].frame == 130
+    assert reading.rally.end_reason == "net"
+
+
+@pytest.mark.parametrize(
+    ("before", "where", "close"),
+    [
+        ([SERVE], (6, 15.05), True),
+        ([SERVE], (6, 10), False),
+        (OPENING, (12, 15.05), False),
+        (OPENING, (19.95, 10), True),
+    ],
+    ids=["serve at the kitchen", "serve inside", "third at the kitchen", "third at the sideline"],
+)
+def test_a_bounce_near_a_line_that_decides_it_is_a_close_call(before, where, close):
+    """The kitchen line decides a serve, and only the outer lines a later shot."""
+    landing = decode_viterbi(rally(), [*before, bounce(145, where)], scene()).events[-1]
+
+    assert isinstance(landing, Bounce) and landing.frame == 145
+    assert landing.close_call is close
 
 
 def test_nothing_after_the_end_is_kept():
@@ -223,7 +295,7 @@ def test_no_hit_is_added_where_nobody_had_time_for_one():
 
 def test_a_later_event_shows_that_a_weak_one_was_wrong():
     """A second bounce by its probability alone would end the rally. The play goes on, so it
-    wasn't one. The greedy decoder can't go back on it."""
+    wasn't one."""
     false = replace(bounce(110, (8, 38)), p_bounce=0.6)
     after = [THIRD, bounce(135, (12, 10)), hit(145, 4, (12, 6)), bounce(170, (4, 33))]
     decoded = decode_viterbi(rally(), [*OPENING[:4], false, *after], scene())
@@ -244,6 +316,7 @@ def test_a_rally_that_cant_be_read_has_an_unsure_serve_and_no_end(candidates):
     assert isinstance(serve, Hit)
     assert (serve.frame, serve.player, serve.conf) == (START, "p1", INSERTED_CONF)
     assert reading.rally.end_reason is None and reading.winner is None
+    assert reading.rally.conf == rally().conf
 
 
 def test_candidates_outside_the_rally_are_ignored():
@@ -280,6 +353,18 @@ def test_only_events_and_end_reason_change_and_a_second_pass_agrees():
 
     assert once.model_dump(exclude=unread) == before.model_dump(exclude=unread)
     assert decode_viterbi(once, [*OPENING, net(130)], scene()) == once
+
+
+def test_a_weak_event_leaves_the_rally_conf_alone():
+    """Rally `conf` is the boundary and winner confidence (#187, decision 5). Each event keeps
+    its own `conf`, and the stats take the lowest of the rally's and the events an item used."""
+    doubtful = rally().model_copy(update={"conf": 0.7})
+    decoded = decode_viterbi(doubtful, [*OPENING[:4], replace(THIRD, p_hit=0.3)], scene())
+
+    assert decoded.events[-1].conf == pytest.approx(0.3)
+    assert decoded.conf == 0.7
+    item = judge_serve(decoded)
+    assert item is not None and item.conf == 0.7
 
 
 def _weak(rng: np.random.Generator) -> tuple[float, float, float]:
