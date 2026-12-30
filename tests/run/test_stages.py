@@ -34,6 +34,7 @@ from dinkdata.run.stages import (
     open_run,
     run_info,
 )
+from dinkdata.serves.pick import WINNER_RULE
 from dinkdata.stats.compute import compute_stats
 from dinkdata.stats.stage import serve_view
 from dinkdata.video.reader import VideoReader
@@ -713,7 +714,7 @@ def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
         render=False, use_ball=True, log=quiet,
     )  # fmt: skip
     trained = load_spotter(ctx.spotter_model)
-    run_events(alone, ctx.frames, ctx.camera, spotter=trained, log=quiet)
+    run_events(alone, ctx.frames, ctx.camera, spotter=trained, winner_rule=WINNER_RULE, log=quiet)
 
     code, output = run()
 
@@ -721,7 +722,7 @@ def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
     for name in ("candidates.parquet", "events.json"):
         assert (out / name).read_bytes() == (alone / name).read_bytes()
     new = {p.name for p in out.iterdir()} - {p.name for p in alone.iterdir()}
-    assert new == {"event_spotter.txt", "rally_decoder.txt", "run.json"}
+    assert new == {"event_spotter.txt", "rally_decoder.txt", "winner_rule.txt", "run.json"}
 
 
 @pytest.fixture(params=["greedy\n", None], ids=["named", "from before #325"])
@@ -761,6 +762,53 @@ def test_an_old_greedy_run_without_the_events_stage_says_whose_events_it_keeps(
 
     assert code == 0
     assert "events.json is from the greedy decoder, not the viterbi decoder. Add events" in output
+    assert {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"} == before
+
+
+RULE = "WinnerRule(first='serves', ball_min_conf=0.9, clear_gap_s=10.0)"
+"""The rule #272 chose on dev, as `dink run` names it."""
+
+
+def test_dink_run_picks_the_winners_with_the_rule_and_names_it(spotter_run):
+    _, out, run = spotter_run
+
+    code, output = run()
+
+    assert code == 0 and f"winners picked with {RULE}" in output
+    assert (out / "winner_rule.txt").read_text() == f"{RULE}\n"
+    assert "events: candidates.parquet, events.json already there, skipped" in run()[1]
+
+
+@pytest.fixture(params=[RULE.replace("0.9", "0.6"), None], ids=["another rule", "no rule"])
+def old_winners_run(request, spotter_run):
+    """A run whose winners are from another rule, or from before `dink run` had one. Also returns
+    how `dink run` names them."""
+    _, out, run = spotter_run
+    assert run()[0] == 0
+    name = out / "winner_rule.txt"
+    name.unlink() if request.param is None else name.write_text(f"{request.param}\n")
+    return out, run, request.param or "no winner rule"
+
+
+def test_a_run_with_winners_from_another_rule_makes_its_events_again(old_winners_run):
+    out, run, _ = old_winners_run
+
+    code, output = run()
+
+    assert code == 0 and f"winners picked with {RULE}" in output
+    assert (out / "winner_rule.txt").read_text() == f"{RULE}\n"
+
+
+def test_a_run_without_the_events_stage_says_whose_winners_it_keeps(old_winners_run, monkeypatch):
+    out, run, old = old_winners_run
+    later = Stage("later", "Marti", (), lambda ctx: None)
+    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
+    before = {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"}
+
+    code, output = run("--stages", "later")
+
+    assert code == 0
+    assert f"the winners in events.json are from {old}, not {RULE}. Add events" in output
     assert {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"} == before
 
 
