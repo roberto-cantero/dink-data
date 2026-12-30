@@ -73,15 +73,22 @@ def _sight_lines(ball: BallSeen, camera: CameraCalibration, y: float) -> tuple[n
         return centre[0] + k * rays[:, 0], -(centre[2] + k * rays[:, 2])
 
 
+def net_sides(ball: BallSeen, camera: CameraCalibration) -> tuple[np.ndarray, np.ndarray]:
+    """Which sightings are on the near side of the net, and which are on the far side or high up.
+    A sighting whose line passes through the net is neither."""
+    _, at_net = _sight_lines(ball, camera, NET_Y)
+    return at_net < 0, at_net > NET_HEIGHT_CENTRE
+
+
 def find_flights(ball: BallSeen, camera: CameraCalibration) -> list[Flight]:
     """Every trip from behind a baseline over the net, in time order."""
     if not len(ball.t):
         return []
     t = ball.t
-    _, at_net = _sight_lines(ball, camera, NET_Y)
     near_x, at_near = _sight_lines(ball, camera, LENGTH)
     far_x, at_far = _sight_lines(ball, camera, 0.0)
-    in_half = {"near": at_net < 0, "far": at_net > NET_HEIGHT_CENTRE}
+    near, far = net_sides(ball, camera)
+    in_half = {"near": near, "far": far}
 
     def beside(x: np.ndarray) -> np.ndarray:
         return (x > -BESIDE_FT) & (x < WIDTH + BESIDE_FT)
