@@ -283,7 +283,7 @@ first dev result.
 
 | Requirement | Target | Measured on |
 |---|---|---|
-| Rally winners | The winning team matches gold on at least 95% of settled rallies in M2, where the other team or the same server serves next, provisionally. The M2 table also reports the share of rallies that are settled. In M3 it matches on at least 95% of the used winners in real rallies, provisionally. A winner is used when its rally's `conf` is above 0.5. We also report the share of real rallies with a used winner, with a target of 70% that isn't a gate | Rally-level gold test set, about 30 games plus the 8 full-event test games |
+| Rally winners | The winning team matches gold on at least 95% of settled rallies in M2, where the other team or the same server serves next, provisionally. The M2 table also reports the share of rallies that are settled. In M3 it matches on at least 95% of the used winners in real rallies over all cameras, provisionally. A winner is used when its rally's `conf` is above 0.5. We also report the share of real rallies with a used winner, with a target of 70% that isn't a gate | Rally-level gold test set, about 30 games plus the 8 full-event test games |
 | Rallies found | In M3, the run finds the serve of at least 90% of real rallies within 3 seconds on low cameras, 95% on high ones and 95% on diagonal ones, and at most 10% of its rallies are false over all cameras, provisionally | The same test set as rally winners |
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
@@ -1424,7 +1424,7 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
 | Rallies found | The run finds the serve of at least 90% of real rallies within 3 seconds on low cameras, 95% on high ones and 95% on diagonal ones, and at most 10% of its rallies are false over all cameras. Provisional until the review below | M3 |
-| Rally winners, used | The winning team matches gold on at least 95% of the used winners in real rallies. A winner is used when its rally's `conf` is above 0.5. Provisional until the review below | M3 |
+| Rally winners, used | The winning team matches gold on at least 95% of the used winners in real rallies, over all cameras. A winner is used when its rally's `conf` is above 0.5. Provisional until the review below | M3 |
 | Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
 | Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
