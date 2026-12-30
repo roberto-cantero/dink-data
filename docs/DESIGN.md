@@ -902,18 +902,11 @@ returns it after the bounce, and the return must bounce on the serving side. Aft
 alternate between teams, each followed by a bounce on the other side or a volley by the other
 team. A rally ends as `net`, `out`, `double_bounce`, `unreturned`, `fault` or `unexplained`.
 
-Version 0 (#156) is a greedy rule decoder. It takes the candidates in time order and accepts each
-one whose probability, for a kind the grammar allows next, is at least 0.25. The serve is the
-first hit within 3 s of the rally's start, by the known server. A serve or return followed by a
-hit with no bounce gets a bounce inserted with `conf` 0.1. A second bounce needs twice the
-evidence of a hit, because it ends the rally. The end reason comes from what follows the last
-hit, and no event after the deciding one is kept. The rally keeps the rallies stage's end.
-The labelling rule ends a rally at the deciding event, but v0 guesses that event badly. Moving
-the end to it changed 280 of 902 ends on dev and took matched rallies from 79 to 61 of 853
-(#214). It goes back on when a dev table shows it helps. Without `players.parquet` hitters are
-null. Without a camera bounces have no `court_xy` or `in`, and the end reason is `net` or null.
-v0 never writes `fault` or `unexplained`. Viterbi replaced it as the default in M3 (#325), behind
-the same decoder interface. `dink run --decoder greedy` still uses v0.
+The rally keeps the rallies stage's end. The labelling rule ends a rally at the deciding event, but
+moving the end to the one the first decoder guessed changed 280 of 902 ends on dev and took matched
+rallies from 79 to 61 of 853 (#214). It goes back on when a dev table shows it helps. Without
+`players.parquet` hitters are null. Without a camera bounces have no `court_xy` or `in`, and the end
+reason is `net` or null.
 
 Before the decoder runs, the events stage looks for the serve just before each rally's start (#322),
 because many run rallies start a little after the real serve and the decoder then takes the return
@@ -922,7 +915,7 @@ rally before it. A clear serve there is a likely hit that the serving team is at
 have made as the other team, or that nobody in view made. The rally's start moves to the likeliest
 one, which the decoder then takes as the first hit. It stays when the serving team has a likelier
 hit just after it. When it is the game's first rally, the game and its segment start there too. It
-looks back 1.0 s and takes a hit of at least 0.25, v0's own limit (`ServeSearch` in
+looks back 1.0 s and takes a hit of at least 0.25 (`ServeSearch` in
 `dinkdata.events.early_serve`). Both were picked on the 10 silver games, each judged by a spotter
 that never saw its camera. There the full run's hit F1 went from 0.531 to 0.700 and its bounce F1
 from 0.577 to 0.702. With the settings picked again without each camera and scored on it, they are
@@ -930,29 +923,46 @@ from 0.577 to 0.702. With the settings picked again without each camera and scor
 went from 0.516 to 0.658 and bounce F1 from 0.542 to 0.685. No diagonal game was among them. A clip
 never runs into the next rally's start, so an earlier start can shorten the clip before it.
 
-From M3, Viterbi goes through the candidates in time order and accepts each as an event, with its
+Viterbi goes through the candidates in time order and accepts each as an event, with its
 hitter, or rejects it. The classifier's probabilities and the grammar's transitions score each
 choice. When the rules require an event the spotter missed, the decoder can insert a
 low-confidence hit. Some legal but unusual sequences are allowed with a penalty, so the decoder
 never forces nonsense. These are the ball hitting a player, volleyed serves or returns,
 kitchen volleys, replays, players stopping on a wrong call and net-cord serves.
 
-It is built in `dinkdata.events.viterbi` (#324) and is the default (#325). Its settings started as
+It is built in `dinkdata.events.viterbi` (#324, #325). Its settings started as
 guesses. The 10 silver games then moved two of 22: ignoring a likely event before the serve or after
 the end costs less, and adding a missed bounce costs more. With the settings picked again without
-each camera and scored on it, hit F1 is 0.790 and bounce F1 0.771, against 0.700 and 0.702 for v0. The
-guesses score 0.785 and 0.768, so nearly all of the gain is the decoder's and not the settings'. On
-the 3 full-event dev games each decoder was scored once, with the same candidates and rallies. Hit F1
-went from v0's 0.658 to 0.759 and bounce F1 from 0.685 to 0.778. Both passed the top of v0's interval,
-and both rose on the low and the high cameras. No diagonal game was among them, so silver is the only
-check of those cameras. There, with the settings picked without each camera, hit F1 went from 0.796 to
-0.872 and bounce F1 from 0.791 to 0.856.
+each camera and scored on it, hit F1 is 0.790 and bounce F1 0.771. The guesses score 0.785 and 0.768,
+so nearly all of the gain over the greedy decoder below is the decoder's and not the settings'. On the
+3 full-event dev games, scored once, hit F1 is 0.759 and bounce F1 0.778. No diagonal game was among
+them, so silver is the only check of those cameras. There, with the settings picked without each
+camera, hit F1 is 0.872 and bounce F1 0.856.
 
-The new decoder gives an end reason less often on dev, for 44% of the matched rallies against 61%, and
-is right more often when it does, 75% against 45%. On one of the 3 games it leaves 7 of 33 rallies out
-of the winners count, where v0 left out 4. That is over the 15% limit, so no player there gets the
-winners stat any more. When a run starts after the serve's bounce and the rally ends on the third
-shot, that shot reads as the serve.
+On dev it gives an end reason for 44% of the matched rallies and is right for 75% of those. On one of
+the 3 games it leaves 7 of 33 rallies out of the winners count. That is over the 15% limit, so no
+player there gets the winners stat. When a run starts after the serve's bounce and the rally ends on
+the third shot, that shot reads as the serve.
+
+The first decoder, v0 (#156), was greedy and is deleted (#326). It took the candidates in time
+order and accepted each one whose probability, for a kind the grammar allowed next, was at least 0.25.
+The serve was the first such hit within 3 s of the rally's start. It couldn't go back, so one wrong
+event broke the rest of the rally. Viterbi replaced it because it scored better on the same candidates
+and rallies (#325):
+
+| | Greedy | Viterbi |
+|---|---|---|
+| Hit F1, 10 silver games, each camera left out | 0.700 | 0.790 |
+| Bounce F1, 10 silver games, each camera left out | 0.702 | 0.771 |
+| Hit F1, silver diagonal cameras, left out | 0.796 | 0.872 |
+| Bounce F1, silver diagonal cameras, left out | 0.791 | 0.856 |
+| Hit F1, 3 dev games | 0.658 (0.634 to 0.693) | 0.759 (0.726 to 0.777) |
+| Bounce F1, 3 dev games | 0.685 (0.673 to 0.710) | 0.778 (0.743 to 0.795) |
+| End reason given, 3 dev games | 61% | 44% |
+| End reason right when given, 3 dev games | 45% | 75% |
+
+Both dev F1s rose on the low and the high cameras. The greedy decoder left 4 of 33 rallies out of the
+winners count where Viterbi leaves out 7. Its code is in git history before #326.
 
 It adds a missing serve, a missing hit, and the missing bounce of a serve or a
 return, all with `conf` 0.1. It also adds up every way to read the rally. An end reason that is

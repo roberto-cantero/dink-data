@@ -128,7 +128,8 @@ offline. `dink run` reads its catalog, calibrations, ball tracker and trained ev
 writes its runs there. It stops when it has to track the ball or spot the events and the model is
 missing. `docs/OPERATIONS.md` has the commands that copy them. `event_spotter.txt` beside a
 run's other files has the version of the spotter that made its events, and `rally_decoder.txt` names
-the rally decoder. A run without it used `greedy`, the default before #325.
+the rally decoder, now always `viterbi`. A run without that file, or whose file says `greedy`, has
+events from the decoder deleted in #326. `dink run` makes those again.
 
 For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
 reference crops, and the run to score:

@@ -285,11 +285,10 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
 ```
 
 - `--spotter v2` would use another trained version.
-- `--decoder greedy` makes the events with the older rally decoder. The default is `viterbi` (#325).
-  Pass the same `--decoder` every time you run that run id again. Without it, `dink run` makes the
-  events again with the default. `rally_decoder.txt` in the run's folder names the decoder that made
-  the events. A run without that file is from before #325 and counts as `greedy`. Running it again
-  makes its events again too, unless you pass `--decoder greedy`.
+- `rally_decoder.txt` in the run's folder names the rally decoder that made the events, now always
+  `viterbi`. A run without that file is from before #325 and counts as `greedy`, the decoder deleted in
+  #326. Running a `greedy` run again makes its events again. When `--stages` leaves the events stage
+  out, `dink run` keeps them and says so.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
