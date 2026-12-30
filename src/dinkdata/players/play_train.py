@@ -286,13 +286,16 @@ def leave_out(games: Sequence[PlayGame], configs: Sequence[PlayConfig]) -> dict[
 
 
 def pick(rows: Rows, before: Count) -> PlayConfig | None:
-    """The setting with the most found minus false rallies, among those that find no fewer and have
-    no more false ones than `before`, today's rules on the same games. None when there is none. A
-    tie goes to fewer false rallies, and then to the simpler setting."""
+    """The setting with the most found minus false rallies, among those that beat `before`, today's
+    rules on the same games. Such a setting finds more or has fewer false ones, and is worse on
+    neither. None when there is none. A tie goes to fewer false rallies, and then to the simpler
+    setting."""
     allowed = [
         (false - found, false, c.rounds, c.leaves, len(c.windows), c.at_least, c.join_s, c)
         for c, count in rows.items()
-        if (found := count.found) >= before.found and (false := count.false) <= before.false
+        if (found := count.found) >= before.found
+        and (false := count.false) <= before.false
+        and (found, false) != (before.found, before.false)
     ]
     return min(allowed, key=lambda row: row[:-1])[-1] if allowed else None
 
@@ -300,7 +303,7 @@ def pick(rows: Rows, before: Count) -> PlayConfig | None:
 @dataclass(frozen=True)
 class Choice:
     final: PlayConfig | None
-    """The setting picked on every camera. None when no setting is at least as good as today."""
+    """The setting picked on every camera. None when no setting beats today's rules."""
     picks: dict[str, PlayConfig | None]
     """For each camera, the setting picked on the others alone."""
     left_out: dict[str, Count]

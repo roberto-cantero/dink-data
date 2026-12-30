@@ -162,9 +162,13 @@ def test_the_pick_has_the_most_found_minus_false():
 
 def test_a_setting_worse_than_today_on_either_count_is_not_picked():
     a, b, c = SETTINGS[:3]
-    rows = {a: counted(14, 0), b: counted(20, 6), c: counted(15, 5)}
+    rows = {a: counted(14, 0), b: counted(20, 6), c: counted(15, 4)}
     assert pick(rows, counted(15, 5)) == c
     assert pick({a: rows[a], b: rows[b]}, counted(15, 5)) is None
+
+
+def test_a_setting_that_only_equals_today_is_not_picked():
+    assert pick({SETTINGS[0]: counted(15, 5)}, counted(15, 5)) is None
 
 
 def test_a_tie_takes_fewer_false_rallies_and_then_the_simpler_setting():
