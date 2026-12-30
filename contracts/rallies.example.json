@@ -1,5 +1,5 @@
 {
-  "schema": "dinkdata.rallies/v2",
+  "schema": "dinkdata.rallies/v3",
   "video_id": "v_5eed00000000a001",
   "labeller": "marti",
   "games": [
@@ -30,7 +30,8 @@
           "score_before": "0-0-2",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r2",
@@ -47,7 +48,8 @@
           "score_before": "1-0-2",
           "winner_team": "B",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r3",
@@ -64,7 +66,8 @@
           "score_before": "0-1-1",
           "winner_team": "B",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r4",
@@ -81,7 +84,8 @@
           "score_before": "1-1-1",
           "winner_team": null,
           "replay": true,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r5",
@@ -98,7 +102,8 @@
           "score_before": "1-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r6",
@@ -115,7 +120,8 @@
           "score_before": "1-1-2",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r7",
@@ -132,7 +138,8 @@
           "score_before": "1-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r8",
@@ -149,7 +156,8 @@
           "score_before": "2-1-1",
           "winner_team": "B",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r9",
@@ -171,7 +179,8 @@
               "type": "extra_serve",
               "conf": 1.0
             }
-          ]
+          ],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r10",
@@ -188,7 +197,8 @@
           "score_before": "3-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r11",
@@ -205,7 +215,8 @@
           "score_before": "4-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r12",
@@ -222,7 +233,8 @@
           "score_before": "5-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r13",
@@ -239,7 +251,8 @@
           "score_before": "6-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r14",
@@ -256,7 +269,8 @@
           "score_before": "7-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r15",
@@ -273,7 +287,8 @@
           "score_before": "8-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r16",
@@ -290,7 +305,8 @@
           "score_before": "9-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g1_r17",
@@ -307,7 +323,8 @@
           "score_before": "10-1-1",
           "winner_team": "A",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         }
       ]
     },
@@ -338,7 +355,8 @@
           "score_before": "0-0-2",
           "winner_team": "B",
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         },
         {
           "id": "g2_r2",
@@ -355,7 +373,8 @@
           "score_before": "1-0-2",
           "winner_team": null,
           "replay": false,
-          "rule_deviations": []
+          "rule_deviations": [],
+          "rally_for_serve": false
         }
       ]
     }

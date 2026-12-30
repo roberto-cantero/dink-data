@@ -154,7 +154,7 @@ def test_upgrade_rallies_saves_a_new_version_and_keeps_the_old(tmp_path):
     result = runner.invoke(app, ["contracts", "upgrade-rallies", "--labels", str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert (folder / "v1.json").read_text() == old
-    assert json.loads((folder / "v2.json").read_text())["schema"] == "dinkdata.rallies/v2"
+    assert json.loads((folder / "v2.json").read_text())["schema"] == "dinkdata.rallies/v3"
     again = runner.invoke(app, ["contracts", "upgrade-rallies", "--labels", str(tmp_path)])
     assert "Upgraded 0 file(s)." in again.output
 

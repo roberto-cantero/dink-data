@@ -122,7 +122,7 @@ function markServe() {
   video.pause();
   const t = now();
   if (marks.rallies.some((r) => Math.abs(r.t - t) < 0.05)) return say("There is a serve here already.");
-  const mark = { t, end_t: null, server: null, side: null, replay: false, winner: null, deviations: [] };
+  const mark = { t, end_t: null, server: null, side: null, replay: false, winner: null, deviations: [], rally_for_serve: false };
   marks.rallies.push(mark);
   selected = { kind: "rally", index: marks.rallies.length - 1 };
   changed();
@@ -204,6 +204,7 @@ document.addEventListener("keydown", (event) => {
     a: () => setOnRally((r) => setWinner(r, "A")),
     b: () => setOnRally((r) => setWinner(r, "B")),
     p: () => setOnRally((r) => { r.replay = !r.replay; if (r.replay) r.winner = null; }),
+    f: () => setOnRally((r) => (r.rally_for_serve = !r.rally_for_serve)),
     g: () => markGame(event.shiftKey),
     d: openPicker,
     c: startPicking,
@@ -394,7 +395,7 @@ function renderRallies() {
       clock(rally.t),
       rally.server || `<span class="todo">?</span>`,
       rally.side || `<span class="todo">?</span>`,
-      view.score_before || "",
+      rally.rally_for_serve ? "for serve" : view.score_before || "",
       winner,
       rally.end_t === null ? `<span class="todo">E?</span>` : clock(rally.end_t),
       [marked, missing].filter(Boolean).join(" "),
