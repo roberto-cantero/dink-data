@@ -137,6 +137,13 @@ cd /opt/dinkdata && uv run pytest -m gpu -v
   bills for its disk.
 - For a different timer on one pod, pass `--env` with `DINK_STOP_AFTER_S` and every variable
   from the template below, because a pod's `--env` may replace the template's.
+- The pose model runs on the pod's CPU, so the players stage needs CPU cores as well as a GPU (K23 in
+  `docs/KNOWN-ISSUES.md`). It starts a thread for each core of the pod's CPU limit. This prints the
+  limit, or `None` when the pod has none:
+
+```bash
+cd /opt/dinkdata && uv run python -c "from dinkdata.players.models import cpu_limit; print(cpu_limit())"
+```
 
 ## Training the ball tracker
 
@@ -289,6 +296,10 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
   `viterbi`. A run without that file is from before #325 and counts as `greedy`, the decoder deleted in
   #326. Running a `greedy` run again makes its events again. When `--stages` leaves the events stage
   out, `dink run` keeps them and says so.
+- `winner_rule.txt` in the run's folder has the rule that picked each rally's winner from the serves
+  and the ball. A run without that file is from before #272 and has the serves' winners. Running it
+  again makes its events again, or says whose winners it keeps when `--stages` leaves the events
+  stage out.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
