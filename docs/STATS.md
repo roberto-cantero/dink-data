@@ -118,12 +118,15 @@ A stat collects items. A counted item adds to the stat. Its confidence is the lo
 The rally's `conf` drops when the ball and the serves name different winners (`docs/DESIGN.md` 6.9).
 That says nothing about where the serve or the return landed, so it lowers only the last row, and
 the return of a rally whose server is unknown. Net errors, out errors and serve faults don't read
-the winner, but the ball's winner comes from the same end reason and last shot as they do.
+the winner, but the ball's winner comes from the same end reason and last shot as they do. For the
+same reason, a serve or return that only the end reason calls not in, such as one into the net, also
+takes the rally's `conf`.
 
 A left-out item might belong to the stat but couldn't be judged, and it has a reason. When the
-hitter is unknown, the item is left out for every player who might have hit it. A serve whose `serve.conf` is below 0.5 has an unknown
-server, so its serve in %, serve depth, serve fault, winner and landing map items are left out
-for both players of the serving team, and it earns no `serve_won` clip (#189).
+hitter is unknown, the item is left out for every player who might have hit it. A serve whose
+`serve.conf` is below 0.5 has an unknown server, so its serve in %, serve depth, serve fault,
+winner and landing map items are left out for both players of the serving team, and it earns no
+`serve_won` clip (#189).
 
 A stat's confidence is the mean confidence of its counted items times the share of its evidence
 that was counted. For a percentage, a depth or the landing map, that is the share of its items.

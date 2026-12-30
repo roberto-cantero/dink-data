@@ -602,6 +602,21 @@ def test_doubt_about_the_winner_lowers_only_the_out_errors_on_the_landing_map():
     assert stat(stats, "landing_map", "p3").conf == pytest.approx(0.9)
 
 
+@pytest.mark.parametrize(
+    ("events", "name", "player"),
+    [
+        ((hit("p1", 1), net()), "serve_in_pct", "p1"),
+        ((hit("p1", 1), bounce(5, 8), hit("p3", 2), net()), "return_in_pct", "p3"),
+    ],
+)
+def test_a_shot_that_only_the_end_reason_calls_not_in_keeps_the_doubt(events, name, player):
+    """The end reason is what the doubt is about, so the same error isn't sure in one stat and
+    doubted in another."""
+    s = stat(run(rally(*events, end="net", conf=0.2)), name, player)
+    assert (s.num, s.den, s.shipped) == (0, 1, False)
+    assert s.conf == pytest.approx(0.2)
+
+
 def test_a_return_with_an_unknown_server_keeps_the_rallys_confidence():
     """Only the serving team matters for a return, and the rally's `conf` covers the team. So not
     knowing which partner served doesn't lower it."""
