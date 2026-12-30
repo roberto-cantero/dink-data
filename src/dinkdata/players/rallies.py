@@ -95,7 +95,8 @@ class ServeCall(SeenServe):
     conf: float
     """Confidence in the server's identity, `serve.conf`. Below 0.5 the server is unknown."""
     team_conf: float
-    """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187)."""
+    """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187). 0 when
+    nothing shows the team, and `server` is then only a best guess."""
     formation_start_t: float
     timed_by: Source = "formation"
     """What put the serve's time: the ball, or the formation alone."""
@@ -111,6 +112,11 @@ class ServeCall(SeenServe):
     def server_known(self) -> bool:
         """`serve.conf` below `KNOWN_SERVER_CONF` means the server is unknown."""
         return self.conf >= KNOWN_SERVER_CONF
+
+    @property
+    def team_known(self) -> bool:
+        """Only a rally found from play alone can have no sign of who served (`play_rallies`)."""
+        return self.team_conf > 0
 
 
 def serve_calls(
