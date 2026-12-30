@@ -130,7 +130,8 @@ missing. `docs/OPERATIONS.md` has the commands that copy them. `event_spotter.tx
 run's other files has the version of the spotter that made its events, and `rally_decoder.txt` names
 the rally decoder, now always `viterbi`. A run without that file, or whose file says `greedy`, has
 events from the decoder deleted in #326. `dink run` makes those again when it runs the events stage.
-Without that stage it keeps them and says so.
+Without that stage it keeps them and says so. `winner_rule.txt` has the rule that picked the winners
+(#272). `dink run` treats a run with another rule there, or without that file, the same way.
 
 For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
 reference crops, and the run to score:

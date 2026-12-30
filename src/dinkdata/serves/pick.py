@@ -7,7 +7,8 @@ reads only what the run saw, and no score (ADR 0019).
 Who decides. When only one side names a winner, that side does. When both do, it depends on the
 next serve. If it doesn't settle the rally, as when the partner serves, the ball decides, however
 unsure it is. If it does, the ball decides only when it is sure. With `first="serves"`, the serves
-go before a sure ball on rallies they settle clearly. Dev numbers choose the order (#272).
+go before a sure ball on rallies they settle clearly. `WINNER_RULE` does that, because it was right
+more often on dev (#272).
 
 The rally's `conf`:
 
@@ -38,7 +39,7 @@ from dinkdata.serves.sequence import RULES_CONF, Winner, next_serve_settles
 
 @dataclass(frozen=True)
 class WinnerRule:
-    """The settings of `pick_winner`. #272 chooses them on dev, so none has a default."""
+    """The settings of `pick_winner`. `WINNER_RULE` has the ones `dink run` uses."""
 
     first: Literal["ball", "serves"]
     """Who decides when a sure ball and clearly settled serves disagree."""
@@ -48,6 +49,10 @@ class WinnerRule:
     clear_gap_s: float
     """The longest time from a rally's end to the next serve that still settles it clearly. In a
     longer gap the run may have missed a serve."""
+
+
+WINNER_RULE = WinnerRule(first="serves", ball_min_conf=0.9, clear_gap_s=10.0)
+"""The rule `dink run` uses. It was the best of 17 settings on the dev tuning games (#272)."""
 
 
 def pick_winner(
