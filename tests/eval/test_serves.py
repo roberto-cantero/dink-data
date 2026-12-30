@@ -194,9 +194,12 @@ def test_with_no_events_json_every_row_is_not_run_and_with_no_gold_not_measured(
     ]
 
 
-def test_the_rows_are_information_in_the_serve_states_stage_of_the_eval_table():
+def test_the_rows_the_m3_rally_goal_reads_are_better_when_higher():
     directions = {m.name: m.better for m in METRICS if m.stage == "serve_states"}
-    assert {name: directions[name] for name in NAMES} == dict.fromkeys(NAMES, "information")
+    assert [directions[name] for name in NAMES] == ["higher", "higher", "information"]
+
+
+def test_the_rows_come_last_in_the_serve_states_stage_of_the_eval_table():
     gold = [at(10, 18)]
     rows = score(eval_set(video(1, run=event_log(V1, gold), rallies=rally_labels(V1, gold))))
     stage = [r.metric for r in rows if r.stage == "serve_states" and r.setup == "all"]

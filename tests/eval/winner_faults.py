@@ -10,6 +10,9 @@ serves again, so it is settled. p3 then loses, and the partner p4 serves next al
 should pass to team A, which the labeller marks as `missed_side_out`. So the second rally can't be
 settled by the serves, and the third is the game's last. The run matches all three and names team A
 for the first two and nobody for the third, so only the second is right.
+
+Every run rally has a `conf` of 1.0, so each winner the runs name is used. No run rally is false, so
+the row with false rallies gives the same numbers as the used accuracy.
 """
 
 import json
@@ -49,6 +52,10 @@ def _read(bucket: Bucket, path: str) -> dict:
 
 WINNER_TABLE = """\
 | rally_winners | accuracy | 0.714 (0.333 to 1), n=7 | 1 (1 to 1), n=2 | 0.6 (0.333 to 1), n=5 |
+| rally_winners | used_accuracy | 0.833 (0.5 to 1), n=6 | 1 (1 to 1), n=2 | 0.75 (0.5 to 1), n=4 |
+| rally_winners | used_share | 0.857 (0.667 to 1), n=7 | 1 (1 to 1), n=2 | 0.8 (0.667 to 1), n=5 |
+| rally_winners | used_accuracy_with_false_rallies | 0.833 (0.5 to 1), n=6 | 1 (1 to 1), n=2 \
+| 0.75 (0.5 to 1), n=4 |
 | rally_winners | settled_accuracy | 0.667 (0 to 1), n=3 | 1 (1 to 1), n=1 | 0.5 (0 to 1), n=2 |
 | rally_winners | settled_share | 0.429 (0.333 to 0.5), n=7 | 0.5 (0.5 to 0.5), n=2 \
 | 0.4 (0.333 to 0.5), n=5 |
@@ -82,6 +89,9 @@ WINNER_REASONS = "".join(f"- rally_winners {m}: {why}\n" for m, why in _UNMEASUR
 
 _VALUES: list[tuple[str, tuple[float, float, float], int, tuple[float, float, float], int]] = [
     ("accuracy", (5 / 7, 1 / 3, 1), 2, (3 / 5, 1 / 3, 1), 5),
+    ("used_accuracy", (5 / 6, 1 / 2, 1), 2, (3 / 4, 1 / 2, 1), 4),
+    ("used_share", (6 / 7, 2 / 3, 1), 2, (4 / 5, 2 / 3, 1), 5),
+    ("used_accuracy_with_false_rallies", (5 / 6, 1 / 2, 1), 2, (3 / 4, 1 / 2, 1), 4),
     ("settled_accuracy", (2 / 3, 0, 1), 1, (1 / 2, 0, 1), 2),
     ("settled_share", (3 / 7, 1 / 3, 1 / 2), 2, (2 / 5, 1 / 3, 1 / 2), 5),
     ("unsettled_accuracy", (1, 1, 1), 0, (1, 1, 1), 1),
