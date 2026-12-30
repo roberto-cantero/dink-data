@@ -30,7 +30,7 @@ The prototype's problems are summarised in ADR 0001.
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
-| K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
+| K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Threads fixed (#300), CPU and `run.json` open |
 | K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 | K25 | Studio | A gold rally saved unfinished can reopen as reviewed after its rally gold is corrected, with the old winner, start or end | Medium | Fixed (#336) |
 
@@ -732,15 +732,22 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   onnxruntime. On a pod it offers only `AzureExecutionProvider` and `CPUExecutionProvider`, so the
   pose model runs on the CPU without a warning, and the GPU is idle most of the time. `run.json` still
   records the whole players stage as `cuda`, so the GPU time rows of `dink eval` count this time.
-- What else: onnxruntime picks its thread count from the host's cores, not the pod's share. On an RTX
-  A4000 pod with 6.8 cores on an 80-core host, one picture of 6 people took about 330 ms, and about
-  110 ms with 7 threads (#277, commit `69f20d2`).
+- What else, until #300: onnxruntime picked its thread count from the host's cores, not the pod's
+  share. On an RTX A4000 pod with 6.8 cores on an 80-core host, one picture of 6 people took about
+  330 ms, and about 110 ms with 7 threads (#277, commit `69f20d2`).
 - How slow: a camera with 10 to 17 people near the court took about 0.3 s a picture or more, against
   about 0.15 s with 4 people. The players stage of that 22-minute recording took 72 minutes with 8
   threads. Check that a long, crowded game fits in the pod's 4-hour timer.
-- Fix: none yet. #300 has the options: set the thread count from the pod's CPU share, install the GPU
-  build of onnxruntime, or both. `OMP_NUM_THREADS` and `taskset` don't help. In #277 a launcher
-  outside the repo set `intra_op_num_threads`, and that did.
+- Fix: the thread count is fixed in #300. `cpu_limit` reads the container's CPU limit from its cgroup
+  files, and `RTMPose._load` starts that many threads, rounded up. Without a limit, as on a Mac,
+  onnxruntime still chooses. `OMP_NUM_THREADS` and `taskset` didn't help. The speed on a pod wasn't
+  measured with this code, only with launchers outside the repo that set the same option. The next
+  GPU run should measure it.
+- Same keypoints: on 60 made-up pictures on a Mac, 3 to 8 and 16 threads gave exactly the default's
+  keypoints. With 1 or 2 threads the positions were the same, and about 4% of the scores moved by
+  about 0.000001 at most. Real pictures weren't compared.
+- What is left: the pose model still runs on the CPU, because the GPU build of onnxruntime is a new
+  dependency that both owners must agree on. `run.json` still says `cuda` for the whole players stage.
 
 ## K24 · The run can name the server's partner as the server
 

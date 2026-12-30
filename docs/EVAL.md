@@ -183,13 +183,13 @@ labelled as one with no events, so it leaves the whole game out until its labels
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve over serves within 3 seconds of gold with a named server, and the share of unknown serves, for the near and far team separately and per framing. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
+| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds. The M3 rally goal reads the two shares at 3 seconds |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | End reasons | The share of rallies where the run gives an end reason, and the share of the given ones that match gold, over rallies whose serve is within 3 seconds of gold. Rallies that gold calls `unexplained` are left out |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled. For M3, the share of used winners that are right, in real rallies and with false rallies counted as wrong, and the share of real rallies with a used winner |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | For each stat, the share of player-games off by at most 1 and the mean error, next to the same numbers for the median-count baseline. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
@@ -239,7 +239,9 @@ labelled as one with no events, so it leaves the whole game out until its labels
 
 - These three `serve_states` rows say how many real serves a run finds, and how many of its serves
   are real. The rally rows can't, because a rally whose serve is right but whose end is late still
-  counts there as missed. They are information, with no gate.
+  counts there as missed. No M2 gate reads them. The M3 rally goal reads the two rows at 3 seconds
+  (see M3 rally and winner goals), so they are better when higher. `serves_found_within_0_5s` is
+  information.
 - A detected serve is the start of a run rally in the run's `events.json`. Gold serves are the
   starts of the gold rallies the rally rows use, replays included.
 - Serves pair by start time only (see Rally pairing).
@@ -260,12 +262,23 @@ labelled as one with no events, so it leaves the whole game out until its labels
 ## Rally-winner rows
 
 - The rows use the rallies paired by serve (see Rally pairing). Only gold rallies of a scored gold
-  game count, and a video with no `events.json` is left out.
+  game count. A video with no `events.json` is left out, except in the two rows that count every
+  gold rally, `used_share` and `settled_share`.
 - A rally is judged when gold names its winning team. A replay has no winner, so it is left out,
   and so is a rally whose gold winner is unknown. A run rally with no winning team, or one the
   run calls a replay, is wrong.
 - `accuracy` is the share of judged rallies whose run winner matches gold, after the recording's
-  one team choice (see Team names). The M3 rally-winner gate reads it.
+  one team choice (see Team names). It leaves out the rallies the run missed. It is information
+  beside the M3 winner gate, which reads used winners (see M3 rally and winner goals).
+- The three used-winner rows are for the M3 winner goals. M3 rally and winner goals defines a used
+  winner and a false rally.
+  - `used_accuracy` is the share of used winners that match gold, in judged rallies. `n` is those
+    used winners. The M3 rally-winner gate reads it.
+  - `used_share` is the share of real rallies with a used winner. `n` is every gold rally with a
+    known winner, missed ones included, so a gold video with no `events.json` counts as all missed.
+    Its 70% is a target, not a gate.
+  - `used_accuracy_with_false_rallies` is `used_accuracy` with the used winners in false rallies
+    counted as wrong. `n` is the first row's `n` plus those winners. It is information.
 - The next gold rally in the same game decides the group, whether or not the run matched it.
   `settled_accuracy` covers rallies where the other team or the same server serves next.
   `unsettled_accuracy` covers rallies where the partner serves next, which the serves alone
@@ -280,7 +293,7 @@ labelled as one with no events, so it leaves the whole game out until its labels
   rallies by whether their game has a rule deviation in rally gold. Only rally gold records rule
   deviations, so a full-event gold game takes them from the rally gold games it overlaps, and a
   game without rally gold is in neither row. This is the only use of rule deviations.
-- Every other row is a share of judged rallies, with `n` the rallies judged. No row counts
+- The other rows are shares of judged rallies, with `n` the rallies judged. No row counts
   rallies won, points, games won or rule deviations (ADR 0019).
 
 ## End-reason rows
@@ -568,7 +581,8 @@ refused. `--split` is needed only when both runs were scored on dev and on test.
 | Partner identity | Measured for near and far teams, with a target agreed before M2 starts | M0 spike |
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
-| Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
+| Rallies found | The run finds the serve of at least 90% of real rallies within 3 seconds on low cameras, 95% on high ones and 95% on diagonal ones, and at most 10% of its rallies are false over all cameras. Provisional until the review under M3 rally and winner goals | M3 |
+| Rally winners, used | The winning team matches gold on at least 95% of the used winners in real rallies, over all cameras. A winner is used when its rally's `conf` is above 0.5. Provisional until the review under M3 rally and winner goals | M3 |
 | Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
 | Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
@@ -622,6 +636,55 @@ reel of any of them. Of the 432 rallies that stayed, 413 starts and 431 ends cha
 0.20 s and 2.20 s earlier. In the 2 of these games with full-event gold, the new starts and the new
 ends are a median 0.00 s from the exact frames, on 49 of 51 rallies each. The M2 result stays as it
 is, and the M3 test read uses the new labels.
+
+### M3 rally and winner goals
+
+Both owners agreed on #272 to replace the M3 goal of 95% of winners right on all rallies. It
+couldn't be reached on dev, because the ball or the serves name the right winner in only 88.8% of
+the rallies the run finds. It counted an unknown winner as wrong, which rewards guessing. It also
+left out the rallies the run missed.
+
+| Goal | Limit | Kind |
+|---|---|---|
+| Real rallies found, by camera setup | At least 90% low, 95% high, 95% diagonal | Gate |
+| False rallies, over all cameras | At most 10% of run rallies | Gate |
+| Used winners right, in real rallies, over all cameras | At least 95% | Gate |
+| Real rallies with a used winner, over all cameras | At least 70% | Target we report, not a gate |
+
+- A real rally is found when the run has a serve within 3 seconds of its serve, as in
+  `serves_found_within_3s`.
+- A false rally is a run rally that starts inside a scored gold game and pairs with no gold serve
+  within 3 seconds. The false share is 100% minus `serves_correct_within_3s`.
+- A winner is used when the run rally names a winning team, isn't a replay and has a `conf` above
+  0.5.
+- The winner gate judges used winners in run rallies that pair by serve with a gold rally whose
+  winner is known, after the recording's one team choice. False rallies count in the rally goal
+  instead.
+- The share with a used winner is over every gold rally with a known winner, missed ones included.
+  It is a target because meeting the rally goal alone would bring it to only about 63%.
+- Every table shows both winner numbers by camera setup. Beside them, as information, it shows the
+  share of used winners that are right when those in false rallies count as wrong, and the
+  all-rallies number, which is `accuracy`.
+- The `rally_winners` rows are `used_accuracy` for the gate, `used_share` for the target and
+  `used_accuracy_with_false_rallies` for the number with false rallies.
+
+Both owners review these limits once, after the rally model's first dev result and before the M3
+test read. Then the limits are fixed. The review compares the model with today's rules on the 28 dev
+tuning games:
+
+| | Dev before the model | Halfway | Goal |
+|---|---|---|---|
+| Real rallies found, low | 85.2% | 87.6% | 90% |
+| Real rallies found, high | 91.9% | 93.5% | 95% |
+| Real rallies found, diagonal | 94.7% | No worse than before | 95% |
+| False rallies, all cameras | 14.6% | 12.3% | 10% |
+
+- If the model reaches the goal, both owners confirm the limits.
+- If it gets at least halfway on low, high and false rallies, and is no worse on diagonal, the
+  limits stay and we keep improving it.
+- Otherwise we stop, find out why, and choose between idea B of #328 and lower limits.
+- If a winner number has to give, the 70% target is lowered before the 95% gate.
+- A goal missed on test is reported as missed.
 
 ## Rules
 

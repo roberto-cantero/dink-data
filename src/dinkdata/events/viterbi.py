@@ -23,7 +23,7 @@ Beside the best way, the same pass adds up every way. That gives how likely each
 winner is. An end reason below `Weights.sure` stays null, and the ball names a winner only when
 both are sure.
 `read_rally` returns the ball's winner. The events stage gives it to `pick_winner` when it has a
-rule, which it doesn't until #272 picks one.
+rule, as it does in `dink run`.
 """
 
 import math
