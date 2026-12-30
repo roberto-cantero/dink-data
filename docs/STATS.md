@@ -107,9 +107,21 @@ positions and zones follow `docs/COURT.md`, and `src/dinkdata/court/zones.py` ho
 ### Confidence and shipping
 
 A stat collects items. A counted item adds to the stat. Its confidence is the lowest of the
-rally's `conf` and the `conf` of each event it used. A left-out item might belong to the stat
-but couldn't be judged, and it has a reason. When the hitter is unknown, the item is left out
-for every player who might have hit it. A serve whose `serve.conf` is below 0.5 has an unknown
+`conf` of each event it used and one more, which depends on the item:
+
+| Item | Also uses | Because |
+|---|---|---|
+| Serve: serve in %, serve depth, landing map | `serve.conf` | It needs the right server |
+| Return: return in %, return depth, landing map | The higher of `serve.conf` and the rally's `conf` | It needs the serving team, not which partner served. Both are at most as sure as the team is |
+| Net error, out error, serve fault, winner, and an out error on the landing map | The rally's `conf` | It needs how the rally ended or who won |
+
+The rally's `conf` drops when the ball and the serves name different winners (`docs/DESIGN.md` 6.9).
+That says nothing about where the serve or the return landed, so it lowers only the last row, and
+the return of a rally whose server is unknown. Net errors, out errors and serve faults don't read
+the winner, but the ball's winner comes from the same end reason and last shot as they do.
+
+A left-out item might belong to the stat but couldn't be judged, and it has a reason. When the
+hitter is unknown, the item is left out for every player who might have hit it. A serve whose `serve.conf` is below 0.5 has an unknown
 server, so its serve in %, serve depth, serve fault, winner and landing map items are left out
 for both players of the serving team, and it earns no `serve_won` clip (#189).
 

@@ -3,8 +3,10 @@
 `compute_stats` reads an `EventLog` and returns `Stats`: every v1 stat for every player in
 every game. It reads no video and runs no model. Each stat collects items of evidence.
 
-- A counted item adds to the stat. Its confidence is the lowest of the rally's `conf` and the
-  confidences of the events it used.
+- A counted item adds to the stat. Its confidence is the lowest of the confidences of the events
+  it used and one more. For an error or a winner that is the rally's `conf`. For a serve it is
+  `serve.conf`, and for a return the higher of the two. The rally's `conf` also holds the doubt
+  about who won, which says nothing about where a serve or a return landed (#272).
 - A left-out item might belong to the stat but couldn't be judged, such as a serve whose
   bounce the camera didn't see or an error by an unknown hitter. It carries a reason. A serve
   whose server is unknown (`serve.conf` below KNOWN_SERVER_CONF) is left out for both players
@@ -271,15 +273,16 @@ def judge_serve(rally: Rally) -> Item | None:
     """Whether the serve's first bounce was in the diagonal service court.
 
     None when the receiver hit the serve before it bounced, so there was nothing to judge. When
-    the server is unknown, the item is left out for both players of the serving team.
+    the server is unknown, the item is left out for both players of the serving team. The rally's
+    `conf` doesn't count, because it also holds the doubt about who won.
     """
     server = rally.serve.server
     unknown = _server_unknown(rally)
     players = team(team_of(server)) if unknown else (server,)
     serve = shot(rally, 1)
     if serve is None:
-        return Item(players, rally.conf, left_out="events_missing")
-    conf = min(rally.conf, rally.serve.conf, serve.conf)
+        return Item(players, rally.serve.conf, left_out="events_missing")
+    conf = min(rally.serve.conf, serve.conf)
     item = _judge_landing(
         rally, serve, players, conf, lambda p: in_service_court(p, rally.serve.side)
     )
@@ -299,14 +302,19 @@ def judge_return(rally: Rally) -> Item | None:
 
     A return hit before the serve bounced is a fault, so it counts as not in. None when the
     rally has no return, or the servers hit the return before it bounced.
+
+    A return needs the serving team, not which partner served. `serve.conf` and the rally's `conf`
+    are both at most as sure as the team is, so the higher one counts. Doubt about who won lowers
+    only the rally's.
     """
     receiving = team(other_team(team_of(rally.serve.server)))
+    team_conf = max(rally.conf, rally.serve.conf)
     ret = shot(rally, 2)
     if ret is None:
-        return None if hits(rally) else Item(receiving, rally.conf, left_out="events_missing")
+        return None if hits(rally) else Item(receiving, team_conf, left_out="events_missing")
     returner = ret.player or rally.serve.receiver
     players = (returner,) if returner is not None else receiving
-    conf = min(rally.conf, ret.conf)
+    conf = min(team_conf, ret.conf)
     receivers = receivers_half(rally)
     servers = None if receivers is None else other_half(receivers)
 
