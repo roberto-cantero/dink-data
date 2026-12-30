@@ -283,6 +283,37 @@ left out. The number in brackets is how many labelled marks each score rests on.
 the ball's motion alone. Then each group of inputs joins: `track`, `conf`, `court` and `players`. It
 reads the same files as training, needs games from at least 2 cameras and writes nothing.
 
+To get the hit probability of every frame of the silver games, for the rally model of #340:
+
+```bash
+uv run dink events hits --run <silver_run>
+```
+
+It reads the same files as training and needs games from at least 2 cameras. Each game is judged by
+a spotter trained on the games of all other cameras, over the whole recording. It writes to
+`data/silver-hits/`, or to the folder that `--out` names, with one folder `<video_id>/` for each game:
+
+- `hits.parquet` has `frame`, `t` and `p_hit` for each row of the game's `ball.parquet`, in the same
+  order.
+- `candidates.parquet` has the spotter's candidates over the whole recording, in the format of a run.
+- `training.json` says what `dink events train` says of a spotter, for the one that judged this game:
+  the settings, the run, the commit, the scikit-learn version, and the games and label files it
+  learned from. The game itself isn't there, and neither is another game of its camera. It is
+  written last, so a folder without it isn't finished. Finished hits are never replaced.
+
+`p_hit` is never NaN. The trees read an input that can't be known as missing, so a frame where the
+ball is lost gets a number too. The number doesn't show that the ball was lost there, and
+`ball.parquet` does.
+
+The settings are the defaults of `SpotterConfig`, which are also those of spotter `v1`.
+
+The hits stay on your computer. `dink run` never reads them, and R2 has no folder for them.
+
+For each game it prints the rows written, the range of `p_hit`, and how many likely hits a minute
+there are inside the reviewed rallies and outside them. Silver covers about 14 rallies in a row from
+each game and skips some. A likely hit outside them is in unknown play, so it isn't a mistake by
+itself.
+
 Upload a trained model with the command that training prints. `dink run` uses the version in
 `DEFAULT_SPOTTER` (`src/dinkdata/events/__init__.py`), now `v1`, and stops when its model is
 missing. So copy it from R2 once on each machine:

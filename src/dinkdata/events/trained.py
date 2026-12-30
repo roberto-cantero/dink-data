@@ -132,16 +132,12 @@ class TrainedSpotter:
     def judge(self, ball: pa.Table, inputs: FrameInputs, spans: Sequence[Span]) -> list[Candidate]:
         """`spot`, from the inputs of `ball`."""
         frames, times = column(ball, "frame"), column(ball, "t")
-        used = [INPUT_NAMES.index(name) for name in self.inputs]
         found: list[Candidate] = []
         for first, last in spans:
             rows = np.flatnonzero((frames >= first) & (frames <= last))
             if not len(rows):
                 continue
-            p = np.zeros((len(rows), len(KINDS)))
-            p[:, np.asarray(self.kinds.classes_, dtype=int)] = self.kinds.predict_proba(
-                inputs.values[rows][:, used]
-            )
+            p = self._kinds(inputs.values[rows])
             peaks = sorted({int(k) for kind in range(1, len(KINDS)) for k in _peaks(p[:, kind])})
             hitters = self._hitters(inputs.hitter[rows[peaks]])
             for k, hitter in zip(peaks, hitters, strict=True):
@@ -159,6 +155,31 @@ class TrainedSpotter:
                     )
                 )
         return merge(found)
+
+    def hit_probabilities(self, ball: pa.Table, view: CourtView, wrists: Wrists | None) -> pa.Table:
+        """The probability of a hit at every frame of a recording: `frame`, `t` and `p_hit`, one
+        row for each row of `ball`. It needs no rallies."""
+        return self.hit_probabilities_from(ball, frame_inputs(ball, view, wrists))
+
+    def hit_probabilities_from(self, ball: pa.Table, inputs: FrameInputs) -> pa.Table:
+        """`hit_probabilities`, from the inputs of `ball`."""
+        p_hit = self._kinds(inputs.values)[:, KINDS.index("hit")]
+        return (
+            ball.select(["frame", "t"])
+            .replace_schema_metadata()
+            .append_column(pa.field("p_hit", pa.float64(), nullable=False), pa.array(p_hit))
+        )
+
+    def _kinds(self, values: np.ndarray) -> np.ndarray:
+        """The probability of each of KINDS for rows of `FrameInputs.values`. 0 for a kind the
+        training had no example of."""
+        p = np.zeros((len(values), len(KINDS)))
+        if len(values):
+            used = [INPUT_NAMES.index(name) for name in self.inputs]
+            p[:, np.asarray(self.kinds.classes_, dtype=int)] = self.kinds.predict_proba(
+                values[:, used]
+            )
+        return p
 
     def _hitters(self, players: np.ndarray) -> list[tuple[float, float, float, float] | None]:
         """The probability of each player at each of (N, 4, len(HITTER_NAMES)) inputs."""
