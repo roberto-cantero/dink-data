@@ -36,7 +36,13 @@ from dinkdata.eval.match import MAX_SERVE_GAP_S, match_starts
 from dinkdata.eval.report import number
 from dinkdata.events.candidate import MIN_P, Candidate
 from dinkdata.events.inputs import GROUPS
-from dinkdata.events.train import SilverGame, SpotterConfig, SpotterTrainError, fit, read_games
+from dinkdata.events.train import (
+    SilverGame,
+    SpotterConfig,
+    fit,
+    read_games,
+    without_each_camera,
+)
 from dinkdata.events.wrists import PLAYER_IDS
 
 STEPS: tuple[str, ...] = tuple(GROUPS)
@@ -90,15 +96,11 @@ def compare(
 ) -> list[Row]:
     """A row for each step and camera left out. The groups in `config` aren't used."""
     games = read_games(folder, config.run, players=True, log=log)
-    cameras = sorted({game.camera_id for game in games})
-    if len(cameras) < 2:
-        raise SpotterTrainError("leaving a camera out needs games from at least 2 cameras")
+    splits = without_each_camera(games)
     rows = []
     for n, step in enumerate(STEPS, 1):
         whole = Score()
-        for camera in cameras:
-            left_out = [game for game in games if game.camera_id == camera]
-            others = [game for game in games if game.camera_id != camera]
+        for camera, left_out, others in splits:
             spotter = fit(others, config.model_copy(update={"inputs": list(GROUPS)[:n]}))
             found = [spotter.judge(g.ball, g.inputs, g.spans) for g in left_out]
             score = Score()

@@ -1100,6 +1100,35 @@ def events_compare(
     typer.echo(table(rows))
 
 
+@events_app.command("hits")
+def events_hits(
+    run: Annotated[
+        str,
+        typer.Option(help="The run with each game's ball and players, in runs/."),
+    ],
+    folder: Annotated[
+        Path, typer.Option(help="The local folder laid out like the R2 bucket.")
+    ] = Path("data/r2"),
+    out: Annotated[
+        Path, typer.Option(help="Where to write the hits. Finished hits are never replaced.")
+    ] = Path("data/silver-hits"),
+    seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
+) -> None:
+    """Write the hits of every frame and the candidates of each silver game (#340).
+
+    Each game is judged by a spotter trained on the games of all other cameras. It needs no GPU. It
+    reads only local files, and stops at a game that isn't in the train split.
+    """
+    from dinkdata.events.left_out import write_left_out_hits
+    from dinkdata.events.train import SpotterConfig
+
+    try:
+        write_left_out_hits(folder, out, SpotterConfig(run=run, seed=seed), log=typer.echo)
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+
+
 highlights_app = typer.Typer(help="Reel player data and the on-request MP4 renderer (DESIGN 6.12).")
 app.add_typer(highlights_app, name="highlights")
 
