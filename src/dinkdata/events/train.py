@@ -163,6 +163,24 @@ def read_games(
     return games
 
 
+def without_each_camera(
+    games: Sequence[SilverGame],
+) -> list[tuple[str, list[SilverGame], list[SilverGame]]]:
+    """Each camera, its games, and the games of all other cameras, which may teach a spotter that
+    judges the first ones."""
+    cameras = sorted({game.camera_id for game in games})
+    if len(cameras) < 2:
+        raise SpotterTrainError("leaving a camera out needs games from at least 2 cameras")
+    return [
+        (
+            camera,
+            [game for game in games if game.camera_id == camera],
+            [game for game in games if game.camera_id != camera],
+        )
+        for camera in cameras
+    ]
+
+
 def fit(games: Sequence[SilverGame], config: SpotterConfig) -> TrainedSpotter:
     """Train on `games`. The same games, settings and seed give the same spotter."""
     names = input_names(config.inputs)

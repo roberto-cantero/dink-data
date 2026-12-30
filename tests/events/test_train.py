@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from dinkdata.contracts.ball import BALL
@@ -10,9 +11,11 @@ from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.common import load
 from dinkdata.contracts.events import Bounce, Hit
 from dinkdata.contracts.game_log import EventLog
+from dinkdata.contracts.tables import column
+from dinkdata.events.inputs import INPUT_NAMES, frame_inputs
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, SpotterTrainError, train
-from dinkdata.events.trained import SpotterModelError, load_spotter
+from dinkdata.events.trained import KINDS, SpotterModelError, load_spotter
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import Wrists
 from tests.events.rallies import Played, write_run
@@ -78,6 +81,32 @@ def test_only_a_ball_that_was_seen_or_that_two_curves_meet_at_gets_a_place(model
     )
     assert serve.xy is None
     assert returned.xy is not None
+
+
+def test_the_hits_of_a_whole_recording_are_the_ones_the_candidates_get(model):
+    """No rally is needed to judge every frame, and `judge` gives the frames it keeps the
+    probabilities the trees give them."""
+    played = made_up_rally(UNSEEN[0])
+    view = CourtView(played.cam, (played.cam.image_size.width, played.cam.image_size.height))
+    wrists = Wrists(played.players)
+    spotter = load_spotter(model)
+    frames = column(played.ball, "frame")
+
+    hits = spotter.hits(played.ball, view, wrists)
+    found = spotter.spot(played.ball, view, wrists, [(int(frames[0]), int(frames[-1]))])
+
+    np.testing.assert_array_equal(column(hits, "frame"), frames)
+    np.testing.assert_array_equal(column(hits, "t"), column(played.ball, "t"))
+    inputs = frame_inputs(played.ball, view, wrists).values
+    used = [INPUT_NAMES.index(name) for name in spotter.inputs]
+    trees = spotter.kinds.predict_proba(inputs[:, used])
+    classes = np.asarray(spotter.kinds.classes_, dtype=int).tolist()
+    of = {KINDS[k]: trees[:, n] for n, k in enumerate(classes)}
+    np.testing.assert_array_equal(column(hits, "p_hit"), of["hit"])
+    assert len(found) >= len(played.truth.hits)
+    for c in found:
+        row = int(np.searchsorted(frames, c.frame))
+        assert (c.p_hit, c.p_bounce, c.p_net) == tuple(of[k][row] for k in KINDS[1:])
 
 
 def assert_paired(found: list[int], real: list[int]) -> None:

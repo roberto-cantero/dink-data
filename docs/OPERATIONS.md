@@ -283,6 +283,25 @@ left out. The number in brackets is how many labelled marks each score rests on.
 the ball's motion alone. Then each group of inputs joins: `track`, `conf`, `court` and `players`. It
 reads the same files as training, needs games from at least 2 cameras and writes nothing.
 
+To get the hit probability of every frame of the silver games, for the rally model of #340:
+
+```bash
+uv run dink events hits --run <silver_run>
+```
+
+It reads the same files as training and needs games from at least 2 cameras. Each game is judged by
+a spotter trained on the games of all other cameras, over the whole recording. It writes to
+`data/silver-hits/`, or to the folder that `--out` names:
+
+- `<video_id>.parquet` for each game, with `frame`, `t` and `p_hit` for each row of its
+  `ball.parquet`.
+- `hits.json`, with the settings, the run, the commit, the scikit-learn version and, for each game,
+  its label file, the camera left out and the games that taught its spotter. It is written last, so
+  a folder without it isn't finished. Finished hits are never replaced.
+
+Silver covers about 14 rallies in a row from each game and skips some. A likely hit outside them is
+in unknown play, so it isn't a mistake by itself.
+
 Upload a trained model with the command that training prints. `dink run` uses the version in
 `DEFAULT_SPOTTER` (`src/dinkdata/events/__init__.py`), now `v1`, and stops when its model is
 missing. So copy it from R2 once on each machine:

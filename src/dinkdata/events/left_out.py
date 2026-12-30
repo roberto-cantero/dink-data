@@ -1,0 +1,71 @@
+"""The hit probability of every frame of the silver games, for training the rally model of #340:
+`dink events hits`.
+
+A spotter is surer of a game it learned from than of a new one, and the rally model will run on new
+ones. So each game is judged by a spotter trained on the silver games of all other cameras, with
+the settings `dink events train` uses. It judges the whole recording, also far from any labelled
+rally, where the spotter was never tested.
+
+The output is a local training file, like a trained spotter, and `dink run` never reads it. It has
+`{video_id}.parquet` for each game, with the `frame` and `t` of each row of ball.parquet and its
+`p_hit`. `hits.json` says what made them: the settings, the commit, the scikit-learn version and,
+for each game, its label file, the camera left out and the games that taught its spotter.
+"""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+from dinkdata.events.train import (
+    SpotterConfig,
+    SpotterTrainError,
+    fit,
+    read_games,
+    without_each_camera,
+)
+from dinkdata.events.trained import sklearn_version
+from dinkdata.run.commit import git_commit
+
+RECORD_FILE = "hits.json"
+
+
+def write_left_out_hits(
+    folder: Path, out: Path, config: SpotterConfig, *, log: Callable[[str], None] = print
+) -> None:
+    """Write the hits of each game with silver labels in `folder` to `out`."""
+    if (out / RECORD_FILE).exists():
+        raise SpotterTrainError(
+            f"{out / RECORD_FILE} exists, and finished hits are never replaced. Pass another --out"
+        )
+    commit = git_commit()
+    games = read_games(folder, config.run, players="players" in config.inputs, log=log)
+    splits = without_each_camera(games)
+    out.mkdir(parents=True, exist_ok=True)
+    judged = []
+    for camera, left_out, others in splits:
+        spotter = fit(others, config)
+        for game in left_out:
+            video_id = game.record["video_id"]
+            hits = spotter.judge_hits(game.ball, game.inputs)
+            pq.write_table(hits, out / f"{video_id}.parquet")
+            judged.append(
+                game.record
+                | {
+                    "camera_left_out": camera,
+                    "trained_on": [other.record["video_id"] for other in others],
+                }
+            )
+            log(f"{video_id}: {len(hits)} frames, by a spotter that never saw {camera}")
+    record = {
+        "config": config.model_dump(),
+        "games": sorted(judged, key=lambda g: g["video_id"]),
+        "commit": commit,
+        "scikit_learn": sklearn_version(),
+    }
+    # Last and in one step, because the hits count as finished once they have a record.
+    part = out / f"{RECORD_FILE}.part"
+    part.write_text(json.dumps(record, indent=2) + "\n")
+    part.replace(out / RECORD_FILE)
+    log(f"wrote {out}")
