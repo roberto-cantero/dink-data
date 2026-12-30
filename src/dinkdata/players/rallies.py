@@ -113,7 +113,9 @@ class ServeCall(SeenServe):
         return self.conf >= KNOWN_SERVER_CONF
 
 
-def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall]:
+def serve_calls(
+    table: pa.Table, ball: BallSeen | None = None, flights: Sequence[Flight] = ()
+) -> list[ServeCall]:
     """Every serve in players.parquet, with the server and receiver its tracks name.
 
     `team_conf` is the formation's confidence times the share of formation frames whose server
@@ -124,7 +126,9 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
     of a game are then named together from their colours (`dinkdata.players.server_names`). A serve
     whose serving team has no id is left out. A receiver who is never in view, or who is on the
     server's team, is unknown. Each serve's time comes from `serve_time`, with `ball` when there
-    is a ball track. A server who is never in view keeps the formation's time."""
+    is a ball track. A server who is never in view keeps the formation's time. `flights`
+    (`flights.find_flights`) tell the serve from a ball bounced before it. Without them, the last
+    flight that leaves the server is the serve."""
     frame = table.column("frame").to_numpy()
     t = table.column("t").to_numpy()
     ids = table.column("player_id").to_pylist()
@@ -192,6 +196,7 @@ def serve_calls(table: pa.Table, ball: BallSeen | None = None) -> list[ServeCall
             end_t=previous_end_t,
             formation=(serve.frame, serve.t),
             not_before=not_before,
+            trips=[f.start_t for f in flights if f.half == serve.half],
         )
         calls.append(
             ServeCall(

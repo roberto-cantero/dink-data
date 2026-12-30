@@ -1,8 +1,9 @@
 """Trips of the ball from behind a baseline over the net (DESIGN 6.6 step 7, #263). Owner: Marti.
 
 A serve starts such a trip, and so does any other ball sent over the net from the back of the
-court, in play or between rallies. `ball_serves` finds missed serves among them, and `build_games`
-reads a missed serve from several of them in one gap.
+court, in play or between rallies. `serve_time` uses them to tell the serve from a bounced ball,
+`ball_serves` finds missed serves among them, and `build_games` reads a missed serve from several of
+them in one gap.
 
 A ball in the air has no court position (docs/COURT.md), so nothing here gives it one. A sighting
 only fixes a sight line: the line from the camera through that pixel. The tests compare that line

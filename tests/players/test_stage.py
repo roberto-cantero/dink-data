@@ -235,6 +235,7 @@ def test_serves_from_the_ball_join_the_game_and_the_log_counts_them(
     from dinkdata.contracts.ball import BALL, BallRow
     from dinkdata.players import stage
     from dinkdata.players.flights import Flight
+    from dinkdata.players.rallies import serve_calls
 
     out = tmp_path / "run"
     run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
@@ -251,12 +252,20 @@ def test_serves_from_the_ball_join_the_game_and_the_log_counts_them(
         t, frame = float(ball.clock_t[48]), int(ball.clock_frame[48])
         return [first, replace(first, t=t, frame=frame, formation_start_t=t - 0.1)]
 
+    timed_with = []
+
+    def calls(table, ball, flights):
+        timed_with.append(flights)
+        return serve_calls(table, ball, flights)
+
     monkeypatch.setattr(stage, "find_flights", lambda ball, camera: [flight])
+    monkeypatch.setattr(stage, "serve_calls", calls)
     monkeypatch.setattr(stage, "add_ball_serves", add)
     lines: list[str] = []
     log = run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=lines.append)
     assert [len(g.rallies) for g in log.games] == [2]
     assert [(f, n) for f, n, _ in given] == [([flight], len(rows))]
+    assert timed_with == [[flight]]
     assert any("1 more from the ball" in line for line in lines)
 
 
