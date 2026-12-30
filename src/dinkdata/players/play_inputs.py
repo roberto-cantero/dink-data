@@ -15,7 +15,8 @@ It never reads the serve line-up, the camera setup or a name.
 
 What can't be known is NaN, which the trees read as "missing". That is so for the places of a half
 where nobody is seen, the movement of a ball that isn't, and every hit input without hits. A
-missing player is common, because low cameras cut off the near side, so the count still says 0.
+missing player is common, because low cameras cut off the near side, so the count still says 0. That
+includes a sampled frame that shows nobody at all.
 
 Times are the frame timestamps. A window is cut by time and holds whatever frames the recording has
 there, so dropped frames don't look like a lost ball. Movement in the picture is in picture heights
@@ -30,6 +31,8 @@ import pyarrow as pa
 
 from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.court.zones import Half
+from dinkdata.players.extract import STEP_S as SAMPLE_S
+from dinkdata.players.extract import sample_frames
 from dinkdata.players.flights import FLIGHT_S, find_flights, net_sides
 from dinkdata.players.formation import from_net
 from dinkdata.players.serve_check import halves
@@ -110,7 +113,7 @@ def play_inputs(
         *_ball(ball, camera.image_size.height, spans),
         *_counts(trips, spans),
         *_counts(_side_changes(ball, camera), spans),
-        *_players(table, spans),
+        *_players(table, ball.clock_t, spans),
         *_hits(hits, spans),
         *_nearest(trips, moments, reach),
     ]
@@ -184,14 +187,31 @@ def _side_changes(ball: BallSeen, camera: CameraCalibration) -> np.ndarray:
     return t[1:][(side[1:] != side[:-1]) & (np.diff(t) <= FLIGHT_S)]
 
 
-def _players(table: pa.Table, spans: Sequence[_Span]) -> list[np.ndarray]:
+def _players(table: pa.Table, clock_t: np.ndarray, spans: Sequence[_Span]) -> list[np.ndarray]:
     times, seen = _by_frame(table)
+    empty = _empty_frames(times, clock_t)
+    nobody = np.full((len(empty), seen.shape[1]), np.nan)
+    nobody[:, [4 * k for k in range(len(_HALVES))]] = 0
+    order = np.argsort(np.concatenate([times, empty]), kind="stable")
+    times = np.concatenate([times, empty])[order]
+    seen = np.concatenate([seen, nobody])[order]
     return [_mean(times, seen[:, k], span) for k in range(seen.shape[1]) for span in spans]
 
 
+def _empty_frames(seen_t: np.ndarray, clock_t: np.ndarray) -> np.ndarray:
+    """The times of the sampled frames that show nobody. players.parquet has no row for them, so
+    they are the frames the players stage samples with no seen frame within half a step."""
+    sampled = clock_t[sample_frames(clock_t, clock_t[0], clock_t[-1] + 1.0)]
+    padded = np.concatenate([[-np.inf], seen_t, [np.inf]])
+    after = np.searchsorted(padded, sampled)
+    away = np.minimum(sampled - padded[after - 1], padded[after] - sampled)
+    return sampled[away > SAMPLE_S / 2]
+
+
 def _by_frame(table: pa.Table) -> tuple[np.ndarray, np.ndarray]:
-    """Each sampled frame's t, and for the near and then the far half: the number of players seen,
-    the front and the back one's distance from the net and their mean speed."""
+    """The t of each sampled frame that shows somebody, and for the near and then the far half: the
+    number of players seen, the front and the back one's distance from the net and their mean
+    speed."""
     frame, t = table.column("frame").to_numpy(), table.column("t").to_numpy()
     feet = table.column("foot_court").to_pylist()
     speed = _speeds(t, table.column("track_id").to_numpy(), feet)
