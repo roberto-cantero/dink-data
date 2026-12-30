@@ -1,11 +1,15 @@
 """The rally model on silver, with each camera left out in turn (#340). Every game is made up."""
 
+import json
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
+from dinkdata.contracts.candidates import CANDIDATES, CandidateRow
 from dinkdata.contracts.game_log import Rally
 from dinkdata.players.flights import find_flights
 from dinkdata.players.play_examples import Stretch
@@ -258,3 +262,62 @@ def test_the_flights_and_the_serves_are_the_rallies_stages_own(bucket):
     assert list(game.flights) == find_flights(game.ball, game.camera)
     found = serve_calls(four_player_game(0).players, game.ball, game.flights)
     assert [c.t for r in game.runs for c in r.calls] == [c.t for c in found]
+
+
+CLIPS = {video_id(0): [], video_id(1): []}
+
+
+def write_hits(folder: Path, n: int, *, taught: int, run: str = RUN_ID) -> None:
+    """The files a spotter that learned from game `taught` leaves for game `n`."""
+    to = folder / video_id(n)
+    to.mkdir(parents=True)
+    ball = four_player_game(n).ball.select(["frame", "t"])
+    pq.write_table(
+        ball.append_column("p_hit", pa.array(np.full(len(ball), 0.2))), to / "hits.parquet"
+    )
+    row = CandidateRow(
+        frame=30, t=ball["t"][30].as_py(), conf=0.9, p_hit=0.9, p_bounce=0, p_net=0,
+        hitter=(0.97, 0.01, 0.01, 0.01),
+    )  # fmt: skip
+    CANDIDATES.write(CANDIDATES.table([row]), to / "candidates.parquet")
+    learned = [{"video_id": video_id(taught), "camera": f"c_{taught:016x} v1"}]
+    record = {"config": {"run": run}, "games": learned}
+    (to / "training.json").write_text(json.dumps(record))
+
+
+def test_each_game_gets_the_hits_of_a_spotter_that_never_saw_it(bucket, tmp_path):
+    for n in range(2):
+        write_hits(tmp_path / "hits", n, taught=1 - n)
+    games = read_games(bucket.folder, RUN_ID, CLIPS, tmp_path / "hits", log=lambda _: None)
+    for game in games:
+        assert game.hits is not None
+        assert game.hits.p == pytest.approx(0.2)
+        assert game.hits.hit_half == ("near",)
+
+
+@pytest.mark.parametrize("wrong", [{"taught": 0}, {"taught": 1, "run": "another-run"}])
+def test_hits_of_a_spotter_that_saw_the_game_or_another_run_are_refused(bucket, tmp_path, wrong):
+    write_hits(tmp_path / "hits", 0, **wrong)
+    write_hits(tmp_path / "hits", 1, taught=0)
+    with pytest.raises(PlayTrainError, match="spotter"):
+        read_games(bucket.folder, RUN_ID, CLIPS, tmp_path / "hits", log=lambda _: None)
+
+
+def test_hits_of_a_spotter_that_saw_the_camera_are_refused(bucket, tmp_path):
+    write_hits(tmp_path / "hits", 0, taught=1)
+    write_hits(tmp_path / "hits", 1, taught=0)
+    path = tmp_path / "hits" / video_id(0) / "training.json"
+    record = json.loads(path.read_text())
+    record["games"][0]["camera"] = f"c_{0:016x} v2"
+    path.write_text(json.dumps(record))
+    with pytest.raises(PlayTrainError, match="camera"):
+        read_games(bucket.folder, RUN_ID, CLIPS, tmp_path / "hits", log=lambda _: None)
+
+
+def test_a_game_whose_hits_are_not_finished_stops_the_reading(bucket, tmp_path):
+    """training.json is written last."""
+    for n in range(2):
+        write_hits(tmp_path / "hits", n, taught=1 - n)
+    (tmp_path / "hits" / video_id(1) / "training.json").unlink()
+    with pytest.raises(PlayTrainError, match="not finished"):
+        read_games(bucket.folder, RUN_ID, CLIPS, tmp_path / "hits", log=lambda _: None)

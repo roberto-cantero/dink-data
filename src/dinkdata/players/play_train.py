@@ -16,6 +16,7 @@ The hits come from the event spotter. Without them a game can be judged, to try 
 settings can be picked.
 """
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from itertools import combinations
@@ -23,9 +24,11 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.parquet as pq
 
 from dinkdata.contracts.ball import BALL
 from dinkdata.contracts.camera import CameraCalibration
+from dinkdata.contracts.candidates import CANDIDATES
 from dinkdata.contracts.catalog import SETUPS
 from dinkdata.contracts.common import CameraSetup, load
 from dinkdata.contracts.game_log import EventLog, Rally
@@ -38,6 +41,7 @@ from dinkdata.players.ball_serves import PeopleByFrame, add_ball_serves
 from dinkdata.players.flights import Flight, find_flights
 from dinkdata.players.game_mode import Run, game_calls, label_runs
 from dinkdata.players.play_examples import UNKNOWN, Span, Stretch
+from dinkdata.players.play_hits import hits_seen
 from dinkdata.players.play_inputs import HitsSeen, PlayInputs, play_inputs
 from dinkdata.players.play_model import PlayConfig, PlayModel, fit_trees
 from dinkdata.players.play_rallies import play_serves
@@ -51,6 +55,9 @@ from dinkdata.players.rallies import (
 from dinkdata.players.serve_time import BallSeen, ball_seen
 from dinkdata.players.stage import BALL_FILE, PLAYERS_FILE
 from dinkdata.video.reader import TOLERANCE
+
+HITS_FILE = "hits.parquet"
+"""The name `dink events hits` gives the hit probability of every frame."""
 
 
 class PlayTrainError(ValueError):
@@ -108,20 +115,19 @@ def read_games(
     folder: Path,
     run_id: str,
     clips: Mapping[str, Sequence[Span]],
-    hits: Mapping[str, HitsSeen] | None = None,
+    hits: Path | None = None,
     *,
     log: Callable[[str], None] = print,
 ) -> list[PlayGame]:
     """Every silver game in `folder`, which is laid out like the bucket. `clips` gives the times of
-    each video's hand-clicked ball clips, empty for a video without any, and `hits` what a spotter
-    that never saw the game says about it."""
+    each video's hand-clicked ball clips, empty for a video without any. `hits` is the folder that
+    `dink events hits` wrote from the same run, with a folder for each video."""
     from dinkdata.events.train import silver_files
 
     files = silver_files(folder)
-    for given, what in ((clips, "clips"), (hits, "hits")):
-        missing = [] if given is None else [f.video_id for f in files if f.video_id not in given]
-        if missing:
-            raise PlayTrainError(f"no {what} given for {', '.join(missing)}")
+    missing = [f.video_id for f in files if f.video_id not in clips]
+    if missing:
+        raise PlayTrainError(f"no clips given for {', '.join(missing)}")
     games = []
     for file in files:
         silver = load(EventLog, folder / file.path)
@@ -132,16 +138,38 @@ def read_games(
             raise PlayTrainError(f"the camera of {file.video_id} has no calibration in {folder}")
         run = folder / "runs" / run_id / file.video_id
         ball = ball_seen(BALL.read(run / BALL_FILE))
+        table = read_players(run / PLAYERS_FILE)
+        said = None
+        if hits is not None:
+            said = _read_hits(hits / file.video_id, run_id, camera.camera_id, ball, table)
         stretch = Stretch.of([g.rallies for g in silver.games], clips[file.video_id])
         _check_times(file.path, stretch.rallies, ball)
         games.append(
             PlayGame.of(
-                camera.camera_id, camera.setup, camera, ball, read_players(run / PLAYERS_FILE),
-                None, stretch, hits[file.video_id] if hits is not None else None,
+                camera.camera_id, camera.setup, camera, ball, table, None, stretch, said
             )
         )  # fmt: skip
         log(f"{file.video_id}: {len(stretch.rallies)} rallies, {len(stretch.quiet)} known gaps")
     return games
+
+
+def _read_hits(
+    folder: Path, run_id: str, camera_id: str, ball: BallSeen, table: pa.Table
+) -> HitsSeen:
+    """A game's hits. The spotter that found them must have learned from the same run, and never
+    from this game's camera, or it is surer here than on a new game."""
+    from dinkdata.events.stage import CANDIDATES_FILE
+    from dinkdata.events.trained import RECORD_FILE
+
+    if not (folder / RECORD_FILE).exists():
+        raise PlayTrainError(f"the hits in {folder} are not finished. Run `dink events hits`")
+    record = json.loads((folder / RECORD_FILE).read_text())
+    if record["config"]["run"] != run_id:
+        raise PlayTrainError(f"the spotter of {folder} learned from another run than {run_id}")
+    if any(game["camera"].split()[0] == camera_id for game in record["games"]):
+        raise PlayTrainError(f"the spotter of {folder} learned from the camera it judges")
+    every_frame = pq.read_table(folder / HITS_FILE)
+    return hits_seen(every_frame, CANDIDATES.read(folder / CANDIDATES_FILE), ball, table)
 
 
 def _check_times(path: str, rallies: Sequence[Rally], ball: BallSeen) -> None:
