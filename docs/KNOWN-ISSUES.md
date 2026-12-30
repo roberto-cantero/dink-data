@@ -26,12 +26,13 @@ The prototype's problems are summarised in ADR 0001.
 | K16 | Events | The decoder leaves many end reasons null. The rule spotter, which read a bounce just in front of a player as a hit, is deleted (#284) | High | Open |
 | K17 | Data | The nightly backup fails on unchanged files that `put_if` saved, and prints their paths in the public log | Medium | Fixed (#243) |
 | K18 | Eval | Gold serve times that aren't corrected yet (K20) are often about 0.5 s late, so a serve timed right can miss the 0.5 s window of the rally rows | Medium | Open |
-| K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Open |
+| K19 | Studio | A gold rally saved with its winner deleted can reopen as reviewed without a winner | Low | Fixed (#332) |
 | K20 | Studio | Rally labels are late by the time of the video's first picture, up to 1.03 s, because the page saved the browser's clock | High | Studio and most labels fixed, 5 held-out dev cameras open |
 | K21 | Events | The trained spotter can find a hit just before the serve, because no label covers those frames | Medium | Fixed (#291) |
 | K22 | Stats | Serve in % and return in % leave out a shot that hit a wall first, and can count one that landed on the hitter's own side as in | Low | Wall shots fixed (#278), own side open |
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Open (#300) |
 | K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
+| K25 | Studio | A gold rally saved unfinished can reopen as reviewed after its rally gold is corrected, with the old winner, start or end | Medium | Open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -110,8 +111,8 @@ The prototype's problems are summarised in ADR 0001.
   the serve (10th to 90th percentile), so no `SERVE_LEAD_S` puts most serves within 0.5 s. That
   needs a signal at the hit itself, such as the ball or the server's pose. The dev numbers are
   no longer an unbiased report, so the test split is the held-out check.
-- Serve times from the ball (#188): `serve_time.py` times each serve at the first ball flight
-  that leaves the server's box during the formation, and keeps the formation's time when no
+- Serve times from the ball (#188): `serve_time.py` timed each serve at the first ball flight
+  that leaves the server's box during the formation, and kept the formation's time when no
   flight does. Tuned on the same 14 cameras and checked on the same 5. On the 23 dev videos the
   share of gold serves with a detected serve within 0.5 s went from 29% to 39%: 23% to 30% on
   low down-the-line cameras, 29% to 42% on high ones and 42% to 48% on diagonal ones. Within
@@ -211,6 +212,26 @@ The prototype's problems are summarised in ADR 0001.
   With each camera left out in turn, serves found within 0.5 s went from 388 to 467 of 775 (50.1% to
   60.3%): 47.2% to 55.1% on low cameras, 46.5% to 60.9% on high ones and 66.4% to 74.4% on diagonal
   ones. Within 3 s it stayed at 87%. `SERVE_LEAD_S` kept 2.25 s on all 17 picks.
+- The right flight (#328): serves were timed at the first ball flight that leaves the server's box,
+  often a bounce before the serve or a ball sent back between rallies. Now the serve is the last
+  flight over the net, and of such flights less than 4 s apart the first one is the serve
+  (`serve_time.SAME_RALLY_S`). On the 17 tuning cameras, with #331 and the Viterbi decoder (#325),
+  missed rallies (no found serve within 3 s of the gold one) went from 100 to 84 of 775: 64 to 56 of
+  379 on low cameras, 26 to 21 of 271 on high ones and 10 to 7 of 125 on diagonal ones. False
+  rallies (no gold serve within 3 s) went from 144 to 126, serves within 0.5 s from 513 to 536, and
+  settled winners from 390 to 403 of 548. Whole-rally clips went from 93.5% to 93.8%. None of these
+  got worse on any camera setup. End reasons barely moved. On the 3 games with full event labels the
+  run gave 44 of 101 before and 45 of 102 after, and 33 and 34 of those were right. Before the
+  events stage moves the starts, the new times put 493 serves within 0.5 s, and 492 with each camera
+  left out in turn. The rule was made after a look at the same games, so a new game may gain less.
+  On the 10 silver games, which didn't tune it, 1 of the 15 missed rallies is found and 1 of the 27
+  extra ones is gone.
+- What #328 leaves: of the 363 right serves timed by the ball, 25 have a second flight. 14 kept their
+  time, 8 moved closer to the serve and 3 further from it. Of the 3, one stays within 0.5 s, one moved
+  onto the next real serve, and one is now timed at the server's next shot, 4.7 s late, because that
+  shot came more than 4 s after the serve. Three cases stay wrong. When the serve's own
+  trip over the net isn't seen, a later shot of the server can time it. When none is seen over the
+  net, a bounce or a toss can. And a ball sent back less than 4 s before the serve is taken for it.
 - Not used (#265): dropping false serves by a second sign. On the 17 tuning cameras with corrected
   labels, after #263, #264 and #304, 143 of the 818 serves in gold games are false, 120 from
   formations and 23 from the ball. Removing all of them would take settled winners from 391 to 404 of
@@ -622,7 +643,12 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   and the missing winner counts as settled, so the rally shows as reviewed and the next save
   writes that. The page does warn that the winner differs from rally gold. Found in the review of
   #275, which leaves gold as it was.
-- Fix: none yet. Count a missing winner as settled only when the file says the rally is reviewed.
+- Silver had the same problem with the start and end. Set a rally's end reason, accept neither its
+  start nor its end, and save. A newer draft that moves both made them count as settled.
+- Fix: fixed in #332 for #290. A missing winner counts as settled only when the file says the rally
+  is reviewed. In silver, a start or end that any of Claude's drafts has doesn't count as the
+  labeller's change. If the labeller moves a start or end to the exact frame of another draft and
+  saves before the rally is reviewed, they have to accept it again.
 
 ## K20 · The studio's rally labels are late by the time of the first picture
 
@@ -728,6 +754,20 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   #282, because training matched names by who serves. Training now matches the hitter of each hit
   by the wrist nearest the ball (#283), so it no longer reads the servers.
 - Fix: none yet. The wrist nearest the ball at the serve named all 5 right.
+
+## K25 · A corrected rally gold can make an unfinished gold rally reopen as reviewed
+
+- Where: `merge` and `_from_saved` in `src/dinkdata/studio/events.py`
+- What: events mode compares a saved gold rally only with the latest rally gold. So a start, end or
+  winner the labeller never settled counts as settled once a newer rally gold changes it. Settle a
+  rally's start and end, set its end reason, leave its winner and save. The file rightly says the
+  rally isn't reviewed. Correct the winner in rally mode and reopen. The rally shows as reviewed,
+  and the next save writes that with the old winner. The page warns that the winner differs from
+  rally gold. It gives no warning when the newer rally gold moved only the start or end.
+- What else: a reviewed replay that rally gold later stops calling a replay reopens as reviewed with
+  no winner. Both were reproduced on made-up data in the review of #332.
+- Fix: none yet. The studio could compare with every version of the rally gold, as it does with
+  every silver draft since #332.
 
 ## Entry format
 

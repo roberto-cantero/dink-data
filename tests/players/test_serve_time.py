@@ -9,11 +9,12 @@ from dinkdata.players.serve_time import (
     FLIGHT_GAP_S,
     HIT_LEAD_S,
     NEAR_BOXES,
+    SAME_RALLY_S,
     SEARCH_BEFORE_S,
     BallSeen,
     ServerView,
     ServeTime,
-    ball_hit,
+    ball_hits,
     ball_seen,
     serve_time,
 )
@@ -66,49 +67,92 @@ def flight(start: float, first_y: float = 150.0, n: int = 6) -> list[tuple[float
 
 def test_the_hit_is_the_last_ball_in_the_servers_hand_before_it_flies_away():
     ball = seen([(1.0, *IN_HAND), (1.1, *IN_HAND), *flight(1.2, first_y=AWAY_Y)])
-    assert ball_hit(views(), ball, 0.0, 4.0) == (11, 1.1)
+    assert ball_hits(views(), ball, 0.0, 4.0) == [(11, 1.1)]
 
 
 def test_a_flight_first_seen_just_off_the_paddle_is_timed_there():
     """The tracker often misses the ball next to a player, so the flight's first row is the hit."""
     ball = seen(flight(2.0))
-    assert ball_hit(views(), ball, 0.0, 4.0) == (20, 2.0)
+    assert ball_hits(views(), ball, 0.0, 4.0) == [(20, 2.0)]
 
 
 def test_a_ball_bounced_in_the_servers_hand_is_not_a_serve():
     ball = seen(
         [(round(t, 3), 120.0, 250.0 + 40 * (k % 2)) for k, t in enumerate(np.arange(1, 3, 0.1))]
     )
-    assert ball_hit(views(), ball, 0.0, 4.0) is None
+    assert ball_hits(views(), ball, 0.0, 4.0) == []
 
 
 def test_a_ball_far_from_the_server_is_not_their_serve():
     far = 140.0 + 100.0 * (NEAR_BOXES + 1)
     ball = seen([(round(1.0 + k * 0.1, 3), far, 100.0 - k * STEP) for k in range(6)])
-    assert ball_hit(views(), ball, 0.0, 4.0) is None
+    assert ball_hits(views(), ball, 0.0, 4.0) == []
 
 
 def test_a_flight_broken_by_a_long_gap_doesnt_leave_the_server():
     ball = seen([(1.0, *IN_HAND), *flight(round(1.0 + FLIGHT_GAP_S + 0.2, 3), first_y=AWAY_Y)])
-    assert ball_hit(views(), ball, 0.0, 4.0) is None
+    assert ball_hits(views(), ball, 0.0, 4.0) == []
 
 
 def test_a_ball_before_the_formation_starts_is_the_last_rally():
     ball = seen([*flight(0.5), *flight(2.5)])
-    assert ball_hit(views(), ball, 1.0, 4.0) == (25, 2.5)
+    assert ball_hits(views(), ball, 1.0, 4.0) == [(25, 2.5)]
 
 
 def test_a_flight_that_leaves_after_the_formation_ends_still_counts_if_it_starts_inside():
     ball = seen(flight(3.9))
-    assert ball_hit(views(), ball, 0.0, 4.0) == (39, 3.9)
-    assert ball_hit(views(), seen(flight(4.2)), 0.0, 4.0) is None
+    assert ball_hits(views(), ball, 0.0, 4.0) == [(39, 3.9)]
+    assert ball_hits(views(), seen(flight(4.2)), 0.0, 4.0) == []
 
 
 def test_a_ball_held_until_after_the_formation_ends_is_not_timed_after_it():
     """The serve time stays inside its formation, so it can't pass the next serve's."""
     held = [(round(t, 3), *IN_HAND) for t in np.arange(3.8, 4.25, 0.1)]
     ball = seen([*held, *flight(4.3, first_y=AWAY_Y)])
-    assert ball_hit(views(), ball, 0.0, 4.0) is None
+    assert ball_hits(views(), ball, 0.0, 4.0) == []
+
+
+def test_every_flight_that_leaves_the_server_is_a_hit():
+    ball = seen([*flight(1.0), (2.5, *IN_HAND), *flight(2.6)])
+    assert ball_hits(views(), ball, 0.0, 4.0) == [(10, 1.0), (26, 2.6)]
+
+
+def picked(starts: list[float], trips: list[float], end: float = 8.0) -> float:
+    """The flight `serve_time` takes for the serve, of flights that leave the server at `starts`."""
+    ball = seen([p for t in starts for p in flight(t)])
+    when = serve_time(views(end=end), ball, start_t=0.0, end_t=end, formation=(5, 0.5), trips=trips)
+    assert when.source == "ball"
+    return round(when.t + HIT_LEAD_S, 3)
+
+
+def test_a_ball_bounced_before_the_serve_is_not_the_serve():
+    """Only the serve goes over the net."""
+    assert picked([1.0, 4.0], trips=[4.1]) == 4.0
+    assert picked([1.0, 4.0, 6.0], trips=[4.1]) == 4.0
+
+
+def test_a_bounce_just_before_the_serve_doesnt_take_its_trip():
+    """Both flights are close to the start of the one trip, and the nearer one is the serve."""
+    ball = seen([*flight(3.6, n=2), *flight(4.0)])
+    assert ball_hits(views(end=8.0), ball, 0.0, 8.0) == [(36, 3.6), (40, 4.0)]
+    when = serve_time(views(end=8.0), ball, start_t=0.0, end_t=8.0, formation=(5, 0.5), trips=[4.0])
+    assert when.frame == 40 - round(HIT_LEAD_S * 10)
+
+
+def test_a_ball_sent_back_over_the_net_long_before_the_serve_is_not_the_serve():
+    late = round(1.0 + SAME_RALLY_S + 0.5, 3)
+    assert picked([1.0, late], trips=[1.0, late]) == late
+
+
+def test_the_servers_next_shot_in_the_rally_is_not_the_serve():
+    third = round(2.0 + SAME_RALLY_S - 0.5, 3)
+    fifth = round(third + SAME_RALLY_S - 0.5, 3)
+    assert picked([2.0, third], trips=[2.0, third]) == 2.0
+    assert picked([2.0, third, fifth], trips=[2.0, third, fifth], end=9.0) == 2.0
+
+
+def test_the_last_flight_is_the_serve_when_none_is_seen_over_the_net():
+    assert picked([1.0, 4.0], trips=[]) == 4.0
 
 
 def test_the_ball_beats_the_formation():
