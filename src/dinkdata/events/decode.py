@@ -22,6 +22,7 @@ from dinkdata.court.zones import (
     Half,
 )
 from dinkdata.events.candidate import Candidate
+from dinkdata.events.flight import Flights
 from dinkdata.events.view import CourtView
 from dinkdata.events.wrists import PLAYER_IDS
 from dinkdata.stats.compute import other_team
@@ -48,6 +49,9 @@ class Scene:
     """Each team's half from the players' feet. None without players.parquet or a camera."""
     players: bool
     """Whether players.parquet was read, so a hit can name its hitter."""
+    flights: Flights | None = None
+    """The ball's flights, to read an end from a touch with no place on the floor. None leaves
+    those ends empty."""
 
 
 @dataclass
