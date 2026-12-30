@@ -2,6 +2,7 @@
 made up."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -11,10 +12,13 @@ import pytest
 from typer.testing import CliRunner
 
 from dinkdata.cli import app
+from dinkdata.contracts.candidates import CANDIDATES
+from dinkdata.contracts.common import load
+from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.tables import column
 from dinkdata.events.candidate import Candidate
-from dinkdata.events.left_out import RECORD_FILE, summary, write_left_out_hits
-from dinkdata.events.train import SpotterConfig, SpotterTrainError, fit, read_games
+from dinkdata.events.left_out import summary, write_left_out_hits
+from dinkdata.events.train import SpotterConfig, SpotterTrainError, fit, read_games, train
 from tests.events.rallies import SERVE_RETURN_THIRD_NET, play
 from tests.events.silver import RUN_ID, SilverBucket, four_player_game, record, video_id
 
@@ -51,7 +55,7 @@ def out(folder, tmp_path_factory) -> Path:
 def test_every_frame_of_each_recording_has_one_row(folder, out):
     for n in range(len(CAMERAS)):
         ball = pq.read_table(folder / "runs" / RUN_ID / video_id(n) / "ball.parquet")
-        hits = pq.read_table(out / f"{video_id(n)}.parquet")
+        hits = pq.read_table(out / video_id(n) / "hits.parquet")
         assert hits.column_names == ["frame", "t", "p_hit"]
         for name in ("frame", "t"):
             np.testing.assert_array_equal(column(hits, name), column(ball, name))
@@ -65,26 +69,47 @@ def test_no_game_of_the_same_camera_teaches_the_spotter(folder, out):
     for n, others in enumerate(([1], [0, 2], [1])):
         spotter = fit([games[k] for k in others], CONFIG)
         expected = spotter.hit_probabilities_from(games[n].ball, games[n].inputs)
-        assert pq.read_table(out / f"{video_id(n)}.parquet").equals(expected)
+        assert pq.read_table(out / video_id(n) / "hits.parquet").equals(expected)
 
 
-def test_the_record_says_what_made_the_hits(out):
-    made = json.loads((out / RECORD_FILE).read_text())
+def test_the_candidates_cover_the_whole_recording_and_agree_with_the_hits(folder, out):
+    for n in range(len(CAMERAS)):
+        log = load(EventLog, folder / "runs" / RUN_ID / video_id(n) / "events.json")
+        found = CANDIDATES.read(out / video_id(n) / "candidates.parquet")
+        hits = pq.read_table(out / video_id(n) / "hits.parquet")
+        rows = np.searchsorted(column(hits, "frame"), column(found, "frame"))
+        np.testing.assert_array_equal(column(found, "t"), column(hits, "t")[rows])
+        np.testing.assert_allclose(column(found, "p_hit"), column(hits, "p_hit")[rows], atol=1e-6)
+        frames = column(found, "frame")
+        for rally in log.games[0].rallies:
+            assert np.any((frames >= rally.start_frame) & (frames <= rally.end_frame))
+        assert found.column("hitter").null_count < len(found)
 
-    assert made["config"] == CONFIG.model_dump()
-    assert made["commit"]
-    assert made["scikit_learn"]
-    games = made["games"]
-    assert [g["video_id"] for g in games] == [video_id(n) for n in range(3)]
-    assert [g["labels"] for g in games] == [
-        f"labels/silver-events/{video_id(n)}/robby/v1.json" for n in range(3)
-    ]
-    assert [g["camera_left_out"] for g in games] == list(CAMERAS)
-    assert [g["trained_on"] for g in games] == [
-        [video_id(1)],
-        [video_id(0), video_id(2)],
-        [video_id(1)],
-    ]
+
+def test_training_json_is_the_one_a_training_on_the_other_games_writes(folder, out, tmp_path):
+    """The first and the last game share a camera, so only the middle one teaches theirs."""
+    bucket = SilverBucket(tmp_path)
+    game = four_player_game(1)
+    bucket.game(video_id(1), game, camera_id=CAMERAS[1])
+    bucket.silver(game.silver_for(video_id(1)))
+    model = train(tmp_path, "v1", CONFIG, log=quiet)
+    expected = json.loads((model.parent / "training.json").read_text())
+
+    made = [json.loads((out / video_id(n) / "training.json").read_text()) for n in range(3)]
+
+    assert made[0] == made[2] == expected
+    assert [g["video_id"] for g in made[1]["games"]] == [video_id(0), video_id(2)]
+
+
+def test_a_frame_with_nothing_to_go_on_still_gets_a_number(folder):
+    """The trees read an input that can't be known as missing, so no frame is NaN."""
+    games = read_games(folder, RUN_ID, players=True, log=quiet)
+    nothing = np.full_like(games[0].inputs.values, np.nan)
+
+    spotter = fit(games[1:], CONFIG)
+    hits = spotter.hit_probabilities_from(games[0].ball, replace(games[0].inputs, values=nothing))
+
+    assert np.isfinite(column(hits, "p_hit")).all()
 
 
 def test_the_summary_counts_likely_hits_inside_and_outside_the_reviewed_rallies(tmp_path):
@@ -115,10 +140,10 @@ def test_the_summary_counts_likely_hits_inside_and_outside_the_reviewed_rallies(
 
 
 def test_finished_hits_are_never_replaced(folder, out):
-    before = (out / RECORD_FILE).read_bytes()
+    before = (out / video_id(0) / "hits.parquet").read_bytes()
     with pytest.raises(SpotterTrainError, match="never replaced"):
         write_left_out_hits(folder, out, CONFIG.model_copy(update={"seed": 1}), log=quiet)
-    assert (out / RECORD_FILE).read_bytes() == before
+    assert (out / video_id(0) / "hits.parquet").read_bytes() == before
 
 
 @pytest.mark.parametrize("split", ["dev", "test"])
@@ -154,11 +179,9 @@ def test_dink_events_hits_writes_the_files_and_explains_a_refusal(tmp_path):
 
     done = CliRunner().invoke(app, args)
     assert done.exit_code == 0, done.output
-    assert {p.name for p in (tmp_path / "hits").iterdir()} == {
-        RECORD_FILE,
-        f"{video_id(0)}.parquet",
-        f"{video_id(1)}.parquet",
-    }
+    made = {str(p.relative_to(tmp_path / "hits")) for p in (tmp_path / "hits").glob("*/*")}
+    names = ("hits.parquet", "candidates.parquet", "training.json")
+    assert made == {f"{video_id(n)}/{name}" for n in range(2) for name in names}
     again = CliRunner().invoke(app, args)
     assert again.exit_code == 1
     assert "never replaced" in again.output

@@ -1114,7 +1114,7 @@ def events_hits(
     ] = Path("data/silver-hits"),
     seed: Annotated[int, typer.Option(help="Seeds the random choices.")] = 0,
 ) -> None:
-    """Write the hit probability of every frame of each silver game (#340).
+    """Write the hits of every frame and the candidates of each silver game (#340).
 
     Each game is judged by a spotter trained on the games of all other cameras. It needs no GPU. It
     reads only local files, and stops at a game that isn't in the train split.

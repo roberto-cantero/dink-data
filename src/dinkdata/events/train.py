@@ -245,16 +245,7 @@ def train(
         )
     games = read_games(folder, config.run, players="players" in config.inputs, log=log)
     spotter = fit(games, config)
-    kinds = np.concatenate([game.kinds for game in games])
-    record: dict[str, Any] = {
-        "config": config.model_dump(),
-        "games": [game.record for game in games],
-        "frames": {kind: int((kinds == k).sum()) for k, kind in enumerate(KINDS)},
-        "inputs": list(spotter.inputs),
-        "hitter_inputs": list(spotter.hitter_inputs),
-        "commit": git_commit(),
-        "scikit_learn": sklearn_version(),
-    }
+    record = training_record(games, spotter, config, git_commit())
     out.mkdir(parents=True, exist_ok=True)
     (out / RECORD_FILE).write_text(json.dumps(record, indent=2) + "\n")
     # Last and in one step, because a version counts as finished once it has a model.
@@ -262,9 +253,26 @@ def train(
     models = {"kinds": spotter.kinds, "hitter": spotter.hitter}
     part.write_bytes(pickle.dumps(models, protocol=5))
     part.replace(out / MODEL_FILE)
-    log(f"trained on {len(games)} games, {_counts(kinds)}")
+    taught = np.concatenate([game.kinds for game in games])
+    log(f"trained on {len(games)} games, {_counts(taught)}")
     log(f"wrote {out / MODEL_FILE}")
     return out / MODEL_FILE
+
+
+def training_record(
+    games: Sequence[SilverGame], spotter: TrainedSpotter, config: SpotterConfig, commit: str
+) -> dict[str, Any]:
+    """What training.json says of a spotter that `fit` trained on `games`."""
+    kinds = np.concatenate([game.kinds for game in games])
+    return {
+        "config": config.model_dump(),
+        "games": [game.record for game in games],
+        "frames": {kind: int((kinds == k).sum()) for k, kind in enumerate(KINDS)},
+        "inputs": list(spotter.inputs),
+        "hitter_inputs": list(spotter.hitter_inputs),
+        "commit": commit,
+        "scikit_learn": sklearn_version(),
+    }
 
 
 def _read_game(folder: Path, file: LabelFile, run_id: str, *, players: bool) -> SilverGame:
