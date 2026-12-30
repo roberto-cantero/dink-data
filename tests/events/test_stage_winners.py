@@ -183,7 +183,7 @@ def write(folder: Path, recording: Played, *games: list[Seen]) -> Run:
     return Run(write_run(folder / "run", made), recording, Written(found))
 
 
-def winners(rallies: Sequence[Rally]) -> list[tuple[Team | None, str | None, float]]:
+def winners(rallies: Sequence[Rally]) -> list[tuple[object, ...]]:
     return [(r.winner_team, r.winner_source, pytest.approx(r.conf)) for r in rallies]
 
 
