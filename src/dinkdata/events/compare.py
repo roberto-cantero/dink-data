@@ -6,9 +6,8 @@ inputs one at a time, in the order of `GROUPS`, so each step's row is the "befor
 steps before the players name no hitter.
 
 It scores the spotter alone. The rally decoder ends a rally at the first event it gets wrong, which
-would hide what the inputs do. So every candidate that is likely enough for the decoder counts as
-an event, of its likeliest kind and by its likeliest player. Events pair with the labels' as in
-`dink eval`.
+would hide what the inputs do. So every candidate of at least `MIN_P` counts as an event, of its
+likeliest kind and by its likeliest player. Events pair with the labels' as in `dink eval`.
 
 It looks at each labelled rally, the 10 frames before its serve and 2 frames after its end. An event
 found before the serve is a false one (K21). A run's rally can start earlier still, and what the
@@ -35,8 +34,7 @@ from dinkdata.eval.end_reasons import EndReasons, count_end_reasons
 from dinkdata.eval.events import TYPES, match_events
 from dinkdata.eval.match import MAX_SERVE_GAP_S, match_starts
 from dinkdata.eval.report import number
-from dinkdata.events.candidate import Candidate
-from dinkdata.events.decode import MIN_P
+from dinkdata.events.candidate import MIN_P, Candidate
 from dinkdata.events.inputs import GROUPS
 from dinkdata.events.train import SilverGame, SpotterConfig, SpotterTrainError, fit, read_games
 from dinkdata.events.wrists import PLAYER_IDS
@@ -193,8 +191,8 @@ def end_reason_table(games: Sequence[tuple[CameraSetup, EndReasons]]) -> str:
 
 
 def _event(c: Candidate) -> Event | None:
-    """The candidate as an event of its likeliest kind, or None when it is less likely than the
-    greedy decoder asks for."""
+    """The candidate as an event of its likeliest kind, or None when it is less likely than
+    MIN_P."""
     p, kind = max((c.p_hit, "hit"), (c.p_bounce, "bounce"), (c.p_net, "net"))
     if p < MIN_P:
         return None

@@ -2,8 +2,8 @@
 
 The rallies stage often starts a rally a little after the real serve (K6). The decoder then takes
 the return as the serve and gives every shot to the wrong team. So the spotter also judges the
-frames just before each start, and a clear serve there becomes the rally's start. The decoder takes
-the first likely hit as the serve, so that serve is then the rally's first event.
+frames just before each start, and a clear serve there becomes the rally's start. The decoder then
+has that hit to take as the serve.
 
 A start doesn't move when the serving team has a likelier hit just after it, because the rally then
 already holds its serve. The settings were picked on the 10 silver games, with each camera left out
@@ -23,8 +23,7 @@ import numpy as np
 from dinkdata.contracts.common import team_of
 from dinkdata.contracts.game_log import EventLog, Rally
 from dinkdata.contracts.games import Segment
-from dinkdata.events.candidate import MERGE_FRAMES, Candidate
-from dinkdata.events.decode import MIN_P
+from dinkdata.events.candidate import MERGE_FRAMES, MIN_P, Candidate
 from dinkdata.events.trained import Span
 from dinkdata.events.wrists import PLAYER_IDS
 
@@ -37,7 +36,7 @@ class ServeSearch:
     """Seconds before the rally's start. 0 leaves every start alone."""
     min_p: float = MIN_P
     """The least hit probability of a clear serve. It was picked with the greedy decoder,
-    which could skip a serve below its MIN_P after the start had moved to it."""
+    now deleted (#326), which could skip a serve below MIN_P after the start had moved to it."""
 
 
 SEARCH = ServeSearch()

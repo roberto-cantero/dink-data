@@ -3,6 +3,6 @@
 DEFAULT_SPOTTER = "v1"
 """The trained version `dink run` uses unless `--spotter` names another."""
 
-DEFAULT_DECODER = "viterbi"
-"""The rally decoder `dink run` uses unless `--decoder` names the other, `greedy`. It won on dev by
-the rule of #321 (#325)."""
+DECODER = "viterbi"
+"""The rally decoder's name in a run's `rally_decoder.txt`. A run with another name there makes its
+events again."""
