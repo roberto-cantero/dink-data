@@ -5,11 +5,17 @@ receiver only runs to the kitchen after the return. With #160's rules its last f
 to 4.3 s after the hit on dev, so `formation.SERVE_LEAD_S` alone puts few serves within 0.5 s.
 This module looks for a signal at the hit itself, inside the formation.
 
-The ball comes first. The serve is the first ball flight that leaves the server's area during
-the formation: a real detection near the server's box, followed by detections that move away
-from it without a long gap. The hit is the flight's last detection still near the server.
-Distances are measured from the server's box and divided by its height, so they scale with
-how far the server stands from the camera. No threshold is in pixels.
+The ball comes first. A flight leaves the server's area during the formation when a real
+detection near the server's box is followed by detections that move away from it without a long
+gap. The hit is the flight's last detection still near the server. Distances are measured from
+the server's box and divided by its height, so they scale with how far the server stands from the
+camera. No threshold is in pixels.
+
+A formation often shows more than one flight. Players bounce the ball or send it back over the
+net before the serve, and the server hits again later in the rally. So the serve is the last
+flight that goes over the net, which `flights.find_flights` tells. Of flights over the net that
+follow each other within `SAME_RALLY_S`, the first is the serve and the others are later shots of
+its rally (#328). When no flight is seen to go over the net, the last one is the serve.
 
 When no flight leaves the server, the serve keeps the formation's time. A fallback to the
 server's arm, where a wrist moves fastest between two sampled frames, was tried on dev for
@@ -55,6 +61,17 @@ tracker often misses the ball next to a player. Tuned for #304 on the 17 tuning 
 rally labels corrected in December 2026 (K20), over -0.2 to 0.9, by the gold serves found within
 0.5 s: 388 of 775 at 0.3, the value from the late labels, and 469 at 0.7. With one camera left out
 in turn, 16 of 17 picks were 0.7 and one was 0.6."""
+
+TRIP_S = 0.5
+"""A trip over the net (`flights.Flight`) from the server's half belongs to the flight whose hit is
+nearest to its start, when the two are this close. They read the same moment in different ways.
+Tried for #328 from 0.2 to 1.2: 0.2 and 0.3 timed 4 and 2 fewer serves within 0.5 s, and 0.8 and
+1.2 the same number."""
+SAME_RALLY_S = 4.0
+"""Two flights over the net from the server that are closer than this are a serve and a later shot
+of its rally. Tuned for #328 on the 17 tuning cameras, over 0 to 8 s, by the gold serves found
+within 0.5 s: 489 of 775 at 0, 493 at 4 to 6 and 490 at 8, against 469 for the first flight. With
+one camera left out in turn, 16 of 17 picks were 4 and one was 5, and they timed 492."""
 
 Source = Literal["ball", "formation"]
 
@@ -126,7 +143,7 @@ def _box_distance(x: float, y: float, box: Sequence[float]) -> float:
     return float(np.hypot(dx, dy)) / max(y2 - y1, 1e-9)
 
 
-def ball_hit(
+def ball_hits(
     views: Sequence[ServerView],
     ball: BallSeen,
     start_t: float,
@@ -136,16 +153,16 @@ def ball_hit(
     away: float = AWAY_BOXES,
     flight_s: float = FLIGHT_S,
     gap_s: float = FLIGHT_GAP_S,
-) -> tuple[int, float] | None:
-    """The frame and t of the first ball detection near the server, from `start_t` to `end_t`,
-    after which the ball flies away from them. None when no flight leaves the server by
-    `end_t`, so a serve time never passes the end of its formation."""
+) -> list[tuple[int, float]]:
+    """The frame and t of each ball detection near the server, from `start_t` to `end_t`, after
+    which the ball flies away from them, in time order. A flight that leaves after `end_t` doesn't
+    count, so a serve time never passes the end of its formation."""
     if not views:
-        return None
+        return []
     lo = int(np.searchsorted(ball.t, start_t - 1e-9))
     hi = int(np.searchsorted(ball.t, end_t + flight_s + 1e-9))
     if hi <= lo:
-        return None
+        return []
     view_t = np.array([v.t for v in views])
 
     def box_at(t: float) -> Sequence[float]:
@@ -154,10 +171,11 @@ def ball_hit(
 
     t = ball.t[lo:hi]
     dist = np.array([_box_distance(ball.x[k], ball.y[k], box_at(ball.t[k])) for k in range(lo, hi)])
+    hits: list[tuple[int, float]] = []
     for i in range(len(t)):
         if t[i] > end_t + 1e-9:
             break
-        if dist[i] > near:
+        if dist[i] > near or (hits and t[i] <= hits[-1][1]):
             continue
         last_near = i
         for j in range(i + 1, len(t)):
@@ -166,11 +184,24 @@ def ball_hit(
             if dist[j] <= near:
                 last_near = j
             elif dist[j] >= dist[last_near] + away:
-                if t[last_near] > end_t + 1e-9:
-                    return None
-                k = lo + last_near
-                return int(ball.frame[k]), float(ball.t[k])
-    return None
+                if t[last_near] <= end_t + 1e-9:
+                    k = lo + last_near
+                    hits.append((int(ball.frame[k]), float(ball.t[k])))
+                break
+    return hits
+
+
+def _serve_hit(hits: Sequence[tuple[int, float]], trips: Sequence[float]) -> tuple[int, float]:
+    """Which of the flights that leave the server is the serve. `trips` are the times at which the
+    ball leaves the server's half on its way over the net."""
+    started = [(t, min(hits, key=lambda hit: abs(hit[1] - t))) for t in trips]
+    over = sorted({hit for t, hit in started if abs(hit[1] - t) <= TRIP_S + 1e-9})
+    if not over:
+        return hits[-1]
+    k = len(over) - 1
+    while k and over[k][1] - over[k - 1][1] < SAME_RALLY_S - 1e-9:
+        k -= 1
+    return over[k]
 
 
 def serve_time(
@@ -181,17 +212,20 @@ def serve_time(
     end_t: float,
     formation: tuple[int, float],
     not_before: float = -np.inf,
+    trips: Sequence[float] = (),
 ) -> ServeTime:
     """When the serve whose formation runs from `start_t` to `end_t` was hit: from the ball,
     else `formation`, the frame and t the formation gives.
 
     The ball is looked for from `SEARCH_BEFORE_S` before the formation, but never at or before
-    `not_before`, the end of the previous formation, so two serves can't share a flight. The
-    hit is put `HIT_LEAD_S` before the flight's last detection near the server."""
+    `not_before`, the end of the previous formation, so two serves can't share a flight. `trips`
+    tells which of several flights is the serve (`_serve_hit`). The hit is put `HIT_LEAD_S` before
+    the flight's last detection near the server."""
     if ball is not None:
         search_t = max(start_t - SEARCH_BEFORE_S, not_before + 1e-6)
-        hit = ball_hit(views, ball, search_t, end_t)
-        if hit is not None:
+        hits = ball_hits(views, ball, search_t, end_t)
+        if hits:
+            hit = _serve_hit(hits, trips)
             frame, t = ball.frame_at(hit[1] - HIT_LEAD_S)
             if t < search_t:
                 frame, t = hit

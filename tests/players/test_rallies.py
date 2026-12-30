@@ -6,6 +6,7 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
+from dinkdata.court.zones import Half
 from dinkdata.players.flights import Flight
 from dinkdata.players.game_mode import label_runs
 from dinkdata.players.rallies import (
@@ -276,6 +277,26 @@ def test_a_ball_track_times_the_serve_at_the_hit():
     assert (serve.frame, serve.timed_by) == (15 - lead, "ball")
     assert serve.t == pytest.approx(clock[15 - lead])
     assert serve.formation_start_t == without.formation_start_t
+
+
+def test_only_a_flight_over_the_net_from_the_servers_half_times_the_serve():
+    table = players(
+        [(4.0, NEAR_RIGHT, ["p1", "p2", "p3", "p4"]), (6.0, RALLY, ["p1", "p2", "p3", "p4"])]
+    )
+    early, late = ball_leaving_at(1.0), ball_leaving_at(3.0)
+    both = {
+        k: np.concatenate([getattr(early, k), getattr(late, k)]) for k in ("frame", "t", "x", "y")
+    }
+    ball = replace(early, **both)
+    lead = round(HIT_LEAD_S * 10)
+
+    def frame(half: Half) -> int:
+        trip = Flight(start_t=1.0, cross_t=1.5, half=half, x=15.0)
+        (serve,) = serve_calls(table, ball, [trip])
+        return serve.frame
+
+    assert frame("near") == 10 - lead
+    assert frame("far") == 30 - lead
 
 
 def test_serve_calls_keep_each_formation_frames_rows():
