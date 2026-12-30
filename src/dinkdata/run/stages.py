@@ -232,6 +232,7 @@ def _report(ctx: RunContext) -> None:
 def _highlights(ctx: RunContext) -> None:
     run_highlights(
         ctx.out,
+        ctx.camera,
         bucket_prefix=ctx.bucket_prefix,
         video=ctx.video if ctx.render else None,
         card_date=ctx.recorded_on,

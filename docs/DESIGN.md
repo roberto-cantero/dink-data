@@ -1108,10 +1108,11 @@ K12 has what the rounding still gives away. The report shows no score and no rul
    check or change the selection in review.
 4. The renderer writes a reel MP4 for every player: FFmpeg cuts the clips, burns in the
    marker and title card, and joins them. The marker follows the player's foot point from
-   `players.parquet`, moved by FFmpeg's `sendcmd`. On any frame it sits at the player's last
-   foot point at or before it. Eval checks that point against named foot clicks, so the check
-   needs neither `highlights.json` nor the MP4. The title card leaves the date off when the
-   recording date is unknown, as for a hand download.
+   `players.parquet`, moved by FFmpeg's `sendcmd`. The ankles are about 0.3 ft above the floor,
+   so when the foot point comes from them, the calibration moves the marker down to the floor
+   (#297). On any frame it sits at the player's last point at or before it. Eval checks that
+   point against named foot clicks, so the check needs neither `highlights.json` nor the MP4.
+   The title card leaves the date off when the recording date is unknown, as for a hand download.
 5. In M4, a web player plays each reel from PickleCam's video with the title card and marker
    drawn on top, and a serverless job renders the MP4 only on request, encoding with NVIDIA's
    NVENC, and keeps it for 30 days (ADR 0012).
