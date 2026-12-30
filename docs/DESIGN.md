@@ -283,7 +283,8 @@ first dev result.
 
 | Requirement | Target | Measured on |
 |---|---|---|
-| Rally winners | The winning team matches gold on at least 95% of settled rallies in M2, where the other team or the same server serves next, and on at least 95% of all rallies in M3, when the ball decides the rest, provisionally. The M2 table also reports the share of rallies that are settled | Rally-level gold test set, about 30 games plus the 8 full-event test games |
+| Rally winners | The winning team matches gold on at least 95% of settled rallies in M2, where the other team or the same server serves next, provisionally. The M2 table also reports the share of rallies that are settled. In M3 it matches on at least 95% of the used winners in real rallies, provisionally. A winner is used when its rally's `conf` is above 0.5. We also report the share of real rallies with a used winner, with a target of 70% that isn't a gate | Rally-level gold test set, about 30 games plus the 8 full-event test games |
+| Rallies found | In M3, the run finds the serve of at least 90% of real rallies within 3 seconds on low cameras, 95% on high ones and 95% on diagonal ones, and at most 10% of its rallies are false over all cameras, provisionally | The same test set as rally winners |
 | Per-player counts | For each stat, off by at most 1 in at least 90% of the player-games where it's shipped, and better than a trivial baseline | Full-event gold test set, 32 player-games |
 | Depth | The bucket matches gold for at least 90% of visible serves and returns, provisionally | Full-event gold |
 | Hits and bounces | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | Full-event gold |
@@ -1404,13 +1405,13 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Calibration | Held-back error: mean leave-one-out pixel error over the keypoints. Review error: the same with each keypoint's line points within 3 ft also left out, and the share of calibrations flagged for review, over 6.0 px or with one keypoint's held-back error over 12.0 px, thresholds set from train and dev cameras only, from `clicks.json` (`docs/COURT.md`) |
 | Ball | Precision, recall and F1 within 10 px at 1080p, also at 5 and 20 px, and the median error |
 | Players | Partner identity at the serve, over serves within 3 seconds of gold, for the near and far team separately. Foot error in feet on foot clicks, overall and for the near and far half, the share of clicked feet the run missed, the share of players out of frame, and the share of the run's feet estimated from the hips. Hitter identity is the Attribution row |
-| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds, as information only |
+| Serve states | Server, side and team accuracy over rallies whose serve is within 3 seconds of gold, and the number of recordings whose team names eval swapped. The share of gold serves the run found within 3 seconds and within 0.5 seconds, and the share of detected serves inside scored gold games that pair with a gold serve within 3 seconds. The M3 rally goal reads the two shares at 3 seconds |
 | Rallies | Start and end within 0.5 seconds, and missed or extra rallies |
 | Hits, bounces, net | Precision, recall and F1 within 2 frames, about 67 ms |
 | End reasons | The share of rallies where the run gives an end reason, and the share of the given ones that match gold, over rallies whose serve is within 3 seconds of gold. Rallies that gold calls `unexplained` are left out |
 | Attribution | Hitter accuracy among matched hits |
 | Bounces | Position error in feet, in/out accuracy and close-call rate |
-| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled |
+| Rally winners | The share of rallies whose winning team matches gold, over rallies whose serve is within 3 seconds of gold, reported separately for settled rallies (the other team or the same server serves next), rallies the serves can't settle (the partner serves next) and each game's last rally, which has no next serve. Replays are left out. Also reported for games with and without rule deviations in the gold labels, and the share of gold rallies that are settled. For M3, the share of used winners that are right, in real rallies and with false rallies counted as wrong, and the share of real rallies with a used winner |
 | Games | The share of gold games whose first serve and last rally the run found within 3 seconds, and missed or extra games |
 | Stats | The share of player-games off by at most 1 for each stat, the mean error, and the same numbers for the median-count baseline from dev gold. Only player-games where the run shipped the stat and gold has a value count |
 | Highlights | The share of clips containing the whole rally, and the share of player-frames with the marker on the right player, from named foot clicks. For winner and ace clips, on full-event gold: the share that are right, the share of gold winners and aces found, and the share containing the whole rally |
@@ -1422,7 +1423,8 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Partner identity | Accuracy at the serve measured for near and far teams, and a target agreed before M2 starts | M0 spike |
 | Serve states | Server identity right at 95% or more of the serves with a named server, for near and far teams and for each framing, with the share of unknown serves under its ceiling: 20% near and 25% far with all four corners in frame, 40% near and 25% far with corners cut (#189) | M2 |
 | Rally winners, settled | The winning team matches gold on at least 95% of settled test rallies, where the other team or the same server serves next, provisionally. The table also reports the share of test rallies that are settled, and the accuracy on unsettled rallies and on each game's last rally, which don't gate yet | M2 |
-| Rally winners, all | The winning team matches gold on at least 95% of all test rallies, once the ball decides the rallies the serves can't settle | M3 |
+| Rallies found | The run finds the serve of at least 90% of real rallies within 3 seconds on low cameras, 95% on high ones and 95% on diagonal ones, and at most 10% of its rallies are false over all cameras. Provisional until the review below | M3 |
+| Rally winners, used | The winning team matches gold on at least 95% of the used winners in real rallies. A winner is used when its rally's `conf` is above 0.5. Provisional until the review below | M3 |
 | Game boundaries | The start and end are right in at least 90% of recordings. Set from the M2 test read (#224) | M3 |
 | Marker | On the right player in at least 95% of judged player-frames, for each camera setup. Set from the M2 test read (#224) | M3 |
 | Rally reels ship | At least 95% of clips contain the whole rally | M2 |
@@ -1431,6 +1433,14 @@ copy of the bucket by default, and on R2 with `--r2`. A small synthetic version 
 | Events | F1 no more than 0.03 below human agreement, provisionally: at least 0.956 for hits and 0.924 for bounces (ADR 0022) | M3 |
 | Beta | A week of reviewed games in which reviewers change fewer than 1 stat in 10 | M4 |
 | Cost | Measured compute plus bandwidth under $0.01 a video on the chosen provider | M4 |
+
+The two M3 gates on rallies and winners replace the goal of 95% of winners right on all rallies
+(#272). That goal rewarded guessing and left out the rallies the run missed. A used winner in at
+least 70% of real rallies, missed ones included, is a target we report and not a gate. Every table
+shows both winner numbers by camera setup. Beside them, as information, it shows the number with
+false rallies counted as wrong and the all-rallies number. Both owners review these limits once,
+after the rally model's first dev result and before the M3 test read, and then they are fixed.
+`docs/EVAL.md` has the definitions and the review rule under M3 rally and winner goals.
 
 The M2 gates were read on test once (#224). Server identity passed only for the far team with the
 corners cut, and the reel, settled-winner and ball gates missed. `docs/EVAL.md` has the table under
@@ -1499,7 +1509,7 @@ assumptions, which M2 and M4 replace with measurements.
 | Average video length | 15 minutes. The median is 11 to 14 minutes, and some videos run to the 45-minute cap |
 | Video size | About 0.5 GB at 4.4 Mbps, so 2.2 TB a day and 67 TB a month |
 | GPU time per video, first working version | About 9 GPU-minutes on an L4-class GPU: every frame through every model, CPU decoding, plain PyTorch |
-| GPU time per video, optimized | About 1.5 GPU-minutes. Section 11.5 lists the changes that get there |
+| GPU time per video, optimized | About 1.5 GPU-minutes, if the ball tracker runs only during rallies, which it can't do today. Section 11.5 lists the changes |
 | Cloud prices, from mid-2026 trackers | Modal L4 $0.80 an hour. RunPod serverless L4 about $0.48. AWS g6 L4 spot $0.44 to 0.74. RunPod community RTX 4090 about $0.34. Vast.ai RTX 4090 from $0.14. An RTX 4090 runs these models roughly twice as fast as an L4, which we confirm in M4 |
 | Bunny bandwidth to our workers | $0.03 per GB on the standard network in Asia, $0.01 in Europe and North America, and $0.005 on Bunny's volume network |
 | R2 storage | $0.015 per GB a month after 10 GB free, with free downloads |
@@ -1536,9 +1546,11 @@ expensive.
 | Storage of results, job queue, monitoring | Small | About $20 to $50 a month |
 | **Total** | **About $13,000 a month in month one, and growing** | **About $900 to $2,000 a month, roughly $0.007 to $0.015 a video** |
 
-The optimized estimate is a target, not a measurement. Costs grow in proportion to volume: at
-9,000 videos a day the optimized pipeline costs about $1,800 to $4,000 a month, and at 22,500 a
-day about $4,500 to $10,000. That makes cost per video the number to keep down.
+The optimized estimate is a target, not a measurement. It counted on running the ball tracker only
+during rallies, which the pipeline can't do today (section 11.5), so M4 has to work it out again.
+Costs grow in proportion to volume: at 9,000 videos a day the optimized pipeline costs about $1,800
+to $4,000 a month, and at 22,500 a day about $4,500 to $10,000. That makes cost per video the number
+to keep down.
 
 ### 11.5 What was too expensive, and how the plan fixes it
 
@@ -1550,8 +1562,14 @@ M2 and M3 report GPU-seconds per video by stage in the eval output as informatio
 1. A cheap first pass at 1 frame per second finds the play segments, the player count and
    very short or singles recordings. Full processing runs only on game segments of doubles
    recordings of 5 minutes or more.
-2. The ball tracker runs only during rallies, which are roughly 40% of a game. Player detection
-   and pose run at about 5 frames per second, with tracking filling the frames between.
+2. Player detection and pose run at about 5 frames per second, with tracking filling the frames
+   between. The first plan also ran the ball tracker only during rallies, which are roughly 40% of
+   a game. That can't work as the pipeline is now. The ball stage tracks every frame of the
+   recording before the rallies stage, which reads that track to time serves, add missed ones,
+   drop false ones and end rallies (section 6.6). So the rallies aren't final until the ball
+   is tracked. In M4 the ball tracker may still skip what the first pass drops, but not the time
+   between rallies, unless another way to find rallies passes the same gates. We haven't measured
+   what this adds to the cost.
 3. Video decoding moves to the GPU's video decoder (NVDEC) on the Linux workers.
 4. Models run in half precision with TensorRT, in large batches, and stay small: RF-DETR's
    smaller sizes and a lightweight ball network.
@@ -1695,8 +1713,8 @@ Work that only serves integration or production cost waits for M4.
 | M0 Foundations | Contracts v1, the endpoint spec sent, 150 hand-picked and hand-downloaded games prepared with `dink ingest` and stored in R2, cloud accounts with guardrails, stats v1 on hand-written logs and CVAT ball clicks with a converter (Robby). The Docker image, the highlight renderer on a hand-written rally list, the minimal rally labeller and the player spike with partner-identity accuracy (Marti). Rally-level labelling starts | Contract tests pass, 150 games with timestamps are in R2, stats tests cover every v1 rule, a reel renders from a hand-written list, and partner-identity accuracy is measured for near and far teams |
 | M1 Ground truth | The calibration tool and calibrations, the camera-moved check, the studio with its events mode, the rest of the rally-level gold set and the first full-event games, the eval command with baselines and coverage per setup, and a first end-to-end version that produces a report and a reel | `dink run` produces a report and reels, `dink eval` prints every metric, and agreement is measured |
 | M2 Serve states and first reels | Serve states, game mode, rallies, the serve sequence with rally winners and game boundaries, and rally-based reels, designed around the measured partner-identity accuracy (Marti). Ball tracker v1 (Robby) | The serve-state, rally-winner and rally-reel gates pass, and the ball reaches 90% at 10 px. The test read (#224) missed most of these, and both owners accepted that |
-| M3 Ball stats and full reels | Silver labels, the spotter, the rally grammar and attribution, bounces and in/out, stats 2 to 5 and the landing map (Robby). Reels with winners and aces (Marti) | The stats and events gates pass, with coverage reported |
-| M4 Integration and beta, after PickleCam approves the prototype | Automatic intake (endpoint, `dink catalog sync`, `dink sample`, `dink fetch` and the daily workflow), `dink run` on loose files with automatic camera matching, reels played over PickleCam's video, the play-segment and rally-only speed-ups, the batch runner, review mode, automatic calibration, thresholds, delivery to beta players, retraining, the optimized Linux Docker image, and the provider benchmark on 100 games | A week of reviewed games with fewer than 1 stat in 10 changed, and cost under $0.01 a video |
+| M3 Ball stats and full reels | Silver labels, the spotter, the rally grammar and attribution, bounces and in/out, stats 2 to 5 and the landing map (Robby). Reels with winners and aces (Marti) | The rally, rally-winner, stats and events gates pass, with coverage and the share of real rallies with a used winner reported |
+| M4 Integration and beta, after PickleCam approves the prototype | Automatic intake (endpoint, `dink catalog sync`, `dink sample`, `dink fetch` and the daily workflow), `dink run` on loose files with automatic camera matching, reels played over PickleCam's video, the speed-ups of section 11.5, the batch runner, review mode, automatic calibration, thresholds, delivery to beta players, retraining, the optimized Linux Docker image, and the provider benchmark on 100 games | A week of reviewed games with fewer than 1 stat in 10 changed, and cost under $0.01 a video |
 
 Later work includes dink success rate, an all-shots heat map, unforced errors, forehand versus
 backhand, singles, the WASB comparison, self-training, production in the
@@ -1873,6 +1891,7 @@ review.
 | 45 | In M1, Claude drafts the full-event gold and Robby reviews every rally. Marti labels one drafted test game by hand, and that game is the agreement game, which checks the drafts and sets the hit and bounce targets. If hit or bounce F1 is below 0.95, both owners go through every difference first | A game takes 3 to 5 hours by hand. In the first drafted game, Robby's review changed 1 of 258 marks. ADR 0022 |
 | 46 | In M3, Claude drafts the event spotter's first training labels from the video and Robby reviews every rally | The rule-based version's game log holds 27% of gold hits (`dev-v7-222`), so correcting it means marking most of a rally by hand. ADR 0022 |
 | 47 | The learned spotter judges every frame of a rally instead of only version 0's candidates | In `dev-v7-222`, 24% of gold hits on dev have no version 0 candidate within 2 frames |
+| 48 | In M3, a gate on finding rallies and a gate on the winners we use replace 95% of winners right on all rallies. A used winner in 70% of real rallies is a target we report | The old goal rewarded guessing and left out the rallies the run missed, and choosing perfectly between the ball and the serves stops at 88.8% of found rallies on dev (#272) |
 
 ## Appendix B: Questions for the PickleCam backend developer
 
