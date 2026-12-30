@@ -243,3 +243,36 @@ def test_serves_must_be_in_time_order():
 def test_a_replay_has_no_winner():
     with pytest.raises(ValueError, match="replay"):
         ServeMark(t=1.0, server="p1", side="right", replay=True, winner="A")
+
+
+def test_the_score_starts_after_the_rally_for_serve():
+    # p1 serves the rally for serve and team B wins it, so p3 starts the game from the right.
+    marks = serves(
+        "p1 R",
+        "p3 R",
+        "p3 L",
+        "p1 R",
+        r1={"rally_for_serve": True, "winner": "B"},
+        r2={"winner": "B"},
+    )
+    game = replay_game(marks, finished=False)
+    assert calls(game) == ["0-0-2", "0-0-2", "1-0-2", "0-1-1"]
+    assert winners(game) == ["B", "B", "A", None]
+    assert all(r.fits for r in game.rallies)
+    assert game.final_score == (0, 1)
+
+
+def test_the_winner_of_the_rally_for_serve_need_not_serve_next():
+    marks = serves("p1 R", "p2 R", r1={"rally_for_serve": True, "winner": "B"})
+    assert all(r.fits for r in replay_game(marks, finished=False).rallies)
+
+
+def test_a_recording_cut_off_in_the_rally_for_serve():
+    game = replay_game(serves("p1 R", r1={"rally_for_serve": True}), finished=False)
+    assert winners(game) == [None]
+    assert game.final_score == (0, 0)
+
+
+def test_only_the_first_serve_can_be_the_rally_for_serve():
+    with pytest.raises(ValueError, match="isn't the first"):
+        replay_game(serves("p1 R", "p3 R", r2={"rally_for_serve": True}), finished=False)

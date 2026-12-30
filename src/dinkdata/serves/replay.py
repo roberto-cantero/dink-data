@@ -28,6 +28,9 @@ A serve by the wrong team is `missed_side_out` when the serving team kept a serv
 have lost, and `early_side_out` when it gave up its second serve. A team that hands over the
 serve after winning a point fits no deviation type, so that rally is marked unexplained.
 
+A game's rally for serve comes before the score starts (ADR 0023). The replay leaves it out, so
+the rally after it starts at `0-0-2` and no rule connects the two.
+
 The serve sequence (M2) may reuse these rules as weak evidence for rally winners, and eval
 uses them to check gold files.
 """
@@ -64,6 +67,8 @@ class ServeMark:
     replay: bool = False
     winner: Team | None = None
     """The labeller's winner. None, only on a cut-off rally, lets the next serve decide."""
+    rally_for_serve: bool = False
+    """The rally that decides which team serves first. Only a game's first serve can be one."""
 
     def __post_init__(self) -> None:
         if self.replay and self.winner is not None:
@@ -131,8 +136,14 @@ def replay_game(
     for before, after in zip(serves, serves[1:], strict=False):
         if after.t <= before.t:
             raise ValueError(f"serves must be in time order: {before.t} s, then {after.t} s")
+    for serve in serves[1:]:
+        if serve.rally_for_serve:
+            raise ValueError(f"the serve at {serve.t} s isn't the first, so not for serve")
     if not serves:
         return ReplayedGame(rallies=(), final_score=(0, 0), winner_team=None)
+    if serves[0].rally_for_serve:
+        scored = replay_game(serves[1:], finished=finished, target=target)
+        return replace(scored, rallies=(_for_serve(serves[0]), *scored.rallies))
 
     score: dict[Team, int] = {"A": 0, "B": 0}
     right: dict[Team, PlayerId | None] = {"A": None, "B": None}
@@ -179,6 +190,16 @@ def replay_game(
     if finished and final[0] != final[1]:
         winner = "A" if final[0] > final[1] else "B"
     return ReplayedGame(rallies=tuple(rallies), final_score=final, winner_team=winner)
+
+
+def _for_serve(serve: ServeMark) -> ReplayedRally:
+    """The rally for serve: the labeller's winner, no point and nothing to check."""
+    return ReplayedRally(
+        score_before="0-0-2",
+        server_number=2,
+        winner_team=serve.winner,
+        winner_from=None if serve.winner is None else "labeller",
+    )
 
 
 def _last_outcome(serve: ServeMark, finished: bool) -> tuple[Outcome | None, WinnerSource | None]:

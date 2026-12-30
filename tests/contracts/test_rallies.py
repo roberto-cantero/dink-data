@@ -157,14 +157,91 @@ def v1_example() -> dict:
     data["schema"] = "dinkdata.rallies/v1"
     for game in data["games"]:
         for r in game["rallies"]:
+            del r["rally_for_serve"]
             r["serve"]["server_number"] = int(r["score_before"][-1])
     return data
 
 
-def test_a_v1_file_upgrades_to_v2():
+def test_a_v1_file_upgrades_to_v3():
     assert upgrade_v1(v1_example()) == RallyLabels.model_validate(example("rallies"))
 
 
 def test_only_v1_files_upgrade():
     with pytest.raises(ValueError, match="not a rallies v1 file"):
         upgrade_v1(example("rallies"))
+
+
+def with_rally_for_serve(labels: dict) -> dict:
+    """The example with a rally for serve before g1's first scored rally, won by team B."""
+    first = rally(labels, 1)
+    opening = {**first, "start_t": 121.5, "end_t": 124.0, "winner_team": "B"}
+    g1(labels)["rallies"].insert(0, {**opening, "rally_for_serve": True})
+    for n, r in enumerate(g1(labels)["rallies"], 1):
+        r["id"] = f"g1_r{n}"
+    return labels
+
+
+def test_the_score_starts_after_the_rally_for_serve():
+    labels = RallyLabels.model_validate(with_rally_for_serve(example("rallies")))
+    first, second = labels.games[0].rallies[:2]
+    assert first.rally_for_serve and first.winner_team == "B"
+    assert second.score_before == "0-0-2"
+    assert (
+        labels.games[0].final_score
+        == RallyLabels.model_validate(example("rallies")).games[0].final_score
+    )
+
+
+def test_without_the_mark_the_same_rally_breaks_the_score():
+    labels = with_rally_for_serve(example("rallies"))
+    rally(labels, 1).update(rally_for_serve=False, winner_team="A")
+    with pytest.raises(ValidationError, match="doesn't fit the rallies won"):
+        RallyLabels.model_validate(labels)
+
+
+@pytest.mark.parametrize(
+    ("n", "change", "message"),
+    [
+        (2, {"rally_for_serve": True}, "only a game's first rally"),
+        (1, {"rule_deviations": [{"type": "wrong_side", "conf": 1.0}]}, "no rule deviations"),
+        (1, {"score_before": "0-0-1"}, "score_before 0-0-2"),
+    ],
+)
+def test_what_a_rally_for_serve_cannot_be(n, change, message):
+    labels = with_rally_for_serve(example("rallies"))
+    rally(labels, n).update(change)
+    with pytest.raises(ValidationError, match=message):
+        RallyLabels.model_validate(labels)
+
+
+def test_a_recording_cut_off_in_the_rally_for_serve_loads():
+    labels = with_rally_for_serve(example("rallies"))
+    del labels["games"][1]
+    g1(labels).update(
+        rallies=g1(labels)["rallies"][:1],
+        finished=False,
+        winner_team=None,
+        final_score={"A": 0, "B": 0},
+    )
+    RallyLabels.model_validate(labels)
+
+
+def v2_example() -> dict:
+    data = example("rallies")
+    data["schema"] = "dinkdata.rallies/v2"
+    for game in data["games"]:
+        for r in game["rallies"]:
+            del r["rally_for_serve"]
+    return data
+
+
+def test_a_v2_file_reads_as_v3_without_a_rally_for_serve():
+    data = v2_example()
+    assert RallyLabels.model_validate(data) == RallyLabels.model_validate(example("rallies"))
+    assert data == v2_example()  # reading changes nothing in the caller's data
+
+
+@pytest.mark.parametrize("games", [None, "g1", [None], [{"rallies": None}]])
+def test_a_broken_v2_file_is_a_validation_error(games):
+    with pytest.raises(ValidationError):
+        RallyLabels.model_validate(v2_example() | {"games": games})

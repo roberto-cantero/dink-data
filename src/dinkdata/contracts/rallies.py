@@ -9,6 +9,10 @@ gold keeps the score: it measures how often players get it wrong, and no output 
 (ADR 0019). The labeller marks every rally's winner, so the score follows the winners and
 never decides them. Gold covers side-out games only for now: a game starts at `0-0-2` and
 ends at its target.
+
+A game's first rally can be a rally for serve (`rally_for_serve`, ADR 0023). It is a real rally
+with a winner, but nobody keeps score in it, so the score starts at `0-0-2` with the rally after
+it. v3 added that field. A v2 file has no rally for serve marked and loads as v3.
 """
 
 import copy
@@ -54,6 +58,8 @@ class RuleDeviation(StrictModel):
     the other team, skipping server 2.
     game_end_mismatch: the players stopped at a score that doesn't end the game, or played on
     past one. Only on a game's last rally.
+
+    The rally for serve has none, because the serving rules start after it.
     """
 
     type: RuleDeviationType
@@ -70,6 +76,11 @@ class LabelRally(RallyBase):
     end_frame: Frame | None = None
     score_before: ScoreCall = Field(description="The score as played, with the server number.")
     rule_deviations: list[RuleDeviation]
+    rally_for_serve: bool = Field(
+        default=False,
+        description="The rally that decides which team serves first. Only a game's first rally "
+        "can be one. It has no rule deviations and scores no point, and its score_before is 0-0-2.",
+    )
 
     @model_validator(mode="after")
     def _frames(self) -> "LabelRally":
@@ -104,13 +115,21 @@ class LabelGame(StrictModel):
 class RallyLabels(StrictModel):
     """Rally-level gold for one recording, by one labeller."""
 
-    schema_: Literal["dinkdata.rallies/v2"] = Field(alias="schema")
+    schema_: Literal["dinkdata.rallies/v3"] = Field(alias="schema")
     video_id: VideoId
     labeller: str = Field(
         pattern=r"^[a-z][a-z0-9_-]{0,31}$",
         description="The labeller's short handle, as in labels/gold-rallies/{video_id}/{labeller}.",
     )
     games: list[LabelGame]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_v2(cls, data: Any) -> Any:
+        """A v2 file reads as v3, because v3 only added a field with a default."""
+        if isinstance(data, dict) and data.get("schema") == "dinkdata.rallies/v2":
+            return {**data, "schema": "dinkdata.rallies/v3"}
+        return data
 
     @model_validator(mode="after")
     def _label_rules(self) -> "RallyLabels":
@@ -129,7 +148,17 @@ def check_score(
     winner_team: Team | None,
     final_score: FinalScore,
 ) -> None:
-    """The score as played must follow the labelled winners (DESIGN 6.10)."""
+    """The score as played must follow the labelled winners (DESIGN 6.10). It starts after the
+    rally for serve."""
+    for rally in rallies[1:]:
+        if rally.rally_for_serve:
+            raise ValueError(f"{rally.id}: only a game's first rally can be the rally for serve")
+    if rallies and rallies[0].rally_for_serve:
+        first, rallies = rallies[0], rallies[1:]
+        if first.rule_deviations:
+            raise ValueError(f"{first.id}: the rally for serve has no rule deviations")
+        if first.score_before != "0-0-2":
+            raise ValueError(f"{first.id}: the rally for serve has score_before 0-0-2")
     for rally in rallies[:-1]:
         if any(d.type == "game_end_mismatch" for d in rally.rule_deviations):
             raise ValueError(f"{rally.id}: game_end_mismatch belongs on the game's last rally")
@@ -190,7 +219,7 @@ def _recount(rallies: list[LabelRally]) -> set[tuple[int, int]]:
 
 
 def upgrade_v1(data: dict[str, Any]) -> RallyLabels:
-    """A `dinkdata.rallies/v1` file as v2: the schema string changes and `serve.server_number`
+    """A `dinkdata.rallies/v1` file as v3: the schema string changes and `serve.server_number`
     goes, because the score call's last digit already holds it. Raises ValueError otherwise.
 
     v1 winners were often filled in from the next serve, so a person re-checks them after.
@@ -198,7 +227,7 @@ def upgrade_v1(data: dict[str, Any]) -> RallyLabels:
     if data.get("schema") != "dinkdata.rallies/v1":
         raise ValueError(f"not a rallies v1 file: schema is {data.get('schema')!r}")
     upgraded = copy.deepcopy(data)
-    upgraded["schema"] = "dinkdata.rallies/v2"
+    upgraded["schema"] = "dinkdata.rallies/v3"
     for game in upgraded.get("games", []):
         for rally in game.get("rallies", []):
             rally.get("serve", {}).pop("server_number", None)

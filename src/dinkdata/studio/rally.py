@@ -25,6 +25,9 @@ class RallyMark(StrictModel):
     replay: bool = False
     winner: Team | None = Field(default=None, description="The team the labeller marked.")
     deviations: list[RuleDeviationType] = Field(default_factory=list)
+    rally_for_serve: bool = Field(
+        default=False, description="It decides which team serves first. The score starts after it."
+    )
 
 
 class GameMark(StrictModel):
@@ -108,6 +111,14 @@ def review(marks: Marks) -> Review:
             cut_off = k == len(members) and not game.finished
             if not mark.replay and mark.winner is None and not cut_off:
                 view.todo.append("Press A or B for the team that won, or P for a replay.")
+            if mark.rally_for_serve and k > 1:
+                view.todo.append(
+                    "Only a game's first rally can be the rally for serve. Press F to unmark it."
+                )
+            elif mark.rally_for_serve and mark.deviations:
+                view.todo.append(
+                    "The rally for serve has no rule deviations. Press D to take them off."
+                )
         for i, rally in zip(complete, replayed.rallies, strict=True):
             _fill(views[i], marks.rallies[i], rally)
         todo = []
@@ -167,6 +178,7 @@ def to_labels(marks: Marks, video_id: str, labeller: str) -> RallyLabels:
                     "winner_team": rally.winner_team,
                     "replay": mark.replay,
                     "rule_deviations": [{"type": d, "conf": 1.0} for d in mark.deviations],
+                    "rally_for_serve": mark.rally_for_serve,
                 }
             )
         games.append(
@@ -183,7 +195,7 @@ def to_labels(marks: Marks, video_id: str, labeller: str) -> RallyLabels:
         )
     return RallyLabels.model_validate(
         {
-            "schema": "dinkdata.rallies/v2",
+            "schema": "dinkdata.rallies/v3",
             "video_id": video_id,
             "labeller": labeller,
             "games": games,
@@ -212,6 +224,7 @@ def from_labels(labels: RallyLabels) -> Marks:
                 replay=r.replay,
                 winner=r.winner_team,
                 deviations=[d.type for d in r.rule_deviations],
+                rally_for_serve=r.rally_for_serve,
             )
             for r in game.rallies
         ]
@@ -241,7 +254,7 @@ def _complete_prefix(marks: Marks, members: list[int]) -> list[int]:
 
 def _replay(marks: Marks, game: GameMark, members: list[int]) -> ReplayedGame:
     serves = []
-    for i in members:
+    for k, i in enumerate(members):
         mark = marks.rallies[i]
         assert mark.server is not None and mark.side is not None
         serves.append(
@@ -251,6 +264,8 @@ def _replay(marks: Marks, game: GameMark, members: list[int]) -> ReplayedGame:
                 side=mark.side,
                 replay=mark.replay,
                 winner=None if mark.replay else mark.winner,
+                # On a later rally the mark is a mistake, which the review tells the labeller.
+                rally_for_serve=mark.rally_for_serve and k == 0,
             )
         )
     # A game without an end yet is still being played, so its last winner stays open.

@@ -184,6 +184,12 @@
           },
           "title": "Rule Deviations",
           "type": "array"
+        },
+        "rally_for_serve": {
+          "default": false,
+          "description": "The rally that decides which team serves first. Only a game's first rally can be one. It has no rule deviations and scores no point, and its score_before is 0-0-2.",
+          "title": "Rally For Serve",
+          "type": "boolean"
         }
       },
       "required": [
@@ -201,7 +207,7 @@
     },
     "RuleDeviation": {
       "additionalProperties": false,
-      "description": "A rule break by the players (GLOSSARY: Rule deviation). Gold labels only.\n\nwrong_server: the right team and server number, but the other partner served.\nwrong_side: the right player served from the wrong side.\nextra_serve: the serving team lost as server 1 and served again at the same call.\nmissed_side_out: the serving team lost with server 2, or with the only server at 0-0-2,\nand kept the serve.\nearly_side_out: the serving team lost with server 1, outside 0-0-2, and handed the serve to\nthe other team, skipping server 2.\ngame_end_mismatch: the players stopped at a score that doesn't end the game, or played on\npast one. Only on a game's last rally.",
+      "description": "A rule break by the players (GLOSSARY: Rule deviation). Gold labels only.\n\nwrong_server: the right team and server number, but the other partner served.\nwrong_side: the right player served from the wrong side.\nextra_serve: the serving team lost as server 1 and served again at the same call.\nmissed_side_out: the serving team lost with server 2, or with the only server at 0-0-2,\nand kept the serve.\nearly_side_out: the serving team lost with server 1, outside 0-0-2, and handed the serve to\nthe other team, skipping server 2.\ngame_end_mismatch: the players stopped at a score that doesn't end the game, or played on\npast one. Only on a game's last rally.\n\nThe rally for serve has none, because the serving rules start after it.",
       "properties": {
         "type": {
           "enum": [
@@ -293,7 +299,7 @@
   "description": "Rally-level gold for one recording, by one labeller.",
   "properties": {
     "schema": {
-      "const": "dinkdata.rallies/v2",
+      "const": "dinkdata.rallies/v3",
       "title": "Schema",
       "type": "string"
     },

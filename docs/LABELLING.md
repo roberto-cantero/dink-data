@@ -26,6 +26,31 @@ Every save goes to a versioned path with the labeller's name, such as
 - Use the player id convention: p1 is the first server in the recording, p2 is p1's partner,
   p3 receives the first serve and p4 is p3's partner.
 - If you can't see something, mark it as not visible. Never guess.
+- The rally for serve is the first rally of its game (next section).
+
+## The rally for serve
+
+Some groups play one rally to decide which team serves first. Both owners agreed on #298 that it
+counts as the game's first rally everywhere, test labels included.
+
+- Start the game before this rally, and mark its server, side, end and winner like any other
+  rally. The server is the player who hits first. Don't mark it as a replay.
+- In a new label file, name the players from this rally. Its server is p1 if this is the
+  recording's first game.
+- Press F to mark it as the rally for serve. Only a game's first rally can have this mark. The
+  score check then starts at `0-0-2` with the rally after it, so it never asks for a rule
+  deviation because of this rally.
+- Warm-up and practice before the game still don't count.
+
+When you add a missing rally for serve to an older file, check the player names too. If p1 doesn't
+hit first in it, or p3 doesn't receive it, rename the players so that they do. Rename them in every
+label file of that recording: rally gold and its player pictures, full-event gold and named foot
+clicks. Save each file as a new version, and upload them together. To correct a test label, look
+only at the video, never at a run's results.
+
+Why: it is real play, we found no clear way to tell it from a normal first rally, and the rule works
+whether or not a group plays one. The cost is that its first hit may not be a proper serve, so one
+player's serve stats in that game can be slightly off.
 
 ## Rally-level gold, about 10 minutes a game
 
@@ -37,12 +62,12 @@ the same name it has in R2. Then open it by id, so no file name reaches your she
 uv run dink studio --rallies <video_id> --labeller <your handle>
 ```
 
-1. Press G where the first game starts.
+1. Press G where the first game starts, before the rally for serve if there is one.
 2. Press C and click p1, p2, p3 and p4 once each. The page keeps a crop of each player beside
    the timeline, so you can tell partners apart later. Crops are saved next to your
    labels and uploaded with them to R2, never to the repo.
 3. Play the game. At each serve press S, the server (1 to 4) and the side they stand on
-   (L or R).
+   (L or R). Press F on a rally for serve.
 4. When the ball is dead, press E, then A or B for the team that won the rally, or P for a
    replay. Every rally needs a winner, except a last rally the recording cuts off. Players often break the serving rules, so the page
    never decides a winner from the next serve. It only checks yours against it.
@@ -57,7 +82,7 @@ The page shows the score as played so you can spot rule breaks. The score and de
 in the gold labels, where they measure how often players get the score wrong, and never reach
 a player (ADR 0019). The page stores times in seconds, not frames (ADR 0015). Files saved before 21 October 2026
 use `dinkdata.rallies/v1` and no longer load. Run `uv run dink contracts upgrade-rallies` to
-save each one as a new v2 version, then re-check every winner, because v1 filled many in from
+save each one as a new v3 version, then re-check every winner, because v1 filled many in from
 the next serve. Label only side-out games for now. The labeller can't record a rally-scoring
 game yet, so skip one and tell both owners. Python owns every rule: the score
 replay is `dinkdata.serves.replay`, and the checks and the file are `dinkdata.studio.rally`.

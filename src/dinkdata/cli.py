@@ -83,7 +83,7 @@ class IdKind(StrEnum):
 def contracts_upgrade_rallies(
     labels: Annotated[Path, typer.Option(help="Local folder for label files.")] = Path("labels"),
 ) -> None:
-    """Save each labeller's latest v1 rallies.json as a new v2 version. Nothing is overwritten."""
+    """Save each labeller's latest v1 rallies.json as a new v3 version. Nothing is overwritten."""
     import json
 
     from dinkdata.contracts.common import to_json
