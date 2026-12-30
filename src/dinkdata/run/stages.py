@@ -14,8 +14,8 @@
 A stage not built yet has `run=None`. Robby's stages fill their slots with functions that take
 the same `RunContext`. The events stage reads the rallies from rallies_stage.json, which it never
 changes. It may move a rally's start to a clear serve just before it (#322), and keeps the end
-(#214). From M3 it may lower a rally's confidence and set its winner from the ball. Highlights runs
-last, so the reels cut the final rallies.
+(#214). It picks each rally's winner from the serves and the ball with `WINNER_RULE` (#272), which
+can also change the rally's confidence. Highlights runs last, so the reels cut the final rallies.
 
 A run from before rallies_stage.json was kept makes its rallies again. When `--stages` leaves the
 rallies stage out, `check_rallies` stops such a run before the events stage.
@@ -32,6 +32,9 @@ again. So does a run whose events are from the deleted rule spotter, which wrote
 The rally decoder turns the candidates into events, and its name, `DECODER`, goes in
 `rally_decoder.txt`. A run whose events are from the deleted greedy decoder (#326) makes them again.
 Its file says `greedy`, or is missing in a run from before #325.
+
+`winner_rule.txt` has the rule that picked the winners. A run with another rule there, or without
+the file, makes its events again.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -88,6 +91,7 @@ from dinkdata.report.stage import REPORT_FILE, run_report
 from dinkdata.run.commit import git_commit
 from dinkdata.run.device import pick_device
 from dinkdata.run.pipeline import RunInfo, Stage
+from dinkdata.serves.pick import WINNER_RULE
 from dinkdata.stats.stage import STATS_FILE, run_stats
 from dinkdata.video.median import median_picture, sample_frames
 
@@ -101,6 +105,10 @@ DECODER_FILE = "rally_decoder.txt"
 """The name of the decoder that made the events."""
 UNNAMED_DECODER = "greedy"
 """The decoder of a run without that file. It is deleted (#326), and until #325 it wrote no name."""
+RULE_FILE = "winner_rule.txt"
+"""The rule that picked the winners in the events."""
+NO_RULE = "no winner rule"
+"""What a run without that file had. Until #272 every rally kept the serves' winner."""
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
 """Set in the Docker image (docs/OPERATIONS.md)."""
 
@@ -192,9 +200,12 @@ def _events(ctx: RunContext) -> None:
     ctx.log(f"events: using the {_spotter_name(ctx.spotter)}")
     spotter = spotters.load_spotter(ctx.spotter_model)
     ctx.log(f"events: using the {DECODER} decoder")
-    run_events(ctx.out, ctx.frames, ctx.camera, spotter=spotter, log=ctx.log)
+    run_events(
+        ctx.out, ctx.frames, ctx.camera, spotter=spotter, winner_rule=WINNER_RULE, log=ctx.log
+    )
     (ctx.out / SPOTTER_FILE).write_text(f"{ctx.spotter}\n")
     (ctx.out / DECODER_FILE).write_text(f"{DECODER}\n")
+    (ctx.out / RULE_FILE).write_text(f"{WINNER_RULE}\n")
 
 
 def _stats(ctx: RunContext) -> None:
@@ -275,13 +286,20 @@ def _decoder_from(ctx: RunContext) -> str:
     return path.read_text().strip() if path.exists() else UNNAMED_DECODER
 
 
+def _rule_from(ctx: RunContext) -> str:
+    """The rule that picked the winners in the events."""
+    path = ctx.out / RULE_FILE
+    return path.read_text().strip() if path.exists() else NO_RULE
+
+
 def _same_events(ctx: RunContext) -> bool:
-    return _same_spotter(ctx) and _decoder_from(ctx) == DECODER
+    same_decoder = _decoder_from(ctx) == DECODER
+    return _same_spotter(ctx) and same_decoder and _rule_from(ctx) == str(WINNER_RULE)
 
 
 def check_kept_events(ctx: RunContext, only: Sequence[str] | None) -> None:
     """Say when `only` leaves out the events stage and the events are from another spotter than
-    the one this run asks for, or from the deleted decoder."""
+    the one this run asks for, or from the deleted decoder, or have winners from another rule."""
     keeps = only is not None and "events" not in only and (ctx.out / CANDIDATES_FILE).exists()
     if keeps and not _same_spotter(ctx):
         ctx.log(
@@ -292,6 +310,11 @@ def check_kept_events(ctx: RunContext, only: Sequence[str] | None) -> None:
         ctx.log(
             f"events.json is from the {_decoder_from(ctx)} decoder, not the {DECODER} "
             "decoder. Add events to --stages to make the events again"
+        )
+    if keeps and _rule_from(ctx) != str(WINNER_RULE):
+        ctx.log(
+            f"the winners in events.json are from {_rule_from(ctx)}, not {WINNER_RULE}. "
+            "Add events to --stages to pick the winners again"
         )
 
 
