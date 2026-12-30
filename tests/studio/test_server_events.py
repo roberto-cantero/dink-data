@@ -36,12 +36,13 @@ def frames_table(times: list[float], dropped: int = 0) -> pa.Table:
     return FRAMES.table(rows)
 
 
-def gold_labels(handle: str = "marti") -> str:
+def gold_labels(handle: str = "marti", **first: object) -> str:
+    """Two rallies. `first` changes the first one, as a newer version of the rally gold does."""
     marks = rally.Marks.model_validate(
         {
             "games": [{"start_t": 0.1, "end_t": 1.9, "finished": False, "target": 11}],
             "rallies": [
-                {"t": 0.2, "end_t": 0.6, "server": "p1", "side": "right", "winner": "A"},
+                {"t": 0.2, "end_t": 0.6, "server": "p1", "side": "right", "winner": "A"} | first,
                 {"t": 0.8, "end_t": 1.5, "server": "p1", "side": "left", "winner": "B"},
             ],
         }
@@ -317,6 +318,33 @@ def test_the_session_reopens_a_saved_file_merged_with_rally_gold(
     assert again["version"] == 1
     assert again["marks"]["rallies"][0]["events"][0]["frame"] == start + 1
     assert again["review"]["uncertain"][0]["what"] == "hitter"
+
+
+def test_a_winner_corrected_in_rally_mode_isnt_accepted_on_reopening(
+    gappy_clip, frames, labels, client
+):
+    """The labeller moved the start and end and left the winner (K25). The oldest version no
+    longer loads, and the studio skips it."""
+    (labels / GOLD / "v1.json").rename(labels / GOLD / "v2.json")
+    (labels / GOLD / "v1.json").write_text('{"schema": "dinkdata.rallies/v1"}')
+    marks = settled(client.get("/api/session").json())
+    first = marks["rallies"][0]
+    first["start_frame"] -= 1
+    first["end_frame"] += 1
+    first["confirmed"] = ["start", "end"]
+    client.post("/api/save", json=marks)
+    (labels / GOLD / "v3.json").write_text(gold_labels(winner="B"))
+
+    reopened = TestClient(
+        create_app(gappy_clip, VIDEO_ID, "marti", labels, mode="events", frames=frames)
+    )
+    session = reopened.get("/api/session").json()
+    assert session["rally_gold"]["version"] == 3
+    view = session["review"]["rallies"][0]
+    assert not view["reviewed"]
+    assert [i["what"] for i in view["uncertain"]] == ["winner"]
+    path = reopened.post("/api/save", json=session["marks"]).json()["path"]
+    assert [r.reviewed for r in load(EventLog, labels / path).games[0].rallies] == [False, True]
 
 
 # ---- rally gold from R2, and whose ----

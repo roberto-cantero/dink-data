@@ -313,22 +313,23 @@ def to_log(marks: Marks, basis: Basis, crops: Mapping[str, str | None]) -> Event
     )
 
 
-def merge(basis: Basis, saved: EventLog | None, drafts: Sequence[EventLog] = ()) -> Marks:
+def merge(
+    basis: Basis,
+    saved: EventLog | None,
+    drafts: Sequence[EventLog] = (),
+    gold_versions: Sequence[Basis] = (),
+) -> Marks:
     """The latest rally gold, or silver's latest draft, with the labeller's latest saved file on
     top. A save holds every rally, so with silver's `drafts`, every version so far, a saved rally
-    nobody touched gives way to the latest draft.
+    nobody touched gives way to the latest draft. `gold_versions` is every version of the rally
+    gold so far. A value one of them had for a rally may be one the labeller never settled.
 
-    Rally ids are positions in rally gold, so a rally added in rally mode renumbers the ones
-    after it. Saved rallies are matched to rally gold by how long they overlap, longest first.
-    Rally gold can start late, so a one-shot rally moved to its exact frames may end before its
-    rally gold starts. Rallies left over are matched across a gap of up to `_MAX_GAP_S`,
-    shortest first. A match never puts rallies out of order. A saved rally that matches nothing
+    `_match` pairs the saved rallies with the latest ones. A saved rally that matches nothing
     becomes an orphan if it holds events or an end reason.
     """
     marks = basis.suggested()
     if saved is None:
         return marks
-    times = basis.footage.times
     drafted_rallies = [r for d in drafts for g in d.games for r in g.rallies]
     drafted_marks = [_drafted_marks(r) for r in drafted_rallies]
     saved_rallies = [
@@ -337,13 +338,64 @@ def merge(basis: Basis, saved: EventLog | None, drafts: Sequence[EventLog] = ())
         for r in g.rallies
         if r.reviewed or r.end_reason is not None or _drafted_marks(r) not in drafted_marks
     ]
+    drafted = [
+        RallyMarks(id=r.id, start_frame=r.start_frame, end_frame=r.end_frame)
+        for r in drafted_rallies
+    ]
+    ever_suggested = [list(drafted) for _ in saved_rallies]
+    for version in gold_versions:
+        rallies = version.suggested().rallies
+        matched = _match(saved_rallies, version)
+        for i, s in enumerate(saved_rallies):
+            # Rally gold may have split one rally since, so the match isn't the only one.
+            ever_suggested[i] += [
+                r
+                for j, r in enumerate(rallies)
+                if matched.get(i) == j or _mostly_overlaps(s, r.id, version)
+            ]
+    matched = _match(saved_rallies, basis)
+    for i, j in matched.items():
+        s, r = saved_rallies[i], marks.rallies[j]
+        g = basis.rally(r.id)
+        assert g is not None
+        marks.rallies[j] = _from_saved(s, r, ever_suggested[i], s.replay and not g.label.replay)
+    for i, s in enumerate(saved_rallies):
+        if i not in matched and (s.events or s.end_reason is not None):
+            marks.orphans.append(_from_saved(s, RallyMarks(id=s.id), ever_suggested[i]))
+    return marks
+
+
+def _overlap(saved: Rally, rally_id: str, basis: Basis) -> float:
+    """Seconds a saved rally shares with a rally of `basis`, or minus the gap between them."""
+    g = basis.rally(rally_id)
+    assert g is not None
+    times = basis.footage.times
+    return times[min(saved.end_frame, g.end)] - times[max(saved.start_frame, g.start)]
+
+
+def _mostly_overlaps(saved: Rally, rally_id: str, basis: Basis) -> bool:
+    """Whether they share more than half of the shorter one, as two halves of a split rally do
+    with the whole. A neighbour that the saved rally only runs into shares less."""
+    g = basis.rally(rally_id)
+    assert g is not None
+    times = basis.footage.times
+    shorter = min(times[saved.end_frame] - times[saved.start_frame], times[g.end] - times[g.start])
+    return _overlap(saved, rally_id, basis) > shorter / 2
+
+
+def _match(saved_rallies: Sequence[Rally], basis: Basis) -> dict[int, int]:
+    """Which rally of `basis` each saved rally is, as positions in both.
+
+    Rally ids are positions in rally gold, so a rally added in rally mode renumbers the ones
+    after it. Saved rallies are matched to rally gold by how long they overlap, longest first.
+    Rally gold can start late, so a one-shot rally moved to its exact frames may end before its
+    rally gold starts. Rallies left over are matched across a gap of up to `_MAX_GAP_S`,
+    shortest first. A match never puts rallies out of order.
+    """
     pairs = []
     for i, s in enumerate(saved_rallies):
-        for j, r in enumerate(marks.rallies):
-            g = basis.rally(r.id)
-            assert g is not None
-            # Seconds shared, or minus the gap between them.
-            overlap = times[min(s.end_frame, g.end)] - times[max(s.start_frame, g.start)]
+        for j, rally_id in enumerate(basis.rally_ids()):
+            overlap = _overlap(s, rally_id, basis)
             if overlap >= -_MAX_GAP_S:
                 pairs.append((overlap, i, j))
     matched: dict[int, int] = {}
@@ -352,11 +404,7 @@ def merge(basis: Basis, saved: EventLog | None, drafts: Sequence[EventLog] = ())
         if any((i - a) * (j - b) <= 0 for a, b in matched.items()):
             continue
         matched[i] = j
-        marks.rallies[j] = _from_saved(saved_rallies[i], marks.rallies[j], drafted_rallies)
-    for i, s in enumerate(saved_rallies):
-        if i not in matched and (s.events or s.end_reason is not None):
-            marks.orphans.append(_from_saved(s, RallyMarks(id=s.id), drafted_rallies))
-    return marks
+    return matched
 
 
 # ---- one rally ----
@@ -602,23 +650,30 @@ def _rally_json(r: RallyMarks, view: RallyView, times: Sequence[float], silver: 
 
 
 def _from_saved(
-    saved: Rally, suggestion: RallyMarks, drafted_rallies: Sequence[Rally]
+    saved: Rally,
+    suggestion: RallyMarks,
+    ever_suggested: Sequence[RallyMarks],
+    replay_ended: bool = False,
 ) -> RallyMarks:
     """Marks for one saved rally. The file keeps only `reviewed`, so a field counts as
     confirmed when the rally was reviewed or when it differs from its suggestion. Two
     differences don't count: a missing winner, which may be one the labeller rejected, and a
-    start or end that any of silver's drafts has, which they may never have touched. A newer
-    rally gold can still pass for the labeller's change (K25)."""
+    value that was `ever_suggested` for it, which they may never have touched. When rally gold
+    no longer calls a reviewed replay one (`replay_ended`), nobody has picked its winner yet."""
     confirmed: list[Settled] = []
-    starts = {suggestion.start_frame, *(r.start_frame for r in drafted_rallies)}
-    ends = {suggestion.end_frame, *(r.end_frame for r in drafted_rallies)}
-    fields: tuple[tuple[Settled, object, set], ...] = (
-        ("start", saved.start_frame, starts),
-        ("end", saved.end_frame, ends),
-        ("winner", saved.winner_team, {suggestion.winner, None}),
+    suggestions = [suggestion, *ever_suggested]
+    fields: tuple[tuple[Settled, object, set, bool], ...] = (
+        ("start", saved.start_frame, {r.start_frame for r in suggestions}, saved.reviewed),
+        ("end", saved.end_frame, {r.end_frame for r in suggestions}, saved.reviewed),
+        (
+            "winner",
+            saved.winner_team,
+            {None, *(r.winner for r in suggestions)},
+            saved.reviewed and not replay_ended,
+        ),
     )
-    for name, value, untouched in fields:
-        if saved.reviewed or value not in untouched:
+    for name, value, untouched, reviewed in fields:
+        if reviewed or value not in untouched:
             confirmed.append(name)
     return RallyMarks(
         id=suggestion.id,

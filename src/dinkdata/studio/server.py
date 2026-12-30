@@ -371,6 +371,7 @@ def _events_app(
         height=source.height,
     )
     basis = events.Basis(basis_source, footage)
+    gold_versions = [] if silver else [events.Basis(g, footage) for g in _every_gold(basis_folder)]
     r2.push()
 
     @asynccontextmanager
@@ -384,7 +385,8 @@ def _events_app(
     @app.get("/api/session")
     def session() -> dict[str, Any]:
         path = store.latest(events_folder, ".json")
-        marks = events.merge(basis, load(EventLog, path) if path else None, drafts)
+        saved = load(EventLog, path) if path else None
+        marks = events.merge(basis, saved, drafts, gold_versions)
         return {
             "video_id": video_id,
             "labeller": labeller,
@@ -485,6 +487,18 @@ def _load_gold(
             f"{path.relative_to(labels)} isn't valid rally gold ({_errors(error)[0]}). If it is "
             "v1, run `dink contracts upgrade-rallies`."
         ) from None
+
+
+def _every_gold(folder: Path) -> list[RallyLabels]:
+    """Every version of the rally gold in `folder` that loads. Events mode never opened on a
+    broken old one, so no saved rally came from it."""
+    found = []
+    for n in store.versions(folder, ".json"):
+        try:
+            found.append(load(RallyLabels, folder / f"v{n}.json"))
+        except ValidationError:
+            continue
+    return found
 
 
 # ---- foot mode ----

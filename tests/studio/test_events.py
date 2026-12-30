@@ -20,13 +20,14 @@ FOOTAGE = Footage(
 CROPS = {"p1": "labels/gold-rallies/x/marti/crops/p1/v1.png", "p2": None, "p3": None, "p4": None}
 
 
-def gold() -> RallyLabels:
-    """Two rallies in one game that the recording cuts off, as rally mode saves them."""
+def gold(**first: object) -> RallyLabels:
+    """Two rallies in one game that the recording cuts off, as rally mode saves them. `first`
+    changes the first rally, as a newer version of the rally gold does."""
     marks = rally.Marks.model_validate(
         {
             "games": [{"start_t": 0.1, "end_t": 1.85, "finished": False, "target": 11}],
             "rallies": [
-                {"t": 0.2, "end_t": 0.6, "server": "p1", "side": "right", "winner": "A"},
+                {"t": 0.2, "end_t": 0.6, "server": "p1", "side": "right", "winner": "A"} | first,
                 {"t": 0.8, "end_t": 1.5, "server": "p1", "side": "left", "winner": "B"},
             ],
         }
@@ -421,6 +422,143 @@ def test_a_changed_winner_stays_accepted_in_an_unreviewed_rally(basis):
     back = events.merge(basis, events.to_log(marks, basis, CROPS))
     assert back.rallies[0].winner == "B"
     assert back.rallies[0].confirmed == ["winner"]
+
+
+def saved_unfinished(basis: Basis, **first: object) -> EventLog:
+    """A saved file whose first rally has an end reason and only the `first` changes."""
+    marks = settled(basis)
+    marks.rallies[0] = marks.rallies[0].model_copy(update={"confirmed": [], **first})
+    log = events.to_log(marks, basis, CROPS)
+    assert [r.reviewed for r in log.games[0].rallies] == [False, True]
+    return log
+
+
+def test_a_winner_corrected_in_rally_gold_isnt_accepted(basis):
+    """The labeller settled the start and end and left the winner (K25)."""
+    first = basis.suggested().rallies[0]
+    assert first.start_frame is not None and first.end_frame is not None
+    moved = {"start_frame": first.start_frame - 1, "end_frame": first.end_frame + 1}
+    saved = saved_unfinished(basis, **moved, confirmed=["start", "end"])
+    newer = Basis(gold(winner="B"), FOOTAGE)
+
+    back = events.merge(newer, saved, gold_versions=[basis, newer])
+    assert (back.rallies[0].winner, back.rallies[0].confirmed) == ("A", ["start", "end"])
+    view = events.review(back, newer).rallies[0]
+    assert not view.reviewed
+    assert [i.what for i in view.uncertain] == ["winner"]
+    again = events.to_log(back, newer, CROPS)
+    assert [r.reviewed for r in again.games[0].rallies] == [False, True]
+
+
+def test_a_start_and_end_moved_in_rally_gold_arent_accepted(basis):
+    """The labeller settled only the winner (K25)."""
+    saved = saved_unfinished(basis, winner="B", confirmed=["winner"])
+    newer = Basis(gold(t=0.25, end_t=0.7), FOOTAGE)
+
+    back = events.merge(newer, saved, gold_versions=[basis, newer])
+    assert back.rallies[0].confirmed == ["winner"]
+    view = events.review(back, newer).rallies[0]
+    assert not view.reviewed
+    assert [i.what for i in view.uncertain] == ["start", "end"]
+
+
+def test_what_the_labeller_changed_stays_accepted_after_rally_gold_changes(basis):
+    """The second rally's winner is B in every version, and that says nothing about the first."""
+    start = basis.suggested().rallies[0].start_frame
+    assert start is not None
+    saved = saved_unfinished(
+        basis, start_frame=start - 1, winner="B", confirmed=["start", "winner"]
+    )
+    newer = Basis(gold(end_t=0.7), FOOTAGE)
+    back = events.merge(newer, saved, gold_versions=[basis, newer])
+    assert back.rallies[0].start_frame == start - 1
+    assert (back.rallies[0].winner, back.rallies[0].confirmed) == ("B", ["start", "winner"])
+
+
+def test_a_reviewed_rally_stays_reviewed_after_rally_gold_changes(basis):
+    saved = events.to_log(settled(basis), basis, CROPS)
+    newer = Basis(gold(t=0.25, end_t=0.7, winner="B"), FOOTAGE)
+    back = events.merge(newer, saved, gold_versions=[basis, newer])
+    assert [r.reviewed for r in events.review(back, newer).rallies] == [True, True]
+
+
+def test_a_rally_is_compared_with_the_same_rally_in_a_renumbered_rally_gold(basis):
+    """A rally added before it gives it another id, and its winner is corrected as well."""
+    first = basis.suggested().rallies[0]
+    assert first.start_frame is not None and first.end_frame is not None
+    moved = {"start_frame": first.start_frame - 1, "end_frame": first.end_frame + 1}
+    saved = saved_unfinished(basis, **moved, confirmed=["start", "end"])
+    added = rally.Marks.model_validate(
+        {
+            "games": [{"start_t": 0.05, "end_t": 1.85, "finished": False, "target": 11}],
+            "rallies": [
+                {"t": 0.06, "end_t": 0.12, "server": "p1", "side": "right", "replay": True},
+                {"t": 0.2, "end_t": 0.6, "server": "p1", "side": "right", "winner": "B"},
+                {"t": 0.8, "end_t": 1.5, "server": "p1", "side": "left", "winner": "B"},
+            ],
+        }
+    )
+    newer = Basis(rally.to_labels(added, VIDEO_ID, "marti"), FOOTAGE)
+    back = events.merge(newer, saved, gold_versions=[basis, newer])
+    assert [r.id for r in back.rallies] == ["g1_r1", "g1_r2", "g1_r3"]
+    assert back.rallies[1].confirmed == ["start", "end"]
+
+
+def test_a_rally_split_in_rally_gold_isnt_accepted_on_any_reopening():
+    """The labeller moved the start and end of one long rally to its second half and left the
+    winner. Rally gold then splits it, and both halves come from the same old rally."""
+    whole = {"t": 0.2, "end_t": 1.5, "server": "p1", "side": "right", "winner": "A"}
+    second = {"t": 1.05, "end_t": 1.5, "server": "p1", "side": "left", "winner": "B"}
+    game = {"start_t": 0.1, "end_t": 1.85, "finished": False, "target": 11}
+    old, newer = (
+        Basis(
+            rally.to_labels(
+                rally.Marks.model_validate({"games": [game], "rallies": rallies}),
+                VIDEO_ID,
+                "marti",
+            ),
+            FOOTAGE,
+        )
+        for rallies in ([whole], [whole | {"end_t": 0.95}, second])
+    )
+    marks = settled(old)
+    marks.rallies[0].start_frame, marks.rallies[0].end_frame = nearest(1.0), nearest(1.6)
+    marks.rallies[0].confirmed = ["start", "end"]
+    saved = events.to_log(marks, old, CROPS)
+
+    for _ in range(2):
+        back = events.merge(newer, saved, gold_versions=[old, newer])
+        assert (back.rallies[1].winner, back.rallies[1].confirmed) == ("A", ["start", "end"])
+        saved = events.to_log(back, newer, CROPS)
+        assert [r.reviewed for r in saved.games[0].rallies] == [False, False]
+
+
+def test_a_neighbour_a_rally_runs_into_doesnt_undo_the_labellers_winner(basis):
+    """The labeller moved the first rally's end past where rally gold starts the second, whose
+    winner is B, and changed the first rally's winner to B."""
+    marks = settled(basis)
+    marks.rallies[0].end_frame, marks.rallies[1].start_frame = nearest(0.9), nearest(1.0)
+    marks.rallies[0].winner = "B"
+    marks.rallies[0].confirmed = ["end", "winner"]
+    saved = events.to_log(marks, basis, CROPS)
+    assert [r.reviewed for r in saved.games[0].rallies] == [False, True]
+
+    back = events.merge(basis, saved, gold_versions=[basis])
+    assert (back.rallies[0].winner, back.rallies[0].confirmed) == ("B", ["end", "winner"])
+
+
+def test_a_reviewed_replay_that_stops_being_one_needs_a_winner():
+    """A replay has no winner, so nobody has picked one yet."""
+    replay = Basis(gold(winner=None, replay=True), FOOTAGE)
+    saved = events.to_log(settled(replay), replay, CROPS)
+    assert [r.reviewed for r in saved.games[0].rallies] == [True, True]
+    newer = Basis(gold(), FOOTAGE)
+
+    back = events.merge(newer, saved, gold_versions=[replay, newer])
+    assert back.rallies[0].confirmed == ["start", "end"]
+    view = events.review(back, newer).rallies[0]
+    assert not view.reviewed
+    assert [i.what for i in view.uncertain] == ["winner"]
 
 
 def test_merge_follows_rally_gold_when_it_gains_a_rally(basis):
