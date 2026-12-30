@@ -453,10 +453,10 @@ eval` uses, and a camera with no calibration stops the run. The rallies stage wr
 replaces it. The events stage reads the rallies from the copy, so running it twice gives the same
 files. It writes `events.json` again with events and end reasons. It may move a rally's start back
 to a clear serve (6.8, #322), and keeps its end (#214). A run from before the copy was kept makes
-its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. From M3
-the events stage also writes the winner, its source and the `conf` that `pick_winner` gives each
-rally (6.9). Highlights runs last, so the reels cut the final rallies. A stage whose files exist is
-skipped, so a stopped run resumes, unless `--stages` names it or an earlier stage has run since, in
+its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. Given a
+winner rule, the events stage also writes the winner, its source and the `conf` that `pick_winner`
+gives each rally (6.9). That is off until #272 picks the rule. Highlights runs last, so the reels
+cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless `--stages` names it or an earlier stage has run since, in
 this command or an earlier one, because it may read what changed. `run.json` in the video's folder
 replaces the earlier `.stages/` counters. It records each stage's status, device, seconds and the
 time it finished, and those times give the order the stages last finished in. A stage that fails is
@@ -952,7 +952,7 @@ return, all with `conf` 0.1. It also adds up every way to read the rally. An end
 less than 60% likely stays null, and the ball names a winner only when that is as likely too. It
 never writes `fault` or `unexplained`: a ball that hits a player, a replay and players who stop on a
 wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
-the ball's winner with its confidence, and nothing writes it before #272.
+the ball's winner with its confidence, which is never below 0.6.
 
 The first decoder, v0 (#156), was greedy and is deleted (#326). It took the candidates in time
 order and accepted each one whose probability, for a kind the grammar allowed next, was at least 0.25.
@@ -976,9 +976,13 @@ Both dev F1s rose on the low and the high cameras. The greedy decoder left 4 of 
 winners count where Viterbi leaves out 7. Its code is in git history before #326.
 
 The stage's output is a clean event list, the end reason, and the winner implied by the ball with its
-confidence. This stage doesn't choose between that winner and the serves' winner. It calls
-`pick_winner` (6.9, Marti) and writes the winner, the source and the rally's `conf` that come
-back. Out calls follow what the players did.
+confidence. This stage doesn't choose between that winner and the serves' winner. When `run_events`
+gets a `winner_rule`, it calls `pick_winner` (6.9, Marti) and writes the winner, the source and the
+rally's `conf` that come back. That is built, but `dink run` passes no rule until #272 picks one, so
+every rally keeps the serves' winner. Each pick reads the serves' answer and the next serve's time
+from `rallies_stage.json`. That is the time from before its start moved, so the longest clear gap
+means the same whatever the search for earlier serves does. The search moves a start by at most 1.0 s.
+Out calls follow what the players did.
 
 ### 6.9 Serve sequence (`dinkdata.serves`, Marti)
 

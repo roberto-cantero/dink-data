@@ -3,6 +3,7 @@
 p1 and p2 play at the near end and p3 and p4 at the far end, and p1 serves from the right.
 """
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
@@ -14,7 +15,7 @@ from dinkdata.court.floor import court_to_image
 from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import INSERTED_CONF, Scene
 from dinkdata.events.view import CourtView
-from dinkdata.events.viterbi import WEIGHTS, decode_viterbi, read_rally
+from dinkdata.events.viterbi import WEIGHTS, read_rally
 from dinkdata.stats.compute import judge_serve
 from tests.events.rallies import camera, frame_times, rally_log
 
@@ -31,6 +32,10 @@ def rally() -> Rally:
 
 def scene(*, players: bool = True) -> Scene:
     return Scene(CourtView(CAM, SIZE), TIMES, HALVES if players else None, players)  # type: ignore[arg-type]
+
+
+def decode_viterbi(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally:
+    return read_rally(rally, candidates, scene).rally
 
 
 def at(x: float, y: float, height: float = 0.0) -> tuple[float, float]:

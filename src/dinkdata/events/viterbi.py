@@ -22,7 +22,8 @@ rare, for an event the spotter missed and for where a rally stops. Nothing here 
 Beside the best way, the same pass adds up every way. That gives how likely each end reason and each
 winner is. An end reason below `Weights.sure` stays null, and the ball names a winner only when
 both are sure.
-`read_rally` returns the ball's winner for `pick_winner` to weigh (#272), and nothing writes it yet.
+`read_rally` returns the ball's winner. The events stage gives it to `pick_winner` when it has a
+rule, which it doesn't until #272 picks one.
 """
 
 import math
@@ -184,16 +185,11 @@ class _Move:
     """The events it adds, the last one from the candidate."""
 
 
-def decode_viterbi(rally: Rally, candidates: Sequence[Candidate], scene: Scene) -> Rally:
-    """The rally with its events and end reason. The rest of the rally, with its times, winner and
-    `conf`, stays."""
-    return read_rally(rally, candidates, scene).rally
-
-
 def read_rally(
     rally: Rally, candidates: Sequence[Candidate], scene: Scene, weights: Weights = WEIGHTS
 ) -> Reading:
-    """The rally as `decode_viterbi` gives it, and the ball's winner."""
+    """The rally with its events and end reason, and the ball's winner beside it. The rest of the
+    rally, with its times, winner and `conf`, stays."""
     window = [c for c in candidates if rally.start_frame <= c.frame <= rally.end_frame]
     place, way, ways = _search(rally, window, scene, weights)
 
