@@ -15,6 +15,7 @@ from dinkdata.contracts.events import Bounce, Hit, Net
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.tables import column
 from dinkdata.events.candidate import Candidate
+from dinkdata.events.flight import WallRule
 from dinkdata.events.stage import run_events
 from dinkdata.events.train import SpotterConfig, train
 from dinkdata.events.trained import TrainedSpotter, load_spotter
@@ -325,3 +326,41 @@ def test_a_video_size_other_than_the_calibrations_is_refused(tmp_path, played, s
             folder, played.frames, played.cam, spotter=spotter, video_size=(1280, 720), log=print
         )
     assert not (folder / "candidates.parquet").exists()
+
+
+def test_the_wall_rule_changes_only_the_ending_it_reads(tmp_path, played, spotter, monkeypatch):
+    """p1's third shot flies over the far baseline and nobody can place its touch. The candidates
+    are written by hand. Without the rule the file is the same as from a stage that has none."""
+    shots = [*SERVE_RETURN_THIRD_NET[:2], Shot("p1", 2.7, (12.0, -20.0), 1.6)]
+    long = play(shots, seconds=4.0)
+    frame = long.truth.hits[2][0] + 36
+
+    def written(self, ball, view, wrists, spans) -> list[Candidate]:
+        t = column(ball, "t")
+        hits = [
+            Candidate(f, float(t[f]), 0.9, 0.0, 0.0, tuple(float(p == q) for q in PLAYER_IDS), None)  # type: ignore[arg-type]
+            for f, p in long.truth.hits
+        ]
+        bounces = [
+            Candidate(f, float(t[f]), 0.0, 0.9, 0.0, None, None)
+            for f in [*(f for f, _ in long.truth.bounces[:2]), frame]
+        ]
+        return sorted([*hits, *bounces], key=lambda c: c.frame)
+
+    monkeypatch.setattr(TrainedSpotter, "spot", written)
+    folder = write_run(tmp_path / "run", long)
+
+    def run(**option) -> tuple[bytes, EventLog]:
+        log = run_events(folder, long.frames, long.cam, spotter=spotter, log=quiet, **option)
+        return (folder / "events.json").read_bytes(), log
+
+    plain, before = run()
+    off, _ = run(wall_rule=None)
+    _, after = run(wall_rule=WallRule())
+
+    assert off == plain
+    assert before.games[0].rallies[0].end_reason is None
+    rally = after.games[0].rallies[0]
+    assert rally.end_reason == "out" and rally.events[-1].frame == frame
+    after.games[0].rallies[0] = rally.model_copy(update={"end_reason": None})
+    assert after == before

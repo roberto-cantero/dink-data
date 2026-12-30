@@ -35,6 +35,7 @@ from dinkdata.court.floor import VideoSize
 from dinkdata.events.candidate import Candidate, candidates_table
 from dinkdata.events.decode import Scene
 from dinkdata.events.early_serve import SEARCH, ServeSearch, start_at_serves
+from dinkdata.events.flight import Flights, WallRule
 from dinkdata.events.place import map_bounces
 from dinkdata.events.trained import Span, TrainedSpotter
 from dinkdata.events.view import CourtView
@@ -55,6 +56,7 @@ def run_events(
     video_size: VideoSize | None = None,
     search: ServeSearch = SEARCH,
     winner_rule: WinnerRule | None = None,
+    wall_rule: WallRule | None = None,
     log: Callable[[str], None] = print,
 ) -> EventLog:
     """Write `out`/candidates.parquet and `out`/events.json. Returns the new game log.
@@ -64,7 +66,11 @@ def run_events(
     bounce with the same numbers.
 
     With a `winner_rule`, `pick_winner` gives each rally's winner, its source and its `conf`.
-    Without one they stay as the rallies stage wrote them."""
+    Without one they stay as the rallies stage wrote them.
+
+    With a `wall_rule`, the ball's flight can give an end reason when its last touch has no place
+    on the floor (#352). Without one that end stays empty. `dink run` passes none until dev has
+    checked it (#355)."""
     if camera is not None:
         calibrated = (camera.image_size.width, camera.image_size.height)
         if video_size not in (None, calibrated):
@@ -83,6 +89,8 @@ def run_events(
     players_path = out / PLAYERS_FILE
     wrists = Wrists(read_players(players_path)) if players_path.exists() else None
     view = CourtView(camera, video_size)
+
+    flights = None if wall_rule is None else Flights(ball, view, wall_rule)
 
     times = column(frames, "t")
 
@@ -104,7 +112,7 @@ def run_events(
             halves = None
             if wrists is not None and camera is not None:
                 halves = wrists.halves(rally.start_t, rally.end_t)
-            scene = Scene(view, times, halves, players=wrists is not None)
+            scene = Scene(view, times, halves, wrists is not None, flights)
             readings.append(read_rally(rally, candidates, scene))
         decoded = [reading.rally for reading in readings]
         if winner_rule is not None:
@@ -128,6 +136,8 @@ def run_events(
         notes.append("no camera, so bounces aren't placed")
     if winner_rule is not None:
         notes.append(f"winners picked with {winner_rule}")
+    if wall_rule is not None:
+        notes.append(f"ends at a wall read with {wall_rule}")
     log(
         f"events: {len(candidates)} candidates, {events} events in {count} rallies, "
         f"{ended} with an end reason, {moved} started earlier" + "".join(f"; {n}" for n in notes)

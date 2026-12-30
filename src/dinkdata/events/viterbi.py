@@ -61,6 +61,7 @@ from dinkdata.events.decode import (
     _place,
     _State,
 )
+from dinkdata.events.flight import Box, Touch
 from dinkdata.events.wrists import PLAYER_IDS
 from dinkdata.stats.compute import other_team
 
@@ -240,7 +241,7 @@ def _search(
         floor = _floor(c, scene)
         for place, way in ways.items():
             _add(after, place, way.best + _pass(place, c, w), way.total + _pass(place, c, w), way)
-            for move in _moves(place, c, floor, rally, w):
+            for move in _moves(place, c, floor, rally, scene, w):
                 last = _steps(way.last, place, move, c)
                 if last is not None:
                     _add(after, move.to, way.best + move.cost, way.total + move.cost, last)
@@ -303,7 +304,12 @@ def _next(shot: int) -> int:
 
 
 def _moves(
-    place: _Place, c: Candidate, floor: tuple[float, float] | None, rally: Rally, w: Weights
+    place: _Place,
+    c: Candidate,
+    floor: tuple[float, float] | None,
+    rally: Rally,
+    scene: Scene,
+    w: Weights,
 ) -> Iterator[_Move]:
     """Every way to take the candidate as an event from this place."""
     if place.phase == "dead":
@@ -328,7 +334,10 @@ def _moves(
             to = replace(now, phase="net", shot=shot)
             yield _Move(to, cost + _take(c.p_net, w), (*before, "net"))
         if c.p_bounce >= w.least:
-            for phase, reason, landing in _landings(shot, place.a_half, floor, rally, w):
+            touch = None
+            if floor is None and not before and not added_serve:
+                touch = _touch(place, c, rally, scene)
+            for phase, reason, landing in _landings(shot, place.a_half, floor, touch, rally, w):
                 to = replace(now, phase=phase, shot=shot, reason=reason)
                 bounce = cost + _take(c.p_bounce, w) + landing
                 yield _Move(to, bounce, (*before, "bounce"))
@@ -347,7 +356,7 @@ def _second(
     """A bounce after the net or after a first bounce."""
     if place.phase == "net":
         over = math.log(w.net_cord) + _take(c.p_bounce, w)
-        for phase, reason, landing in _landings(place.shot, place.a_half, floor, rally, w):
+        for phase, reason, landing in _landings(place.shot, place.a_half, floor, None, rally, w):
             if reason != "unreturned":  # on the hitter's half the net had already ended it
                 to = replace(now, phase=phase, reason=reason)
                 yield _Move(to, over + landing, ("bounce",))
@@ -413,10 +422,34 @@ def _missed(place: _Place, gap: float, w: Weights) -> Iterator[Before]:
         yield ("hit",), _next(place.shot), cost + math.log(w.volley)
 
 
+def _touch(place: _Place, c: Candidate, rally: Rally, scene: Scene) -> Touch | None:
+    """What the ball's flight since the last hit says of a touch with no place on the floor."""
+    if scene.flights is None or place.a_half is None:
+        return None
+    a_hit = _hitting_team(team_of(rally.serve.server), place.shot) == "A"
+    half = place.a_half if a_hit else other_half(place.a_half)
+    return scene.flights.touch(place.frame, c.frame, half, _box(half == "near", place.shot, rally))
+
+
 def _landings(
-    shot: int, a_half: Half | None, floor: tuple[float, float] | None, rally: Rally, w: Weights
+    shot: int,
+    a_half: Half | None,
+    floor: tuple[float, float] | None,
+    touch: Touch | None,
+    rally: Rally,
+    w: Weights,
 ) -> Iterator[tuple[Phase, EndReason | None, float]]:
-    """What a shot's first bounce can mean, and the score of each."""
+    """What a shot's first bounce can mean, and the score of each. `touch` is what the flight says
+    when there is no floor point."""
+    if touch is not None:
+        own, outside, inside = (
+            max(w.wrong_floor, p) for p in (touch.own, touch.outside, touch.inside)
+        )
+        crossed = math.log(1 - w.unreturned)
+        yield "unplaced", None, crossed + math.log((1 - w.out) * inside)
+        yield "dead", "out", crossed + math.log(w.out * outside)
+        yield "dead", "unreturned", math.log(w.unreturned * own)
+        return
     if floor is None or a_half is None:
         yield "unplaced", None, 0.0
         return
@@ -451,14 +484,17 @@ def _outside(floor: tuple[float, float], shot: int, rally: Rally) -> float:
     are the service court's. For a later shot they are the outer ones, because the net decides
     the rest."""
     x, y = floor
-    x0, x1, y0, y1 = 0.0, WIDTH, 0.0, LENGTH
-    if shot == 1:
-        x0, x1, y0, y1 = _service_court(y < NET_Y, rally)
+    x0, x1, y0, y1 = _box(y < NET_Y, shot, rally)
     dx, dy = max(x0 - x, x - x1), max(y0 - y, y - y1)
     return math.hypot(dx, dy) if min(dx, dy) > 0 else max(dx, dy)
 
 
-def _service_court(far: bool, rally: Rally) -> tuple[float, float, float, float]:
+def _box(far: bool, shot: int, rally: Rally) -> Box:
+    """The lines a shot must land in, as x0, x1, y0, y1. `far` is the half a serve lands on."""
+    return _service_court(far, rally) if shot == 1 else (0.0, WIDTH, 0.0, LENGTH)
+
+
+def _service_court(far: bool, rally: Rally) -> Box:
     """The box a serve must land in on this half, as x0, x1, y0, y1."""
     y0, y1 = (0.0, FAR_KITCHEN_Y) if far else (NEAR_KITCHEN_Y, LENGTH)
     left = in_service_court((CENTRE_X / 2, (y0 + y1) / 2), rally.serve.side)

@@ -960,6 +960,36 @@ never writes `fault` or `unexplained`: a ball that hits a player, a replay and p
 wrong call all end null. It doesn't tell a kitchen volley from another volley. `read_rally` offers
 the ball's winner with its confidence, which is never below 0.6.
 
+A ball that hits a wall or lands out of view has no floor point, so the bounce alone doesn't show how
+the rally ended. With a `WallRule`, the decoder reads the ball's flight instead (#352,
+`dinkdata.events.flight`). The rule is off in `dink run` until dev has checked it (#355). It follows
+the labelling rules:
+
+| What the ball did | End reason |
+|---|---|
+| Crossed the net and hit a wall, fence or ledge before the floor | `out` |
+| Landed in and then hit a wall untouched | `double_bounce`, with the rule off too |
+| Never crossed the net and hit a wall on the hitter's side | `unreturned` |
+| Went out of view, and nothing shows which of these it was | null |
+
+It fits one flight in 3D to the ball's sure detections since the last hit. Each detection says only
+which line from the camera the ball was on, so no ball in the air is mapped to the floor. The fit gives
+the places where the ball can be at the touch. A place counts when it is near the floor, or at least
+3 ft outside the lines, where a wall can stand. When fewer than 70% of the places say `out` or
+`unreturned`, the touch says nothing. The 60% limit then applies as for every other end reason.
+
+Its three settings were picked on the 10 silver games. Leaving out any one camera picks the same ones,
+but all three are at the edge of the values that were tried. Of the 140 endings there:
+
+| | Right | Wrong | Empty |
+|---|---|---|---|
+| Every event right | 104 to 120 | 0 to 1 | 36 to 19 |
+| Silver rally times | 56.7 to 59.7 | 13 | 70.3 to 67.3 |
+| The run's rally times | 47.3 to 49 | 15 | 64.7 to 63 |
+
+The last two rows are means of 3 spotters, and the run has no rally for 13 of the 140. The gain is
+small there because the spotter finds only 15 of the 34 last touches that the labels give no place.
+
 The first decoder, v0 (#156), was greedy and is deleted (#326). It took the candidates in time
 order and accepted each one whose probability, for a kind the grammar allowed next, was at least 0.25.
 The serve was the first such hit within 3 s of the rally's start. It couldn't go back, so one wrong
