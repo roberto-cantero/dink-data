@@ -140,7 +140,7 @@ def test_a_first_trip_that_is_no_serve_leaves_the_team_unknown():
     found = [ENDS[0], (50.0, 55.0), ENDS[1]]
     (_, added, _) = serves(AROUND, found, [NEAR_FLIGHT], table)
     assert not added.team_known
-    assert added.conf < 0.5
+    assert added.conf == 0
 
 
 @pytest.mark.parametrize(
@@ -151,6 +151,7 @@ def test_play_with_no_trip_and_no_hit_still_gives_a_rally_of_an_unknown_team(ids
     (_, added, _) = serves(AROUND, [ENDS[0], (50.0, 55.0), ENDS[1]], table=table)
     assert added.t == pytest.approx(50.0, abs=0.04)
     assert not added.team_known and not added.server_known
+    assert added.conf == 0
 
 
 def test_a_line_up_in_the_middle_of_play_neither_serves_nor_ends_the_rally():

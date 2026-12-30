@@ -41,7 +41,6 @@ from dinkdata.players.play_inputs import HitsSeen
 from dinkdata.players.rallies import ServeCall
 from dinkdata.players.serve_check import formation
 from dinkdata.players.serve_time import BallSeen
-from dinkdata.players.unknown import UNKNOWN_CONF
 
 MIN_STRETCH_S = 0.5
 """A shorter stretch is a flicker. The shortest rallies missed on silver last 1.2 to 1.7 s."""
@@ -156,7 +155,7 @@ def _serve(
     if serve is None:
         serve = _nobody_named(at, guess, frames, ball, calls)
     known = half is not None and lined_up(frames, half) and serve.team_conf >= KNOWN_SERVER_CONF
-    return serve if known else replace(serve, team_conf=0.0)
+    return serve if known else replace(serve, conf=0.0, team_conf=0.0)
 
 
 def _first_hit(
@@ -184,7 +183,7 @@ def _nobody_named(
         half=half,
         frame=frame,
         receiver=None,
-        conf=UNKNOWN_CONF,
+        conf=0.0,
         team_conf=0.0,
         formation_start_t=at - READY_S,
         timed_by="ball",

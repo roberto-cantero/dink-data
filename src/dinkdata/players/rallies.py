@@ -96,7 +96,7 @@ class ServeCall(SeenServe):
     """Confidence in the server's identity, `serve.conf`. Below 0.5 the server is unknown."""
     team_conf: float
     """Confidence in the serving team. The rally takes it, not `conf` (gap A on #187). 0 when
-    nothing shows the team, and `server` is then only a best guess."""
+    nothing shows the team. `conf` is then 0 too, and `server` is only a best guess."""
     formation_start_t: float
     timed_by: Source = "formation"
     """What put the serve's time: the ball, or the formation alone."""
