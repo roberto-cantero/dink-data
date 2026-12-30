@@ -6,8 +6,11 @@ but whose end is late still counts there as missed.
 
 Gold serves are those of the scored gold games of the rally rows. Serves pair over the whole
 video first, so a serve found a moment before the gold game counts. An unpaired detected serve is
-false when it starts inside a scored gold game. Its rally's end isn't read, so a wrong end can't
-move a serve row. Outside those games it is left out, because it may be real play nobody labelled.
+false when it starts inside a scored gold game (`dinkdata.eval.rallies.false_rallies`). Its rally's
+end isn't read, so a wrong end can't move a serve row. Outside those games it is left out, because
+it may be real play nobody labelled.
+
+The M3 rally goal reads the two rows at 3 s.
 """
 
 from collections.abc import Sequence
@@ -17,16 +20,26 @@ from dinkdata.contracts.eval_rows import EvalRow
 from dinkdata.contracts.game_log import Game
 from dinkdata.contracts.rallies import LabelGame
 from dinkdata.eval.load import EvalSet, VideoInputs
-from dinkdata.eval.match import MAX_SERVE_GAP_S, TimeSpan, match_starts, split_by_spans
+from dinkdata.eval.match import MAX_SERVE_GAP_S, match_starts
 from dinkdata.eval.metrics import Metric
-from dinkdata.eval.rallies import RALLY_GOLD, SERVE_STATES, gold_games, unscored
+from dinkdata.eval.rallies import (
+    RALLY_GOLD,
+    SERVE_STATES,
+    false_rallies,
+    gold_games,
+    unscored,
+)
 from dinkdata.eval.ratios import GameRatio, ratio_rows
 
 FOUND = "serves_found_within_3s"
 CORRECT = "serves_correct_within_3s"
 FOUND_CLOSE = "serves_found_within_0_5s"
 ROWS = [FOUND, CORRECT, FOUND_CLOSE]
-METRICS = [Metric(SERVE_STATES, m, better="information", gold=RALLY_GOLD) for m in ROWS]
+METRICS = [
+    Metric(SERVE_STATES, FOUND, better="higher", gold=RALLY_GOLD),
+    Metric(SERVE_STATES, CORRECT, better="higher", gold=RALLY_GOLD),
+    Metric(SERVE_STATES, FOUND_CLOSE, better="information", gold=RALLY_GOLD),
+]
 
 CLOSE_S = 0.5
 
@@ -80,12 +93,7 @@ def _pair_serves(
     # Event gold and rally gold number their rallies separately, so a gold serve is known by the
     # rally itself, not by its id.
     paired_gold = {id(g) for g, _ in pairs}
-    paired_run = {r.id for _, r in pairs}
-    unpaired = [r for r in run if r.id not in paired_run]
-    counted = []
-    for game in games:
-        span = TimeSpan(game.start_t, game.end_t)
-        inside, unpaired = split_by_spans(unpaired, [span], lambda r: (r.start_t, r.start_t))
-        paired = sum(id(r) in paired_gold for r in game.rallies)
-        counted.append(_GameServes(len(game.rallies), paired, len(inside)))
-    return counted
+    return [
+        _GameServes(len(game.rallies), sum(id(r) in paired_gold for r in game.rallies), len(false))
+        for game, false in zip(games, false_rallies(games, run, pairs), strict=True)
+    ]

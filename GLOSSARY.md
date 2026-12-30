@@ -262,6 +262,14 @@ A test game that Marti labels by hand and Robby reviews from Claude's draft. Com
 **Settled rally**:
 A rally whose winner the next serve shows: the other team serves next, or the same server serves again. When the partner serves next, or the same team serves next and either server is unknown, the serve sequence alone can't say who won. The M2 rally-winner gate covers settled rallies, and the M3 gate covers used winners in real rallies.
 
+**Used winner**:
+A rally winner the run is sure enough of: the run rally names a winning team, isn't a replay and has a `conf` above 0.5. The M3 rally-winner gate covers used winners in real rallies.
+_Avoid_: usable winner, confident winner
+
+**False rally**:
+A run rally that starts inside a scored gold game and pairs with no gold serve within 3 seconds. A run rally outside every scored gold game isn't one, because it may be real play nobody labelled.
+_Avoid_: extra rally (the `extra_rallies` row pairs both ends within 0.5 seconds)
+
 **Held-out facility**:
 A facility whose recordings are used only for testing.
 
