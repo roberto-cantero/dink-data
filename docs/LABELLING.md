@@ -26,6 +26,29 @@ Every save goes to a versioned path with the labeller's name, such as
 - Use the player id convention: p1 is the first server in the recording, p2 is p1's partner,
   p3 receives the first serve and p4 is p3's partner.
 - If you can't see something, mark it as not visible. Never guess.
+- The rally for serve is the first rally of its game (next section).
+
+## The rally for serve
+
+Some groups play one rally to decide which team serves first. Both owners agreed on #298 that it
+counts as the game's first rally everywhere, test labels included.
+
+- Start the game before this rally, and mark its server, side, end and winner like any other
+  rally. The server is the player who hits first. Don't mark it as a replay.
+- In a new label file, name the players from this rally. Its server is p1 if this is the
+  recording's first game.
+- The score check doesn't know this rally, so it can ask for rule deviations on it or on later
+  rallies. Add the ones it asks for. They come from this rule and don't mean that the players broke
+  one.
+- Warm-up and practice before the game still don't count.
+
+When you add a missing rally for serve to an older file, keep the player names as they are, even if
+someone else serves that rally. So p1 may not be the first server there. Save it as a new version.
+To correct a test label, look only at the video, never at a run's results.
+
+Why: it is real play, we found no clear way to tell it from a normal first rally, and the rule works
+whether or not a group plays one. The cost is that its first hit may not be a proper serve, so one
+player's serve stats in that game can be slightly off.
 
 ## Rally-level gold, about 10 minutes a game
 
@@ -37,7 +60,7 @@ the same name it has in R2. Then open it by id, so no file name reaches your she
 uv run dink studio --rallies <video_id> --labeller <your handle>
 ```
 
-1. Press G where the first game starts.
+1. Press G where the first game starts, before the rally for serve if there is one.
 2. Press C and click p1, p2, p3 and p4 once each. The page keeps a crop of each player beside
    the timeline, so you can tell partners apart later. Crops are saved next to your
    labels and uploaded with them to R2, never to the repo.

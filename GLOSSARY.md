@@ -10,6 +10,10 @@ highlight reels. This glossary fixes the words we use for the game, the footage 
 Play from the serve until the ball is dead.
 _Avoid_: point (a point is scored only by the serving team), exchange
 
+**Rally for serve**:
+A rally that some groups play before a game to decide which team serves first. It counts as the game's first rally (`docs/LABELLING.md`).
+_Avoid_: warm-up, practice
+
 **Game**:
 One game inside a recording, from its first serve until the players stop and reset, or the recording ends. DinkData finds games from breaks in play, not from the score.
 _Avoid_: match, set
@@ -97,7 +101,7 @@ One of the four people playing the game, named p1 to p4.
 _Avoid_: athlete, user (a user is whoever receives the stats)
 
 **p1, p2, p3, p4**:
-p1 is the first server in the recording and p2 is p1's partner. p3 receives the first serve and p4 is p3's partner.
+p1 is the first server in the recording and p2 is p1's partner. p3 receives the first serve and p4 is p3's partner. A gold label that got its rally for serve added later keeps its names, so p1 may not be the first server there.
 
 **Team A, team B**:
 Team A is p1 and p2. Team B is p3 and p4.

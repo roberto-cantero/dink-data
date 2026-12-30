@@ -752,10 +752,11 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    Team A is p1 and p2, and team B is p3 and p4. The convention holds within a recording. A run
    that misses the first serve can name the two teams the other way round, which no player sees,
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
-   trades partners. Colour profiles carry ids across games and end switches. Each player is
-   enrolled from their clearest sighting in the first rallies, and a box cut by the frame edge is
-   never used. Keeping partners apart matters most, so the servers of a game are then named
-   again, all together (step 6).
+   trades partners. A gold label that got its rally for serve added later keeps its names, so p1
+   may not be the first server there (`docs/LABELLING.md`). Colour profiles carry ids across
+   games and end switches. Each player is enrolled from their clearest sighting in the first
+   rallies, and a box cut by the frame edge is never used. Keeping partners apart matters most,
+   so the servers of a game are then named again, all together (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
    down-the-line cameras (64% of videos), and the near team is seen from behind. The player
