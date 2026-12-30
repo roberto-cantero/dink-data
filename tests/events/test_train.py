@@ -92,7 +92,7 @@ def test_the_hits_of_a_whole_recording_are_the_ones_the_candidates_get(model):
     spotter = load_spotter(model)
     frames = column(played.ball, "frame")
 
-    hits = spotter.hits(played.ball, view, wrists)
+    hits = spotter.hit_probabilities(played.ball, view, wrists)
     found = spotter.spot(played.ball, view, wrists, [(int(frames[0]), int(frames[-1]))])
 
     np.testing.assert_array_equal(column(hits, "frame"), frames)

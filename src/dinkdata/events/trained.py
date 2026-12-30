@@ -156,13 +156,13 @@ class TrainedSpotter:
                 )
         return merge(found)
 
-    def hits(self, ball: pa.Table, view: CourtView, wrists: Wrists | None) -> pa.Table:
+    def hit_probabilities(self, ball: pa.Table, view: CourtView, wrists: Wrists | None) -> pa.Table:
         """The probability of a hit at every frame of a recording: `frame`, `t` and `p_hit`, one
         row for each row of `ball`. It needs no rallies."""
-        return self.judge_hits(ball, frame_inputs(ball, view, wrists))
+        return self.hit_probabilities_from(ball, frame_inputs(ball, view, wrists))
 
-    def judge_hits(self, ball: pa.Table, inputs: FrameInputs) -> pa.Table:
-        """`hits`, from the inputs of `ball`."""
+    def hit_probabilities_from(self, ball: pa.Table, inputs: FrameInputs) -> pa.Table:
+        """`hit_probabilities`, from the inputs of `ball`."""
         p_hit = self._kinds(inputs.values)[:, KINDS.index("hit")]
         return (
             ball.select(["frame", "t"])

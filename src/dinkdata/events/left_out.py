@@ -6,7 +6,7 @@ ones. So each game is judged by a spotter trained on the silver games of all oth
 the settings `dink events train` uses. It judges the whole recording, also far from any labelled
 rally, where the spotter was never tested.
 
-The output is a local training file, like a trained spotter, and `dink run` never reads it. It has
+The output is for training only. It stays on this computer, and `dink run` never reads it. It has
 `{video_id}.parquet` for each game, with the `frame` and `t` of each row of ball.parquet and its
 `p_hit`. `hits.json` says what made them: the settings, the commit, the scikit-learn version and,
 for each game, its label file, the camera left out and the games that taught its spotter.
@@ -54,7 +54,7 @@ def write_left_out_hits(
         spotter = fit(others, config)
         for game in left_out:
             video_id = game.record["video_id"]
-            hits = spotter.judge_hits(game.ball, game.inputs)
+            hits = spotter.hit_probabilities_from(game.ball, game.inputs)
             path = out / f"{video_id}.parquet"
             pq.write_table(hits, path)
             judged.append(
@@ -81,7 +81,7 @@ def write_left_out_hits(
 
 
 def summary(game: SilverGame, hits: pa.Table, candidates: Sequence[Candidate]) -> str:
-    """The numbers to check a game's hits by. Outside the labelled rallies is unknown play, so a
+    """The numbers to check a game's hits by. Outside the reviewed rallies is unknown play, so a
     likely hit there isn't a mistake by itself."""
     p, times = column(hits, "p_hit"), column(game.ball, "t")
     rallies = [(rally.start_t, rally.end_t) for rally, _ in game.rallies]
@@ -92,12 +92,12 @@ def summary(game: SilverGame, hits: pa.Table, candidates: Sequence[Candidate]) -
 
     def rate(count: int, seconds: float) -> str:
         minutes = seconds / 60
-        each = f"{count / minutes:.1f}" if minutes > 0 else "no"
-        return f"{each} likely hits a minute ({count} in {minutes:.1f} min)"
+        total = f"{count} in {minutes:.1f} min"
+        return f"{count / minutes:.1f} likely hits a minute ({total})" if minutes > 0 else total
 
     return (
         f"{len(hits)} rows for {len(game.ball)} frames, p_hit {p.min():.3f} to {p.max():.3f}, "
-        f"{rate(inside, inside_s)} inside labelled rallies, "
+        f"{rate(inside, inside_s)} inside reviewed rallies, "
         f"{rate(len(likely) - inside, outside_s)} outside"
     )
 

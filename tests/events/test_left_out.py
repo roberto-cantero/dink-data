@@ -64,7 +64,7 @@ def test_no_game_of_the_same_camera_teaches_the_spotter(folder, out):
     games = read_games(folder, RUN_ID, players=True, log=quiet)
     for n, others in enumerate(([1], [0, 2], [1])):
         spotter = fit([games[k] for k in others], CONFIG)
-        expected = spotter.judge_hits(games[n].ball, games[n].inputs)
+        expected = spotter.hit_probabilities_from(games[n].ball, games[n].inputs)
         assert pq.read_table(out / f"{video_id(n)}.parquet").equals(expected)
 
 
@@ -87,7 +87,7 @@ def test_the_record_says_what_made_the_hits(out):
     ]
 
 
-def test_the_summary_counts_likely_hits_inside_and_outside_the_labelled_rallies(tmp_path):
+def test_the_summary_counts_likely_hits_inside_and_outside_the_reviewed_rallies(tmp_path):
     bucket = SilverBucket(tmp_path)
     game = four_player_game(0)
     bucket.game(video_id(0), game)
@@ -108,7 +108,7 @@ def test_the_summary_counts_likely_hits_inside_and_outside_the_labelled_rallies(
 
     assert summary(read, hits, found) == (
         f"{len(times)} rows for {len(times)} frames, p_hit 0.000 to 0.900, "
-        f"{2 / inside:.1f} likely hits a minute (2 in {inside:.1f} min) inside labelled rallies, "
+        f"{2 / inside:.1f} likely hits a minute (2 in {inside:.1f} min) inside reviewed rallies, "
         f"{1 / (minutes - inside):.1f} likely hits a minute (1 in {minutes - inside:.1f} min) "
         "outside"
     )

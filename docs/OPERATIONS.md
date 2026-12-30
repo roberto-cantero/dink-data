@@ -299,8 +299,10 @@ a spotter trained on the games of all other cameras, over the whole recording. I
   its label file, the camera left out and the games that taught its spotter. It is written last, so
   a folder without it isn't finished. Finished hits are never replaced.
 
+The hits stay on your computer. `dink run` never reads them, and R2 has no folder for them.
+
 For each game it prints the rows written, the range of `p_hit`, and how many likely hits a minute
-there are inside the labelled rallies and outside them. Silver covers about 14 rallies in a row from
+there are inside the reviewed rallies and outside them. Silver covers about 14 rallies in a row from
 each game and skips some. A likely hit outside them is in unknown play, so it isn't a mistake by
 itself.
 
