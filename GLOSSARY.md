@@ -11,7 +11,7 @@ Play from the serve until the ball is dead.
 _Avoid_: point (a point is scored only by the serving team), exchange
 
 **Rally for serve**:
-A rally that some groups play before a game to decide which team serves first. It counts as the game's first rally (`docs/LABELLING.md`).
+A rally that some groups play before a game to decide which team serves first. It counts as the game's first rally, but nobody keeps score in it, so gold labels mark it and start the score after it (ADR 0023).
 _Avoid_: warm-up, practice
 
 **Game**:
@@ -57,7 +57,7 @@ _Avoid_: service box
 A rule break that ends the rally, such as a volleyed return, a kitchen volley, the ball hitting a player or a foot fault.
 
 **Rule deviation**:
-A rally where the players broke the serving rules. The types are `wrong_server` (the other partner served), `wrong_side`, `extra_serve` (the team lost as server 1 and served again at the same call), `missed_side_out`, `early_side_out` (the team lost as server 1 and handed the serve over, skipping server 2) and `game_end_mismatch` (the players stopped at a score that doesn't end the game, or played on past one).
+A rally where the players broke the serving rules. The types are `wrong_server` (the other partner served), `wrong_side`, `extra_serve` (the team lost as server 1 and served again at the same call), `missed_side_out`, `early_side_out` (the team lost as server 1 and handed the serve over, skipping server 2) and `game_end_mismatch` (the players stopped at a score that doesn't end the game, or played on past one). The rally for serve never has one.
 Recorded only in rally-level gold labels, never in outputs.
 _Avoid_: error (errors are shots)
 
@@ -101,7 +101,7 @@ One of the four people playing the game, named p1 to p4.
 _Avoid_: athlete, user (a user is whoever receives the stats)
 
 **p1, p2, p3, p4**:
-p1 is the first server in the recording and p2 is p1's partner. p3 receives the first serve and p4 is p3's partner. A gold label that got its rally for serve added later keeps its names, so p1 may not be the first server there.
+p1 is the first server in the recording and p2 is p1's partner. p3 receives the first serve and p4 is p3's partner.
 
 **Team A, team B**:
 Team A is p1 and p2. Team B is p3 and p4.

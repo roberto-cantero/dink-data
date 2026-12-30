@@ -754,10 +754,9 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    Team A is p1 and p2, and team B is p3 and p4. The convention holds within a recording. A run
    that misses the first serve can name the two teams the other way round, which no player sees,
    so the eval matches team names up to one swap per recording (`docs/EVAL.md`). That swap never
-   trades partners. A gold label that got its rally for serve added later keeps its names, so p1
-   may not be the first server there (`docs/LABELLING.md`). Colour profiles carry ids across
-   games and end switches. Each player is enrolled from their clearest sighting in the first
-   rallies, and a box cut by the frame edge is never used. Keeping partners apart matters most,
+   trades partners. The rally for serve counts, so its server is the first server (ADR 0023).
+   Colour profiles carry ids across games and end switches. Each player is enrolled from their
+   clearest sighting in the first rallies, and a box cut by the frame edge is never used. Keeping partners apart matters most,
    so the servers of a game are then named again, all together (step 6).
 6. **Partner identity is the riskiest assumption in the plan.** Per-player serve stats and the
    next-serve winner hint depend on telling p1 from p2 at every serve. Partners often dress alike, the far team is small on low
@@ -1177,7 +1176,7 @@ personal data.
 | `stats.json` | For each game, subject (player or team) and stat: value, num, den, conf, shipped and reason. Depth stats hold bucket counts and the landing map holds court points |
 | `run.json` | One run of one video: run id, video id, code commit, Docker image tag and start time, and for each stage its status (`ok`, `skipped` or `failed`), finish time, device type and name, seconds and error type |
 | `highlights.json` | One reel per game per player: the clips with rally, start, end, reasons and score, and the MP4 once rendered |
-| `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played and any rule deviation. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
+| `rallies.json` | Rally-level gold labels: games, and for each rally the server, side, receiver, winner, score as played, any rule deviation, and whether it is the rally for serve. Only gold keeps the score, to measure how often players get it wrong. Times are `t` only, because the browser labeller can't know frames |
 | `ball_labels.parquet` | Ball clicks: `frame`, `t`, `x`, `y`, `visible`, `clicked`, `split` |
 | `foot_labels.parquet` | Foot clicks, up to 4 rows per frame, one per player and with no player id: `frame`, `t`, `x`, `y`, `status` (`visible`, `hidden` or `out_of_frame`), `split`. A visible row's click is the floor point midway between the feet, in pixels |
 | `named_foot_labels.parquet` | Named foot clicks, the gold for the reel marker: the `foot_labels` columns plus `player_id`, p1 to p4, at most one row per player per frame. They name no run, so they never go stale |
