@@ -7,7 +7,14 @@ from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.highlights import Clip, Reel
 from dinkdata.contracts.players import KEYPOINTS, PlayerRow, players_table
 from dinkdata.court.floor import court_to_image, image_to_court
-from dinkdata.highlights.markers import ANKLE_HEIGHT_FT, foot_path, marker_at, marker_tracks
+from dinkdata.highlights.markers import (
+    ANKLE_HEIGHT_FT,
+    MAX_GAP_S,
+    MAX_MOVE_FT,
+    foot_path,
+    marker_at,
+    marker_tracks,
+)
 from dinkdata.players.foot import L_ANKLE, L_HIP, L_SHOULDER, R_ANKLE, R_HIP, R_SHOULDER
 from tests.court.cameras import BARREL, HEIGHT, SETUPS, WIDTH, calibration, looking_at
 from tests.fixtures.player_rows import row
@@ -121,3 +128,80 @@ def test_ankles_the_calibration_cant_place_leave_the_marker_on_them():
     table = players_table([with_keypoints((880, 20, 960, 110), found)])
     (point,) = foot_path(table, "p1", camera=level)
     assert (point.x, point.y) == pytest.approx((920.0, 100.0))
+
+
+def seen(t: float, x: float, y: float) -> PlayerRow:
+    """A row of p1 whose ankles are straight above the floor point (x, y) in court feet."""
+    u, v = pixel(CAM, x, y, ANKLE_HEIGHT_FT)
+    found = {L_ANKLE: (u, v), R_ANKLE: (u, v)}
+    return with_keypoints((u - 20, v - 100, u + 20, v + 5), found).model_copy(
+        update={"t": t, "frame": round(t * 10)}
+    )
+
+
+def hidden(t: float, x: float, y: float) -> PlayerRow:
+    """The same with the feet covered: no ankles, and the box ends 40 px above the floor."""
+    u, v = pixel(CAM, x, y)
+    return row(t, "p1", (u - 20, v - 100, u + 20, v - 40))
+
+
+def test_feet_hidden_for_a_moment_keep_the_marker_on_the_line_between_the_ankles():
+    rows = [seen(1.0, 6.0, 2.0), hidden(1.1, 6.0, 2.0), hidden(1.3, 7.0, 2.0), seen(1.4, 7.0, 2.0)]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    a, b = np.array(pixel(CAM, 6.0, 2.0)), np.array(pixel(CAM, 7.0, 2.0))
+    assert [p.t for p in path] == [1.0, 1.1, 1.3, 1.4]
+    # By time, not by row: 1.1 s is a quarter of the way and 1.3 s three quarters.
+    expected = [a, a + (b - a) / 4, a + (b - a) * 3 / 4, b]
+    assert np.array([(p.x, p.y) for p in path]) == pytest.approx(np.array(expected), abs=0.05)
+
+
+def test_the_gap_is_the_same_when_the_rows_are_out_of_order():
+    rows = [seen(1.0, 6.0, 2.0), hidden(1.1, 6.0, 2.0), seen(1.2, 6.0, 2.0)]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    assert foot_path(players_table(rows[::-1]), "p1", camera=CAM) == path
+
+
+def test_feet_hidden_for_long_put_the_marker_at_the_bottom_of_the_box():
+    end = 1.0 + MAX_GAP_S + 0.1
+    rows = [seen(1.0, 6.0, 2.0), hidden(1.5, 6.0, 2.0), seen(end, 6.0, 2.0)]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    u, v = pixel(CAM, 6.0, 2.0)
+    assert (path[1].x, path[1].y) == pytest.approx((u, v - 40))
+
+
+def test_ankles_too_far_apart_for_one_player_get_no_line():
+    """The id moved to another person, and a line would draw the marker between the two."""
+    rows = [
+        seen(1.0, 4.0, 40.0),
+        hidden(1.2, 4.0, 40.0),
+        seen(1.4, 4.0 + MAX_MOVE_FT + 1, 40.0),
+    ]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    u, v = pixel(CAM, 4.0, 40.0)
+    assert (path[1].x, path[1].y) == pytest.approx((u, v - 40))
+
+
+def test_a_clip_that_starts_with_hidden_feet_uses_the_ankles_before_it():
+    rows = [seen(0.8, 6.0, 2.0), hidden(0.9, 6.0, 2.0), hidden(1.1, 6.0, 2.0), seen(1.2, 6.0, 2.0)]
+    tracks = marker_tracks(players_table(rows), reel((1.0, 3.0)), camera=CAM)
+    floor = pixel(CAM, 6.0, 2.0)
+    assert [t for t, _, _ in tracks["g1_p1_c1"]] == [0.9, 1.1, 1.2]
+    for _, x, y in tracks["g1_p1_c1"]:
+        assert (x, y) == pytest.approx(floor, abs=0.05)
+
+
+def test_hidden_feet_with_no_ankles_before_or_after_stay_at_the_bottom_of_the_box():
+    rows = [hidden(0.1, 6.0, 2.0), seen(0.2, 6.0, 2.0), hidden(0.3, 6.0, 2.0)]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    u, v = pixel(CAM, 6.0, 2.0)
+    assert [p.y for p in path] == pytest.approx([v - 40, v, v - 40], abs=0.05)
+    assert [p.x for p in path] == pytest.approx([u, u, u], abs=0.05)
+
+
+def test_a_point_from_the_hips_inside_a_short_gap_stays_where_it_is():
+    hips = {L_SHOULDER: (900.0, 700.0), R_SHOULDER: (940.0, 700.0),
+            L_HIP: (900.0, 800.0), R_HIP: (940.0, 800.0)}  # fmt: skip
+    cut_off = with_keypoints((880, 600, 960, 1080), hips).model_copy(update={"t": 1.1, "frame": 11})
+    rows = [seen(1.0, 10.0, 40.0), cut_off, seen(1.2, 10.0, 40.0)]
+    path = foot_path(players_table(rows), "p1", camera=CAM)
+    assert (path[1].x, path[1].y) == pytest.approx((920.0, 970.0))

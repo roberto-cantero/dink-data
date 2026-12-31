@@ -492,9 +492,10 @@ feet. The run's stats come from its `stats.json`, whose games get their times fr
   them.
 - The marker for a run id on a frame is where the renderer draws it: the last marker pixel of
   that id at or before the frame, from `players.parquet`. When the foot point comes from the
-  ankles, the marker is on the floor below them (`docs/DESIGN.md` section 6.12). The rows read
-  neither `highlights.json` nor the reel MP4, so they score every labelled frame as if its rally
-  were a clip, and the selector can't change what they measure.
+  ankles, the marker is on the floor below them, and a short gap in the ankles is bridged by a
+  straight line (`docs/DESIGN.md` section 6.12). The rows read neither `highlights.json` nor the
+  reel MP4, so they score every labelled frame as if its rally were a clip, and the selector can't
+  change what they measure.
 - The marker and the clicks are floor points, so both become court feet with the calibration
   the run's `events.json` names. A clicked video with `players.parquet` whose run names no
   calibration is left out of `marker_on_right_player`, and the notes list it.
