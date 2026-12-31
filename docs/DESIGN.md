@@ -458,16 +458,16 @@ its rallies again, or stops with what to do when `--stages` leaves the rallies s
 events stage also writes the winner, its source and the `conf` that `pick_winner` gives each rally
 with `WINNER_RULE` (6.9, #272). `winner_rule.txt` names that rule, and a run whose winners are from
 another rule, or from before there was one, makes its events again. `--wall-rule` turns on the
-`WallRule` of 6.8, which is off otherwise. `wall_rule.txt` names the rule or says `no wall rule`, and
-a run without that file had none. A run that asks for another wall rule makes its events again.
-Highlights runs last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
-`--stages` names it or an earlier stage has run since, in this command or an earlier one, because it
-may read what changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It
-records each stage's status, device, seconds and the time it finished, and those times give the
-order the stages last finished in. A stage that fails is recorded as failed with its error type, so
-it runs again. Files copied in from another run aren't made again. Their stages are recorded as
-skipped, so their seconds aren't counted twice. A stage not built yet is skipped with a note. The
-prototype's `dink run` reads only local files, never R2.
+`WallRule` of 6.8, which is off otherwise. `wall_rule.txt` names the rule or says `no wall rule`,
+and a run without that file had none. A run that asks for another wall rule makes its events again.
+Highlights runs last, so the reels cut the final rallies. A stage whose files exist is skipped, so a
+stopped run resumes, unless `--stages` names it or an earlier stage has run since, in this command
+or an earlier one, because it may read what changed. `run.json` in the video's folder replaces the
+earlier `.stages/` counters. It records each stage's status, device, seconds and the time it
+finished, and those times give the order the stages last finished in. A stage that fails is recorded
+as failed with its error type, so it runs again. Files copied in from another run aren't made again.
+Their stages are recorded as skipped, so their seconds aren't counted twice. A stage not built yet
+is skipped with a note. The prototype's `dink run` reads only local files, never R2.
 
 This split gives each owner the stages behind their priority. Robby owns the ball and events
 path that the stats need. Marti owns players, rallies and the serve sequence, which the

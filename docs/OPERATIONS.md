@@ -334,8 +334,9 @@ uv run --env-file .env rclone copy r2:dinkdata/models/spotter/v1 data/r2/models/
 - `--wall-rule` reads a rally's end from the ball's flight when its last touch has no place on the
   floor, such as a wall (#352). It is off by default until both owners have seen the dev read of
   #355. `wall_rule.txt` in the run's folder has the rule, or says `no wall rule`. A run without that
-  file had none. Pass the same choice every time you run that run id again. With another one, `dink run`
-  makes the events again, or says which rule they have when `--stages` leaves the events stage out.
+  file had none. Pass the same choice every time you run that run id again. With another one, `dink
+  run` makes the events again, or says which rule they have when `--stages` leaves the events stage
+  out.
 - Pass the same `--spotter` every time you run that run id again. Without it, `dink run` spots the
   events again with the default version, and that includes a run whose events are from the
   deleted rule spotter. `event_spotter.txt` in the run's folder names the version that made the
