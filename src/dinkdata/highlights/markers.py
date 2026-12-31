@@ -8,8 +8,8 @@ of the box and the guess from the hips are at the floor already.
 
 When another player covers their feet, the ankles are gone and the box ends above the feet, so the
 bottom of the box would make the marker hop up and back. For a gap of up to `MAX_GAP_S`, those
-points go on a straight line between the ankle points before and after it. In a longer gap the
-marker stays at the bottom of the box.
+points go on a straight line between the ankle points before and after it. In a longer gap, or when
+those two points are more than `MAX_MOVE_FT` apart, the marker stays at the bottom of the box.
 
 A row with no foot point adds nothing. The renderer jumps the marker to each point and holds it
 there until the next one, so on any frame the marker is at the last point at or before it
