@@ -187,7 +187,7 @@
         },
         "rally_for_serve": {
           "default": false,
-          "description": "The rally that decides which team serves first. Only a game's first rally can be one. It has no rule deviations and scores no point, and its score_before is 0-0-2.",
+          "description": "The rally that decides which team serves first. Only a game's first rally can be one. It is never a replay, has no rule deviations and scores no point, and its score_before is 0-0-2.",
           "title": "Rally For Serve",
           "type": "boolean"
         }

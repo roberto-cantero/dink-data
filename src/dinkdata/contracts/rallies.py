@@ -79,7 +79,8 @@ class LabelRally(RallyBase):
     rally_for_serve: bool = Field(
         default=False,
         description="The rally that decides which team serves first. Only a game's first rally "
-        "can be one. It has no rule deviations and scores no point, and its score_before is 0-0-2.",
+        "can be one. It is never a replay, has no rule deviations and scores no point, and its "
+        "score_before is 0-0-2.",
     )
 
     @model_validator(mode="after")
@@ -155,6 +156,8 @@ def check_score(
             raise ValueError(f"{rally.id}: only a game's first rally can be the rally for serve")
     if rallies and rallies[0].rally_for_serve:
         first, rallies = rallies[0], rallies[1:]
+        if first.replay:
+            raise ValueError(f"{first.id}: the rally for serve is never a replay")
         if first.rule_deviations:
             raise ValueError(f"{first.id}: the rally for serve has no rule deviations")
         if first.score_before != "0-0-2":
