@@ -33,6 +33,7 @@ The prototype's problems are summarised in ADR 0001.
 | K23 | Players | On a GPU pod the pose model runs on the CPU with too many threads, and `run.json` counts its time as GPU time | Medium | Threads fixed (#300), CPU and `run.json` open |
 | K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 | K25 | Studio | A gold rally saved unfinished can reopen as reviewed after its rally gold is corrected, with the old winner, start or end | Medium | Fixed (#336) |
+| K26 | Players | `foot_court` reads the ankles as floor points, so far players are placed too far away, by more than 3 ft at the far end of low cameras | Medium | Marker fixed (#297), `foot_court` open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -787,6 +788,20 @@ Three more limits of the spotter and the decoder, to follow up after #156:
 - What is left: the file doesn't say whose rally gold it was built on. So a saved file reopened on
   another labeller's rally gold, with `--rallies-from`, is compared only with that labeller's. And a
   rally the labeller moved more than 2 s away from an old version isn't compared with that version.
+
+## K26 · Far players are placed too far away
+
+- Where: `extract.py` in `src/dinkdata/players/`, which maps the foot point to `foot_court`
+- What: the foot point is the midpoint of the ankles, about 0.3 ft above the floor. The floor
+  mapping treats it as a floor point, so it lands past the player, away from the camera. The lower
+  the camera and the farther the player, the bigger the error. On 9 dev games, 101 of 822 markers
+  were more than 3 ft from the named foot click for this reason or a wrong foot point, and 100 of
+  the 101 were on the far half.
+- What it touches: everything that reads `foot_court`, such as the serve formations. The effect
+  there isn't measured.
+- Fix: the reel marker moves down to the floor since #297 (`_below_ankles` in
+  `src/dinkdata/highlights/markers.py`), which puts 93 of the 101 right. Doing the same for
+  `foot_court` needs its own PR and the full `dink eval` table.
 
 ## Entry format
 

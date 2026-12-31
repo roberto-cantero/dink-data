@@ -26,6 +26,8 @@ from dinkdata.eval.marker import (
 )
 from dinkdata.eval.match import TimeSpan
 from dinkdata.eval.missed import missed_notes
+from dinkdata.highlights.markers import ANKLE_HEIGHT_FT
+from dinkdata.players.foot import L_ANKLE, R_ANKLE
 from dinkdata.studio import rally
 from tests.eval.event_logs import camera
 
@@ -55,7 +57,7 @@ def pixel(point: Point | str, cam: CameraCalibration = CAM) -> Point:
     return x, y
 
 
-def clicks(frames: Mapping[int, Mapping[str, Entry]]) -> pa.Table:
+def clicks(frames: Mapping[int, Mapping[str, Entry]], cam: CameraCalibration = CAM) -> pa.Table:
     rows = []
     for frame, entries in sorted(frames.items()):
         for pid, entry in sorted(entries.items()):
@@ -63,7 +65,7 @@ def clicks(frames: Mapping[int, Mapping[str, Entry]]) -> pa.Table:
                 x = y = None
                 status = entry
             else:
-                x, y = pixel(entry)
+                x, y = pixel(entry, cam)
                 status = "visible"
             rows.append(
                 NamedFootLabelRow.model_validate(
@@ -172,6 +174,36 @@ def test_a_marker_on_every_player_is_always_right():
     assert table(rows)[ON_RIGHT_PLAYER] == (1.0, 16)
     assert table(rows)[NOT_VISIBLE] == (0.0, 16)
     assert {r.stage for r in rows} == {STAGE}
+
+
+def test_a_marker_is_judged_on_the_floor_below_the_ankles():
+    """Read as floor points, the far players' ankles on a low camera would miss the 3 ft reach."""
+    low = camera("dtl_low")
+    size = (low.image_size.width, low.image_size.height)
+    rows = []
+    for track, (pid, (x, y)) in enumerate(sorted(SPOTS.items()), start=1):
+        ankle = court_to_image(low, np.array([(x, y, ANKLE_HEIGHT_FT)]), video_size=size)[0]
+        u, v = ankle.tolist()
+        keypoints = [(0.0, 0.0, 0.0)] * KEYPOINTS
+        keypoints[L_ANKLE] = keypoints[R_ANKLE] = (u, v, 0.9)
+        rows.append(
+            PlayerRow(
+                frame=10,
+                t=0.1,
+                player_id=cast(PlayerId, pid),
+                track_id=track,
+                team=team_of(cast(PlayerId, pid)),
+                box=(u - 5, v - 40, u + 5, v + 2),
+                keypoints=keypoints,
+                foot_court=None,
+                estimated_foot=False,
+                conf=0.9,
+                foot_conf=None,
+            )
+        )
+    gold = clicks(everyone((10,)), low)
+    v1 = video(1, gold, players_table(rows), cam=low, setup="dtl_low")
+    assert table(score_marker(eval_set(v1)))[ON_RIGHT_PLAYER] == (1.0, 4)
 
 
 def test_a_naming_swap_that_lasts_the_whole_game_is_still_right():

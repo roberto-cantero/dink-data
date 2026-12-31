@@ -1,12 +1,14 @@
 """What a reel draws from players.parquet: the marker's path.
 
-The marker sits under the player's feet, at the foot point in pixels (`players.foot.foot_point`)
-of their rows. The rows keep the box and keypoints, so the pixels come back without another
-model run. A row whose foot point can't be placed adds nothing. The renderer jumps the marker to
-each point and holds it there until the next one, so on any frame the marker is at the last
-point at or before it (`marker_at`). Each clip's path starts at the player's last point before
-the clip, so the marker is on them from the first frame. Eval's marker check reads the same
-path (docs/EVAL.md, "Marker rows").
+The marker sits on the floor under the player's feet. It starts from the foot point in pixels
+(`players.foot.foot_point`) of their rows. The rows keep the box and keypoints, so the pixels come
+back without another model run. A foot point from the ankles is about `ANKLE_HEIGHT_FT` above the
+floor, so the marker moves down to the floor below it, with the camera's calibration. The bottom
+of the box and the guess from the hips are at the floor already. A row with no foot point adds
+nothing. The renderer jumps the marker to each point and holds it there until the next one, so on
+any frame the marker is at the last point at or before it (`marker_at`). Each clip's path starts
+at the player's last point before the clip, so the marker is on them from the first frame. Eval's
+marker check reads the same path (docs/EVAL.md, "Marker rows").
 """
 
 import bisect
@@ -15,13 +17,19 @@ from typing import NamedTuple
 import numpy as np
 import pyarrow as pa
 
+from dinkdata.contracts.camera import CameraCalibration
 from dinkdata.contracts.highlights import Reel
+from dinkdata.court.floor import court_to_image, image_to_court, rotation
 from dinkdata.highlights.render import MarkerTrack
 from dinkdata.players.foot import foot_point
 
+ANKLE_HEIGHT_FT = 0.3
+"""How far the pose model's ankles are above the floor. The median over the marker's rows on 9 dev
+games is 0.29 to 0.43 ft per game, with cameras 5 to 12 ft up (#297)."""
+
 
 class PathPoint(NamedTuple):
-    """One foot pixel of the player, on a decoded frame."""
+    """One marker pixel of the player, on a decoded frame."""
 
     frame: int
     t: float
@@ -29,8 +37,9 @@ class PathPoint(NamedTuple):
     y: float
 
 
-def foot_path(table: pa.Table, player_id: str, *, frame_height: int) -> list[PathPoint]:
-    """Every foot pixel of `player_id` in time order, from the rows `foot_point` can place."""
+def foot_path(table: pa.Table, player_id: str, *, camera: CameraCalibration) -> list[PathPoint]:
+    """Every marker pixel of `player_id` in time order, from the rows `foot_point` can place.
+    `camera` is the calibration of the video the rows come from."""
     ids = np.array(table.column("player_id").to_pylist(), dtype=object)
     rows = np.flatnonzero(ids == player_id)
     frames = table.column("frame").to_numpy()
@@ -38,12 +47,34 @@ def foot_path(table: pa.Table, player_id: str, *, frame_height: int) -> list[Pat
     boxes = table.column("box").to_pylist()
     keypoints = table.column("keypoints").to_pylist()
     conf = table.column("conf").to_numpy()
-    path = []
+    height = camera.image_size.height
+    found = []
     for r in rows:
-        fp = foot_point(boxes[r], np.array(keypoints[r]), float(conf[r]), frame_height)
+        fp = foot_point(boxes[r], np.array(keypoints[r]), float(conf[r]), height)
         if fp is not None:
-            path.append(PathPoint(int(frames[r]), float(t[r]), fp.x, fp.y))
-    return sorted(path)
+            found.append((r, fp))
+    pixels = np.array([(fp.x, fp.y) for _, fp in found], dtype=float).reshape(-1, 2)
+    ankles = np.array([fp.source == "ankles" for _, fp in found], dtype=bool)
+    pixels[ankles] = _below_ankles(pixels[ankles], camera)
+    return sorted(
+        PathPoint(int(frames[r]), float(t[r]), float(x), float(y))
+        for (r, _), (x, y) in zip(found, pixels, strict=True)
+    )
+
+
+def _below_ankles(pixels: np.ndarray, camera: CameraCalibration) -> np.ndarray:
+    """The pixel of the floor point straight below each ankle pixel, (N, 2) to (N, 2).
+
+    The floor mapping gives the point where the ray through the ankle meets the floor, which is
+    past the player. The ankle is on that ray, `ANKLE_HEIGHT_FT` up, so it is that share of the
+    camera's height back toward the camera. A pixel the calibration can't place stays as it is.
+    """
+    size = (camera.image_size.width, camera.image_size.height)
+    centre = -rotation(camera.rotation).T @ np.asarray(camera.translation)
+    past = image_to_court(camera, pixels, video_size=size)
+    below = past + (centre[:2] - past) * ANKLE_HEIGHT_FT / -centre[2]  # z points down
+    moved = court_to_image(camera, below, video_size=size)
+    return np.where(np.isfinite(moved).all(axis=1, keepdims=True), moved, pixels)
 
 
 def marker_at(path: list[PathPoint], frame: int) -> PathPoint | None:
@@ -53,10 +84,12 @@ def marker_at(path: list[PathPoint], frame: int) -> PathPoint | None:
     return path[i - 1] if i else None
 
 
-def marker_tracks(table: pa.Table, reel: Reel, *, frame_height: int) -> dict[str, MarkerTrack]:
-    """Each clip's marker path, as (t, x, y) foot pixels. A clip with no point of the player
+def marker_tracks(
+    table: pa.Table, reel: Reel, *, camera: CameraCalibration
+) -> dict[str, MarkerTrack]:
+    """Each clip's marker path, as (t, x, y) pixels. A clip with no point of the player
     before its end gets none."""
-    path = foot_path(table, reel.player_id, frame_height=frame_height)
+    path = foot_path(table, reel.player_id, camera=camera)
     tracks: dict[str, MarkerTrack] = {}
     for clip in reel.clips:
         before = [p for p in path if p.t < clip.start_t]
