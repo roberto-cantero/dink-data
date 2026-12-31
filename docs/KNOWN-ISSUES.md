@@ -34,6 +34,7 @@ The prototype's problems are summarised in ADR 0001.
 | K24 | Players | The run can name the server's partner as the server, with a high `conf`, when both stand on one side of the centre line | Medium | Open |
 | K25 | Studio | A gold rally saved unfinished can reopen as reviewed after its rally gold is corrected, with the old winner, start or end | Medium | Fixed (#336) |
 | K26 | Players | `foot_court` reads the ankles as floor points, so far players are placed too far away, by more than 3 ft at the far end of low cameras | Medium | Marker fixed (#297), `foot_court` open |
+| K27 | Players | The run can give two partners each other's name for a while, when a track jumps from one to the other or when they dress alike | Medium | Most fixed (#297), partners dressed alike open |
 
 ## K1 · Gitleaks doesn't scan in CI
 
@@ -802,6 +803,20 @@ Three more limits of the spotter and the decoder, to follow up after #156:
 - Fix: the reel marker moves down to the floor since #297 (`_below_ankles` in
   `src/dinkdata/highlights/markers.py`), which puts 93 of the 101 right. Doing the same for
   `foot_court` needs its own PR and the full `dink eval` table.
+
+## K27 · Two partners can have each other's name for a while
+
+- Where: `_by_track` in `src/dinkdata/players/naming.py`, which gives a whole track one name
+- What: when partners cross, or one leaves the picture, ByteTrack can go on with the other person.
+  The whole track kept one name, so the names were swapped until it jumped back, up to 31 s later. And
+  when partners dress alike, a good track could take the wrong name. On 9 dev games, 14 of 822
+  markers were on the partner's place for one of these reasons. At 893 gold serves of the 28 tuning
+  games, the name of the player on the server's place didn't fit the gold server at 50.
+- Fix: `pair_names.py` names the two partners together over the whole recording (#297). 10 of the 14
+  markers are right now, and 26 of the 893 serves don't fit. At 18 of the 26 the clothes agree
+  with the run, so the label or the players' places may be off there.
+- What is left: the 4 other markers are in one low game, where both near players wear black shirts.
+  The colour feature hardly tells them apart, though their shorts differ to the eye.
 
 ## Entry format
 
