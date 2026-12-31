@@ -814,7 +814,8 @@ Three more limits of the spotter and the decoder, to follow up after #156:
   games, the name of the player on the server's place didn't fit the gold server at 50.
 - Fix: `pair_names.py` names the two partners together over the whole recording (#297). 10 of the 14
   markers are right now, and 26 of the 893 serves don't fit. At 18 of the 26 the clothes agree
-  with the run, so the label or the players' places may be off there.
+  with the run, so the label or the players' places may be off there. That is weak evidence,
+  because the fix reads the same colours.
 - What is left: the 4 other markers are in one low game, where both near players wear black shirts.
   The colour feature hardly tells them apart, though their shorts differ to the eye.
 
