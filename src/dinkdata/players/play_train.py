@@ -56,9 +56,6 @@ from dinkdata.players.serve_time import BallSeen, ball_seen
 from dinkdata.players.stage import BALL_FILE, PLAYERS_FILE
 from dinkdata.video.reader import TOLERANCE
 
-HITS_FILE = "hits.parquet"
-"""The name `dink events hits` gives the hit probability of every frame."""
-
 
 class PlayTrainError(ValueError):
     """The rally model can't be trained or picked on these games."""
@@ -158,6 +155,7 @@ def _read_hits(
 ) -> HitsSeen:
     """A game's hits. The spotter that found them must have learned from the same run, and never
     from this game's camera, or it is surer here than on a new game."""
+    from dinkdata.events.left_out import HITS_FILE
     from dinkdata.events.stage import CANDIDATES_FILE
     from dinkdata.events.trained import RECORD_FILE
 
