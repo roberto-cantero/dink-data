@@ -3,13 +3,15 @@
 It reads the final events.json, after the events stage, so the reels cut the rallies the rest of
 the run sees. The selector picks each player's rallies, `build_highlights` turns the picks into
 clips, and with `render` every reel becomes an MP4 under `reels/`, with the player's photo crop
-on the title card and the marker following their foot points from players.parquet.
+on the title card and the marker on the floor under their feet, from players.parquet and the
+camera's calibration.
 """
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from dinkdata.contracts.camera import CameraCalibration, check_log_camera
 from dinkdata.contracts.common import dump, load
 from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights, Mp4, check_highlights
@@ -26,6 +28,7 @@ REELS = "reels"
 
 def run_highlights(
     out: Path,
+    camera: CameraCalibration,
     *,
     bucket_prefix: str,
     video: Path | None,
@@ -34,14 +37,18 @@ def run_highlights(
 ) -> Highlights:
     """Write `out`/highlights.json, and with a `video` every reel's MP4, from `out`/events.json
     and `out`/players.parquet. `bucket_prefix` is the run folder's path in the bucket, such as
-    runs/<run_id>/<video_id>, for each MP4's path."""
+    runs/<run_id>/<video_id>, for each MP4's path. Rendering raises when `camera` isn't the
+    calibration events.json names, because the marker would sit off the point eval scores."""
     events = load(EventLog, out / EVENTS_FILE)
     highlights = build_highlights(select_rallies(events), events)
     if video is not None:
+        if wrong := check_log_camera(events, camera):
+            raise ValueError(
+                f"{'; '.join(wrong)}. Run every stage again to render with this calibration"
+            )
         players = read_players(out / PLAYERS_FILE)
         crops = {p.id: p.crop for p in events.players}
         number = {g.id: n for n, g in enumerate(events.games, start=1)}
-        height = _frame_height(video)
         (out / REELS).mkdir(exist_ok=True)
         for reel in highlights.reels:
             crop = crops.get(reel.player_id)
@@ -56,7 +63,7 @@ def run_highlights(
                 reel,
                 card,
                 out / name,
-                markers=marker_tracks(players, reel, frame_height=height),
+                markers=marker_tracks(players, reel, camera=camera),
             )
             reel.mp4 = Mp4(path=f"{bucket_prefix}/{name}", rendered_at=datetime.now(UTC))
         log(f"highlights: rendered {len(highlights.reels)} reels")
@@ -67,10 +74,3 @@ def run_highlights(
     clips = sum(len(r.clips) for r in highlights.reels)
     log(f"highlights: {len(highlights.reels)} reels, {clips} clips")
     return highlights
-
-
-def _frame_height(video: Path) -> int:
-    from dinkdata.video.reader import VideoReader
-
-    with VideoReader(video) as reader:
-        return int(reader[0].image.shape[0])

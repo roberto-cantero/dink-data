@@ -3,9 +3,10 @@ rows").
 
 Named foot clicks (`named_foot_labels`) mark the 4 players p1 to p4 on frames spread through the
 rallies. Only frames with all 4 marked and inside a gold game count. The marker for a run id on
-a frame is where the renderer draws it: the last foot pixel of that id at or before the frame
-(`highlights.markers`). Both the marker and the clicks are floor points, so they become court
-feet with the calibration the run's events.json names.
+a frame is where the renderer draws it: the last marker pixel of that id at or before the
+frame, on the floor under the player's feet (`highlights.markers`). Both the marker and the
+clicks are floor points, so they become court feet with the calibration the run's events.json
+names.
 
 The marker is on a person when that person's visible click is the nearest one and within
 `REACH_FT`. For each game, each run id pairs one to one with the gold person it is on most
@@ -155,8 +156,7 @@ def _judge(clicks: _Clicks, players: pa.Table, camera: CameraCalibration) -> tup
     """How many judged player-frames have the marker on the paired person, and how many are
     judged."""
     gold = _gold(clicks, camera)
-    height = camera.image_size.height
-    paths = {pid: foot_path(players, pid, frame_height=height) for pid in IDS}
+    paths = {pid: foot_path(players, pid, camera=camera) for pid in IDS}
     on = {
         (frame, pid): _on(marker_at(paths[pid], frame), gold[frame], camera)
         for frame in gold

@@ -140,7 +140,9 @@ def test_rallies_read_colours_when_only_the_servers_partner_is_seen(
     assert rally.serve.server == "p1"
     assert rally.serve.conf < 0.5
     assert rally.conf >= 0.5
-    highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, log=quiet)
+    highlights = run_highlights(
+        out, CAMERA, bucket_prefix="x", video=None, card_date=None, log=quiet
+    )
     assert sorted(r.player_id for r in highlights.reels) == ["p1", "p2", "p3", "p4"]
 
 
@@ -151,8 +153,8 @@ def test_highlights_cut_and_render_a_reel_per_player(synthetic_clip, frames, tmp
                 to_court=to_court, log=quiet)  # fmt: skip
     run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=quiet)
     highlights = run_highlights(
-        out, bucket_prefix="runs/r1/v_0123456789abcdef", video=synthetic_clip, card_date=None,
-        log=quiet,
+        out, CAMERA, bucket_prefix="runs/r1/v_0123456789abcdef", video=synthetic_clip,
+        card_date=None, log=quiet,
     )  # fmt: skip
     assert load(Highlights, out / "highlights.json") == highlights
     assert sorted(r.player_id for r in highlights.reels) == ["p1", "p2", "p3", "p4"]
@@ -167,7 +169,9 @@ def test_highlights_without_a_video_write_clips_only(synthetic_clip, frames, tmp
     run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
                 to_court=to_court, log=quiet)  # fmt: skip
     run_rallies("v_0123456789abcdef", frames, CAMERA, 30.0, out, log=quiet)
-    highlights = run_highlights(out, bucket_prefix="x", video=None, card_date=None, log=quiet)
+    highlights = run_highlights(
+        out, CAMERA, bucket_prefix="x", video=None, card_date=None, log=quiet
+    )
     assert all(r.mp4 is None for r in highlights.reels)
     assert not (out / "reels").exists()
 
