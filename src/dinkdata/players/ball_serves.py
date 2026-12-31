@@ -71,7 +71,7 @@ FeetAndIds = tuple[list[Point], list[PlayerId | None]]
 """The foot points of one sampled frame, and who they belong to."""
 
 
-class _People:
+class PeopleByFrame:
     """players.parquet by frame, for looking up a stretch of time."""
 
     def __init__(self, table: pa.Table) -> None:
@@ -109,7 +109,7 @@ def add_ball_serves(
     """One game run's serves, in time order, with those the ball shows between them."""
     if len(calls) < 2 or all(c.no_ball for c in calls):
         return list(calls)
-    people = _People(table)
+    people = PeopleByFrame(table)
     taken = [c.t for c in calls]
     added: list[ServeCall] = []
     last_cross = -np.inf
@@ -123,16 +123,18 @@ def add_ball_serves(
         if any(c.formation_start_t <= flight.start_t < c.t for c in calls):
             continue
         frames = people.around(flight.start_t)
-        if not _lined_up(frames, flight.half, deep, back):
+        if not lined_up(frames, flight.half, deep, back):
             continue
-        serve = _serve(flight, frames, ball)
+        serve = serve_from(flight, frames, ball)
         if serve is not None:
             added.append(serve)
             taken.append(serve.t)
     return sorted([*calls, *added], key=lambda c: c.t)
 
 
-def _lined_up(frames: list[FeetAndIds], half: Half, deep: float, back: float) -> bool:
+def lined_up(
+    frames: list[FeetAndIds], half: Half, deep: float = DEEP_FT, back: float = BACK_FT
+) -> bool:
     """Whether the players who are seen stand as for a serve from `half`."""
     serving, receiver = [], []
     for feet, _ in frames:
@@ -145,7 +147,7 @@ def _lined_up(frames: list[FeetAndIds], half: Half, deep: float, back: float) ->
     return (not serving or median(serving) >= deep) and (not receiver or median(receiver) >= back)
 
 
-def _serve(flight: Flight, frames: list[FeetAndIds], ball: BallSeen) -> ServeCall | None:
+def serve_from(flight: Flight, frames: list[FeetAndIds], ball: BallSeen) -> ServeCall | None:
     """The serve that `flight` starts, or None when nobody around it has an id."""
     half, receiving_half = flight.half, other_half(flight.half)
     team_a: Counter[Half] = Counter()
@@ -175,7 +177,7 @@ def _serve(flight: Flight, frames: list[FeetAndIds], ball: BallSeen) -> ServeCal
     frame, t = ball.frame_at(flight.start_t)
     return ServeCall(
         t=t,
-        server=_likely_server(frames, half, side, team),
+        server=likely_server(frames, half, side, team),
         side=side,
         half=half,
         frame=frame,
@@ -187,7 +189,7 @@ def _serve(flight: Flight, frames: list[FeetAndIds], ball: BallSeen) -> ServeCal
     )
 
 
-def _likely_server(frames: list[FeetAndIds], half: Half, side: Side, team: Team) -> PlayerId:
+def likely_server(frames: list[FeetAndIds], half: Half, side: Side, team: Team) -> PlayerId:
     """The player seen most on the serving side, or else the partner of the one seen beside it."""
     server: Counter[PlayerId] = Counter()
     partner: Counter[PlayerId] = Counter()

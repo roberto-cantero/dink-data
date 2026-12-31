@@ -12,10 +12,15 @@ looks the same. When the same team serves next and either serve's server is unkn
 can't show whether the same server or the partner served, so the rally is unsettled too and
 gets the same low confidence. A game's last rally has no next serve, so its winner is unknown.
 The replay's score stays in memory and goes into no file (ADR 0019).
+
+A rally can also be found from play alone, with nothing that shows which team served (#340). Its
+serve then holds only a best guess. So it names no winner for its own rally or for the one before
+it, it never shows an end switch, and the replay starts again after it.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import groupby, islice
 from typing import TypeVar
 
 from dinkdata.contracts.common import PlayerId, Side, Team, team_of
@@ -48,6 +53,11 @@ class SeenServe:
         return True
 
     @property
+    def team_known(self) -> bool:
+        """Whether the pipeline knows which team serves."""
+        return True
+
+    @property
     def team_a_half(self) -> Half:
         return self.half if team_of(self.server) == "A" else other_half(self.half)
 
@@ -68,16 +78,17 @@ def split_games(serves: Sequence[S]) -> list[list[S]]:
     current: list[S] = []
     end: Half | None = None
     for i, serve in enumerate(serves):
-        if not current:
-            current, end = [serve], serve.team_a_half
-            continue
-        ahead = serves[i : i + SWITCH_SERVES]
-        switched = len(ahead) == SWITCH_SERVES and all(s.team_a_half != end for s in ahead)
-        if switched or serve.t - current[-1].t >= GAME_BREAK_S:
-            games.append(current)
-            current, end = [serve], serve.team_a_half
-        else:
-            current.append(serve)
+        if current:
+            switched = False
+            if end is not None and serve.team_known:
+                ahead = list(islice((s for s in serves[i:] if s.team_known), SWITCH_SERVES))
+                switched = len(ahead) == SWITCH_SERVES and all(s.team_a_half != end for s in ahead)
+            if switched or serve.t - current[-1].t >= GAME_BREAK_S:
+                games.append(current)
+                current, end = [], None
+        current.append(serve)
+        if end is None and serve.team_known:
+            end = serve.team_a_half
     if current:
         games.append(current)
     return games
@@ -93,8 +104,16 @@ def next_serve_settles(server: PlayerId, after: PlayerId, *, servers_known: bool
 
 def rally_winners(serves: Sequence[SeenServe]) -> list[Winner]:
     """The winner of each serve's rally in one game, in order."""
-    if not serves:
-        return []
+    winners: list[Winner] = []
+    for known, some in groupby(serves, key=lambda s: s.team_known):
+        block = list(some)
+        winners += _winners(block) if known else [Winner(None, None, 0.0)] * len(block)
+    return winners
+
+
+def _winners(serves: Sequence[SeenServe]) -> list[Winner]:
+    """The winner of each rally in a stretch of serves whose teams are all known. The last one has
+    no next serve to tell it."""
     replayed = replay_game(
         [ServeMark(t=s.t, server=s.server, side=s.side) for s in serves], finished=False
     )
