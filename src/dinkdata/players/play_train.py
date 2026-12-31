@@ -14,6 +14,9 @@ Today's rules are counted the same way on the same files, without the video's co
 
 The hits come from the event spotter. Without them a game can be judged, to try the code, but no
 settings can be picked.
+
+`train` trains the final model on all silver games with the settings already picked, and saves it
+(`play_saved`). That is `dink rallies train`.
 """
 
 import json
@@ -21,6 +24,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from itertools import combinations
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
@@ -37,14 +41,16 @@ from dinkdata.contracts.players import read_players
 from dinkdata.court.calibration import camera_for_video
 from dinkdata.data.folder import FolderStore
 from dinkdata.eval.match import MAX_SERVE_GAP_S, match_starts, overlaps
+from dinkdata.events.trained import MODEL_FILE, RECORD_FILE
 from dinkdata.players.ball_serves import PeopleByFrame, add_ball_serves
 from dinkdata.players.flights import Flight, find_flights
 from dinkdata.players.game_mode import Run, game_calls, label_runs
 from dinkdata.players.play_examples import UNKNOWN, Span, Stretch
 from dinkdata.players.play_hits import hits_seen
 from dinkdata.players.play_inputs import HitsSeen, PlayInputs, play_inputs
-from dinkdata.players.play_model import PlayConfig, PlayModel, fit_trees
+from dinkdata.players.play_model import CHOSEN, PlayConfig, PlayModel, fit_trees
 from dinkdata.players.play_rallies import play_serves
+from dinkdata.players.play_saved import MODELS, save_play
 from dinkdata.players.rallies import (
     ServeCall,
     ball_at_rest,
@@ -54,6 +60,7 @@ from dinkdata.players.rallies import (
 )
 from dinkdata.players.serve_time import BallSeen, ball_seen
 from dinkdata.players.stage import BALL_FILE, PLAYERS_FILE
+from dinkdata.run.commit import git_commit
 from dinkdata.video.reader import TOLERANCE
 
 
@@ -77,6 +84,8 @@ class PlayGame:
     """The formation's serves with their game mode, before any other serve is added."""
     stretch: Stretch
     hits: HitsSeen | None
+    record: dict[str, Any] = field(default_factory=dict)
+    """What training.json says of the game."""
     _inputs: dict[tuple[float, ...], PlayInputs] = field(default_factory=dict)
 
     @classmethod
@@ -90,6 +99,7 @@ class PlayGame:
         calls: Sequence[ServeCall] | None,
         stretch: Stretch,
         hits: HitsSeen | None,
+        record: dict[str, Any] | None = None,
     ) -> "PlayGame":
         """With `calls` None, the serves are the formation's own, as in the rallies stage."""
         flights = find_flights(ball, camera)
@@ -97,7 +107,7 @@ class PlayGame:
         return cls(
             camera_id, setup, camera, ball, table, PeopleByFrame(table), flights,
             ball_at_rest(ball, camera.image_size.height),
-            label_runs(mark_no_ball(found, ball)), stretch, hits,
+            label_runs(mark_no_ball(found, ball)), stretch, hits, record or {},
         )  # fmt: skip
 
     def inputs(self, windows: tuple[float, ...]) -> PlayInputs:
@@ -136,28 +146,36 @@ def read_games(
         run = folder / "runs" / run_id / file.video_id
         ball = ball_seen(BALL.read(run / BALL_FILE))
         table = read_players(run / PLAYERS_FILE)
-        said = None
+        said = spotter = None
         if hits is not None:
-            said = _read_hits(hits / file.video_id, run_id, camera.camera_id, ball, table)
+            said, spotter = _read_hits(hits / file.video_id, run_id, camera.camera_id, ball, table)
         stretch = Stretch.of([g.rallies for g in silver.games], clips[file.video_id])
         _check_times(file.path, stretch.rallies, ball)
+        record = {
+            "video_id": file.video_id,
+            "labels": file.path,
+            "camera": f"{camera.camera_id} v{camera.version}",
+            "rallies": len(stretch.rallies),
+            "known_gaps": len(stretch.quiet),
+            "clips": [list(clip) for clip in clips[file.video_id]],
+            "hits": spotter,
+        }
         games.append(
             PlayGame.of(
-                camera.camera_id, camera.setup, camera, ball, table, None, stretch, said
+                camera.camera_id, camera.setup, camera, ball, table, None, stretch, said, record
             )
-        )  # fmt: skip
+        )
         log(f"{file.video_id}: {len(stretch.rallies)} rallies, {len(stretch.quiet)} known gaps")
     return games
 
 
 def _read_hits(
     folder: Path, run_id: str, camera_id: str, ball: BallSeen, table: pa.Table
-) -> HitsSeen:
-    """A game's hits. The spotter that found them must have learned from the same run, and never
-    from this game's camera, or it is surer here than on a new game."""
+) -> tuple[HitsSeen, dict[str, Any]]:
+    """A game's hits, and which spotter found them. It must have learned from the same run, and
+    never from this game's camera, or it is surer here than on a new game."""
     from dinkdata.events.left_out import HITS_FILE
     from dinkdata.events.stage import CANDIDATES_FILE
-    from dinkdata.events.trained import RECORD_FILE
 
     if not (folder / RECORD_FILE).exists():
         raise PlayTrainError(f"the hits in {folder} are not finished. Run `dink events hits`")
@@ -167,7 +185,29 @@ def _read_hits(
     if any(game["camera"].split()[0] == camera_id for game in record["games"]):
         raise PlayTrainError(f"the spotter of {folder} learned from the camera it judges")
     every_frame = pq.read_table(folder / HITS_FILE)
-    return hits_seen(every_frame, CANDIDATES.read(folder / CANDIDATES_FILE), ball, table)
+    seen = hits_seen(every_frame, CANDIDATES.read(folder / CANDIDATES_FILE), ball, table)
+    learned = [
+        {key: game[key] for key in ("video_id", "labels", "camera") if key in game}
+        for game in record["games"]
+    ]
+    return seen, {"commit": record.get("commit"), "games": learned}
+
+
+def read_clips(path: Path) -> dict[str, list[Span]]:
+    """The times of the hand-clicked ball clips, from a JSON file that gives each video's id a list
+    of `[start, end]` in seconds. A video without clips needs an empty list."""
+    try:
+        clips = {
+            video_id: [(float(start), float(end)) for start, end in spans]
+            for video_id, spans in json.loads(path.read_text()).items()
+        }
+    except (AttributeError, TypeError, ValueError) as error:
+        raise PlayTrainError(
+            f"the clips in {path} aren't a list of [start, end] for each video id"
+        ) from error
+    if any(start >= end for spans in clips.values() for start, end in spans):
+        raise PlayTrainError(f"{path} has clips that end before they start")
+    return clips
 
 
 def _check_times(path: str, rallies: Sequence[Rally], ball: BallSeen) -> None:
@@ -198,6 +238,29 @@ def fit(games: Sequence[PlayGame], config: PlayConfig) -> PlayModel:
     if len(np.unique(taught)) < 2:
         raise PlayTrainError("the labels need rallies and known gaps between them")
     return PlayModel(fit_trees(np.concatenate(x), taught, names, config), config)
+
+
+def train(
+    folder: Path,
+    version: str,
+    run_id: str,
+    clips: Mapping[str, Sequence[Span]],
+    hits: Path,
+    config: PlayConfig = CHOSEN,
+    *,
+    log: Callable[[str], None] = print,
+) -> Path:
+    """Train version `version` on all silver games in `folder`, and save it there. Returns its
+    `model.pkl`. The other arguments are those of `read_games`."""
+    out = folder / MODELS / version
+    if (out / MODEL_FILE).exists():
+        raise PlayTrainError(f"{out / MODEL_FILE} exists, and a finished version is never replaced")
+    games = read_games(folder, run_id, clips, hits, log=log)
+    model = fit(games, config)
+    about = {"run": run_id, "games": [g.record for g in games], "commit": git_commit()}
+    path = save_play(model, about, out)
+    log(f"trained on {len(games)} games, wrote {path}")
+    return path
 
 
 @dataclass(frozen=True)

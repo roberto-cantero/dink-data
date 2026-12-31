@@ -50,6 +50,9 @@ SETTINGS: tuple[PlayConfig, ...] = tuple(
     )
 )
 """Every setting tried, the simplest first."""
+CHOSEN = PlayConfig(windows=(1.0, 3.0, 8.0), rounds=300, leaves=15, at_least=0.7, join_s=2.0)
+"""The settings picked on the 10 silver games, each camera left out in turn. They were posted on
+#340 before dev was scored."""
 
 
 @dataclass(frozen=True)
