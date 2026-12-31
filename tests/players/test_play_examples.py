@@ -48,12 +48,16 @@ def test_nothing_is_known_outside_the_labelled_rallies():
     assert kind(stretch, 130) == UNKNOWN
 
 
-@pytest.mark.parametrize("edge", [50, 60, 80, 85])
-def test_the_moments_around_a_start_and_an_end_teach_nothing(edge):
+@pytest.mark.parametrize(
+    ("edge", "before", "after"),
+    [(50, UNKNOWN, RALLY), (60, RALLY, NO_RALLY), (80, NO_RALLY, RALLY), (85, RALLY, NO_RALLY)],
+)
+def test_the_moments_around_a_start_and_an_end_teach_nothing(edge, before, after):
     stretch = Stretch.of([THREE])
+    assert kind(stretch, edge - EDGE_S - 0.1) == before
     assert kind(stretch, edge - EDGE_S + 0.1) == UNKNOWN
     assert kind(stretch, edge + EDGE_S - 0.1) == UNKNOWN
-    assert UNKNOWN not in (kind(stretch, 60 + EDGE_S + 0.1), kind(stretch, 60 - EDGE_S - 0.1))
+    assert kind(stretch, edge + EDGE_S + 0.1) == after
 
 
 @pytest.mark.parametrize("clip", [(65.0, 67.0), (59.0, 61.0), (79.9, 82.0), (40.0, 140.0)])

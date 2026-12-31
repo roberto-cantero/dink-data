@@ -184,6 +184,16 @@ def test_the_rally_for_serve_takes_no_rule_deviation():
         to_labels(marks, VIDEO_ID, "marti")
 
 
+def test_the_rally_for_serve_is_never_a_replay():
+    marks = for_serve_game()
+    marks.rallies[0].replay, marks.rallies[0].winner = True, None
+    assert review(marks).rallies[0].todo == [
+        "The rally for serve is never a replay. Press A or B for the team that won."
+    ]
+    with pytest.raises(IncompleteMarks, match="g1_r1: The rally for serve is never a replay"):
+        to_labels(marks, VIDEO_ID, "marti")
+
+
 def test_an_unfinished_rally_for_serve_still_needs_its_marks():
     marks = one_game(RallyMark(t=10.0, rally_for_serve=True), rally(20, "p1", "right"))
     assert len(review(marks).rallies[0].todo) == 3  # the server and side, the end, the winner

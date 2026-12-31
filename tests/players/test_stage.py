@@ -273,6 +273,36 @@ def test_serves_from_the_ball_join_the_game_and_the_log_counts_them(
     assert any("1 more from the ball" in line for line in lines)
 
 
+def test_rallies_come_from_play_only_when_the_model_is_given(
+    synthetic_clip, frames, tmp_path, monkeypatch
+):
+    """The clip holds one serve, so the model and what it makes of the serves are stood in for."""
+    from types import SimpleNamespace
+
+    from dinkdata.contracts.ball import BALL, BallRow
+    from dinkdata.players import stage
+
+    out = tmp_path / "run"
+    run_players(synthetic_clip, frames, CAMERA, out, detect=Detector(), pose=pose,
+                to_court=to_court, log=quiet)  # fmt: skip
+    rows = [BallRow(frame=i, t=t, x=1.0, y=1.0, visible=True, conf=0.9, interpolated=False,
+                    peaks=[]) for i, t in enumerate(frames.column("t").to_pylist())]  # fmt: skip
+    BALL.write(BALL.table(rows), out / "ball.parquet")
+    given = []
+
+    def serves(calls, spans, flights, ball, people, hits):
+        given.append((spans, hits))
+        return list(calls)
+
+    monkeypatch.setattr(stage, "play_serves", serves)
+    model = SimpleNamespace(config=SimpleNamespace(windows=(1.0,)), play=lambda inputs: [(0, 1)])
+    video = "v_0123456789abcdef"
+    run_rallies(video, frames, CAMERA, 30.0, out, log=quiet)
+    assert given == []
+    run_rallies(video, frames, CAMERA, 30.0, out, play=model, log=quiet)  # type: ignore[arg-type]
+    assert given == [([(0, 1)], None)]
+
+
 def test_the_rallies_stage_measures_rest_in_picture_heights(
     synthetic_clip, frames, tmp_path, monkeypatch
 ):

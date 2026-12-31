@@ -205,6 +205,7 @@ def test_without_the_mark_the_same_rally_breaks_the_score():
         (2, {"rally_for_serve": True}, "only a game's first rally"),
         (1, {"rule_deviations": [{"type": "wrong_side", "conf": 1.0}]}, "no rule deviations"),
         (1, {"score_before": "0-0-1"}, "score_before 0-0-2"),
+        (1, {"replay": True, "winner_team": None}, "never a replay"),
     ],
 )
 def test_what_a_rally_for_serve_cannot_be(n, change, message):

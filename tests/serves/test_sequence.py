@@ -1,5 +1,7 @@
 """The serve sequence: games from serves, and each rally's winner from the next serve."""
 
+from dataclasses import replace
+
 import pytest
 
 from dinkdata.contracts.games import KNOWN_SERVER_CONF
@@ -111,3 +113,45 @@ def test_a_server_at_exactly_the_known_confidence_is_known():
 
 def test_a_game_with_no_serves_has_no_winners():
     assert rally_winners([]) == []
+
+
+def unknown_team(t: float, server: str = "p1", half: str | None = None) -> ServeCall:
+    """A rally that play shows while nothing shows who served (#340)."""
+    return replace(serve(t, server, half=half, conf=0.0), team_conf=0.0)
+
+
+def test_a_serve_from_an_unknown_team_names_no_winner_for_its_rally_or_the_one_before():
+    winners = rally_winners(
+        [serve(0, "p1"), serve(20, "p3"), unknown_team(40), serve(60, "p1"), serve(80, "p3")]
+    )
+    assert [w.team for w in winners] == ["B", None, None, "B", None]
+    assert [w.conf for w in winners[1:3]] == [0.0, 0.0]
+
+
+def test_an_unknown_team_changes_no_other_winner_whatever_its_best_guess():
+    around = [serve(0, "p1"), serve(20, "p3"), serve(60, "p4", "left"), serve(80, "p1")]
+    for guess in ("p1", "p2", "p3", "p4"):
+        winners = rally_winners([*around[:2], unknown_team(40, guess), *around[2:]])
+        assert [w.team for w in winners[:3]] == ["B", None, None]
+        assert winners[3].team == "A"
+
+
+def test_serves_from_an_unknown_team_never_split_a_game():
+    serves = [
+        serve(0, "p1"), serve(20, "p3"), unknown_team(40, half="far"),
+        unknown_team(60, half="far"), serve(80, "p1"), serve(100, "p3"),
+    ]  # fmt: skip
+    assert split_games(serves) == [serves]
+
+
+def test_an_end_switch_shows_past_a_serve_from_an_unknown_team():
+    """The unknown serve can belong to either game, and stays with the one before."""
+    game1 = [serve(0, "p1"), serve(20, "p3"), unknown_team(40)]
+    game2 = [serve(100, "p1", half="far"), unknown_team(110), serve(120, "p3", half="near")]
+    assert split_games(game1 + game2) == [game1, game2]
+
+
+def test_a_break_before_a_serve_from_an_unknown_team_still_starts_a_game():
+    game1 = [serve(0, "p1"), serve(20, "p3")]
+    game2 = [unknown_team(400), serve(420, "p1", half="far"), serve(440, "p3", half="near")]
+    assert split_games(game1 + game2) == [game1, game2]
