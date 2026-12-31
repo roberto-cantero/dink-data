@@ -628,6 +628,14 @@ def run_pipeline(
             "--folder."
         ),
     ] = DEFAULT_SPOTTER,
+    wall_rule: Annotated[
+        bool,
+        typer.Option(
+            "--wall-rule/--no-wall-rule",
+            help="Read a rally's end from the ball's flight when its last touch has no place on "
+            "the floor, such as a wall. Off until dev has checked it (#355).",
+        ),
+    ] = False,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -637,6 +645,7 @@ def run_pipeline(
     first stage that runs, it checks that the camera's calibration fits this video, and reports a
     camera that may have moved.
     """
+    from dinkdata.events.flight import WallRule
     from dinkdata.run.pipeline import StageError, run_stages
     from dinkdata.run.stages import (
         STAGES,
@@ -668,6 +677,7 @@ def run_pipeline(
             log=typer.echo,
             ball_tracker=ball_tracker,
             spotter=spotter,
+            wall_rule=WallRule() if wall_rule else None,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)

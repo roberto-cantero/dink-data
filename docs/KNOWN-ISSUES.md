@@ -588,7 +588,9 @@ The prototype's problems are summarised in ADR 0001.
   event right, it takes the right end reasons from 104 to 115 of 140, with 2 wrong. With the spotter's
   events and the silver rally times it adds 2, because the spotter finds only 15 of the 34 last
   touches without a click. A wall touch whose pixel does map to the floor still gets a floor point,
-  and the rule doesn't look at those.
+  and the rule doesn't look at those. Its limit on how badly the detections may fit one flight
+  (`WORST_FIT`) never decides anything. Detections that fit no flight pull the fitted one to the
+  camera, where another check refuses it first.
 - What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
   player, along the camera's line of sight, it passed the player's wrist in the picture, and the
   rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor

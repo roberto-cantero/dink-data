@@ -457,8 +457,10 @@ to a clear serve (6.8, #322), and keeps its end (#214). A run from before the co
 its rallies again, or stops with what to do when `--stages` leaves the rallies stage out. The
 events stage also writes the winner, its source and the `conf` that `pick_winner` gives each rally
 with `WINNER_RULE` (6.9, #272). `winner_rule.txt` names that rule, and a run whose winners are from
-another rule, or from before there was one, makes its events again. Highlights runs last, so the
-reels cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
+another rule, or from before there was one, makes its events again. `--wall-rule` turns on the
+`WallRule` of 6.8, which is off otherwise. `wall_rule.txt` names the rule or says `no wall rule`, and
+a run without that file had none. A run that asks for another wall rule makes its events again.
+Highlights runs last, so the reels cut the final rallies. A stage whose files exist is skipped, so a stopped run resumes, unless
 `--stages` names it or an earlier stage has run since, in this command or an earlier one, because it
 may read what changed. `run.json` in the video's folder replaces the earlier `.stages/` counters. It
 records each stage's status, device, seconds and the time it finished, and those times give the
@@ -963,8 +965,8 @@ the ball's winner with its confidence, which is never below 0.6.
 
 A ball that hits a wall or lands out of view has no floor point, so the bounce alone doesn't show how
 the rally ended. With a `WallRule`, the decoder reads the ball's flight instead (#352,
-`dinkdata.events.flight`). The rule is off in `dink run` until dev has checked it (#355). It follows
-the labelling rules:
+`dinkdata.events.flight`). The rule is off in `dink run` unless a run asks for it with
+`--wall-rule`, until both owners have seen the dev read (#355). It follows the labelling rules:
 
 | What the ball did | End reason |
 |---|---|

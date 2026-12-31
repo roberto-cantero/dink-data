@@ -69,8 +69,8 @@ def run_events(
     Without one they stay as the rallies stage wrote them.
 
     With a `wall_rule`, the ball's flight can give an end reason when its last touch has no place
-    on the floor (#352). Without one that end stays empty. `dink run` passes none until dev has
-    checked it (#355)."""
+    on the floor (#352). Without one that end stays empty. `dink run` passes one only with
+    `--wall-rule` (#355)."""
     if camera is not None:
         calibrated = (camera.image_size.width, camera.image_size.height)
         if video_size not in (None, calibrated):
