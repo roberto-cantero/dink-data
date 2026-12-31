@@ -966,7 +966,7 @@ the ball's winner with its confidence, which is never below 0.6.
 A ball that hits a wall or lands out of view has no floor point, so the bounce alone doesn't show how
 the rally ended. With a `WallRule`, the decoder reads the ball's flight instead (#352,
 `dinkdata.events.flight`). The rule is off in `dink run` unless a run asks for it with
-`--wall-rule`, until both owners have seen the dev read (#355). It follows the labelling rules:
+`--wall-rule`, until both owners have seen the dev read of #355. It follows the labelling rules:
 
 | What the ball did | End reason |
 |---|---|

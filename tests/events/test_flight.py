@@ -240,7 +240,7 @@ def test_a_flight_that_is_only_probably_clear_gives_no_answer(start, a, half, b,
 
 def test_a_flight_that_fits_worse_than_the_limit_is_refused(monkeypatch):
     """The detections are 10 px off, left and right in turn. The limit is lowered here, because at
-    its real value a worse track is always refused earlier, for coming too near the camera."""
+    its real value every worse track we tried was refused earlier, for coming near the camera."""
     track = ball(145, (12, 6, 2.5), 172, (28, 40, 4)).to_pylist()
     for row in track[147:173]:
         row["x"] += 10.0 if row["frame"] % 2 else -10.0
@@ -263,7 +263,7 @@ def test_a_flight_that_fits_worse_than_the_limit_is_refused(monkeypatch):
     ids=["lands in", "hits a side wall"],
 )
 def test_a_ball_lost_halfway_keeps_falling(played, start, a, end, b, seen, reason):
-    """Only gravity says where a ball goes once the tracker has lost it."""
+    """Without gravity in the fit, both of these end differently."""
     reading = read([*played, touch(end)], ball(start, a, end, b, seen))
 
     assert reading.rally.end_reason == reason

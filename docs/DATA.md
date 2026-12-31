@@ -133,8 +133,8 @@ events from the decoder deleted in #326. `dink run` makes those again when it ru
 Without that stage it keeps them and says so. `winner_rule.txt` has the rule that picked the winners
 (#272). `dink run` treats a run with another rule there, or without that file, the same way.
 `wall_rule.txt` has the rule that read ends at a wall (#352), or says `no wall rule`, as it does unless
-the run was made with `--wall-rule`. A run without that file had no wall rule, so it stays finished. A
-run that asks for another wall rule than the file has is treated the same way as one with other winners.
+the run was made with `--wall-rule`. A run without that file had no wall rule. A run that asks for
+another wall rule than its events have is treated the same way as one with other winners.
 
 For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
 reference crops, and the run to score:

@@ -633,7 +633,7 @@ def run_pipeline(
         typer.Option(
             "--wall-rule/--no-wall-rule",
             help="Read a rally's end from the ball's flight when its last touch has no place on "
-            "the floor, such as a wall. Off until dev has checked it (#355).",
+            "the floor, such as a wall. Off until both owners have seen the dev read of #355.",
         ),
     ] = False,
 ) -> None:
