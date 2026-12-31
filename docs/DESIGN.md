@@ -1147,10 +1147,11 @@ K12 has what the rounding still gives away. The report shows no score and no rul
    so when the foot point comes from them, the calibration moves the marker down to the floor
    (#297). When the ankles are hidden for up to 1 s, the marker follows a straight line between
    the ankle points before and after the gap, because the box then often ends above the feet. In
-   a longer gap it uses the bottom of the box. On any frame it sits at the player's last point at
-   or before it. Eval checks that point against named foot clicks, so the check needs neither
-   `highlights.json` nor the MP4. The title card leaves the date off when the recording date is
-   unknown, as for a hand download.
+   a longer gap it uses the bottom of the box. It does the same when the two ankle points are more
+   than 10 ft apart, because the id has then usually moved to another person. On any frame it sits
+   at the player's last point at or before it. Eval checks that point against named foot clicks,
+   so the check needs neither `highlights.json` nor the MP4. The title card leaves the date off
+   when the recording date is unknown, as for a hand download.
 5. In M4, a web player plays each reel from PickleCam's video with the title card and marker
    drawn on top, and a serverless job renders the MP4 only on request, encoding with NVIDIA's
    NVENC, and keeps it for 30 days (ADR 0012).
