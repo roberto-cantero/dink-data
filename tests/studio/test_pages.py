@@ -271,6 +271,50 @@ def test_rally_page_saves_a_game_and_a_rally(open_page, clip, tmp_path, r2):
     assert (rally.serve.server, rally.serve.side, rally.winner_team) == ("p3", "left", "B")
 
 
+def test_rally_page_marks_the_rally_for_serve(open_page, clip, tmp_path, r2):
+    labels = tmp_path / "labels"
+    page = open_page(create_app(clip, VIDEO_ID, "marti", labels, store=r2))
+    expect(page.locator("#status")).to_contain_text("No saved labels yet")
+    page.wait_for_function("document.getElementById('video').readyState >= 1")
+    rows = page.locator("#rallies tbody tr")
+
+    def seek(share: float) -> None:
+        box = page.locator("#timeline").bounding_box()
+        assert box is not None
+        page.mouse.click(box["x"] + share * box["width"], box["y"] + box["height"] / 2)
+
+    seek(0.1)
+    page.keyboard.press("g")
+    for start, keys in ((0.2, "1rf"), (0.5, "3rf")):
+        seek(start)
+        for key in f"s{keys}":
+            page.keyboard.press(key)
+        seek(start + 0.2)
+        page.keyboard.press("e")
+        page.keyboard.press("b")
+    seek(0.9)
+    page.keyboard.press("Shift+G")
+
+    # The second rally can't be one, so the page says so and F takes the mark off again.
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#notes")).to_contain_text("Only a game's first rally")
+    page.keyboard.press("f")
+    expect(page.locator("#notes")).to_have_text("")
+    expect(rows.nth(0).locator("td").nth(4)).to_have_text("for serve")
+    expect(rows.nth(1).locator("td").nth(4)).to_have_text("0-0-2")
+
+    page.locator("#save").click()
+    expect(page.locator("#status")).to_contain_text("Saved v1")
+    page.reload()
+    expect(rows.nth(0).locator("td").nth(4)).to_have_text("for serve")
+    page.locator("#save").click()
+    expect(page.locator("#status")).to_contain_text("Saved v2")
+    (game,) = load(RallyLabels, labels / GOLD / "v2.json").games
+    assert [r.rally_for_serve for r in game.rallies] == [True, False]
+    assert [r.winner_team for r in game.rallies] == ["B", "B"]
+
+
 def test_rally_page_saves_the_time_of_the_picture_on_screen(open_page, late_clip, tmp_path, r2):
     """Every mark on a clip that starts late is the contract time of the picture it was made on,
     and selecting a saved rally shows that picture again."""
