@@ -115,10 +115,15 @@ def review(marks: Marks) -> Review:
                 view.todo.append(
                     "Only a game's first rally can be the rally for serve. Press F to unmark it."
                 )
-            elif mark.rally_for_serve and mark.deviations:
-                view.todo.append(
-                    "The rally for serve has no rule deviations. Press D to take them off."
-                )
+            elif mark.rally_for_serve:
+                if mark.replay:
+                    view.todo.append(
+                        "The rally for serve is never a replay. Press A or B for the team that won."
+                    )
+                if mark.deviations:
+                    view.todo.append(
+                        "The rally for serve has no rule deviations. Press D to take them off."
+                    )
         for i, rally in zip(complete, replayed.rallies, strict=True):
             _fill(views[i], marks.rallies[i], rally)
         todo = []
