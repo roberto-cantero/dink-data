@@ -329,9 +329,10 @@ uv run dink rallies train --version v1 --run <silver_run> --clips <clips.json>
 - It uses the settings in `CHOSEN` (`src/dinkdata/players/play_model.py`), which were picked on
   silver and posted on #340. It picks nothing.
 - It writes `data/r2/models/rallies/<version>/`: `model.pkl`, and `training.json` with the settings,
-  the commit, the scikit-learn version, and each game's label file, camera and clips. It also lists
-  the games and label files that the spotter behind each game's hits learned from. A finished
-  version is never replaced.
+  the commit, the scikit-learn version, and each game's label file, camera, ball tracker and clips.
+  It also lists the games and label files that the spotter behind each game's hits learned from. A
+  finished version is never replaced.
+- It prints the command that uploads the model.
 
 `dink run` doesn't use the rally model yet.
 

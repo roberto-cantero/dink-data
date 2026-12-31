@@ -1160,16 +1160,22 @@ def rallies_train(
     import re
 
     from dinkdata.events.trained import VERSION
+    from dinkdata.players.play_saved import MODELS
     from dinkdata.players.play_train import read_clips, train
 
     if not re.fullmatch(VERSION, version):
         typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
         raise typer.Exit(code=1)
     try:
-        train(folder, version, run, read_clips(clips), hits, log=typer.echo)
+        model = train(folder, version, run, read_clips(clips), hits, log=typer.echo)
     except (OSError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
+    typer.echo("Upload it with")
+    typer.echo(
+        f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
+        f"r2:dinkdata/{MODELS}/{version} --immutable"
+    )
 
 
 highlights_app = typer.Typer(help="Reel player data and the on-request MP4 renderer (DESIGN 6.12).")

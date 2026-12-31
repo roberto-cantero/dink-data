@@ -151,10 +151,12 @@ def read_games(
             said, spotter = _read_hits(hits / file.video_id, run_id, camera.camera_id, ball, table)
         stretch = Stretch.of([g.rallies for g in silver.games], clips[file.video_id])
         _check_times(file.path, stretch.rallies, ball)
+        tracker = run / "ball_tracker.txt"
         record = {
             "video_id": file.video_id,
             "labels": file.path,
             "camera": f"{camera.camera_id} v{camera.version}",
+            "ball_tracker": tracker.read_text().strip() if tracker.exists() else None,
             "rallies": len(stretch.rallies),
             "known_gaps": len(stretch.quiet),
             "clips": [list(clip) for clip in clips[file.video_id]],

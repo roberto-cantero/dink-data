@@ -58,6 +58,7 @@ def test_the_record_names_the_labels_and_the_spotters_behind_the_model(bucket, h
     first, second = record["games"]
     assert first["labels"].endswith("/v1.json") and second["labels"].endswith("/v2.json")
     assert first["camera"] == f"c_{0:016x} v1"
+    assert first["ball_tracker"] == second["ball_tracker"] == "v7"
     assert first["clips"] == [[0.5, 2.5]]
     assert (first["rallies"], second["rallies"]) == (4, 4)
     assert first["hits"]["games"] == [{"video_id": video_id(1), "camera": f"c_{1:016x} v1"}]
@@ -130,6 +131,7 @@ def test_dink_rallies_train_writes_a_model_and_explains_a_refusal(bucket, hits, 
     args += ["--hits", str(hits), "--clips", str(clips)]
     done = CliRunner().invoke(app, [*args, "--version", "v1"])
     assert done.exit_code == 0, done.output
+    assert "r2:dinkdata/models/rallies/v1 --immutable" in done.output
     assert load_play(bucket.folder / MODELS / "v1" / "model.pkl").config == CHOSEN
     again = CliRunner().invoke(app, [*args, "--version", "v1"])
     assert again.exit_code == 1 and "never replaced" in again.output
