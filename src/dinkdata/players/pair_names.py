@@ -24,6 +24,7 @@ import numpy as np
 
 from dinkdata.contracts.common import PlayerId
 from dinkdata.court.zones import NET_Y
+from dinkdata.players.sampling import STEP_S
 from dinkdata.players.serve_check import PAIRS
 
 FLIP_COST = 6.0
@@ -31,14 +32,15 @@ FLIP_COST = 6.0
 track goes on. Like the other constants here it is a first guess. On the 28 tuning games of #297,
 3 to 12 gave about the same names."""
 FRAME_WEIGHT = 0.1
-"""The share of a frame's log odds that counts, because frames 0.1 s apart look nearly the same.
-Tried from 0.05 to 0.2 in #297."""
+"""The share of a frame's log odds that counts, because frames `STEP_S` apart look nearly the same.
+Tried from 0.05 to 0.2 in #297, with a frame every 0.1 s. Try it again when `STEP_S` changes."""
 MAX_LEAN = 1.5
 """The most one frame can lean, in log odds, so a shadow or a box on two people can't decide."""
 ROUNDS = 4
 """How often the names and the partners' mean colours are worked out from each other."""
-MIN_SEEN = 50
-"""Sampled frames, 5 s, each partner must be seen in a half before their colours count there."""
+MIN_SEEN = round(5.0 / STEP_S)
+"""Sampled frames, 5 s of them, each partner must be seen in a half before their colours count
+there."""
 MIN_FRAMES = 20
 """Frames with both partners, or with one, needed to know how much such frames scatter."""
 
