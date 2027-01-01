@@ -584,11 +584,14 @@ The prototype's problems are summarised in ADR 0001.
   45%. Rallies that end null are left out of the error counts for all 4 players, and past 15% of a
   game's rallies a count ships for no one (K10).
 - Walls: a last touch on a wall or out of view also leaves it null. A rule that reads the ball's
-  flight is built and is off until dev has checked it (#352, #355). On the 10 silver games with every
-  event right, it takes the right end reasons from 104 to 115 of 140, with 2 wrong. With the spotter's
-  events and the silver rally times it adds 2, because the spotter finds only 15 of the 34 last
-  touches without a click. A wall touch whose pixel does map to the floor still gets a floor point,
-  and the rule doesn't look at those.
+  flight is built and is off until both owners have seen the dev read of #355 (#352). On the 10
+  silver games with every event right, it takes the right end reasons from 104 to 115 of 140, with 2
+  wrong. With the spotter's events and the silver rally times it adds 2, because the spotter finds
+  only 15 of the 34 last touches without a click. A wall touch whose pixel does map to the floor
+  still gets a floor point, and the rule doesn't look at those. Its limit on how badly the
+  detections may fit one flight (`WORST_FIT`) decided nothing on those games or on made-up tracks.
+  Detections that fit no flight pull the fitted one to the camera, where another check refuses it
+  first.
 - What is fixed: this entry was first about the rule spotter. When a ball bounced just in front of a
   player, along the camera's line of sight, it passed the player's wrist in the picture, and the
   rules read the bounce as a hit. The trained spotter reads where the ball would be on the floor

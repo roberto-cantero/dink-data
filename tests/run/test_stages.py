@@ -21,6 +21,7 @@ from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
 from dinkdata.contracts.stats import Stats
 from dinkdata.events import DEFAULT_SPOTTER
+from dinkdata.events.flight import WallRule
 from dinkdata.events.stage import run_events
 from dinkdata.events.trained import load_spotter
 from dinkdata.players.stage import run_players
@@ -722,7 +723,8 @@ def test_dink_run_writes_what_the_viterbi_decoder_wrote(spotter_run, tmp_path):
     for name in ("candidates.parquet", "events.json"):
         assert (out / name).read_bytes() == (alone / name).read_bytes()
     new = {p.name for p in out.iterdir()} - {p.name for p in alone.iterdir()}
-    assert new == {"event_spotter.txt", "rally_decoder.txt", "winner_rule.txt", "run.json"}
+    names = {"event_spotter.txt", "rally_decoder.txt", "winner_rule.txt", "wall_rule.txt"}
+    assert new == {*names, "run.json"}
 
 
 @pytest.fixture(params=["greedy\n", None], ids=["named", "from before #325"])
@@ -810,6 +812,119 @@ def test_a_run_without_the_events_stage_says_whose_winners_it_keeps(old_winners_
     assert code == 0
     assert f"the winners in events.json are from {old}, not {RULE}. Add events" in output
     assert {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"} == before
+
+
+WALLS = "WallRule(ball_widths=2.0, drift_ft_s2=20.0, clear=0.7)"
+"""The wall rule of #352, as `dink run --wall-rule` names it."""
+SKIPPED = "events: candidates.parquet, events.json already there, skipped"
+
+
+def made(out: Path) -> dict[str, bytes]:
+    """Every file of the run but its record, which holds times."""
+    return {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"}
+
+
+def test_dink_run_has_no_wall_rule_unless_asked(spotter_run):
+    _, out, run = spotter_run
+
+    code, output = run()
+
+    assert code == 0 and "ends at a wall" not in output
+    assert (out / "wall_rule.txt").read_text() == "no wall rule\n"
+
+
+def test_the_wall_rule_option_passes_the_rule_and_names_it(spotter_run, tmp_path):
+    """The same files, byte for byte, as `run_events` gives with the rule."""
+    folder, out, run = spotter_run
+    alone = tmp_path / "alone"
+    shutil.copytree(out, alone)
+    ctx = open_run(
+        VIDEO_ID, "r1", folder=folder, videos=folder.parent / "videos", camera_id=None,
+        render=False, use_ball=True, log=quiet, wall_rule=WallRule(),
+    )  # fmt: skip
+    trained = load_spotter(ctx.spotter_model)
+    run_events(
+        alone, ctx.frames, ctx.camera, spotter=trained, winner_rule=WINNER_RULE,
+        wall_rule=WallRule(), log=quiet,
+    )  # fmt: skip
+
+    code, output = run("--wall-rule")
+
+    assert code == 0 and f"ends at a wall read with {WALLS}" in output
+    assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
+    for name in ("candidates.parquet", "events.json"):
+        assert (out / name).read_bytes() == (alone / name).read_bytes()
+
+
+def test_changing_the_wall_rule_makes_the_events_again(spotter_run):
+    _, out, run = spotter_run
+    assert run()[0] == 0
+    off = made(out)
+
+    code, output = run("--wall-rule")
+    assert code == 0 and "events: running" in output
+    assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
+    assert SKIPPED in run("--wall-rule")[1]
+
+    code, output = run()
+    assert code == 0 and "events: running" in output
+    assert made(out) == off
+    assert SKIPPED in run()[1]
+
+
+def test_a_run_with_other_wall_settings_makes_its_events_again(spotter_run):
+    _, out, run = spotter_run
+    assert run("--wall-rule")[0] == 0
+    (out / "wall_rule.txt").write_text(WALLS.replace("0.7", "0.8") + "\n")
+
+    code, output = run("--wall-rule")
+
+    assert code == 0 and "events: running" in output
+    assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
+
+
+def test_a_run_from_before_the_wall_rule_stays_finished(spotter_run):
+    _, out, run = spotter_run
+    assert run()[0] == 0
+    (out / "wall_rule.txt").unlink()
+    before = made(out)
+
+    code, output = run()
+
+    assert code == 0 and SKIPPED in output
+    assert made(out) == before
+
+
+@pytest.mark.parametrize(
+    ("made_with", "asked", "message"),
+    [
+        (
+            "--no-wall-rule",
+            "--wall-rule",
+            f"read with no wall rule, but this run asks for {WALLS}. Add",
+        ),
+        (
+            "--wall-rule",
+            "--no-wall-rule",
+            f"read with {WALLS}, but this run asks for no wall rule. Add",
+        ),
+    ],
+    ids=["made without", "made with"],
+)
+def test_a_run_without_the_events_stage_says_which_wall_rule_its_events_have(
+    spotter_run, monkeypatch, made_with, asked, message
+):
+    _, out, run = spotter_run
+    later = Stage("later", "Marti", (), lambda ctx: None)
+    monkeypatch.setattr(stages, "STAGES", [*stages.STAGES, later])
+    assert run("--stages", "events", made_with)[0] == 0
+    before = made(out)
+
+    code, output = run("--stages", "later", asked)
+
+    assert code == 0 and message in output
+    assert made(out) == before
+    assert "wall rule" not in run("--stages", "later", made_with)[1]
 
 
 @pytest.mark.parametrize("name", ["../v1", "trees", "rules"])
