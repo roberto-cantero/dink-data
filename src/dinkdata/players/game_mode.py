@@ -136,7 +136,8 @@ def mode_segments(runs: Sequence[Run], games: Sequence[Game], times: np.ndarray)
     A game segment's `conf` is the lowest serving-team confidence (`ServeCall.team_conf`) of its
     serves, which the game runs carry. It never takes `serve.conf`, which is the server's
     identity: an unknown server doesn't make the stretch any less a game (#187 gap A). A rally whose
-    serving team is unknown doesn't either (#340)."""
+    serving team is unknown doesn't either (#340). When no rally of a game has a known team, only
+    the simple rules call it a game, so it gets `MODE_CONF` like the other segments."""
     last = len(times) - 1
     team_conf = {c.t: c.team_conf for c in game_calls(runs) if c.team_known}
     spans: list[tuple[SegmentType, int, int, float]] = []
