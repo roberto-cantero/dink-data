@@ -81,7 +81,10 @@ def wall_rule_name(rule: WallRule) -> str:
     """The rule's settings and every number named in capitals in this module, for `wall_rule.txt`.
     The court's sizes that it imports are among them. All of them decide the ends, so a run whose
     file says something else makes its events again. `_DRAWS` is left out because SEED and DRAWS
-    give it."""
+    give it.
+
+    Numbers used through other modules' functions aren't listed, such as `REAL_DETECTION_CONF` in
+    `sure_rows`. That one decides the candidates and the rallies too, with or without this rule."""
     fixed = {name: value for name, value in globals().items() if name.isupper() and name[0] != "_"}
     return f"{rule} with " + ", ".join(
         f"{name}={value.tolist() if isinstance(value, np.ndarray) else value}"
