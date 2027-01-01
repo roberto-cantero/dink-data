@@ -37,9 +37,9 @@ Its file says `greedy`, or is missing in a run from before #325.
 the file, makes its events again.
 
 `dink run --wall-rule` reads ends at a wall from the ball's flight (#352). It is off unless a run
-asks for it, until both owners have seen the dev read of #355. `wall_rule.txt` has the rule, or says
-`no wall rule`. A run without that file had none. A run that asks for another setting than the file
-has makes its events again.
+asks for it, until both owners have seen the dev read of #355. `wall_rule.txt` has the rule with the
+fixed numbers it uses, or says `no wall rule`. A run without that file had none. A run that asks for
+something else than the file has makes its events again.
 
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
@@ -116,7 +116,7 @@ RULE_FILE = "winner_rule.txt"
 NO_RULE = "no winner rule"
 """What a run without that file had. Until #272 every rally kept the serves' winner."""
 WALL_FILE = "wall_rule.txt"
-"""The rule that read ends at a wall in the events (#352)."""
+"""The rule that read ends at a wall in the events (#352), with the fixed numbers it uses."""
 NO_WALLS = "no wall rule"
 """What that file says without one, and what a run without the file had."""
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"

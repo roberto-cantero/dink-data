@@ -883,16 +883,26 @@ def test_a_run_with_other_wall_settings_makes_its_events_again(spotter_run):
     assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
 
 
-def test_a_change_to_a_fixed_number_of_the_flight_makes_the_events_again(spotter_run, monkeypatch):
+@pytest.mark.parametrize(
+    ("number", "value", "named"),
+    [
+        ("AIR", 0.3, "AIR=0.3"),
+        ("START_SD", np.array([8.0, 9.0, 2.5]), "START_SD=[8.0, 9.0, 2.5]"),
+        ("DRAWS", 2000, "DRAWS=2000"),
+    ],
+)
+def test_a_change_to_a_fixed_number_of_the_flight_makes_the_events_again(
+    spotter_run, monkeypatch, number, value, named
+):
     """These numbers aren't settings of the rule, but they decide the ends too (#363)."""
     _, out, run = spotter_run
     assert run("--wall-rule")[0] == 0
-    monkeypatch.setattr(flight, "AIR", 0.3)
+    monkeypatch.setattr(flight, number, value)
 
     code, output = run("--wall-rule")
 
     assert code == 0 and "events: running" in output
-    assert "AIR=0.3" in (out / "wall_rule.txt").read_text()
+    assert named in (out / "wall_rule.txt").read_text()
     assert SKIPPED in run("--wall-rule")[1]
 
 
