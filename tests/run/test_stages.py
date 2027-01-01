@@ -20,8 +20,8 @@ from dinkdata.contracts.game_log import EventLog
 from dinkdata.contracts.highlights import Highlights
 from dinkdata.contracts.run import STAGE_NAMES, RunRecord
 from dinkdata.contracts.stats import Stats
-from dinkdata.events import DEFAULT_SPOTTER
-from dinkdata.events.flight import WallRule
+from dinkdata.events import DEFAULT_SPOTTER, flight
+from dinkdata.events.flight import WallRule, wall_rule_name
 from dinkdata.events.stage import run_events
 from dinkdata.events.trained import load_spotter
 from dinkdata.players.stage import run_players
@@ -814,8 +814,8 @@ def test_a_run_without_the_events_stage_says_whose_winners_it_keeps(old_winners_
     assert {p.name: p.read_bytes() for p in out.iterdir() if p.name != "run.json"} == before
 
 
-WALLS = "WallRule(ball_widths=2.0, drift_ft_s2=20.0, clear=0.7)"
-"""The wall rule of #352, as `dink run --wall-rule` names it."""
+WALLS = wall_rule_name(WallRule())
+"""The wall rule of #352, as `dink run --wall-rule` names it in its file."""
 SKIPPED = "events: candidates.parquet, events.json already there, skipped"
 
 
@@ -850,7 +850,7 @@ def test_the_wall_rule_option_passes_the_rule_and_names_it(spotter_run, tmp_path
 
     code, output = run("--wall-rule")
 
-    assert code == 0 and f"ends at a wall read with {WALLS}" in output
+    assert code == 0 and f"ends at a wall read with {WallRule()}" in output
     assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
     for name in ("candidates.parquet", "events.json"):
         assert (out / name).read_bytes() == (alone / name).read_bytes()
@@ -881,6 +881,29 @@ def test_a_run_with_other_wall_settings_makes_its_events_again(spotter_run):
 
     assert code == 0 and "events: running" in output
     assert (out / "wall_rule.txt").read_text() == f"{WALLS}\n"
+
+
+@pytest.mark.parametrize(
+    ("number", "value", "named"),
+    [
+        ("AIR", 0.3, "AIR=0.3"),
+        ("START_SD", np.array([8.0, 9.0, 2.5]), "START_SD=[8.0, 9.0, 2.5]"),
+        ("DRAWS", 2000, "DRAWS=2000"),
+    ],
+)
+def test_a_change_to_a_fixed_number_of_the_flight_makes_the_events_again(
+    spotter_run, monkeypatch, number, value, named
+):
+    """These numbers aren't settings of the rule, but they decide the ends too (#363)."""
+    _, out, run = spotter_run
+    assert run("--wall-rule")[0] == 0
+    monkeypatch.setattr(flight, number, value)
+
+    code, output = run("--wall-rule")
+
+    assert code == 0 and "events: running" in output
+    assert named in (out / "wall_rule.txt").read_text()
+    assert SKIPPED in run("--wall-rule")[1]
 
 
 def test_a_run_from_before_the_wall_rule_stays_finished(spotter_run):

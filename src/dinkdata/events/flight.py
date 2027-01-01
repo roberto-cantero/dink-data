@@ -58,7 +58,10 @@ LEAST_REAL = 0.05
 """When fewer of the places than this can be a touch, the flight doesn't explain it."""
 SPEED_SD = np.array([60.0, 60.0, 25.0])
 """Feet a second. The ball can go any way, so a flight that wasn't seen says nothing."""
-_DRAWS = np.random.default_rng(0).standard_normal((1000, 3))
+SEED = 0
+DRAWS = 1000
+"""How many places stand for where the ball can be, and the seed they are drawn with."""
+_DRAWS = np.random.default_rng(SEED).standard_normal((DRAWS, 3))
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,21 @@ class WallRule:
     """How strong the steady push usually is, in each direction."""
     clear: float = 0.7
     """The least share of the places that must say `out`, or `unreturned`."""
+
+
+def wall_rule_name(rule: WallRule) -> str:
+    """The rule's settings and every number named in capitals in this module, for `wall_rule.txt`.
+    The court's sizes that it imports are among them. All of them decide the ends, so a run whose
+    file says something else makes its events again. `_DRAWS` is left out because SEED and DRAWS
+    give it.
+
+    Numbers used through other modules' functions aren't listed, such as `REAL_DETECTION_CONF` in
+    `sure_rows`. That one decides the candidates and the rallies too, with or without this rule."""
+    fixed = {name: value for name, value in globals().items() if name.isupper() and name[0] != "_"}
+    return f"{rule} with " + ", ".join(
+        f"{name}={value.tolist() if isinstance(value, np.ndarray) else value}"
+        for name, value in fixed.items()
+    )
 
 
 @dataclass(frozen=True)
