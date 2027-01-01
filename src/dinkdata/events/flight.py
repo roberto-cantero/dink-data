@@ -74,6 +74,16 @@ class WallRule:
     """The least share of the places that must say `out`, or `unreturned`."""
 
 
+def wall_rule_name(rule: WallRule) -> str:
+    """The rule's settings and this module's fixed numbers, for `wall_rule.txt`. Both decide the
+    ends, so a run whose file says something else makes its events again."""
+    fixed = {name: value for name, value in globals().items() if name.isupper() and name[0] != "_"}
+    return f"{rule} with " + ", ".join(
+        f"{name}={value.tolist() if isinstance(value, np.ndarray) else value}"
+        for name, value in fixed.items()
+    )
+
+
 @dataclass(frozen=True)
 class Touch:
     """The shares of the places where the ball can be at a touch. They add up to 1."""

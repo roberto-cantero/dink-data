@@ -81,7 +81,7 @@ from dinkdata.court.moved import check_lines
 from dinkdata.data.folder import FolderStore
 from dinkdata.events import DECODER, DEFAULT_SPOTTER
 from dinkdata.events import trained as spotters
-from dinkdata.events.flight import WallRule
+from dinkdata.events.flight import WallRule, wall_rule_name
 from dinkdata.events.stage import CANDIDATES_FILE, run_events
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
@@ -320,7 +320,7 @@ def _walls_from(ctx: RunContext) -> str:
 
 def _wall_name(ctx: RunContext) -> str:
     """The wall rule this run asks for, as `wall_rule.txt` names it."""
-    return NO_WALLS if ctx.wall_rule is None else str(ctx.wall_rule)
+    return NO_WALLS if ctx.wall_rule is None else wall_rule_name(ctx.wall_rule)
 
 
 def _same_events(ctx: RunContext) -> bool:
