@@ -30,6 +30,7 @@ runs/{run_id}/{video_id}/                            pipeline outputs, run.json 
 models/{name}/{version}/                             checkpoint, config, eval results
 models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
 models/spotter/v{n}/                                 model.pkl and training.json of a trained event spotter
+models/rallies/v{n}/                                 model.pkl and training.json of a trained rally model (#340)
 eval/{run_id}.csv                                    metric history
 eval/agreement/{video_id}.csv                        agreement between two labellers on one video
 ```

@@ -7,7 +7,7 @@ import pytest
 
 from dinkdata.players.ball_serves import PeopleByFrame
 from dinkdata.players.flights import Flight
-from dinkdata.players.game_mode import Run, mode_segments
+from dinkdata.players.game_mode import MODE_CONF, Run, mode_segments
 from dinkdata.players.play_inputs import HitsSeen
 from dinkdata.players.play_rallies import EARLY_S, FITS_S, MIN_STRETCH_S, play_serves, stretches
 from dinkdata.players.rallies import build_games
@@ -195,6 +195,12 @@ def test_a_rally_of_an_unknown_team_does_not_make_its_game_less_sure():
     calls = serves(AROUND, [ENDS[0], (50.0, 55.0), ENDS[1]])
     segments = mode_segments([Run("game", calls)], [one_game(calls)], CLOCK)
     assert [s.conf for s in segments if s.type == "game"] == [0.8]
+
+
+def test_a_game_in_which_no_serving_team_is_known_is_as_sure_as_the_simple_rules():
+    calls = [call(t, "p1", conf=0.0, team_conf=0.0) for t in (20.0, 50.0)]
+    segments = mode_segments([Run("game", calls)], [one_game(calls)], CLOCK)
+    assert [s.conf for s in segments if s.type == "game"] == [MODE_CONF]
 
 
 def test_two_rallies_never_start_at_the_same_serve():

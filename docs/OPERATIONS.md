@@ -314,7 +314,29 @@ there are inside the reviewed rallies and outside them. Silver covers about 14 r
 each game and skips some. A likely hit outside them is in unknown play, so it isn't a mistake by
 itself.
 
-Upload a trained model with the command that training prints. `dink run` uses the version in
+To train the rally model of #340 on the same games and those hits:
+
+```bash
+uv run dink rallies train --version v1 --run <silver_run> --clips <clips.json>
+```
+
+- It needs no GPU. It reads the files that spotter training reads, and the hits in
+  `data/silver-hits/` or in the folder that `--hits` names.
+- `--clips` is a JSON file with the times of each video's hand-clicked ball clips, such as
+  `{"<video_id>": [[12.0, 14.0]]}`. Silver skips a rally that holds such a clip. So the gap around a
+  clip may hold a real rally, and it teaches nothing. Every silver game has to be in the file, with
+  an empty list when it has no clips.
+- It uses the settings in `CHOSEN` (`src/dinkdata/players/play_model.py`), which were picked on
+  silver and posted on #340. It picks nothing.
+- It writes `data/r2/models/rallies/<version>/`: `model.pkl`, and `training.json` with the settings,
+  the commit, the scikit-learn version, and each game's label file, camera, ball tracker and clips.
+  It also lists the games and label files that the spotter behind each game's hits learned from. A
+  finished version is never replaced.
+- It prints the command that uploads the model.
+
+`dink run` doesn't use the rally model yet.
+
+Upload a trained spotter with the command that its training prints. `dink run` uses the version in
 `DEFAULT_SPOTTER` (`src/dinkdata/events/__init__.py`), now `v1`, and stops when its model is
 missing. So copy it from R2 once on each machine:
 
