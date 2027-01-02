@@ -24,11 +24,10 @@ from dinkdata.players.bytetrack import ByteTrack
 from dinkdata.players.foot import foot_point
 from dinkdata.players.models import Detections
 from dinkdata.players.naming import Tracked
+from dinkdata.players.sampling import STEP_S
 from dinkdata.players.serve_check import on_court
 from dinkdata.video.reader import VideoFrame
 
-STEP_S = 0.1
-"""Seconds of frame time between sampled frames, as in the spike."""
 MAX_LOST = 30
 """Sampled frames a lost track is kept: 3 seconds at `STEP_S` when no frames are dropped,
 longer across a gap of dropped frames."""

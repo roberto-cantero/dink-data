@@ -231,3 +231,32 @@ def test_a_lone_player_who_crosses_the_centre_line_doesnt_enrol_as_two_people():
     rec.span(1.0, [("p2", (10.5, 43.0), 2), *lone[1:]])
     rec.span(5.0, roles(["p1", "p2", "p3", "p4"], RALLY_NEAR_FAR, [1, 2, 3, 4]))
     assert name_players(rec.tracked()) == [None] * len(rec.truth)
+
+
+def test_a_track_that_jumps_to_the_partner_doesnt_swap_the_ids():
+    """Seen on dev (#297). p1 and p2 cross, and each one's track goes on with the other. Later
+    they cross again and the tracks jump back."""
+    rec = Recording()
+    order = ["p1", "p2", "p3", "p4"]
+    rec.span(3.0, roles(order, NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(20.0, roles(order, RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    rec.span(10.0, roles(order, RALLY_NEAR_FAR, [2, 1, 3, 4]))
+    rec.span(20.0, roles(order, RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    assert name_players(rec.tracked()) == rec.truth
+
+
+def test_a_new_track_gets_the_name_its_partners_track_leaves_over():
+    """Seen on dev (#297). p3 leaves the picture and comes back on a new track that looks like p4
+    for a second. p4's track went on all the time, so the new one is p3."""
+    rec = Recording()
+    order = ["p1", "p2", "p3", "p4"]
+    rec.span(3.0, roles(order, NEAR_RIGHT, [1, 2, 3, 4]))
+    rec.span(20.0, roles(order, RALLY_NEAR_FAR, [1, 2, 3, 4]))
+    p1, p2, p3, p4 = roles(order, RALLY_NEAR_FAR, [1, 2, 9, 4])
+    rec.span(2.0, [p1, p2, p4])
+    unclear = len(rec.truth)
+    rec.span(1.0, [p1, p2, p4, p3])
+    for row in range(unclear, len(rec.truth)):
+        if rec.truth[row] == "p3":
+            rec.colour[row] = COLOUR["p4"]
+    assert name_players(rec.tracked()) == rec.truth

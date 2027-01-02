@@ -747,6 +747,10 @@ runs have `rules` in `ball_tracker.txt`, or no such file, and their `ball.parque
    profiles named the server at 96% of serves and DINOv2-small features at 84%. OSNet from
    torchreid was ruled out, because its PyPI package is an unofficial repackage with
    research-only weights.
+   A track can also jump to the partner when the two cross, and a short track of partners who dress
+   alike can take the wrong name. So the two partners of a team are named as a pair over the whole
+   recording (#297). Their names follow the tracks from frame to frame, and change inside a track
+   only when the colours keep saying so (`dinkdata.players.pair_names`).
 3. A player's foot point is the midpoint of the ankles, or the bottom of the box. If the box
    touches the bottom of the frame, the foot point comes from the hips and gets a lower
    confidence. The floor mapping then places it on the court.

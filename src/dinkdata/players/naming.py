@@ -22,8 +22,9 @@ they are, so one person keeps one profile.
 Games come from the named serves (`serves.sequence.split_games`), and team A's half in a game is
 the half most of its serves put team A in, so one badly named serve doesn't move a team. In
 every frame the two people nearest the lines in each half (`serve_check.halves`) are named from
-their team's profiles. A track then takes the id most of its frames got, because ByteTrack keeps
-one person per track. Everyone else, such as a spectator, stays unnamed.
+their team's profiles. A track then takes the id most of its frames got. A track sometimes jumps
+to the partner, so `pair_names` then names the two partners of each team together over the whole
+recording (#297). Everyone else, such as a spectator, stays unnamed.
 """
 
 from collections import Counter, defaultdict
@@ -36,6 +37,7 @@ from dinkdata.contracts.common import PlayerId, Team, team_of
 from dinkdata.court.zones import Half
 from dinkdata.players.formation import FoundServe, People, find_serves
 from dinkdata.players.identity import Profile, assign_pair
+from dinkdata.players.pair_names import name_pairs
 from dinkdata.players.serve_check import PAIRS, PARTNER, halves
 from dinkdata.serves.replay import ServeMark, replay_game
 from dinkdata.serves.sequence import SeenServe, split_games
@@ -154,7 +156,8 @@ def name_players(tracked: Tracked) -> list[PlayerId | None]:
                 picked, _name_pair(tracked.colour[picked], ids, profiles), strict=True
             ):
                 per_frame[row] = player
-    return _by_track(tracked, rows, per_frame)
+    names = _by_track(tracked, rows, per_frame)
+    return name_pairs(tracked.feet, tracked.colour, tracked.track, rows, names)
 
 
 def _first_serve(serves: Sequence[_Seen]) -> int:
