@@ -36,6 +36,11 @@ Its file says `greedy`, or is missing in a run from before #325.
 `winner_rule.txt` has the rule that picked the winners. A run with another rule there, or without
 the file, makes its events again.
 
+`dink run --wall-rule` reads ends at a wall from the ball's flight (#352). It is off unless a run
+asks for it, until both owners have seen the dev read of #355. `wall_rule.txt` has the rule with the
+fixed numbers it uses, or says `no wall rule`. A run without that file had none. A run that asks for
+something else than the file has makes its events again.
+
 `ball_tracker.txt` names the version of the tracker that made ball.parquet. A run that goes on with
 another version tracks the ball again. So does a run whose ball is from the deleted rules tracker,
 which wrote `rules` there, or nothing before the file existed.
@@ -76,6 +81,7 @@ from dinkdata.court.moved import check_lines
 from dinkdata.data.folder import FolderStore
 from dinkdata.events import DECODER, DEFAULT_SPOTTER
 from dinkdata.events import trained as spotters
+from dinkdata.events.flight import WallRule, wall_rule_name
 from dinkdata.events.stage import CANDIDATES_FILE, run_events
 from dinkdata.highlights.stage import HIGHLIGHTS_FILE, REELS, run_highlights
 from dinkdata.players.stage import (
@@ -109,6 +115,10 @@ RULE_FILE = "winner_rule.txt"
 """The rule that picked the winners in the events."""
 NO_RULE = "no winner rule"
 """What a run without that file had. Until #272 every rally kept the serves' winner."""
+WALL_FILE = "wall_rule.txt"
+"""The rule that read ends at a wall in the events (#352), with the fixed numbers it uses."""
+NO_WALLS = "no wall rule"
+"""What that file says without one, and what a run without the file had."""
 IMAGE_TAG_VARIABLE = "DINK_IMAGE_TAG"
 """Set in the Docker image (docs/OPERATIONS.md)."""
 
@@ -143,6 +153,8 @@ class RunContext:
     """The version of the trained event spotter."""
     spotter_model: Path
     """That spotter's file. `check_model` says when it can't be used."""
+    wall_rule: WallRule | None
+    """How to read an end at a wall from the ball's flight. None leaves that end empty."""
 
     @property
     def bucket_prefix(self) -> str:
@@ -201,11 +213,18 @@ def _events(ctx: RunContext) -> None:
     spotter = spotters.load_spotter(ctx.spotter_model)
     ctx.log(f"events: using the {DECODER} decoder")
     run_events(
-        ctx.out, ctx.frames, ctx.camera, spotter=spotter, winner_rule=WINNER_RULE, log=ctx.log
+        ctx.out,
+        ctx.frames,
+        ctx.camera,
+        spotter=spotter,
+        winner_rule=WINNER_RULE,
+        wall_rule=ctx.wall_rule,
+        log=ctx.log,
     )
     (ctx.out / SPOTTER_FILE).write_text(f"{ctx.spotter}\n")
     (ctx.out / DECODER_FILE).write_text(f"{DECODER}\n")
     (ctx.out / RULE_FILE).write_text(f"{WINNER_RULE}\n")
+    (ctx.out / WALL_FILE).write_text(f"{_wall_name(ctx)}\n")
 
 
 def _stats(ctx: RunContext) -> None:
@@ -293,14 +312,27 @@ def _rule_from(ctx: RunContext) -> str:
     return path.read_text().strip() if path.exists() else NO_RULE
 
 
+def _walls_from(ctx: RunContext) -> str:
+    """The rule that read ends at a wall in the events."""
+    path = ctx.out / WALL_FILE
+    return path.read_text().strip() if path.exists() else NO_WALLS
+
+
+def _wall_name(ctx: RunContext) -> str:
+    """The wall rule this run asks for, as `wall_rule.txt` names it."""
+    return NO_WALLS if ctx.wall_rule is None else wall_rule_name(ctx.wall_rule)
+
+
 def _same_events(ctx: RunContext) -> bool:
     same_decoder = _decoder_from(ctx) == DECODER
-    return _same_spotter(ctx) and same_decoder and _rule_from(ctx) == str(WINNER_RULE)
+    same_rules = _rule_from(ctx) == str(WINNER_RULE) and _walls_from(ctx) == _wall_name(ctx)
+    return _same_spotter(ctx) and same_decoder and same_rules
 
 
 def check_kept_events(ctx: RunContext, only: Sequence[str] | None) -> None:
     """Say when `only` leaves out the events stage and the events are from another spotter than
-    the one this run asks for, or from the deleted decoder, or have winners from another rule."""
+    the one this run asks for, or from the deleted decoder, or have winners or ends at a wall from
+    another rule."""
     keeps = only is not None and "events" not in only and (ctx.out / CANDIDATES_FILE).exists()
     if keeps and not _same_spotter(ctx):
         ctx.log(
@@ -316,6 +348,11 @@ def check_kept_events(ctx: RunContext, only: Sequence[str] | None) -> None:
         ctx.log(
             f"the winners in events.json are from {_rule_from(ctx)}, not {WINNER_RULE}. "
             "Add events to --stages to pick the winners again"
+        )
+    if keeps and _walls_from(ctx) != _wall_name(ctx):
+        ctx.log(
+            f"the ends in events.json were read with {_walls_from(ctx)}, but this run asks for "
+            f"{_wall_name(ctx)}. Add events to --stages to read the ends again"
         )
 
 
@@ -502,6 +539,7 @@ def open_run(
     log: Log,
     ball_tracker: str = DEFAULT_TRACKER,
     spotter: str = DEFAULT_SPOTTER,
+    wall_rule: WallRule | None = None,
 ) -> RunContext:
     """Find and validate a run's inputs: the video and its frames.parquet in `videos`, its
     camera from the catalog in `folder` or `camera_id`, and that camera's latest calibration
@@ -540,4 +578,5 @@ def open_run(
         ball_model=model,
         spotter=spotter,
         spotter_model=spotter_model,
+        wall_rule=wall_rule,
     )

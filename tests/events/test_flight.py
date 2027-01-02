@@ -14,9 +14,11 @@ import pytest
 from dinkdata.contracts.ball import BALL, BallRow
 from dinkdata.contracts.events import Bounce
 from dinkdata.court.floor import court_to_image
+from dinkdata.court.zones import LENGTH, WIDTH
+from dinkdata.events import flight
 from dinkdata.events.candidate import Candidate
 from dinkdata.events.decode import Scene
-from dinkdata.events.flight import Flights, WallRule
+from dinkdata.events.flight import Box, Flights, Touch, WallRule
 from dinkdata.events.view import CourtView
 from dinkdata.events.viterbi import Reading, read_rally
 from tests.events.rallies import G
@@ -214,6 +216,57 @@ def test_detections_that_fit_no_flight_say_nothing():
     reading = read([*NEAR_HITS, touch(145)], BALL.table([BallRow(**row) for row in track]))
 
     assert reading.rally.end_reason is None
+
+
+OUTER: Box = (0.0, WIDTH, 0.0, LENGTH)
+
+
+@pytest.mark.parametrize(
+    ("start", "a", "half", "b", "seen"),
+    [(115, (8, 42, 2.5), "near", (30, 24, 4), 10), (145, (12, 6, 2.5), "far", (28, 40, 4), 8)],
+    ids=["near, probably unreturned", "far, probably out"],
+)
+def test_a_flight_that_is_only_probably_clear_gives_no_answer(start, a, half, b, seen):
+    """Between half and 70% of the places say how it ended, which is less than `clear` asks for."""
+    track, view = ball(start, a, start + 30, b, seen), CourtView(CAM, SIZE)
+
+    def touched(rule: WallRule) -> Touch | None:
+        return Flights(track, view, rule).touch(start, start + 30, half, OUTER)
+
+    said = touched(WallRule(clear=0.5))
+    assert said is not None and 0.5 < max(said.own, said.outside) < 0.7
+    assert touched(WallRule()) is None
+
+
+def test_a_flight_that_fits_worse_than_the_limit_is_refused(monkeypatch):
+    """The detections are 10 px off, left and right in turn. The limit is lowered here, because at
+    its real value every worse track we tried was refused earlier, for coming near the camera."""
+    track = ball(145, (12, 6, 2.5), 172, (28, 40, 4)).to_pylist()
+    for row in track[147:173]:
+        row["x"] += 10.0 if row["frame"] % 2 else -10.0
+    shaky = BALL.table([BallRow(**row) for row in track])
+    played = [*FAR_HITS, touch(172)]
+    assert read(played, shaky).rally.end_reason == "out"
+
+    monkeypatch.setattr(flight, "WORST_FIT", 0.3)
+
+    assert read(played, shaky).rally.end_reason is None
+    assert read(played, ball(145, (12, 6, 2.5), 172, (28, 40, 4))).rally.end_reason == "out"
+
+
+@pytest.mark.parametrize(
+    ("played", "start", "a", "end", "b", "seen", "reason"),
+    [
+        (NEAR_HITS, 115, (8, 42, 2.5), 155, (12, 8, 0), 12, None),
+        (FAR_HITS, 145, (12, 6, 2.5), 165, (28, 40, 4), 8, "out"),
+    ],
+    ids=["lands in", "hits a side wall"],
+)
+def test_a_ball_lost_halfway_keeps_falling(played, start, a, end, b, seen, reason):
+    """Without gravity in the fit, both of these end differently."""
+    reading = read([*played, touch(end)], ball(start, a, end, b, seen))
+
+    assert reading.rally.end_reason == reason
 
 
 def test_a_wall_after_the_net_was_touched_still_reads_as_the_net():

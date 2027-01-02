@@ -30,6 +30,7 @@ runs/{run_id}/{video_id}/                            pipeline outputs, run.json 
 models/{name}/{version}/                             checkpoint, config, eval results
 models/ball/v{n}/                                    model.pt and training.json of a trained ball tracker
 models/spotter/v{n}/                                 model.pkl and training.json of a trained event spotter
+models/rallies/v{n}/                                 model.pkl and training.json of a trained rally model (#340)
 eval/{run_id}.csv                                    metric history
 eval/agreement/{video_id}.csv                        agreement between two labellers on one video
 ```
@@ -132,6 +133,10 @@ the rally decoder, now always `viterbi`. A run without that file, or whose file 
 events from the decoder deleted in #326. `dink run` makes those again when it runs the events stage.
 Without that stage it keeps them and says so. `winner_rule.txt` has the rule that picked the winners
 (#272). `dink run` treats a run with another rule there, or without that file, the same way.
+`wall_rule.txt` has the rule that read ends at a wall (#352), with the fixed numbers it uses, or
+says `no wall rule`, as it does unless the run was made with `--wall-rule`. A run without that file
+had no wall rule. A run that asks for another wall rule than its events have is treated the same way
+as one with other winners.
 
 For an eval, fill the folder with the catalog, the calibrations, the gold labels without the
 reference crops, and the run to score:

@@ -628,6 +628,14 @@ def run_pipeline(
             "--folder."
         ),
     ] = DEFAULT_SPOTTER,
+    wall_rule: Annotated[
+        bool,
+        typer.Option(
+            "--wall-rule/--no-wall-rule",
+            help="Read a rally's end from the ball's flight when its last touch has no place on "
+            "the floor, such as a wall. Off until both owners have seen the dev read of #355.",
+        ),
+    ] = False,
 ) -> None:
     """Run the pipeline on one recording into runs/{run_id}/{video_id}/ (DESIGN 5).
 
@@ -637,6 +645,7 @@ def run_pipeline(
     first stage that runs, it checks that the camera's calibration fits this video, and reports a
     camera that may have moved.
     """
+    from dinkdata.events.flight import WallRule
     from dinkdata.run.pipeline import StageError, run_stages
     from dinkdata.run.stages import (
         STAGES,
@@ -668,6 +677,7 @@ def run_pipeline(
             log=typer.echo,
             ball_tracker=ball_tracker,
             spotter=spotter,
+            wall_rule=WallRule() if wall_rule else None,
         )
         only = [s.strip() for s in stages.split(",") if s.strip()] if stages else None
         check_tracker(ctx, only)
@@ -1127,6 +1137,55 @@ def events_hits(
     except ValueError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1) from None
+
+
+rallies_app = typer.Typer(help="The rally model of #340.", no_args_is_help=True)
+app.add_typer(rallies_app, name="rallies")
+
+
+@rallies_app.command("train")
+def rallies_train(
+    version: Annotated[str, typer.Option(help="The new version's name, such as v1.")],
+    run: Annotated[
+        str,
+        typer.Option(help="The run with each game's ball and players, in runs/."),
+    ],
+    clips: Annotated[
+        Path,
+        typer.Option(help="JSON with the [start, end] seconds of each video's hand-clicked clips."),
+    ],
+    hits: Annotated[
+        Path, typer.Option(help="The folder `dink events hits` wrote from the same run.")
+    ] = Path("data/silver-hits"),
+    folder: Annotated[
+        Path,
+        typer.Option(help="The local folder laid out like the R2 bucket. The model goes here."),
+    ] = Path("data/r2"),
+) -> None:
+    """Train the rally model on all silver games, into models/rallies/{version}/ (#340).
+
+    It uses the settings already picked on silver and needs no GPU. It reads only local files, and
+    stops at a game that isn't in the train split. `dink run` doesn't use the model yet.
+    """
+    import re
+
+    from dinkdata.events.trained import VERSION
+    from dinkdata.players.play_saved import MODELS
+    from dinkdata.players.play_train import read_clips, train
+
+    if not re.fullmatch(VERSION, version):
+        typer.echo(f"--version must be a name such as v1, not {version!r}.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        model = train(folder, version, run, read_clips(clips), hits, log=typer.echo)
+    except (OSError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo("Upload it with")
+    typer.echo(
+        f"  uv run --env-file .env rclone copy {shlex.quote(str(model.parent))} "
+        f"r2:dinkdata/{MODELS}/{version} --immutable"
+    )
 
 
 highlights_app = typer.Typer(help="Reel player data and the on-request MP4 renderer (DESIGN 6.12).")
